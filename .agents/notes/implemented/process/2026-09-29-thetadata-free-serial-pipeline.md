@@ -35,12 +35,12 @@ Status: implemented
 
 ### 请求与流水线
 
-- **请求锁**：`request_slot` 在本机临时目录持有固定路径的 OS 文件锁 `%TEMP%/thetadata-free-request.lock`（Windows msvcrt，POSIX flock），
+- **请求锁**：`request_slot` 在本机临时目录持有固定路径的 OS 文件锁（Windows msvcrt，POSIX flock；付费档扩成 N 个槽 `%TEMP%/thetadata-request.<i>.lock`，见[按订阅档决定起点与请求槽数](2026-10-08-thetadata-tier-n-slots.md)），
   请求开始前获取，直到 SDK 完整消费响应流才释放。锁与 cache、symbol、端点无关；进程异常退出由 OS 释放，锁文件保留以避免删除再创建的竞态。
-  `--rpm N` 时下次开始时间存在同一锁文件，不同入口共用一套配额。多台机器或未调用 `request_slot` 的程序不在控制范围内。
+  `--rpm N` 时下次开始时间存在 `%TEMP%/thetadata-request.lock`，不同入口共用一套配额。多台机器或未调用 `request_slot` 的程序不在控制范围内。
 - **会话锁**：`SingleSession` 在 `data/theta/.thetadl.lock`（`THETA_LEGACY` 目录，不随 `--cache` 改变）持有非阻塞 OS 文件锁，
   第二个下载进程直接退出；锁文件一直存在，文件存在或里面有 PID 都不说明有下载在跑。`make_client` 复用一个同步 Polars 客户端。
-- **单个网络生产者**：主线程发网络请求，一个后台线程写盘。`--workers` 默认 2，表示最多两个在途结果，不是两个网络请求；设为 1 是串行基线。
+- **网络生产者**：免费档一个网络线程（付费档 N 个，同上），一个后台线程写盘。`--workers` 默认 2，表示最多两个在途结果，不是两个网络请求；设为 1 是串行基线。
 - **错误分类（`_kind`）**：NoData 写 `.nodata` 标记，下次不再请求；`PERMISSION_DENIED` / 认证错误停止剩余队列；
   UNAVAILABLE、DEADLINE、RESOURCE_EXHAUSTED、429、断线等瞬时错误按 `min(60, 5·2^n)` 秒退避、默认重试 4 次，识别 HTTP `Retry-After`；
   服务端报请求太大时二分日期区间并记住本轮任务的块长，减少随后月份反复探测。stock EOD 每次请求不超过 365 个日历日。
@@ -76,7 +76,7 @@ Status: implemented
 - **收益**：本机协作下载的在途请求严格为 1，连接复用，不重发已下载日期；下载可以随时停、随时重排，不会把残文件当成已缓存；网络等待与写盘重叠。
 - **代价与已知上限**：耗时仍取决于服务端推流速度，免费额度没有增加。新增水位和分片文件；`_partial` 的历史数据不会自动刷新修订；
   失败分片在恢复完成前占磁盘。锁不控制其他机器和未接入 `request_slot` 的程序。
-- **重访条件**：升级付费档后另行设计账号级 N 槽调度（不能把 `--workers` 当成网络并发开关），并去掉 `FIRST = 2023-06-01` 下限。
+- **重访条件**：升级付费档后的 N 槽调度与按档位的起点已落地，见[按订阅档决定起点与请求槽数](2026-10-08-thetadata-tier-n-slots.md)。
   SDK 的 gRPC 等待时间由 SDK 决定，没有用线程超时伪装取消仍在服务器执行的请求。
 
 ## Verification

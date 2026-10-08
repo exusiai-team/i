@@ -45,6 +45,7 @@ class DownloaderTests(unittest.TestCase):
         return T.Job('option-eod', 'QQQ', a, b, self.root / f'{name}.parquet', {'max_dte': 7}, partial)
 
     def dl(self, client=None, **kwargs):
+        kwargs.setdefault('slots', 1)      # 与 THETADATA_TIER 无关的单槽基线
         return T.Downloader(client or Fake(), rpm=0, log=lambda _: None, **kwargs)
 
     def test_existing_behaviour(self):
@@ -80,7 +81,7 @@ sys.path.insert(0, sys.argv[1])
 import thetadl as T
 T.REQUEST_LOCK = Path(sys.argv[2])
 for _ in range(3):
-    with T.request_slot(0):
+    with T.request_slot(0, 1):
         with open(sys.argv[3], 'a') as f:
             f.write(str(os.getpid()) + ':start\n'); f.flush()
             time.sleep(0.03)
@@ -103,6 +104,79 @@ for _ in range(3):
         self.assertEqual(len({e.split(':')[0] for e in events}), 2)
         for i in range(0, len(events), 2):
             self.assertEqual(events[i].replace(':start', ':end'), events[i + 1])
+
+    def test_two_slots_run_together_and_third_request_waits(self):
+        inside, release, peak = [], threading.Event(), [0]
+        guard = threading.Lock()
+        def request():
+            with T.request_slot(0, 2):
+                with guard:
+                    inside.append(1)
+                    peak[0] = max(peak[0], len(inside))
+                release.wait(5)
+                with guard:
+                    inside.pop()
+        threads = [threading.Thread(target=request) for _ in range(3)]
+        for t in threads:
+            t.start()
+        deadline = time.monotonic() + 5
+        while len(inside) < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        time.sleep(0.1)
+        self.assertEqual(len(inside), 2, '前两个请求同时占槽，第三个必须等待')
+        release.set()
+        for t in threads:
+            t.join(5)
+        self.assertEqual(peak[0], 2)
+
+    def test_slot_released_after_error_with_two_slots(self):
+        for _ in range(3):
+            with self.assertRaises(RuntimeError), T.request_slot(0, 2):
+                raise RuntimeError('request failed')
+        with T.request_slot(0, 2), T.request_slot(0, 2):
+            pass       # 两个槽都已释放，可以同时再拿
+
+    def test_downloader_uses_n_slots_and_counts_safely(self):
+        state = {'active': 0, 'peak': 0}
+        guard = threading.Lock()
+        class Client(Fake):
+            def option_history_eod(inner, *args, **kwargs):
+                with guard:
+                    state['active'] += 1
+                    state['peak'] = max(state['peak'], state['active'])
+                try:
+                    time.sleep(0.05)
+                    return super().option_history_eod(*args, **kwargs)
+                finally:
+                    with guard:
+                        state['active'] -= 1
+        jobs = [self.job(name=f'n{i}') for i in range(12)]
+        result = self.dl(Client(), slots=2).run(jobs, workers=4)
+        self.assertEqual(state['peak'], 2)
+        self.assertEqual((result['ok'], result['requests']), (12, 12))
+        self.assertTrue(all(j.done() for j in jobs))
+
+    def test_denied_stops_all_slots(self):
+        fake = Fake()
+        fake.option_history_eod = lambda **_: (_ for _ in ()).throw(RuntimeError('PERMISSION_DENIED'))
+        jobs = [self.job(name=f'd{i}') for i in range(6)]
+        result = self.dl(fake, slots=2).run(jobs)
+        self.assertLessEqual(result['requests'], 2)
+        self.assertEqual(result['stopped'] + len(result['fail']), 6)
+
+    def test_tier_sets_first_day_slots_and_checks_account(self):
+        jobs = T.plan_series('option-eod', ['QQQ'], date(2019, 1, 1), date(2020, 2, 29), 'month',
+                             {'max_dte': 7}, self.root, T.TIERS['value'][1])
+        self.assertEqual([j.path.name for j in jobs], ['QQQ_eod_dte7_202001.parquet', 'QQQ_eod_dte7_202002.parquet'])
+        self.assertIs(T.check_tier(types.SimpleNamespace(options_subscription=1), 'value').options_subscription, 1)
+        with self.assertRaises(SystemExit):
+            T.check_tier(types.SimpleNamespace(options_subscription=0), 'value')
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            T.main(['option-eod', 'QQQ', '--max-dte', '7', '--tier', 'value', '--end', '2020-01-31',
+                    '--cache', str(self.root), '--plan'])
+        self.assertIn('订阅档 value（起点 2020-01-01），网络并发=2', out.getvalue())
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            T.main(['option-eod', 'QQQ', '--tier', 'value', '--slots', '3', '--cache', str(self.root), '--plan'])
 
     def test_pacing_persists_between_callers(self):
         starts = []
@@ -320,7 +394,8 @@ for _ in range(3):
             self.assertEqual(T.load_range('stock-eod', 'QQQ', date(2024, 7, 1), date(2024, 7, 31), cache=self.root).height, 31)
 
     def test_load_range_empty_ranges_do_not_authenticate(self):
-        with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
+        with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')), \
+                patch.object(T, 'FIRST', T.TIERS['free'][1]):
             before = T.load_range('stock-eod', 'QQQ', date(2020, 1, 1), date(2020, 12, 31), cache=self.root)
             future = T.load_range('put-eod', 'QQQ', T.last_complete_day() + timedelta(days=1), date(2100, 1, 1),
                                   {'max_dte': 7}, cache=self.root)
