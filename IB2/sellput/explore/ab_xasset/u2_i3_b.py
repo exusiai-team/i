@@ -546,4 +546,6 @@ def stage_n23scr():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.set_start_method("spawn")  # Linux 默认 fork 会继承 polars 线程池，子进程第一次并行调用就卡死；spawn 与原 Windows 环境一致
     {"pools": stage_pools, "run": stage_run, "n7": stage_n7, "n1scr": stage_n1scr, "n4": stage_n4, "n23scr": stage_n23scr}[sys.argv[1]]()
