@@ -67,8 +67,8 @@ IB2/
   sellput/             sell put / put spread 研究：库（margin.py、options.py、spread.py）、notebook、单测、
                        README.md（全部策略的唯一汇总，只写设定、规则、结果；推导、试错、复现写进
                        .agents/notes/ 并从 README 链接；不另开总结文件）
-    explore/           全部探索（不约束内部）：spread/ synth/ soxl_timing/ weekend/ opt/ ab_xasset/
-                       multi_engine_research/ theta_raw_refresh/ theta_benchmark/ ...
+    explore/           全部探索（不约束内部）：spread/ soxl_timing/ weekend/ opt/ ab_xasset/
+                       theta_raw_refresh/ theta_benchmark/
 ```
 
 常用下载命令（在 `IB2/` 目录运行，`--plan` 只列计划不联网）：

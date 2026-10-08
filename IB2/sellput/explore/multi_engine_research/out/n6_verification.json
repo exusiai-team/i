@@ -1,9 +1,0 @@
-{
-  "n6_conditions": 48,
-  "n6_passing": 0,
-  "zero_hedge_baseline_conditions": 24,
-  "zero_hedge_error": 0,
-  "quote_requests": 80,
-  "tests": 3,
-  "goal_achieved": false
-}
