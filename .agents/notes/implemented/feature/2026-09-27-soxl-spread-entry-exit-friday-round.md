@@ -289,4 +289,4 @@ C 10% + W1 20%（合计 ≤ 70%）106.1% / −28.9% / 1.68 / 1.58，109% / 83% /
 - `s05_account.run(SP.FINAL, allow_set(0.15))` 复现 README 里的 FINAL 小数张数 34.6% / −15.0% / 1.31（e27 口径）；
   整数张数 `run_multi([leg_core(0.15)], 0.4, frac=False)` 复现 29.7% / −14.7%。
 - 2026-10-08 起部分取代：README 的 C + W1 数字改按唯一口径 U 报（到期按 IBKR 规则买回短腿）：C 8% + W1 15% 79.8% → 76.4%，回撤 −21.7% 不变（[唯一口径与开仓精选](../testing/2026-10-08-unified-basis-and-entry-selection.md)）。
-- 2026-10-08 按唯一口径 U 重测：没有一条选择或否决被翻转（[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)）。
+- 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：没有一条选择或否决被翻转。

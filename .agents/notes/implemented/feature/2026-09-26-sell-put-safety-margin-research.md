@@ -160,4 +160,4 @@ ThetaData 免费档的限制（单会话、美东日期、`expiration="*"` 最�
   - 止盈、到期未击穿、到期击穿亏满三条路径逐笔对账，含佣金和占用资金；
   - IV 过滤产生的跳过行。
 - 6 本 notebook 用 `make_notebooks.py --run` 从头执行到尾，没有报错。
-- 2026-10-08 按唯一口径 U 重测：CSP 与 SOXL 价外 25% spread 逐值不变，QQQ / SOXX 窄 spread 逐笔更差，结论不变（[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)）。
+- 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：CSP 与 SOXL 价外 25% spread 逐值不变，QQQ / SOXX 窄 spread 逐笔更差，结论不变。

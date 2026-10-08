@@ -113,4 +113,4 @@ Status: rejected — 多日流的日历 / 事件 / 线性 / 树 / VRP 五族规�
 
 工具：`ab_xasset/dynexit.py`（`--no-account` 跳过账户层）、`ab_xasset/expiry_dyn.py`，输出在 `ab_xasset/out/dynexit_*`、`expiry_dyn_*`。
 
-- 2026-10-08 按唯一口径 U 重测：动态到期带对固定 0.25% 全部 0/6；动态平仓 P5 对 B4G / B4XG、P2 对 C80G / A5 6/6，但只多 0.3–1.0pp 且 IS 增益 ≤ 0，事先不会入选，维持否决（[试错表 U 重测](../../implemented/testing/2026-10-08-u-retest-trial-table.md)）。
+- 唯一口径 U 下的判定见[试错表 U 重测](../../implemented/testing/2026-10-08-u-retest-trial-table.md)：动态到期带对固定 0.25% 全部 0/6；动态平仓 P5 对 B4G / B4XG、P2 对 C80G / A5 6/6，但只多 0.3–1.0pp 且 IS 增益 ≤ 0，事先不会入选，维持否决。

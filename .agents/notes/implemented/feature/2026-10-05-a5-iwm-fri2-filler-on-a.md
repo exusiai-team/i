@@ -55,7 +55,7 @@ B2 → B3 → B4 的改进（持仓尾部预算 + 排在最后吃余量的 iwm_f
   - 上限取自 A 的样本账本，而 IWM 2024-04 前没有周二到期：用 RUTW 补上这段后，A5 在 2024-02-13 一天亏约 30%，$100k / $1M 回撤中位 −30.2%（[跨标的验证](../testing/2026-10-05-ab-cross-asset-robustness-tuesday-gap.md)）。同回撤的周末为主替代见 [C80](2026-10-05-c80-weekend-heavy-robust-tier.md)。
 - **重访信号**：A 的权重或日历改动时用 `r2_cstruct/` 重算上限；前瞻样本里 iwm_fri2 的周末亏损明显多于周五→周一流时重审；想要远端封顶就改看 A4 + spy_fri5（见上）。
 - 2026-10-08 起部分取代：A5 不再是默认稳健档：唯一口径 U 下 108.3% / −29.7%，被 C80G、B4G 6/6 双优（[唯一口径与开仓精选](../testing/2026-10-08-unified-basis-and-entry-selection.md)）。
-- 2026-10-08 按唯一口径 U 重测：A 的其他 5 条填充流对 A5 全部 0/6，A + iwm_fri2 对 A5 5/6；C + iwm_fri2 只胜父档 C、对 C80G 0/6（[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)）。
+- 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：A 的其他 5 条填充流对 A5 全部 0/6，A + iwm_fri2 对 A5 5/6；C + iwm_fri2 只胜父档 C、对 C80G 0/6。
 
 ## Verification
 
