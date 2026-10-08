@@ -384,7 +384,7 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 
 "U 下"一列是按唯一口径 U 逐行重测的结果（[试错表 U 重测](../../.agents/notes/implemented/testing/2026-10-08-u-retest-trial-table.md)）："维持" = U 下仍没有候选同时过 6/6 双优、账本尾部、邻域三关去替代 C80G / B4G / B4XG；"只胜父档" = 只对当年的父档（B4 / B4X / A5 / C）过线，对现行默认档不过。
 第一列只写试过什么；当时口径下的数字和结论留在各自笔记里作历史，以"U 下"一列为准。
-表里提到的研究脚本（`u2_*.py`、`u3_cpi.py`、`u3_entry.py` 等）在 2026-10-08 的代码清理里移除，代码只留现行档位要用的部分；复现某一行时用 `git checkout d8a0d93 -- IB2/sellput/explore` 取回清理前的全部脚本与输出（[代码清理](../../.agents/notes/implemented/architecture/2026-10-08-sellput-code-cleanup.md)）。
+表里提到的研究脚本（`u2_*.py`、`u3_cpi.py`、`u3_entry.py` 等）在 2026-10-08 的代码清理里移除，代码只留现行档位要用的部分；复现某一行时用 `git checkout 4d7b11a -- IB2/sellput/explore` 取回清理前的全部脚本与输出（[代码清理](../../.agents/notes/implemented/architecture/2026-10-08-sellput-code-cleanup.md)）。
 
 | 方向 | U 下 | 笔记 |
 |---|---|---|

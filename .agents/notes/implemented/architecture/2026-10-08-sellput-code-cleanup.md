@@ -49,17 +49,17 @@ Status: implemented
 
 ### 文档
 
-- README：代码表按清理后的文件重写；试错表表头加一句"表里的研究脚本已移除，用 `git checkout d8a0d93 -- IB2/sellput/explore` 取回"；代码一节末尾链接本笔记。
+- README：代码表按清理后的文件重写；试错表表头加一句"表里的研究脚本已移除，用 `git checkout 4d7b11a -- IB2/sellput/explore` 取回"；代码一节末尾链接本笔记。
 - `ab_xasset/README.md` 按剩下的脚本重写；`IB2/AGENTS.md` 的 explore 子目录列表去掉 `synth/`、`multi_engine_research/`。
 - 其他笔记的 Verification 里提到的已删脚本不逐篇改：笔记是当时的记录，复现时按下面的方法取回。
 
 ### 取回已删脚本
 
-清理前的最后一个提交是 `d8a0d93`（分支 `claude/improve-return-dd-d31hfa`）：
+清理前的最后一个提交是 `4d7b11a`（分支 `claude/improve-return-dd-d31hfa`）：
 
 ```
-git checkout d8a0d93 -- IB2/sellput/explore            # 取回全部
-git show d8a0d93:IB2/sellput/explore/ab_xasset/u2_i4_b.py > u2_i4_b.py   # 只看一个
+git checkout 4d7b11a -- IB2/sellput/explore            # 取回全部
+git show 4d7b11a:IB2/sellput/explore/ab_xasset/u2_i4_b.py > u2_i4_b.py   # 只看一个
 ```
 
 取回后的研究脚本依赖清理前的 `expiry_rule.py`、`r3_gapaware.py` 等完整版本，要整目录取回再跑。
