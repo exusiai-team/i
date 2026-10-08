@@ -107,3 +107,4 @@ README 里各档的年化和回撤都是"一个点"：同一段 3.3 年样本上
 - `time_robust.py` → `out/time_*.csv`、`out/time_report.txt`（约 3 分钟）。
 - `ts_gate.py` → `out/ts_task*.csv`、`out/ts_log*.txt`。
 - `candidates.py`、`ladder.py`、`combos.py` → `out/candidates.csv`、`out/ladder.csv`、`out/combos.csv`（邻域比较，含按比例分摊）。
+- 2026-10-08 按唯一口径 U 重测：平滑门槛、按比例分摊、整体 × 0.9 / 1.1 对 B4G / B4XG 维持否决（后两项只胜父档 B4）；阶梯两项未重测（[试错表 U 重测](2026-10-08-u-retest-trial-table.md)）。

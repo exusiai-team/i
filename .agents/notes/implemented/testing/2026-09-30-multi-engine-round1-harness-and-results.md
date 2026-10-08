@@ -143,3 +143,4 @@ PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 ../../../../.venv/Scripts/python.exe -B m
 产物：`out/baseline_metrics.csv`、`baseline_equity.csv`、`standalone_metrics.csv`、`standalone_folds.csv`、`standalone_summary.json`、`combined_diag_*.csv/json`、`robustness.json`、`decision.md`、`forward_spec.json`。
 
 计划之后的探索（delta 对冲、周二到周四分时仓、样本期周初漂移归因）见 [B4 叠加层探索（否决）](../../rejected/feature/2026-09-30-b4-overlays-delta-hedge-and-midweek-sleeve.md)。
+- 2026-10-08 按唯一口径 U 重测：M1 / M3 + 拿出 10% / 20% 在 B4 / B4X / B4G / B4XG 上都是 0/6；M2 / M5 未重测（[试错表 U 重测](2026-10-08-u-retest-trial-table.md)）。

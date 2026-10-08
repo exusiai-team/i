@@ -152,3 +152,4 @@ EOD 数据下它们开仓后下一个收盘就是到期，中间没有可以决�
 - `python g03_exits.py`、`python g07_ts_gate.py`、`python g10_dominance.py`：平仓、门槛、结构三张证据表。
 - `python plan.py --tier B --equity 25000 --replay 2025-03-07`：VIX/VIX3M = 1.035，三条周五流都输出"期限结构倒挂，不开"；
   `--tier A --replay 2026-09-25`（ts 0.83）照常开 IWM 279/255 put 价差，限价 $0.33（现行 A 比例下 8 张）。
+- 2026-10-08 按唯一口径 U 重测：58 个平仓 / 门槛 / 半仓 / 换结构变体没有一个过 6/6 双优 + 账本尾部 + 邻域三关（[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)）。

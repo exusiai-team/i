@@ -94,3 +94,4 @@ RUTW 是偏保守的替身：配对日 ror 与 IWM 相关 0.96，但半价差占
 - `transfer.py` → `out/transfer.csv`（A / B2 换标的、Δ × 宽度扫描）。
 - `gapfill.py` → `out/gapfill.csv`（6 个档位 × 补 / 不补 × 8 个条件）；不补时复现 README：A5 $1M 136.1% / −11.2%、B4 271.7% / −16.8%。
 - `feedback.py` → `out/feedback.csv`、`out/feedback_tail.csv`（F1、C × k、B4X、C80 两个口径；账本尾部）。
+- 2026-10-08 按唯一口径 U 重测：FOMC 只管 h ≤ 2、CPI 规则维持否决；C × 1.24 按规则过线但周五浅跌尾部深 3–10pp，不升默认（[试错表 U 重测](2026-10-08-u-retest-trial-table.md)）。

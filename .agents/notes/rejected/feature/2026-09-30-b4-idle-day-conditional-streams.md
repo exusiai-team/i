@@ -91,3 +91,4 @@ X5_iwm 看起来已经过了通道 A：去掉单笔收益最高的 3 笔交易�
   - `python -c "import x4_run as X; X.x5_main(); X.x5_robust(); X.x5_drop_event(); X.x5i_main(); X.x5_frozen_attrib(); X.x6_screen(); X.x6_account(); X.x6_checks()"`。
 
   产物在 `out/x4_*`、`x5_*`、`x5i_*`、`x6_*`。
+- 2026-10-08 按唯一口径 U 重测：增益仍依赖 2025-02-27 附近的单一事件，维持否决（[试错表 U 重测](../../implemented/testing/2026-10-08-u-retest-trial-table.md)）。

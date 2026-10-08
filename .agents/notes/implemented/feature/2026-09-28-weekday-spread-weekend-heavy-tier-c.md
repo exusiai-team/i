@@ -84,3 +84,4 @@ Status: implemented
 - `python g17_verify.py`、`python g21_robust.py`、`python u03_tail_tiers.py`：上表 C 的全部数字。
 - `python g22_vrp.py`、`python g23_vrp_size.py`、`python g24_calendar.py IWM 4`、`python g24_calendar.py IWM 0`、`python g25_frontier.py`：被否方向的证据。
 - `python plan.py --tier C --equity 25000 --replay 2026-09-25`：开 IWM 2026-09-28 到期 279/267 put 价差（宽 4%）。
+- 2026-10-08 按唯一口径 U 重测：按"贵不贵"调仓、日历 / 对角、放大 A4 都维持否决（[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)）。
