@@ -8,6 +8,7 @@ R3.portfolio / unified.run 逐位相同（`selfcheck()` 核对 B4G / B4XG / C80G
   size_mult(tr, ctx)      → 本单目标张数的倍数（旧仓亏损加仓 / 减仓、按星期几放大等）
   eq_basis(ctx)           → 定仓用权益（默认上一日权益；平滑 / 滞后定仓用）
   skip(tr, ctx)           → True 则不开
+  cash(t_prev, t, eq)     → 现金利息（美元，记进当日损益；u3_cash.py）
   extra_caps              → 额外的账本级情景上限 [(scen, caps)]，与 caps 同口径同检查；scen 可以是 callable(t) → 当日情景
   tail_kind               → "intrinsic"（默认，到期内在价值）| "net"（内在价值 + 旧仓当前盯市，R2 的 B4N）
   交易 info["nobook"]=True → 不进尾部账本、不受情景上限（B7 的保护腿 exec 口径：只占额度）
@@ -180,8 +181,9 @@ def net_v(tr, k: int) -> float:
 
 
 def port(trades, sym_of, scen, caps, capital, cal=None, lot=None, max_util=1.0, order=None, size_mult=None,
-         eq_basis=None, skip=None, extra_caps=(), tail_kind="intrinsic", frac=None):
-    """R3.portfolio 的带钩子版。lot 缺省 {"RUTW": 0.1}（U 的取整）；frac = 目标张数的取整单位覆盖（连续松弛用）。"""
+         eq_basis=None, skip=None, extra_caps=(), tail_kind="intrinsic", frac=None, cash=None):
+    """R3.portfolio 的带钩子版。lot 缺省 {"RUTW": 0.1}（U 的取整）；frac = 目标张数的取整单位覆盖（连续松弛用）；
+    cash(t_prev, t, eq) → 美元：上一收盘到今天收盘之间的现金利息，记进今天的损益（u3_cash.py；缺省 None 与 U 逐位相同）。"""
     T = tail()
     cal = cal or lib().CAL
     lot = U.LOT if lot is None else lot
@@ -192,8 +194,12 @@ def port(trades, sym_of, scen, caps, capital, cal=None, lot=None, max_util=1.0, 
     eq = float(capital)
     open_pos, rows, done, hist = [], [], [], [eq]
     cut = 0
+    t_prev = None
     for t in cal:
         day_pnl, keep = 0.0, []
+        if cash is not None and t_prev is not None:
+            day_pnl += cash(t_prev, t, eq)
+        t_prev = t
         for tr, u, k in open_pos:
             while k < len(tr.dates) and tr.dates[k] <= t:
                 day_pnl += u * tr.pnl[k]
