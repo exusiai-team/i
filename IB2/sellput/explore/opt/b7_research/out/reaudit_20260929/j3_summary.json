@@ -1,0 +1,90 @@
+{
+  "J3c": {
+    "vs_base": {
+      "B4": {
+        "n": 12,
+        "median_dcagr_pp": -0.016412664845422142,
+        "median_ddd_pp": 0.0,
+        "median_dcalmar": -6.413609325145453e-05,
+        "dual_ok": 4,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "dual_pass": false,
+        "calmar_pass_pre_frontier": false,
+        "front_dominated": 12,
+        "median_front_gap_cagr_pp": -0.016412664845422142
+      },
+      "B4X": {
+        "n": 12,
+        "median_dcagr_pp": -0.0461038026651206,
+        "median_ddd_pp": 0.0,
+        "median_dcalmar": -0.00014805204859980048,
+        "dual_ok": 0,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "dual_pass": false,
+        "calmar_pass_pre_frontier": false,
+        "front_dominated": 12,
+        "median_front_gap_cagr_pp": -0.0461038026651206
+      }
+    }
+  },
+  "J3": {
+    "vs_base": {
+      "B4": {
+        "n": 12,
+        "median_dcagr_pp": 11.043385704999897,
+        "median_ddd_pp": 3.6482212172267934,
+        "median_dcalmar": -0.14092528392938553,
+        "dual_ok": 0,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "dual_pass": false,
+        "calmar_pass_pre_frontier": false,
+        "front_dominated": 0,
+        "median_front_gap_cagr_pp": 5.415748346828875
+      },
+      "B4X": {
+        "n": 12,
+        "median_dcagr_pp": 28.884253069825448,
+        "median_ddd_pp": 4.415294800965535,
+        "median_dcalmar": -0.11540661645494077,
+        "dual_ok": 0,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "dual_pass": false,
+        "calmar_pass_pre_frontier": false,
+        "front_dominated": 0,
+        "median_front_gap_cagr_pp": 21.429390465399223
+      }
+    },
+    "vs_J3c": {
+      "B4": {
+        "n": 12,
+        "median_dcagr_pp": 11.060493118632131,
+        "median_ddd_pp": 3.6482212172267934,
+        "median_dcalmar": -0.1408576138707378,
+        "dual_ok": 0,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "dual_pass": false,
+        "calmar_pass_pre_frontier": false
+      },
+      "B4X": {
+        "n": 12,
+        "median_dcagr_pp": 28.92855984246672,
+        "median_ddd_pp": 4.415294800965535,
+        "median_dcalmar": -0.11529016319857188,
+        "dual_ok": 0,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "dual_pass": false,
+        "calmar_pass_pre_frontier": false
+      }
+    }
+  },
+  "hashes": {
+    "protected": 16,
+    "inputs": 25
+  }
+}

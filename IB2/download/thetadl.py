@@ -1,0 +1,919 @@
+"""ThetaData 原始下载器 → data/theta/raw/<SYM>/、raw/earn/。
+
+提速手段（按收益排序）：
+  1. 已缓存原始块、.nodata 标记直接跳过；只含周末的区间不请求。绝不落盘派生子集。
+  2. 按需过滤：max_dte / right 可减少数据；strike_range 可能反而变慢，不自动启用。
+  3. 自适应切块：先按大块请求（减少请求数）；服务端报"请求太大"就自动二分重试。
+     stock-eod 默认按年切（单次上限 365 天），期权默认按月（文件名与研究代码兼容）。
+  4. 增量续传：分片检查点；_partial 按明确的覆盖水位补新日期，水位对各入口的参数写法不敏感。
+  5. 有界流水线：网络并发固定 1；--workers 只控制在途结果数，下一次请求可与上一块写盘重叠。
+
+FREE 账户并发=1。本机协作入口共用请求锁，--cache 不改变锁的范围。
+以官方 Concurrent Requests 专页为准：不主动限制 RPM，FREE 账户并发固定 1。
+--rpm 可选，用于用户主动降低请求频率；默认 0。
+跨机器或其它未接入 request_slot 的程序仍需避免同时请求同一账户。
+
+落盘保留 SDK 全部列、类型、值和行序；研究代码用 load_range() 在内存按需生成视图。
+本地超集只在读取时复用；缺块才下载，当期块按水位增量补齐，已覆盖时不联网。
+
+用法（在 IB2 目录运行）：
+  python download/thetadl.py option-eod SPXW QQQ --max-dte 60 [--strike-range 40] [--chunk month] [--plan]
+  python download/thetadl.py option-eod SPXW:60 VIX:120 IWM:50    （每个标的单独的 max_dte）
+  python download/thetadl.py put-eod SOXL QQQ --max-dte 45        （sellput 的 put 缓存：<SYM>_put_eod_dte<N>_<YYYYMM>）
+  python download/thetadl.py stock-eod SPY QQQ --start 2024-01-01
+  python download/thetadl.py events sellput/explore/theta_raw_refresh/_events.parquet --max-dte 21
+    （events 文件列：sym, entry, exit；每行一次请求，文件名 {sym}_{entry:%Y%m%d}.parquet；事件表由 download/earn.py 生成）
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import sys
+import tempfile
+import threading
+import time
+from contextlib import contextmanager
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import polars as pl
+
+from paths import ENV, THETA as CACHE, THETA_LEGACY
+
+HERE = Path(__file__).resolve().parent
+FIRST = date(2023, 6, 1)        # 免费档期权/股票历史起点
+# https://thetadata.net/docs/Articles/Data-And-Requests/Concurrent-Requests.html
+# FREE: 1 account-wide concurrent request; no artificial request-rate limit.
+DEFAULT_RPM = 0.0
+REQUEST_LOCK = Path(tempfile.gettempdir()) / 'thetadata-free-request.lock'
+_REQUEST_MUTEX = threading.Lock()
+_CLIENT_MUTEX = threading.Lock()
+_CLIENT = None
+
+
+def et_today() -> date:
+    return datetime.now(ZoneInfo("America/New_York")).date()
+
+
+def last_complete_day() -> date:
+    """ThetaData 按美东日期判断"未来"，当天 EOD 可能还没出 → 最多取到美东昨天。"""
+    return et_today() - timedelta(days=1)
+
+
+# ------------------------------------------------------------------ 限速与锁
+
+def _request_gap(rpm: float) -> float:
+    if not math.isfinite(rpm) or rpm < 0:
+        raise ValueError('rpm 必须是有限非负数；0 表示不主动限速')
+    return 60.0 / rpm if rpm else 0.0
+
+
+class RateLimiter:
+    """全局限速：相邻两次请求至少间隔 60/rpm 秒（线程安全）。"""
+
+    def __init__(self, rpm: float):
+        self.gap = _request_gap(rpm)
+        self.next = 0.0
+        self.lock = threading.Lock()
+
+    def acquire(self):
+        with self.lock:
+            now = time.monotonic()
+            if self.next > now:
+                time.sleep(self.next - now)
+            self.next = time.monotonic() + self.gap
+
+
+@contextmanager
+def _locked_file(path: Path, blocking=True):
+    # 不删除锁文件，避免 unlink/recreate 导致两个进程锁住不同的文件。
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('a+b') as f:
+        while True:
+            try:
+                f.seek(0)
+                if os.name == 'nt':
+                    import msvcrt
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except (BlockingIOError, PermissionError):
+                if not blocking:
+                    raise
+                time.sleep(0.05)
+        try:
+            yield f
+        finally:
+            f.seek(0)
+            if os.name == 'nt':
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(f, fcntl.LOCK_UN)
+
+
+@contextmanager
+def request_slot(rpm: float = DEFAULT_RPM):
+    # 本机协作入口共用一个槽，直到 SDK 完整消费响应流才释放。
+    # 禁止为掩盖首包延迟向服务端预投第二个请求：FREE 在途请求上限为 1；官方并发页的排队说明针对 Terminal REST。
+    gap = _request_gap(rpm)
+    with _REQUEST_MUTEX, _locked_file(REQUEST_LOCK) as f:
+        f.seek(0)
+        raw = f.read().strip()
+        next_start = float(raw) if raw else 0.0
+        delay = next_start - time.time()
+        if delay > 0:
+            time.sleep(delay)
+        f.seek(0)
+        f.truncate()
+        f.write(f'{time.time() + gap:.9f}\n'.encode())
+        f.flush()
+        yield
+
+
+class SingleSession:
+    """进程级 OS 锁，异常退出自动释放；文件保留，兼容旧版活跃 PID 检查。"""
+
+    def __init__(self, cache: Path = THETA_LEGACY):
+        self.path = cache / ".thetadl.lock"
+
+    def __enter__(self):
+        self._lock = _locked_file(self.path, blocking=False)
+        try:
+            self._file = self._lock.__enter__()
+        except (BlockingIOError, PermissionError):
+            raise SystemExit('另一个 thetadl 下载进程正在运行。') from None
+        self._file.seek(0)
+        raw = self._file.read().strip()
+        pid = int(raw) if raw.isdigit() else 0
+        if pid and pid != os.getpid() and _pid_alive(pid):
+            self._lock.__exit__(None, None, None)
+            raise SystemExit(f'另一个旧版下载进程正在运行（pid {pid}）。')
+        self._file.seek(0)
+        self._file.truncate()
+        self._file.write(str(os.getpid()).encode())
+        self._file.flush()
+        return self
+
+    def __exit__(self, *exc):
+        self._file.seek(0)
+        self._file.truncate()
+        self._file.write(b'\n')
+        self._file.flush()
+        self._lock.__exit__(*exc)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        import psutil
+        return psutil.pid_exists(pid)
+    except ImportError:
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+
+
+# ------------------------------------------------------------------ 错误分类
+
+def _kind(e: Exception) -> str:
+    """nodata / denied / large / transient / fatal"""
+    code = getattr(e, 'code', None)
+    code = code() if callable(code) else code
+    status = getattr(getattr(e, 'response', None), 'status_code', None)
+    s = f'{type(e).__name__} {code} {status} {e}'
+    if "NoData" in s or "No data found" in s or "NO_DATA" in s:
+        return "nodata"
+    if status in (401, 403) or any(k in s for k in ('PERMISSION_DENIED', 'UNAUTHENTICATED')) or 'subscription' in s.lower():
+        return "denied"
+    if "LARGE_REQUEST" in s or "too much data" in s.lower() or "too large" in s.lower():
+        return "large"
+    if any(k in s for k in ("UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "OS_LIMIT", "429",
+                            "DISCONNECTED", "INTERNAL", "Connection", "timed out", "Timeout")):
+        return "transient"
+    return "fatal"
+
+
+# ------------------------------------------------------------------ 端点
+
+def _slim_option(raw: pl.DataFrame) -> pl.DataFrame:
+    return raw.select(
+        pl.col("created").dt.date().alias("date"), pl.col("expiration").str.to_date(), "strike",
+        pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "close", "volume", "bid_size", "ask_size",
+    ).sort("date", "expiration", "right", "strike")
+
+
+def _slim_stock(raw: pl.DataFrame) -> pl.DataFrame:
+    return raw.select(pl.col("created").dt.date().alias("date"), "open", "high", "low", "close", "volume").sort("date")
+
+
+def fetch_option_eod(client, sym, a, b, p):
+    raw = client.option_history_eod(start_date=a, end_date=b, symbol=sym, expiration="*", right=p.get("right", "both"),
+                                    max_dte=p.get("max_dte"), strike_range=p.get("strike_range"))
+    return raw
+
+
+def fetch_put_eod(client, sym, a, b, p):
+    return fetch_option_eod(client, sym, a, b, {**p, "right": "put"})
+
+
+def fetch_stock_eod(client, sym, a, b, p):
+    return client.stock_history_eod(sym, a, b)
+
+
+ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod, "stock-eod": fetch_stock_eod,
+             "events": fetch_option_eod}
+MAX_DAYS = {"stock-eod": 365}      # 单次请求最多跨的日历天数（服务端限制；实测 stock EOD 365 天）
+# 默认切块：stock-eod 一年一请求（贴近 365 天上限）；期权按月，与 data.py、sellput/options.py 的缓存名兼容。
+DEFAULT_CHUNK = {"stock-eod": "year"}
+
+
+# ------------------------------------------------------------------ 任务
+
+# 研究视图只在读取时投影，绝不用于写入原始缓存。
+TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw: _slim_option(raw).drop('right'),
+              'stock-eod': _slim_stock, 'events': _slim_option}
+_OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
+                  'ask': pl.Float64, 'close': pl.Float64, 'volume': pl.Int64, 'bid_size': pl.Int64, 'ask_size': pl.Int64}
+SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SCHEMA.items() if k != 'right'},
+           'stock-eod': {'date': pl.Date, 'open': pl.Float64, 'high': pl.Float64, 'low': pl.Float64,
+                         'close': pl.Float64, 'volume': pl.Int64}}
+
+
+def research_view(raw, endpoint='option-eod'):
+    """按需生成研究列；支持 DataFrame/LazyFrame，不修改文件或输入。"""
+    view = TRANSFORMS[endpoint](raw)
+    return view.cast(SCHEMAS['option-eod' if endpoint == 'events' else endpoint])
+
+
+def read_eod(path: Path, endpoint='option-eod') -> pl.DataFrame:
+    return research_view(pl.read_parquet(path), endpoint)
+
+
+def scan_eod(path, endpoint='option-eod') -> pl.LazyFrame:
+    return research_view(pl.scan_parquet(path), endpoint)
+
+
+def _is_raw(path: Path) -> bool:
+    try:
+        return 'created' in pl.read_parquet_schema(path)
+    except (OSError, pl.exceptions.PolarsError):
+        return False
+
+
+def _atomic_parquet(df: pl.DataFrame, path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.tmp')
+    try:
+        df.write_parquet(tmp)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _atomic_json(data: dict, path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.json.tmp')
+    try:
+        tmp.write_text(json.dumps(data, sort_keys=True), encoding='utf-8')
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _norm(params: dict) -> dict:
+    """任务身份只看影响数据的参数：None 与 right=both 是默认值，各入口写法不同但数据相同。"""
+    return {k: v for k, v in sorted(params.items()) if v is not None and not (k == 'right' and v == 'both')}
+
+
+@dataclass
+class Job:
+    endpoint: str
+    sym: str
+    a: date
+    b: date
+    path: Path                     # 目标 parquet（整块）
+    params: dict = field(default_factory=dict)
+    partial: bool = False          # 区间还没走完：存 _partial，下次从水位后补齐
+
+    @property
+    def out(self) -> Path:
+        return self.path.with_name(self.path.stem + "_partial.parquet") if self.partial else self.path
+
+    @property
+    def nodata(self) -> Path:
+        return self.path.with_suffix(".nodata")
+
+    @property
+    def progress(self) -> Path:
+        return self.path.with_suffix('.progress.json')
+
+    def identity(self):
+        return {'storage': 'sdk-raw-v1', 'endpoint': self.endpoint, 'sym': self.sym,
+                'start': self.a.isoformat(), 'params': _norm(self.params)}
+
+    @property
+    def partdir(self) -> Path:
+        key = hashlib.sha256(json.dumps(self.identity(), sort_keys=True).encode()).hexdigest()[:16]
+        return self.path.with_suffix('.parts') / key
+
+    @property
+    def partial_path(self) -> Path:
+        return self.path.with_name(self.path.stem + '_partial.parquet')
+
+    def coverage(self):
+        try:
+            state = json.loads(self.progress.read_text(encoding='utf-8'))
+            through = date.fromisoformat(state['through'])
+            recorded = {**state['identity'], 'params': _norm(state['identity']['params'])}
+            if recorded != self.identity() or not self.a <= through <= self.b:
+                return None
+            if state['rows']:
+                if not _is_raw(self.partial_path):
+                    return None
+                rows = pl.scan_parquet(self.partial_path).select(pl.len()).collect().item()
+                if rows != state['rows']:
+                    return None
+            return state
+        except (OSError, ValueError, KeyError, TypeError, pl.exceptions.PolarsError):
+            return None
+
+    def done(self) -> bool:
+        """已缓存：文件存在且不是残缺的（旧下载器非原子写入，崩溃时会留下 0 字节文件）。"""
+        if not self.partial:
+            if self.nodata.exists():
+                return True
+            return _is_raw(self.path)
+        state = self.coverage()
+        return bool(state and state['through'] == self.b.isoformat())
+
+
+def _chunks(start: date, end: date, chunk: str):
+    """把 [start, end] 按自然 月/季/年/周 切块（块的名义区间，截到 end）。"""
+    if chunk == "day":
+        d = start
+        while d <= end:
+            yield d, d
+            d += timedelta(days=1)
+        return
+    if chunk == "week":
+        d = start - timedelta(days=start.weekday())
+        while d <= end:
+            yield max(d, start), min(d + timedelta(days=6), end)
+            d += timedelta(days=7)
+        return
+    step = {"month": 1, "quarter": 3, "year": 12}[chunk]
+    m = date(start.year, (start.month - 1) // step * step + 1, 1) if step > 1 else date(start.year, start.month, 1)
+    while m <= end:
+        mm = m.month - 1 + step
+        nxt = date(m.year + mm // 12, mm % 12 + 1, 1)
+        yield max(m, start), min(nxt - timedelta(days=1), end)
+        m = nxt
+
+
+def _tag(a: date, b: date, chunk: str, whole: bool) -> str:
+    """整月块（含"被今天截断、之后会补齐"的当月块）用 YYYYMM，与 data.py 的缓存名兼容；其余写明区间。"""
+    return f"{a:%Y%m}" if chunk == "month" and a.day == 1 and whole else f"{a:%Y%m%d}_{b:%Y%m%d}"
+
+
+def plan_series(endpoint, syms, start, end, chunk, params, cache: Path) -> list[Job]:
+    """option-eod / stock-eod：每个标的按块生成任务。option-eod 按月的文件名与 data.py 缓存兼容。"""
+    today_cut = last_complete_day()
+    end = min(end, today_cut)
+    jobs = []
+    for sym in syms:
+        for a, b in _chunks(max(start, FIRST), end, chunk):
+            nominal_end = _chunk_end(a, chunk)
+            partial = b < nominal_end and b >= today_cut      # 被"今天"截断：存 _partial，下次补齐
+            whole = b == nominal_end or partial               # 被 --end 截断的块不是整块，文件名写明区间
+            if endpoint == "option-eod":
+                sr = f"_sr{params['strike_range']}" if params.get("strike_range") else ""
+                rt = "" if params.get("right", "both") == "both" else f"_{params['right']}"
+                name = f"{sym}_eod{sr}{rt}_dte{params.get('max_dte')}_{_tag(a, b, chunk, whole)}.parquet"
+            elif endpoint == "put-eod":
+                name = f"{sym}_put_eod_dte{params.get('max_dte')}_{_tag(a, b, chunk, whole)}.parquet"
+            else:
+                # 当年水位变化不能改变文件身份，否则每天都从年初重下。
+                name = f"{sym}_stock_eod_{_tag(a, nominal_end if partial else b, chunk, whole)}.parquet"
+            jobs.append(Job(endpoint, sym, a, b, cache / sym / name, params, partial=partial))
+    return jobs
+
+
+def _chunk_end(a: date, chunk: str) -> date:
+    for _, b in _chunks(a, a + timedelta(days=400), chunk):
+        return b
+
+
+def _chunk_start(d: date, chunk: str) -> date:
+    if chunk == "day":
+        return d
+    if chunk == "week":
+        return d - timedelta(days=d.weekday())
+    step = {"month": 1, "quarter": 3, "year": 12}[chunk]
+    return date(d.year, (d.month - 1) // step * step + 1, 1)
+
+
+def plan_events(file: Path, params, out: Path) -> list[Job]:
+    if not file.exists():
+        raise SystemExit(f"事件文件不存在：{file}（财报事件可用 download/earn.py 生成）")
+    ev = pl.read_parquet(file) if file.suffix == ".parquet" else pl.read_csv(file, try_parse_dates=True)
+    ev = ev.filter(pl.col("exit") <= last_complete_day())
+    return [Job("events", r["sym"], r["entry"], r["exit"], out / f"{r['sym']}_{r['entry']:%Y%m%d}.parquet", params)
+            for r in ev.iter_rows(named=True)]
+
+
+# ------------------------------------------------------------------ 读取时复用原始超集（不落盘）
+# 同一标的目录里已有原始超集时，读取侧按需筛选行并生成研究视图，不写目标块：
+#   max_dte 大的 ⊇ 小的（服务端按 (expiration - date) 天数 ≤ max_dte 过滤，含等号），call+put ⊇ 单边，
+#   覆盖目标区间的块 ⊇ 其中任意日期段（年文件、按调用区间命名的旧文件都算）。strike_range 依赖每日 ATM，不参与推导。
+# 2026-09-30 对照 138 个月的真实下载：dte50→put dte45 113 个月、put dte45→dte16 25 个月全部逐值相等。
+
+_RIGHTS = {'both': frozenset('CP'), 'put': frozenset('P'), 'call': frozenset('C')}
+_SORT = {'option-eod': ['date', 'expiration', 'right', 'strike'], 'put-eod': ['date', 'expiration', 'strike'],
+         'stock-eod': ['date']}
+
+
+def _tag_span(tag: str) -> tuple[date, date]:
+    if len(tag) == 6:
+        a = date(int(tag[:4]), int(tag[4:]), 1)
+        return a, _chunk_end(a, 'month')
+    return datetime.strptime(tag[:8], '%Y%m%d').date(), datetime.strptime(tag[9:], '%Y%m%d').date()
+
+
+def _parse_name(sym: str, stem: str):
+    """文件名 → (端点, 参数, 区间, 是否 _partial)；不是本下载器的命名返回 None。命名规则见 plan_series。"""
+    tag = r'(?P<tag>\d{6}|\d{8}_\d{8})(?P<partial>_partial)?'
+    s = re.escape(sym)
+    for endpoint, pattern in (('stock-eod', rf'{s}_stock_eod_{tag}'),
+                              ('put-eod', rf'{s}_put_eod_dte(?P<dte>\d+|None)_{tag}'),
+                              ('option-eod', rf'{s}_eod(?:_sr(?P<sr>\d+))?(?:_(?P<right>call|put))?_dte(?P<dte>\d+|None)_{tag}')):
+        m = re.fullmatch(pattern, stem)
+        if m:
+            break
+    else:
+        return None
+    g = m.groupdict()
+    params = {}
+    if endpoint != 'stock-eod':
+        params['max_dte'] = None if g['dte'] == 'None' else int(g['dte'])
+    if endpoint == 'option-eod':
+        params.update(right=g['right'] or 'both', strike_range=int(g['sr']) if g['sr'] else None)
+    return endpoint, params, _tag_span(g['tag']), bool(g['partial'])
+
+
+def _rights(endpoint: str, params: dict) -> frozenset:
+    return frozenset('P') if endpoint == 'put-eod' else _RIGHTS[params.get('right') or 'both']
+
+
+def _superset(endpoint: str, params: dict, job: Job) -> bool:
+    if endpoint == job.endpoint and _norm(params) == _norm(job.params):
+        return True
+    if job.endpoint == 'stock-eod' or endpoint == 'stock-eod':
+        return job.endpoint == endpoint
+    if job.endpoint not in ('option-eod', 'put-eod') or params.get('strike_range') or job.params.get('strike_range'):
+        return False
+    want, have = job.params.get('max_dte'), params.get('max_dte')
+    return _rights(job.endpoint, job.params) <= _rights(endpoint, params) and (
+        have is None or (want is not None and want <= have))
+
+
+def _sources(job: Job) -> list[tuple[date, date, Path | None]]:
+    """同目录里能推出 job 的已完成数据段：(起, 止, parquet 路径；None 表示该段确认无数据)。"""
+    out = []
+    folder = job.path.parent
+    if job.endpoint not in _SORT or not folder.is_dir():
+        return out
+    for p in folder.iterdir():
+        if p.suffix not in ('.parquet', '.nodata'):
+            continue
+        parsed = _parse_name(job.sym, p.stem)
+        if not parsed or not _superset(parsed[0], parsed[1], job):
+            continue
+        endpoint, params, (a, b), partial = parsed
+        if p.suffix == '.nodata':
+            if not partial:
+                out.append((a, b, None))
+        elif not partial and _is_raw(p):
+            out.append((a, b, p))
+        elif partial:
+            # _partial 只信水位以内的日期；水位文件记录的身份必须与文件名推出的参数一致。
+            source = Job(endpoint, job.sym, a, date.max, p.with_name(p.stem[:-len('_partial')] + '.parquet'), params, True)
+            state = source.coverage()
+            if state:
+                out.append((a, date.fromisoformat(state['through']), p if state['rows'] else None))
+    return out
+
+
+def _cover(sources, a: date, b: date):
+    """从 a 起贪心拼接数据段，返回 (连续覆盖到的最后一天, [(本段负责的起, 止, 路径)])。
+    各段只负责互不重叠的日期，源文件彼此重叠也不会重复取行。周末没有 EOD，空隙只含周末时直接跨过。"""
+    cursor, used = a, []
+    while cursor <= b:
+        best = max((s for s in sources if s[0] <= cursor <= s[1]), key=lambda s: s[1], default=None)
+        if best is None:
+            nxt = min((s[0] for s in sources if s[0] > cursor), default=None)
+            if nxt is None or not _weekend_only(cursor, min(nxt, b + timedelta(days=1)) - timedelta(days=1)):
+                break
+            cursor = nxt
+            continue
+        used.append((cursor, min(best[1], b), best[2]))
+        cursor = best[1] + timedelta(days=1)
+    return min(cursor - timedelta(days=1), b), used
+
+
+def _weekend_only(a: date, b: date) -> bool:
+    return a <= b and (b - a).days < 7 and all((a + timedelta(days=i)).weekday() >= 5 for i in range((b - a).days + 1))
+
+
+def _subset(job: Job, used, raw: bool = False) -> pl.DataFrame | None:
+    """原始响应只读；所有过滤/投影仅用于本次返回值。"""
+    frames = []
+    for lo, hi, path in used:
+        if path is None:
+            continue
+        df = pl.read_parquet(path).filter(pl.col('created').dt.date().is_between(lo, hi))
+        if job.endpoint != 'stock-eod':
+            if job.params.get('max_dte') is not None:
+                df = df.filter((pl.col('expiration').str.to_date() - pl.col('created').dt.date()).dt.total_days()
+                               <= job.params['max_dte'])
+            df = df.filter(pl.col('right').str.slice(0, 1).is_in(sorted(_rights(job.endpoint, job.params))))
+        frames.append(df if raw else research_view(df, job.endpoint))
+    if not frames:
+        return None
+    df = pl.concat(frames)
+    return df if raw else df.sort(_SORT[job.endpoint])
+
+
+def derivable(job: Job) -> date | None:
+    """只判断不写文件：本地超集能从块起点连续覆盖到哪天；没有可用来源返回 None。供 --plan 预告。"""
+    try:
+        sources = _sources(job)
+        through = _cover(sources, job.a, job.b)[0] if sources else None
+    except (OSError, pl.exceptions.PolarsError):
+        return None
+    return through if through is not None and through >= job.a else None
+
+
+def derive(job: Job, log=None) -> int | None:
+    """旧入口保留为无操作：禁止把读取视图写入原始数据目录。"""
+    return None
+
+
+def _store(job: Job, df: pl.DataFrame | None, through: date):
+    """整块写 parquet 或 .nodata；_partial 写数据与水位（through 之前的日期都已确认）。"""
+    job.path.parent.mkdir(parents=True, exist_ok=True)
+    rows = 0 if df is None else df.height
+    if rows:
+        _atomic_parquet(df, job.out)
+        job.nodata.unlink(missing_ok=True)
+    elif not job.partial:
+        job.nodata.touch()
+    if job.partial:
+        if not rows:
+            job.partial_path.unlink(missing_ok=True)
+        _atomic_json({'identity': job.identity(), 'through': through.isoformat(), 'rows': rows}, job.progress)
+    else:
+        job.partial_path.unlink(missing_ok=True)
+        job.progress.unlink(missing_ok=True)
+    return rows
+
+
+# ------------------------------------------------------------------ 执行
+
+class Downloader:
+    def __init__(self, client, rpm: float = DEFAULT_RPM, retries: int = 4, log=print, derive: bool = False):
+        _request_gap(rpm)  # 校验在任何网络调用前执行。
+        if retries < 0:
+            raise ValueError('retries 不能为负数')
+        self.client, self.rpm, self.retries, self.log = client, rpm, retries, log
+        self.limits = {}
+        self.requests = self.retried = self.resumed_parts = self.derived = self.skipped = 0
+        self.timings = dict(wait_seconds=0.0, request_seconds=0.0, transform_seconds=0.0, write_seconds=0.0)
+        self._timing_lock = threading.Lock()
+
+    @contextmanager
+    def _measure(self, stage):
+        started = time.monotonic()
+        try:
+            yield
+        finally:
+            with self._timing_lock:
+                self.timings[stage] += time.monotonic() - started
+
+    def _call(self, job: Job, a: date, b: date, checkpoint=False) -> pl.DataFrame | None:
+        part = job.partdir / f'{a:%Y%m%d}_{b:%Y%m%d}.parquet'
+        if checkpoint:
+            if part.with_suffix('.nodata').exists():
+                self.resumed_parts += 1
+                return None
+            if part.exists():
+                try:
+                    df = pl.read_parquet(part)
+                    self.resumed_parts += 1
+                    return df
+                except (OSError, pl.exceptions.PolarsError):
+                    pass
+        key = (job.endpoint, job.sym, json.dumps(job.params, sort_keys=True))
+        limit = self.limits.get(key, MAX_DAYS.get(job.endpoint))
+        if limit and (b - a).days >= limit:
+            frames = []
+            start = a
+            while start <= b:
+                end = min(b, start + timedelta(days=limit - 1))
+                df = self._call(job, start, end, checkpoint=True)
+                if df is not None and not df.is_empty():
+                    frames.append(df)
+                start = end + timedelta(days=1)
+            return pl.concat(frames) if frames else None
+        # 区间只含周末（常见于周一前补水位）：EOD 只在交易日生成，不发请求。
+        attempts = 0 if _weekend_only(a, b) else self.retries + 1
+        if not attempts:
+            self.skipped += 1
+            df = None
+        for attempt in range(attempts):
+            try:
+                queued = time.monotonic()
+                with request_slot(self.rpm):
+                    self.timings['wait_seconds'] += time.monotonic() - queued
+                    self.requests += 1
+                    with self._measure('request_seconds'):
+                        raw = ENDPOINTS[job.endpoint](self.client, job.sym, a, b, job.params)
+                # 原始 SDK 响应：不选列、不改类型、不排序、不去重。
+                df = raw if not raw.is_empty() else None
+                break
+            except Exception as e:  # noqa: BLE001
+                kind = _kind(e)
+                if kind == 'nodata':
+                    df = None
+                    break
+                if kind == 'large' and a < b:
+                    mid = a + (b - a) // 2
+                    self.limits[key] = (mid - a).days + 1
+                    self.log(f'  split {job.sym} {a}..{b}')
+                    frames = [self._call(job, a, mid, True), self._call(job, mid + timedelta(days=1), b, True)]
+                    frames = [p for p in frames if p is not None and not p.is_empty()]
+                    return pl.concat(frames) if frames else None
+                if kind == 'transient' and attempt < self.retries:
+                    delay = min(60, 5 * 2 ** attempt)
+                    response = getattr(e, 'response', None)
+                    retry_after = getattr(response, 'headers', {}).get('Retry-After')
+                    if retry_after:
+                        try:
+                            delay = max(delay, float(retry_after))
+                        except ValueError:
+                            from email.utils import parsedate_to_datetime
+                            try:
+                                delay = max(delay, parsedate_to_datetime(retry_after).timestamp() - time.time())
+                            except (TypeError, ValueError, OverflowError):
+                                pass
+                    self.retried += 1
+                    self.log(f'  retry {job.sym} {a}..{b} in {delay}s: {str(e)[:100]}')
+                    time.sleep(delay)
+                    continue
+                raise
+        if checkpoint:
+            if df is None:
+                part.parent.mkdir(parents=True, exist_ok=True)
+                part.with_suffix('.nodata').touch()
+            else:
+                _atomic_parquet(df, part)
+        return df
+
+    def _prepare(self, job):
+        start, frames = job.a, []
+        state = job.coverage()
+        if state:
+            through = date.fromisoformat(state['through'])
+            if state['rows']:
+                frames.append(pl.read_parquet(job.partial_path))
+            start = through + timedelta(days=1)
+        if start <= job.b:
+            df = self._call(job, start, job.b)
+            if df is not None and not df.is_empty():
+                frames.append(df)
+        if not frames:
+            return None
+        return pl.concat(frames)    # 类型改变必须报错，不能静默重写供应商类型
+
+    def _finish(self, job, df, t0):
+        with self._measure('write_seconds'):
+            return self._save(job, df, t0)
+
+    def _save(self, job, df, t0):
+        rows = _store(job, df, job.b)
+        # 只清理本任务的成功分片；失败时保留用于下次恢复。
+        if job.partdir.exists():
+            for p in job.partdir.iterdir():
+                if p.suffix in ('.parquet', '.nodata'):
+                    p.unlink()
+            job.partdir.rmdir()
+            try:
+                job.partdir.parent.rmdir()
+            except OSError:
+                pass
+        return job, rows, time.monotonic() - t0
+
+    def run_job(self, job: Job) -> tuple[Job, int, float]:
+        t0 = time.monotonic()
+        return self._finish(job, self._prepare(job), t0)
+
+    def run(self, jobs: list[Job], workers: int = 2) -> dict:
+        if not isinstance(workers, int) or workers < 1:
+            raise ValueError('workers 必须至少为 1；它只控制本地写盘流水线')
+        unique = {}
+        for job in jobs:
+            key = job.out.resolve()
+            if key in unique and job != unique[key]:
+                raise ValueError(f'冲突的任务输出路径：{key}')
+            unique[key] = job
+        todo = [j for j in unique.values() if not j.done()]
+        stats = {'ok': 0, 'rows': 0, 'fail': [], 'cached': len(unique) - len(todo), 'stopped': 0}
+        self.log(f'{len(unique)} 块，已缓存 {stats["cached"]}，待下 {len(todo)}（网络并发=1，流水线={workers}）')
+        t0 = time.monotonic()
+        before = self.requests, self.retried, self.resumed_parts, self.derived, self.skipped
+        timing_before = self.timings.copy()
+        def failure(job, error):
+            stats['fail'].append((job.sym, job.a, job.b, f'{type(error).__name__} {str(error)[:200]}'))
+            self.log(f'FAIL {job.sym} {job.a}..{job.b} {_kind(error)}: {str(error)[:160]}')
+        def collect(pending, all_done=False):
+            finished = list(pending) if all_done else wait(pending, return_when=FIRST_COMPLETED).done
+            for future in finished:
+                job = pending.pop(future)
+                try:
+                    _, rows, seconds = future.result()
+                    stats['ok'] += 1
+                    stats['rows'] += rows
+                    count = stats['ok'] + len(stats['fail'])
+                    self.log(f'[{count}/{len(todo)}] {job.sym} {job.a}..{job.b} rows={rows} {seconds:.1f}s')
+                except Exception as error:
+                    failure(job, error)
+        # 主线程是唯一网络生产者；仅本地写盘交给后台。缓存结果数也有上限。
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix='theta-write') as pool:
+            pending = {}
+            for i, job in enumerate(todo):
+                while len(pending) >= workers:
+                    collect(pending)
+                try:
+                    started = time.monotonic()
+                    df = self._prepare(job)
+                    pending[pool.submit(self._finish, job, df, started)] = job
+                except Exception as error:
+                    failure(job, error)
+                    if _kind(error) == 'denied':
+                        stats['stopped'] = len(todo) - i - 1
+                        break
+            collect(pending, all_done=True)
+        stats.update(requests=self.requests - before[0], retries=self.retried - before[1],
+                     resumed_parts=self.resumed_parts - before[2], derived=self.derived - before[3],
+                     skipped=self.skipped - before[4], seconds=time.monotonic() - t0)
+        stats.update({stage: elapsed - timing_before[stage] for stage, elapsed in self.timings.items()})
+        self.log(f'完成 {stats["ok"]} 块 {stats["rows"]} 行，失败 {len(stats["fail"])}，请求 {stats["requests"]} 次，'
+                 f'本地推导 {stats["derived"]} 块，免请求周末段 {stats["skipped"]} 个，{stats["seconds"]:.1f}s')
+        if stats['requests']:
+            self.log(f'阶段耗时：等待 {stats["wait_seconds"]:.2f}s，SDK 请求 {stats["request_seconds"]:.2f}s，'
+                     f'本地整理 {stats["transform_seconds"]:.2f}s，写盘 {stats["write_seconds"]:.2f}s（阶段可能重叠）')
+        return stats
+
+
+def make_client():
+    global _CLIENT
+    with _CLIENT_MUTEX:
+        if _CLIENT is None:
+            from thetadata import ThetaClient
+            _CLIENT = ThetaClient(dotenv_path=ENV, dataframe_type='polars')
+        return _CLIENT
+
+
+def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | None = None, chunk: str | None = None,
+               cache: Path = CACHE, client=None, log=None, derive_local: bool = True,
+               download: bool = True, raw: bool = False) -> pl.DataFrame:
+    """读原始缓存，按需生成内存视图；download=False 严格离线，raw=True 保留供应商列。
+    原始超集只在内存复用，不写目标子集。缺失数据下载失败即报错，不回退旧 slim 数据。"""
+    params = params or {}
+    chunk = chunk or DEFAULT_CHUNK.get(endpoint, "month")
+    start, end = max(start, FIRST), min(end, last_complete_day())
+    empty = lambda: pl.DataFrame() if raw else pl.DataFrame(schema=SCHEMAS[endpoint])
+    if start > end:
+        return empty()
+    jobs = plan_series(endpoint, [sym], max(FIRST, _chunk_start(start, chunk)),
+                       _chunk_end(end, chunk), chunk, params, cache)
+    frames = []
+    for job in jobs:
+        lo, hi = max(start, job.a), min(end, job.b)
+        sources = _sources(job)
+        if not derive_local:
+            sources = [s for s in sources if s[2] in (job.path, job.partial_path, None)]
+        through, used = _cover(sources, lo, hi)
+        if through < hi:
+            if not download:
+                raise FileNotFoundError(f'原始缓存未覆盖 {sym} {lo}..{hi}；请运行 download/thetadl.py')
+            with SingleSession():
+                stats = Downloader(client or make_client(), log=log or (lambda _: None)).run([job])
+            if stats['fail'] or stats['stopped']:
+                raise RuntimeError(f"ThetaData 下载失败：{stats['fail']}")
+            through, used = _cover(_sources(job), lo, hi)
+            if through < hi:
+                raise RuntimeError(f'ThetaData 原始缓存仍缺失 {sym} {lo}..{hi}')
+        df = _subset(job, used, raw=raw)
+        if df is not None:
+            frames.append(df)
+    return pl.concat(frames) if frames else empty()
+
+
+def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cache: Path = CACHE):
+    """探索用只读入口：读取已有覆盖（允许历史缺口），不联网、不写原始子集。"""
+    job = Job(endpoint, sym, start or FIRST, end or last_complete_day(), cache / sym / '_read.parquet', params or {})
+    sources = _sources(job)
+    if not sources:
+        raise FileNotFoundError(f'no raw cache for {sym}: {params}')
+    # 将可用覆盖并集拆成连续段；同一日期只从一个原始来源读取。
+    used, cursor = [], job.a
+    for a, b, _ in sorted(sources, key=lambda s: s[:2]):
+        if b < cursor or a > job.b:
+            continue
+        through, segment = _cover(sources, max(cursor, a), min(job.b, b))
+        used.extend(segment)
+        cursor = through + timedelta(days=1)
+    df = _subset(job, used)
+    return df if df is not None else pl.DataFrame(schema=SCHEMAS[endpoint])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("endpoint", choices=sorted(ENDPOINTS))
+    ap.add_argument("targets", nargs="+", help="标的列表，期权可写 SYM:DTE 单独指定 max_dte；events 模式为事件文件路径")
+    ap.add_argument("--start", type=date.fromisoformat, default=FIRST)
+    ap.add_argument("--end", type=date.fromisoformat, default=None)
+    ap.add_argument("--chunk", default=None, choices=["day", "week", "month", "quarter", "year"],
+                    help="默认 stock-eod 按年、option-eod 按月")
+    ap.add_argument("--max-dte", type=int, default=None)
+    ap.add_argument("--strike-range", type=int, default=None, help="只要 ATM 附近 N 个行权价（服务端过滤）")
+    ap.add_argument("--right", default="both", choices=["both", "call", "put"])
+    ap.add_argument('--workers', type=int, default=2, help='在途结果上限，默认 2；网络并发始终为 1')
+    ap.add_argument('--rpm', type=float, default=DEFAULT_RPM, help='默认 0，不主动节流；可设置每分钟请求上限')
+    ap.add_argument('--retries', type=int, default=4, help='每个分片的瞬时错误重试次数')
+    ap.add_argument("--cache", type=Path, default=CACHE)
+    ap.add_argument("--out", type=Path, default=None, help="events 模式输出目录")
+    ap.add_argument("--plan", action="store_true", help="只列出要下的块，不联网")
+    ap.add_argument("--no-derive", action="store_true", help="兼容旧命令；原始下载始终禁止派生落盘")
+    a = ap.parse_args(argv)
+    if a.workers < 1 or a.retries < 0 or not math.isfinite(a.rpm) or a.rpm < 0:
+        ap.error('workers >= 1、retries >= 0、rpm 必须是有限非负数')
+    if a.max_dte is not None and a.max_dte <= 0:
+        ap.error('max-dte 必须大于 0（SDK 将 0 解释为不限制）')
+    if a.strike_range is not None and a.strike_range <= 0:
+        ap.error('strike-range 必须大于 0')
+    if a.end is not None and a.start > a.end:
+        ap.error('start 不能晚于 end')
+    if a.endpoint == 'events' and len(a.targets) != 1:
+        ap.error('events 只接受一个事件文件')
+    if a.endpoint == 'put-eod' and (a.strike_range is not None or a.right != 'both'):
+        ap.error('put-eod 不接受 --strike-range / --right（文件名不区分）')
+    chunk = a.chunk or DEFAULT_CHUNK.get(a.endpoint, "month")
+    params = {"max_dte": a.max_dte, "strike_range": a.strike_range, "right": a.right}
+    if a.endpoint == 'put-eod':
+        params = {"max_dte": a.max_dte}     # 与 sellput/options.py 的任务身份一致，水位可以互认
+    if a.endpoint == "events":
+        jobs = plan_events(Path(a.targets[0]), params, a.out or a.cache / "earn")
+    else:
+        jobs = []
+        for target in a.targets:
+            sym, _, dte = target.partition(':')
+            p = dict(params)
+            if dte:
+                if a.endpoint not in ('option-eod', 'put-eod') or not dte.isdigit() or int(dte) <= 0:
+                    ap.error(f'{target}：只有期权端点可写 SYM:DTE，且 DTE 为正整数')
+                p['max_dte'] = int(dte)
+            if a.endpoint == 'put-eod' and p['max_dte'] is None:
+                ap.error(f'{target}：put-eod 必须给 --max-dte 或写成 SYM:DTE')
+            jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), chunk, p, a.cache)
+    todo = [j for j in jobs if not j.done()]
+    if a.plan:
+        pacing = f'{a.rpm:g} RPM' if a.rpm else '不主动节流'
+        print(f'{len(jobs)} 块，已缓存 {len(jobs) - len(todo)}，待下载原始数据 {len(todo)}；'
+              f'网络并发=1，{pacing}，流水线={a.workers}')
+        for j in todo[:20]:
+            print(f"  {j.sym} {j.a}..{j.b} -> {j.out.relative_to(a.cache) if j.out.is_relative_to(a.cache) else j.out}")
+        if len(todo) > 20:
+            print(f"  ... 另 {len(todo) - 20} 块")
+        return 0
+    if not todo:
+        print('所有请求区间均已缓存；未创建网络客户端。')
+        return 0
+    log = lambda s: print(s, flush=True)
+    with SingleSession():
+        stats = Downloader(make_client(), rpm=a.rpm, retries=a.retries, log=log).run(jobs, a.workers)
+    return 1 if stats["fail"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

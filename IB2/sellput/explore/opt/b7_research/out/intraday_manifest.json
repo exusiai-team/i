@@ -1,0 +1,39 @@
+{
+  "B4": {
+    "filled_trades": 963,
+    "contracts_open_days": 1672,
+    "contract_days_in_life": 4214,
+    "by_symbol": {
+      "SPY": 556,
+      "IWM": 1116
+    },
+    "tp_exit_trades": 172
+  },
+  "B4X": {
+    "filled_trades": 981,
+    "contracts_open_days": 1708,
+    "contract_days_in_life": 4292,
+    "by_symbol": {
+      "SPY": 592,
+      "IWM": 1116
+    },
+    "tp_exit_trades": 175
+  },
+  "local_intraday_files": [
+    "IB2\\data\\ib\\SOXL_1m_20260801_20260901.parquet"
+  ],
+  "needed_fields": [
+    "contract id (sym, exp, strike, right)",
+    "quote timestamp + timezone",
+    "bid, ask, bid size, ask size",
+    "synchronised underlying price",
+    "VIX / VIX3M at that time",
+    "staleness flag"
+  ],
+  "time_points_et": [
+    "15:30",
+    "15:50",
+    "15:55"
+  ],
+  "status": "BLOCKED: 无 IWM/SPY 期权盘中报价；未用股票分钟K、SPX 盘口或合成期权替代"
+}

@@ -1,0 +1,70 @@
+"""逐笔路径面板：每个标的、每个开仓日、每个 (h, Δ, 宽度) 一笔价差，选腿与 strategy.py / plan.py 相同（opt/g01_paths.one）。
+
+一笔记录开仓到到期前每个收盘的盯市 m、平仓滑点 h、短腿 |Δ| / IV / 远期，到期按结算价内在价值（与 opt/g01 同口径），
+所以任意 slip、止盈规则都能离线重放。输出 out/panel_<SYM>.pkl。
+用法：python panel.py SYM [SYM ...]
+"""
+from __future__ import annotations
+
+import pickle
+import sys
+import time
+from multiprocessing import Pool
+
+import polars as pl
+
+import common as C
+from books import FEE, Book, COLS, enriched, safe_workers, settle_prices
+from g01_paths import one
+from strategy import normal_gap
+
+_B = None
+
+
+def book(sym: str, max_dte: int) -> Book:
+    """books.book，但只留 NYSE 交易日（^GSPC 有收盘的日子）：SPXW 等原始 EOD 在休市日也有一行陈旧盘口，
+    会把"之后第 h 个交易日"算错（例：周五 → 休市的周一算 h = 1）。"""
+    days = C.yf_daily("^GSPC")["date"]
+    q = enriched(sym, max_dte, columns=COLS).filter(pl.col("date").is_in(days.implode()))
+    return Book(q, settle_prices(sym), fee=FEE.get(sym, 0.65), slip=0.5)
+
+
+def _init(sym):
+    global _B
+    _B = book(sym, C.UNIVERSE[sym][0])
+
+
+def run_dates(args):
+    sym, ts = args
+    out = []
+    for t in ts:
+        wd = t.weekday()
+        for H in C.H_BY_WD[wd]:
+            for dl in C.DELTAS:
+                for w in C.WIDTHS:
+                    x = one(_B, t, {"h": H, "max_gap": normal_gap(wd, H), "put": (dl, w)})
+                    if x is not None:
+                        x.update(sym=sym, wd=wd, H=H, delta=dl, width=w)
+                        out.append(x)
+    return out
+
+
+def build(sym: str):
+    max_dte, start = C.UNIVERSE[sym]
+    b = book(sym, max_dte)          # 主进程先建好 opt/_enriched/<SYM>_dte<N>.parquet，worker 直接读
+    dates = [t for t in b.dates if (start is None or t >= start) and t <= C.END]
+    del b
+    w = safe_workers(2.0, cap=8)
+    chunks = [(sym, dates[k::w * 4]) for k in range(w * 4)]
+    t0, rows = time.time(), []
+    with Pool(w, initializer=_init, initargs=(sym,)) as pool:
+        for r in pool.imap_unordered(run_dates, chunks):
+            rows += r
+    C.OUT.mkdir(exist_ok=True)
+    (C.OUT / f"panel_{sym}.pkl").write_bytes(pickle.dumps(rows))
+    print(f"{sym}: {len(dates)} 个开仓日，{len(rows)} 笔，workers={w}，{time.time() - t0:.0f}s", flush=True)
+
+
+if __name__ == "__main__":
+    for s in sys.argv[1:]:
+        build(s)

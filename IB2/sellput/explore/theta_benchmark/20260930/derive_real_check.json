@@ -1,0 +1,46 @@
+{
+  "QQQ QQQ_eod_dte50_* -> put dte45": {
+    "months_equal": 35,
+    "derived": 35,
+    "seconds": 0.7
+  },
+  "SPY SPY_eod_dte50_* -> put dte45": {
+    "months_equal": 39,
+    "derived": 39,
+    "seconds": 0.77
+  },
+  "IWM IWM_eod_dte50_* -> put dte45": {
+    "months_equal": 39,
+    "derived": 39,
+    "seconds": 0.55
+  },
+  "SOXL SOXL_put_eod_dte45_* -> put dte16": {
+    "months_equal": 13,
+    "derived": 13,
+    "seconds": 0.11
+  },
+  "QQQ QQQ_put_eod_dte45_* -> put dte16": {
+    "months_equal": 12,
+    "derived": 12,
+    "seconds": 0.19
+  },
+  "QQQ stock year files derived from old range files == fresh download": {
+    "QQQ_stock_eod_20230601_20231231.parquet": 147,
+    "QQQ_stock_eod_20240101_20241231.parquet": 252,
+    "QQQ_stock_eod_20250101_20251231.parquet": 250
+  },
+  "QQQ put dte45 download vs derive": {
+    "202501": {
+      "download_seconds": 23.96,
+      "requests": 1,
+      "derive_seconds": 0.013,
+      "rows": 33681
+    },
+    "202503": {
+      "download_seconds": 27.14,
+      "requests": 1,
+      "derive_seconds": 0.015,
+      "rows": 45027
+    }
+  }
+}

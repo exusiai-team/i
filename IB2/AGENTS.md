@@ -1,0 +1,122 @@
+## Tool rules (trigger → do → don't)
+
+### Waiting for long-running jobs
+- If a job may take more than ~30s, run it in the background and redirect all
+  output to a log, ending with an explicit exit marker:
+  `some_command > run.log 2>&1; echo "EXIT_CODE=$?" >> run.log`
+- To react while it runs, use **Monitor** on that log and act only when it emits an event:
+  `tail -n 0 -F run.log | grep --line-buffered -iE "EXIT_CODE=|error|exception|traceback|fatal|failed"`
+- If you only need the final result, skip Monitor and wait for the
+  background-task completion notification.
+- NEVER use `sleep N` to wait for a job. NEVER poll with `sleep; ls`,
+  `sleep; tail`, or by re-running the job.
+- Judge completion by the log, not by files appearing in an output folder.
+- Check `EXIT_CODE` before reporting success.
+
+### Reading and finding files
+- Read a file → **Read**. Not `cat`, `head`, `tail`, `less`.
+- Find files by name → **Glob**. Not `find`, `ls -R`.
+- Search file contents → **Grep**. Not `grep` or `rg` via Bash.
+- Find definitions / references → **LSP** if available, otherwise **Grep**.
+- Exception: `tail -F ... | grep --line-buffered ...` inside a **Monitor** command
+  is allowed, because it streams live output.
+
+### Changing files
+- Small change to an existing file → **Edit**. Not `sed`, `awk`, `echo >>`.
+- New file or full rewrite → **Write**. Not heredoc (`cat > file <<EOF`).
+- Jupyter notebooks → **NotebookEdit**. Never edit `.ipynb` JSON by hand.
+- Always **Read** a file before editing it.
+
+### Bash is only for
+- Running programs, scripts, tests, builds, git, and package managers.
+- About to use Bash to read, search, or edit files? Stop and use the dedicated tool.
+
+
+### When unsure
+- Ambiguous requirement or destructive action (delete files, overwrite results,
+  force push, drop data) → **AskUserQuestion** before acting. Do not guess.
+- Never claim a task is done without verifying it (run it, test it, or check the output).
+
+# IB2 目录规范
+
+新增或移动文件前先看这里。决定与理由见
+[目录整理笔记](../.agents/notes/implemented/architecture/2026-09-28-ib2-layout-data-download-explore.md)、
+[下载代码集中到 download/](../.agents/notes/implemented/architecture/2026-09-30-ib2-download-folder.md)、
+[ThetaData 原始存储与读取视图](../.agents/notes/implemented/architecture/2026-09-30-thetadata-raw-storage-read-views.md)。
+
+## 约束范围
+
+`sellput/explore/` **内部**怎么摆（子目录、中间结果、预处理缓存、日志）不做硬性约束。
+其余位置（`IB2/` 根、`download/`、`data/`、`test/`、`sellput/` 除 `explore/` 以外）必须按下面组织。
+
+## 目录布局
+
+```
+IB2/
+  .env                 THETADATA_API_KEY 等（不入库）
+  AGENTS.md CLAUDE.md  本规范
+  download/            全部下载代码（脚本可直接运行，也被研究库导入）
+    paths.py           数据根：IB2、DATA、THETA、THETA_LEGACY、IB_DATA、YF、ENV（唯一定义处）
+    thetadl.py         ThetaData 原始下载；研究代码用 load_range()/load_cached() 内存投影 → data/theta/raw/
+    ibdata.py          IB 历史 K 线                                                          → data/ib/
+    yfdata.py          yfinance：yf_daily / yf_close / yfraw 日线，earnings 财报日期          → data/yf/
+    earn.py            财报事件表（explore/）+ 原始事件期权盘口（经 thetadl events）          → data/theta/raw/earn/
+  data/                只放从数据源下载的原始数据（见下）
+  test/                download/ 的离线单测（另有 test_theta_raw_refresh.py 测 explore/theta_raw_refresh）、
+                       接口试用 notebook 及其样例数据（futu.parquet、ib.parquet）
+  sellput/             sell put / put spread 研究：库（margin.py、options.py、spread.py）、notebook、单测、
+                       README.md（全部策略的唯一汇总，只写设定、规则、结果；推导、试错、复现写进
+                       .agents/notes/ 并从 README 链接；不另开总结文件）
+    explore/           全部探索（不约束内部）：spread/ synth/ soxl_timing/ weekend/ opt/ ab_xasset/
+                       multi_engine_research/ theta_raw_refresh/ theta_benchmark/ ...
+```
+
+常用下载命令（在 `IB2/` 目录运行，`--plan` 只列计划不联网）：
+
+```
+python download/thetadl.py option-eod SPXW:60 VIX:120 IWM:50          # 期权 EOD，每个标的单独 max_dte
+python download/thetadl.py put-eod SOXL TQQQ QQQ SPY IWM NVDA TSLA --max-dte 45   # sellput 的 put 缓存
+python download/thetadl.py stock-eod SOXL TQQQ QQQ SPY IWM NVDA TSLA  # 股票 EOD（按自然年）
+python download/yfdata.py earnings && python download/earn.py         # 财报日期 → 财报事件期权盘口
+python download/yfdata.py intraday IWM SPY                            # 含盘前盘后的 1h / 5m / 1m 线（yfinance 滚动窗口，合并累积）
+```
+
+### data/：先按来源，再按标的
+
+| 路径 | 内容 | 写入者 |
+|---|---|---|
+| `data/ib/<SYM>_<bar>_<start>_<end>.parquet` | IB 历史 K 线 | `download/ibdata.py` |
+| `data/theta/raw/<SYM>/<SYM>_eod_dte<N>_<YYYYMM>[_partial].parquet` | SDK 完整原始期权 EOD，call+put | `download/thetadl.py option-eod` |
+| `data/theta/raw/<SYM>/<SYM>_put_eod_dte<N>_<YYYYMM>[_partial].parquet` | SDK 完整原始 put EOD，保留 right 等全部列 | `download/thetadl.py put-eod` |
+| `data/theta/raw/<SYM>/<SYM>_stock_eod_<YYYYMMDD>_<YYYYMMDD>[_partial].parquet` | SDK 完整原始股票 EOD，按自然年；365 天限制时串接响应，不改列和类型 | `download/thetadl.py stock-eod` |
+| `data/theta/raw/earn/` | 财报事件期权 EOD 原始响应；事件清单在 `sellput/explore/theta_raw_refresh/_events.parquet` | `download/earn.py`（经 `thetadl.py events`） |
+| `data/theta/<SYM>/`、`data/theta/earn/` | 迁移前 slim/derive 历史快照；不可还原为原始数据，只读保留，不作为新接口回退 | 无新写入；未经用户确认不批量删除/移动 |
+| `data/yf/<TICKER>.parquet`（`^` 换成 `_`） | yfinance 日线，未复权 + adj | `download/yfdata.py` 的 `yf_daily` |
+| `data/yf/adj_<SYM>.parquet`、`data/yf/raw_<SYM>.parquet` | yfinance 复权收盘 / 不复权日线 | `download/yfdata.py` 的 `yf_close` / `yfraw` |
+| `data/yf/earnings.parquet` | 财报日期 | `download/yfdata.py earnings` |
+| `data/yf/<TICKER>_<1h\|5m\|1m>_ext.parquet` | yfinance 含盘前盘后的日内线（美东时间、未复权）；滚动窗口，每次下载按时间戳合并累积 | `download/yfdata.py intraday` 的 `yf_intraday` |
+
+`_partial` 旁边的 `.progress.json` 是覆盖水位（确认到哪天），与 `_partial` 成对保留；`.nodata` 是"该块确认无数据"标记。
+ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、空值和行序，不得删列、改名、转换、排序、去重或写派生子集。
+`load_range()` / `load_cached()` 仅在内存将 created 转为 date、转换 expiration/right、选择 DTE/right/区间及研究列。
+原始超集可被读取复用，但不生成 put/dte 子集文件。`load_range(raw=True)` 返回所选原始行的完整供应商列；
+`download=False` 严格离线且缺覆盖时报错；`load_cached` 只读已有覆盖，适用于允许历史缺口的探索。
+旧数据重新下载及逐值校验：`python -B sellput/explore/theta_raw_refresh/refresh.py`；清单、进度、日志不进入 data/。
+
+## 规则
+
+1. **`data/` 只放数据源下载的原始数据。** 加工结果、pickle 缓存、回测输出、手工整理的表都不进 `data/`，放在产生它的探索目录内部。
+   新数据源在 `data/` 下新开一个来源目录，同一来源内按标的分子目录。
+2. **下载数据的代码只放在 `IB2/download/`**，docstring 写明输出到 `data/` 的哪个位置。
+   研究库可以有"缺了就下载"的函数（如 `sellput/options.py`），但必须调用 `download/` 里的函数（如 `thetadl.load_range`），
+   不在研究库里自己发请求、自己写缓存。`sellput/explore/opt/data.py`、`sellput/explore/_yf.py` 只转引 `download/`。
+3. **数据根只在 `download/paths.py` 定义**（从 `__file__` 推出），其它模块先
+   `sys.path.insert(0, <IB2>/"download")` 再导入：`from paths import DATA, THETA, IB_DATA, YF, ENV`。
+   `THETA` 指向 `data/theta/raw`，`THETA_LEGACY` 仅指迁移前目录；研究代码不可从 legacy 回退。
+   `sellput/margin.py` 的 `DATA`、`IB_DATA`、`CACHE`（= `THETA`）与 `opt/data.py` 的 `CACHE`、`YF` 都是从这里转引的别名。
+4. **每次探索结束就清理外层残留。** `IB2/` 根、`download/`、`data/`、`test/`、`sellput/`（除 `explore/`）里不留备份目录（`.bak`）、
+   下载日志、排队脚本、一次性整理脚本、`__pycache__`。临时文件只能放在 `sellput/explore/` 内部。
+5. **ThetaData 免费档同一时间只能有一个会话。** 移动或改写 `data/theta/` 前，先确认没有下载进程在跑
+   （`data/theta/.thetadl.lock` 是操作系统文件锁，文件常驻、不会删除，文件存在或里面有 PID 都不代表有进程在跑；
+   要看有没有 thetadl / python 下载进程。另有跨进程请求锁 `%TEMP%/thetadata-free-request.lock`）。
+6. **本目录不是 git 仓库。** 删除不可恢复，批量删除或移动前先向用户确认。

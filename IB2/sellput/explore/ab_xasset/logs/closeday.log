@@ -1,0 +1,77 @@
+对账（current 格 vs realperf_decay own）
+shape: (9, 6)
+┌─────────────┬─────┬────────┬─────────┬────────────┬─────────┐
+│ stream      ┆ n   ┆ mean   ┆ n_decay ┆ mean_decay ┆ diff    │
+│ ---         ┆ --- ┆ ---    ┆ ---     ┆ ---        ┆ ---     │
+│ str         ┆ i64 ┆ f64    ┆ i64     ┆ f64        ┆ f64     │
+╞═════════════╪═════╪════════╪═════════╪════════════╪═════════╡
+│ iwm_fri1    ┆ 143 ┆ 0.0133 ┆ 143     ┆ 0.0133     ┆ 0.0000  │
+│ iwm_fri1_w4 ┆ 144 ┆ 0.0259 ┆ 144     ┆ 0.0259     ┆ 0.0000  │
+│ iwm_mon1    ┆ 111 ┆ 0.0081 ┆ 111     ┆ 0.0081     ┆ 0.0000  │
+│ iwm_mon1_w4 ┆ 112 ┆ 0.0160 ┆ 112     ┆ 0.0160     ┆ 0.0000  │
+│ iwm_mon2    ┆ 122 ┆ 0.0369 ┆ 122     ┆ 0.0369     ┆ -0.0000 │
+│ iwm_fri2    ┆ 105 ┆ 0.0335 ┆ 105     ┆ 0.0335     ┆ 0.0000  │
+│ spy_fri1_w  ┆ 144 ┆ 0.0172 ┆ 144     ┆ 0.0172     ┆ 0.0000  │
+│ spy_fri5    ┆ 103 ┆ 0.0780 ┆ 103     ┆ 0.0780     ┆ -0.0000 │
+│ spy_thu6    ┆ 100 ┆ 0.0461 ┆ 100     ┆ 0.0461     ┆ -0.0000 │
+└─────────────┴─────┴────────┴─────────┴────────────┴─────────┘
+shape: (36, 22)
+┌─────────────┬─────────────────┬──────┬──────┬───┬───────────┬─────────┬─────────┬───────────────┐
+│ stream      ┆ pick            ┆ tp   ┆ H    ┆ … ┆ d_t_slip1 ┆ q02     ┆ worst   ┆ between_share │
+│ ---         ┆ ---             ┆ ---  ┆ ---  ┆   ┆ ---       ┆ ---     ┆ ---     ┆ ---           │
+│ str         ┆ str             ┆ str  ┆ i64  ┆   ┆ f64       ┆ f64     ┆ f64     ┆ f64           │
+╞═════════════╪═════════════════╪══════╪══════╪═══╪═══════════╪═════════╪═════════╪═══════════════╡
+│ iwm_fri1    ┆ current         ┆ none ┆ 1    ┆ … ┆ NaN       ┆ -0.0438 ┆ -0.1067 ┆ 0.0979        │
+│ iwm_fri1    ┆ best_same_exit  ┆ none ┆ 2    ┆ … ┆ -2.4010   ┆ -0.0468 ┆ -0.0829 ┆ NaN           │
+│ iwm_fri1    ┆ best_overall    ┆ none ┆ 3    ┆ … ┆ 2.9679    ┆ -0.1099 ┆ -0.1467 ┆ 0.0804        │
+│ iwm_fri1    ┆ best_consistent ┆ none ┆ 3    ┆ … ┆ 2.9679    ┆ -0.1099 ┆ -0.1467 ┆ 0.0804        │
+│ iwm_fri1_w4 ┆ current         ┆ none ┆ 1    ┆ … ┆ NaN       ┆ -0.0870 ┆ -0.2186 ┆ 0.0972        │
+│ iwm_fri1_w4 ┆ best_same_exit  ┆ none ┆ 2    ┆ … ┆ -2.9628   ┆ -0.0937 ┆ -0.1664 ┆ NaN           │
+│ iwm_fri1_w4 ┆ best_overall    ┆ none ┆ 3    ┆ … ┆ 2.3680    ┆ -0.2482 ┆ -0.3062 ┆ 0.0789        │
+│ iwm_fri1_w4 ┆ best_consistent ┆ none ┆ 5    ┆ … ┆ 0.7917    ┆ -0.2938 ┆ -1.0016 ┆ 0.1359        │
+│ iwm_mon1    ┆ current         ┆ none ┆ 1    ┆ … ┆ NaN       ┆ -0.0673 ┆ -0.1207 ┆ 0.1532        │
+│ iwm_mon1    ┆ best_same_exit  ┆ none ┆ 3    ┆ … ┆ -5.3737   ┆ -0.0632 ┆ -0.0956 ┆ NaN           │
+│ iwm_mon1    ┆ best_overall    ┆ none ┆ 2    ┆ … ┆ 1.9983    ┆ -0.1117 ┆ -0.1784 ┆ 0.1570        │
+│ iwm_mon1    ┆ best_consistent ┆ none ┆ 2    ┆ … ┆ 1.9983    ┆ -0.1117 ┆ -0.1784 ┆ 0.1570        │
+│ iwm_mon1_w4 ┆ current         ┆ none ┆ 1    ┆ … ┆ NaN       ┆ -0.1347 ┆ -0.2445 ┆ 0.1518        │
+│ iwm_mon1_w4 ┆ best_same_exit  ┆ none ┆ 3    ┆ … ┆ -5.5231   ┆ -0.1268 ┆ -0.1894 ┆ NaN           │
+│ iwm_mon1_w4 ┆ best_overall    ┆ none ┆ 2    ┆ … ┆ 1.8102    ┆ -0.2295 ┆ -0.3667 ┆ 0.1557        │
+│ iwm_mon1_w4 ┆ best_consistent ┆ none ┆ 2    ┆ … ┆ 1.8102    ┆ -0.2295 ┆ -0.3667 ┆ 0.1557        │
+│ iwm_mon2    ┆ current         ┆ none ┆ 2    ┆ … ┆ NaN       ┆ -0.4857 ┆ -0.7742 ┆ 0.1557        │
+│ iwm_mon2    ┆ best_same_exit  ┆ none ┆ 5    ┆ … ┆ -3.8814   ┆ -0.2381 ┆ -0.3094 ┆ NaN           │
+│ iwm_mon2    ┆ best_overall    ┆ none ┆ 1    ┆ … ┆ -1.2212   ┆ -0.2714 ┆ -0.5037 ┆ 0.1518        │
+│ iwm_mon2    ┆ best_consistent ┆ null ┆ null ┆ … ┆ null      ┆ null    ┆ null    ┆ null          │
+│ iwm_fri2    ┆ current         ┆ none ┆ 2    ┆ … ┆ NaN       ┆ -0.1709 ┆ -0.3656 ┆ 0.0857        │
+│ iwm_fri2    ┆ best_same_exit  ┆ none ┆ 3    ┆ … ┆ -2.6112   ┆ -0.1303 ┆ -0.3226 ┆ NaN           │
+│ iwm_fri2    ┆ best_overall    ┆ none ┆ 3    ┆ … ┆ 2.0456    ┆ -0.2482 ┆ -0.3062 ┆ 0.0789        │
+│ iwm_fri2    ┆ best_consistent ┆ none ┆ 3    ┆ … ┆ 2.0456    ┆ -0.2482 ┆ -0.3062 ┆ 0.0789        │
+│ spy_fri1_w  ┆ current         ┆ none ┆ 1    ┆ … ┆ NaN       ┆ -0.0917 ┆ -0.1387 ┆ 0.2361        │
+│ spy_fri1_w  ┆ best_same_exit  ┆ none ┆ 2    ┆ … ┆ -0.6292   ┆ -0.0784 ┆ -0.1056 ┆ NaN           │
+│ spy_fri1_w  ┆ best_overall    ┆ none ┆ 3    ┆ … ┆ 2.1666    ┆ -0.1238 ┆ -0.1507 ┆ 0.3009        │
+│ spy_fri1_w  ┆ best_consistent ┆ none ┆ 2    ┆ … ┆ 1.2808    ┆ -0.1088 ┆ -0.2373 ┆ 0.2867        │
+│ spy_fri5    ┆ current         ┆ tp30 ┆ 5    ┆ … ┆ NaN       ┆ -0.9866 ┆ -1.0015 ┆ 0.4375        │
+│ spy_fri5    ┆ best_same_exit  ┆ tp30 ┆ 9    ┆ … ┆ -2.5730   ┆ -0.5171 ┆ -0.5305 ┆ NaN           │
+│ spy_fri5    ┆ best_overall    ┆ none ┆ 3    ┆ … ┆ 0.0999    ┆ -0.5635 ┆ -0.7145 ┆ 0.2982        │
+│ spy_fri5    ┆ best_consistent ┆ null ┆ null ┆ … ┆ null      ┆ null    ┆ null    ┆ null          │
+│ spy_thu6    ┆ current         ┆ tp30 ┆ 6    ┆ … ┆ NaN       ┆ -0.5570 ┆ -1.0014 ┆ 0.7143        │
+│ spy_thu6    ┆ best_same_exit  ┆ tp30 ┆ 7    ┆ … ┆ -2.0576   ┆ -0.7753 ┆ -1.0296 ┆ NaN           │
+│ spy_thu6    ┆ best_overall    ┆ none ┆ 4    ┆ … ┆ 0.3880    ┆ -0.9945 ┆ -1.0014 ┆ 0.1532        │
+│ spy_thu6    ┆ best_consistent ┆ null ┆ null ┆ … ┆ null      ┆ null    ┆ null    ┆ null          │
+└─────────────┴─────────────────┴──────┴──────┴───┴───────────┴─────────┴─────────┴───────────────┘
+current 流持有到期时结算价夹在两个行权价之间的占比
+shape: (9, 3)
+┌─────────────┬───────┬───────────────┐
+│ stream      ┆ n_exp ┆ between_share │
+│ ---         ┆ ---   ┆ ---           │
+│ str         ┆ i64   ┆ f64           │
+╞═════════════╪═══════╪═══════════════╡
+│ iwm_fri1    ┆ 143   ┆ 0.0979        │
+│ iwm_fri1_w4 ┆ 144   ┆ 0.0972        │
+│ iwm_mon1    ┆ 111   ┆ 0.1532        │
+│ iwm_mon1_w4 ┆ 112   ┆ 0.1518        │
+│ iwm_mon2    ┆ 122   ┆ 0.1557        │
+│ iwm_fri2    ┆ 105   ┆ 0.0857        │
+│ spy_fri1_w  ┆ 144   ┆ 0.2361        │
+│ spy_fri5    ┆ 16    ┆ 0.4375        │
+│ spy_thu6    ┆ 14    ┆ 0.7143        │
+└─────────────┴───────┴───────────────┘

@@ -1,0 +1,15 @@
+{
+  "research_id": "N2_defined_risk_put_backspread",
+  "mechanism": "Sell one higher-strike put and buy two lower-strike puts, same expiry. Finite loss trough and recovery in deeper declines; not a naked short ratio spread.",
+  "candidates": {"R30_10": [0.30, 0.10], "R40_15": [0.40, 0.15], "R50_20": [0.50, 0.20]},
+  "target_streams": ["iwm_fri1", "iwm_fri1_w4", "iwm_mon1", "iwm_mon1_w4", "iwm_mon2", "iwm_fri2"],
+  "selection": "Closest absolute delta at entry; ties lower strike; valid two-sided quotes; short strike above long. No credit-only filter.",
+  "entry_and_expiry": "Reuse B4 readme/patched cached entry dates and expiries.",
+  "slips": [0.5, 1.0],
+  "fee": 0.65,
+  "marking": "Fresh quotes on every held day; hold to expiry; opening fees and per-contract ITM expiration fees.",
+  "screen": "Paired pnl/exact worst loss including all fees. Require mean, mean/std, and mean worst three trades all >= baseline at both costs and calendars; coverage >=95%.",
+  "account_followup": "Only passing streams enter joint B4/B4X account tests at three capitals, two calendars and two costs. Keep risk limits and compare F2.",
+  "stopping": "All three fail: stop family without more deltas or filters. Historical success is not independent OOS or deployment permission.",
+  "data": "Local IWM EOD only, 2023-06-01 through 2026-09-23, offline."
+}

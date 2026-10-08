@@ -1,0 +1,23 @@
+{
+ "registry_sha256": "a1444f9730e9e8aaddc0cb43f8b6de0053a1b051c02a7a38a9faf6a5d898bd4b",
+ "baseline_max_abs_err_vs_b7_fullcal": 8.881784197001252e-16,
+ "bitwise_equal_accounting_simulate": true,
+ "conditions": 24,
+ "calendar": [
+  "2023-06-01",
+  "2026-09-23",
+  831
+ ],
+ "protected_hashes_unchanged": {
+  "protected": 16,
+  "inputs": 25
+ },
+ "inputs": [
+  "IB2/data/yf/IWM.parquet",
+  "IB2/data/yf/SPY.parquet",
+  "IB2/data/yf/_GSPC.parquet",
+  "IB2/data/yf/_VIX.parquet",
+  "IB2/data/yf/_VIX3M.parquet",
+  "..."
+ ]
+}

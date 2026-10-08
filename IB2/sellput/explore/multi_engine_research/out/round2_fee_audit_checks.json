@@ -1,0 +1,8 @@
+{
+ "conditions": 24,
+ "hashes": {
+  "protected": 16,
+  "inputs": 25
+ },
+ "convention": "Add 0.65 per ITM contract on expiry day to cached intrinsic settlement; still no closing spread or assignment model."
+}

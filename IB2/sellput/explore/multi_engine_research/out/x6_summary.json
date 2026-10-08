@@ -1,0 +1,40 @@
+{
+ "X6_iwm|B4": {
+  "lane_A": true,
+  "lane_B": false,
+  "scen_ok": false,
+  "pass": false,
+  "dual_ok": 12,
+  "calmar_up": 12,
+  "median_dcalmar": 0.025959477118649654,
+  "median_dg_pp": 1.8797666064115814,
+  "min_dg_pp": 0.08939835105850058,
+  "median_dD_pp": -0.3369089820742077,
+  "max_dD_pp": -0.017246738237364223,
+  "f2_not_dominated": 12,
+  "median_f2_gap_pp": 23.727025661036507,
+  "scen_set_ok": 0,
+  "shallow_ok": 1
+ },
+ "X6_iwm|B4X": {
+  "lane_A": false,
+  "lane_B": false,
+  "scen_ok": false,
+  "pass": false,
+  "dual_ok": 11,
+  "calmar_up": 12,
+  "median_dcalmar": 0.039976481856825896,
+  "median_dg_pp": 1.9714338352117444,
+  "min_dg_pp": -0.0289883146852965,
+  "median_dD_pp": -0.6651003945907508,
+  "max_dD_pp": -0.3428327553536614,
+  "f2_not_dominated": 12,
+  "median_f2_gap_pp": 31.835930638389698,
+  "scen_set_ok": 0,
+  "shallow_ok": 3
+ },
+ "hashes": {
+  "protected": 16,
+  "inputs": 26
+ }
+}

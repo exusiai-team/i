@@ -1,0 +1,49 @@
+{
+  "put_old_path_per_call": {
+    "seconds": 7.61,
+    "requests": 1,
+    "rows": 362067
+  },
+  "put_new_call1": {
+    "end": "2026-09-24",
+    "seconds": 10.04,
+    "requests": 1,
+    "rows": 362067
+  },
+  "put_new_call2": {
+    "end": "2026-09-24",
+    "seconds": 0.09,
+    "requests": 0,
+    "rows": 362067
+  },
+  "put_new_call3": {
+    "end": "2026-09-28",
+    "seconds": 0.09,
+    "requests": 0,
+    "rows": 364449
+  },
+  "stock_call1": {
+    "range": "2023-06-01..2026-09-24",
+    "new_seconds": 13.75,
+    "new_requests": 5,
+    "old_seconds": 14.43,
+    "old_requests": 4,
+    "rows": 832
+  },
+  "stock_call2": {
+    "range": "2024-03-01..2025-02-28",
+    "new_seconds": 0.0,
+    "new_requests": 0,
+    "old_seconds": 3.92,
+    "old_requests": 1,
+    "rows": 250
+  },
+  "stock_call3": {
+    "range": "2025-07-01..2026-09-24",
+    "new_seconds": 0.01,
+    "new_requests": 0,
+    "old_seconds": 3.0,
+    "old_requests": 2,
+    "rows": 311
+  }
+}

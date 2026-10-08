@@ -1,0 +1,37 @@
+[B4 6a] $25k slip0.5: 241.9%/-34.2% Cal 7.1
+B4+6a(h<=2 FOMC)                   vs self  241.9%/-34.2% Cal 7.1 | 双优 4/6 ΔCAGR中位 +2.8pp ΔDD中位 +0.10pp | 前沿优势>0 6/6(范围外0) min +6.04 med +9.42pp  -
+B4+6a(h<=2 FOMC)                   vs default 241.9%/-34.2% Cal 7.1 | 双优 0/6 ΔCAGR中位 +22.5pp ΔDD中位 -16.72pp | 前沿优势>0 0/6(范围外0) min -15.72 med -15.55pp  -
+[B4 6b] $25k slip0.5: 223.1%/-14.8% Cal 15.0
+B4+6b(skip CPI)                    vs self  223.1%/-14.8% Cal 15.0 | 双优 0/6 ΔCAGR中位 -11.1pp ΔDD中位 +19.82pp | 前沿优势>0 6/6(范围外0) min +24.86 med +34.63pp  -
+B4+6b(skip CPI)                    vs default 223.1%/-14.8% Cal 15.0 | 双优 6/6 ΔCAGR中位 +8.0pp ΔDD中位 +3.19pp | 前沿优势>0 6/6(范围外0) min +3.00 med +3.54pp  PASS
+[B4G 6a] $25k slip0.5: 219.6%/-18.0% Cal 12.2
+B4G+6a(h<=2 FOMC)                  vs self  219.6%/-18.0% Cal 12.2 | 双优 2/6 ΔCAGR中位 +2.5pp ΔDD中位 -0.04pp | 前沿优势>0 4/6(范围外0) min -1.48 med +0.10pp  -
+B4G+6a(h<=2 FOMC)                  vs default 219.6%/-18.0% Cal 12.2 | 双优 2/6 ΔCAGR中位 +2.5pp ΔDD中位 -0.04pp | 前沿优势>0 4/6(范围外0) min -1.48 med +0.10pp  -
+[B4G 6b] $25k slip0.5: 186.6%/-15.6% Cal 12.0
+B4G+6b(skip CPI)                   vs self  186.6%/-15.6% Cal 12.0 | 双优 0/6 ΔCAGR中位 -25.3pp ΔDD中位 +2.42pp | 前沿优势>0 5/6(范围外0) min -0.23 med +0.73pp  -
+B4G+6b(skip CPI)                   vs default 186.6%/-15.6% Cal 12.0 | 双优 0/6 ΔCAGR中位 -25.3pp ΔDD中位 +2.42pp | 前沿优势>0 5/6(范围外0) min -0.23 med +0.73pp  -
+[B4XG 6a] $25k slip0.5: 279.1%/-20.2% Cal 13.8
+B4XG+6a(h<=2 FOMC)                 vs self  279.1%/-20.2% Cal 13.8 | 双优 3/6 ΔCAGR中位 +4.7pp ΔDD中位 -0.00pp | 前沿优势>0 6/6(范围外0) min +0.16 med +0.24pp  -
+B4XG+6a(h<=2 FOMC)                 vs default 279.1%/-20.2% Cal 13.8 | 双优 3/6 ΔCAGR中位 +4.7pp ΔDD中位 -0.00pp | 前沿优势>0 6/6(范围外0) min +0.16 med +0.24pp  -
+[B4XG 6b] $25k slip0.5: 228.2%/-17.8% Cal 12.8
+B4XG+6b(skip CPI)                  vs self  228.2%/-17.8% Cal 12.8 | 双优 0/6 ΔCAGR中位 -34.2pp ΔDD中位 +2.95pp | 前沿优势>0 6/6(范围外0) min +0.28 med +1.26pp  -
+B4XG+6b(skip CPI)                  vs default 228.2%/-17.8% Cal 12.8 | 双优 0/6 ΔCAGR中位 -34.2pp ΔDD中位 +2.95pp | 前沿优势>0 6/6(范围外0) min +0.28 med +1.26pp  -
+[C80G 6a] $25k slip0.5: 113.8%/-9.8% Cal 11.6
+C80G+6a(h<=2 FOMC)                 vs self  113.8%/-9.8% Cal 11.6 | 双优 5/6 ΔCAGR中位 +1.5pp ΔDD中位 +0.07pp | 前沿优势>0 6/6(范围外0) min +0.10 med +0.16pp  PASS
+C80G+6a(h<=2 FOMC)                 vs default 113.8%/-9.8% Cal 11.6 | 双优 5/6 ΔCAGR中位 +1.5pp ΔDD中位 +0.07pp | 前沿优势>0 6/6(范围外0) min +0.10 med +0.16pp  PASS
+[C80G 6b] $25k slip0.5: 100.2%/-9.6% Cal 10.5
+C80G+6b(skip CPI)                  vs self  100.2%/-9.6% Cal 10.5 | 双优 0/6 ΔCAGR中位 -11.8pp ΔDD中位 +0.44pp | 前沿优势>0 0/6(范围外0) min -0.72 med -0.24pp  -
+C80G+6b(skip CPI)                  vs default 100.2%/-9.6% Cal 10.5 | 双优 0/6 ΔCAGR中位 -11.8pp ΔDD中位 +0.44pp | 前沿优势>0 0/6(范围外0) min -0.72 med -0.24pp  -
+[A5 6a] $25k slip0.5: 108.4%/-29.7% Cal 3.7
+A5+6a(h<=2 FOMC)                   vs self  108.4%/-29.7% Cal 3.7 | 双优 4/6 ΔCAGR中位 +0.3pp ΔDD中位 +0.00pp | 前沿优势>0 2/4(范围外2) min -0.46 med -0.10pp  -
+A5+6a(h<=2 FOMC)                   vs default 108.4%/-29.7% Cal 3.7 | 双优 0/6 ΔCAGR中位 -4.2pp ΔDD中位 -19.81pp | 前沿优势>0 0/6(范围外0) min -20.27 med -19.95pp  -
+[A5 6b] $25k slip0.5: 113.8%/-11.8% Cal 9.7
+A5+6b(skip CPI)                    vs self  113.8%/-11.8% Cal 9.7 | 双优 6/6 ΔCAGR中位 +3.8pp ΔDD中位 +16.91pp | 前沿优势>0 0/0(范围外6) min +nan med +nanpp  -
+A5+6b(skip CPI)                    vs default 113.8%/-11.8% Cal 9.7 | 双优 0/6 ΔCAGR中位 +0.2pp ΔDD中位 -2.58pp | 前沿优势>0 0/6(范围外0) min -3.80 med -2.56pp  -
+[B4L 6a] $25k slip0.5: 245.8%/-34.0% Cal 7.2
+B4L+6a(h<=2 FOMC)                  vs self  245.8%/-34.0% Cal 7.2 | 双优 1/6 ΔCAGR中位 +4.0pp ΔDD中位 -0.03pp | 前沿优势>0 6/6(范围外0) min +8.67 med +18.20pp  -
+B4L+6a(h<=2 FOMC)                  vs default 245.8%/-34.0% Cal 7.2 | 双优 0/6 ΔCAGR中位 +23.6pp ΔDD中位 -16.35pp | 前沿优势>0 0/6(范围外0) min -15.48 med -15.19pp  -
+[B4L 6b] $25k slip0.5: 219.8%/-15.4% Cal 14.3
+B4L+6b(skip CPI)                   vs self  219.8%/-15.4% Cal 14.3 | 双优 0/6 ΔCAGR中位 -11.8pp ΔDD中位 +19.25pp | 前沿优势>0 6/6(范围外0) min +29.80 med +34.17pp  -
+B4L+6b(skip CPI)                   vs default 219.8%/-15.4% Cal 14.3 | 双优 6/6 ΔCAGR中位 +4.9pp ΔDD中位 +3.00pp | 前沿优势>0 6/6(范围外0) min +1.69 med +3.23pp  PASS
+EXIT_CODE=0

@@ -1,0 +1,53 @@
+('B4', 'readme', 0.5, 25000) X3_spy 297.6/-17.90 vs 271.9/-17.16 sleeve 23.4% on 341d
+('B4', 'readme', 0.5, 25000) X3_basket 280.2/-18.20 vs 271.9/-17.16 sleeve 9.6% on 341d
+('B4', 'readme', 0.5, 100000) X3_spy 297.6/-18.87 vs 273.2/-16.78 sleeve 23.8% on 341d
+('B4', 'readme', 0.5, 100000) X3_basket 284.5/-18.48 vs 273.2/-16.78 sleeve 11.0% on 341d
+('B4', 'readme', 0.5, 1000000) X3_spy 296.7/-19.12 vs 271.7/-16.76 sleeve 23.8% on 341d
+('B4', 'readme', 0.5, 1000000) X3_basket 283.3/-18.84 vs 271.7/-16.76 sleeve 11.2% on 341d
+('B4', 'readme', 1.0, 25000) X3_spy 259.7/-18.55 vs 252.1/-17.76 sleeve 7.9% on 341d
+('B4', 'readme', 1.0, 25000) X3_basket 246.4/-19.01 vs 252.1/-17.76 sleeve -5.3% on 341d
+('B4', 'readme', 1.0, 100000) X3_spy 259.1/-19.32 vs 252.7/-17.08 sleeve 8.4% on 341d
+('B4', 'readme', 1.0, 100000) X3_basket 248.9/-19.01 vs 252.7/-17.08 sleeve -2.6% on 341d
+('B4', 'readme', 1.0, 1000000) X3_spy 258.4/-19.48 vs 251.6/-17.02 sleeve 8.5% on 341d
+('B4', 'readme', 1.0, 1000000) X3_basket 248.1/-19.24 vs 251.6/-17.02 sleeve -2.2% on 341d
+('B4', 'patched', 0.5, 25000) X3_spy 295.8/-18.27 vs 272.0/-17.14 sleeve 23.5% on 341d
+('B4', 'patched', 0.5, 25000) X3_basket 279.3/-18.21 vs 272.0/-17.14 sleeve 9.5% on 341d
+('B4', 'patched', 0.5, 100000) X3_spy 295.0/-18.81 vs 271.3/-16.79 sleeve 23.8% on 341d
+('B4', 'patched', 0.5, 100000) X3_basket 281.4/-18.57 vs 271.3/-16.79 sleeve 10.9% on 341d
+('B4', 'patched', 0.5, 1000000) X3_spy 294.8/-19.10 vs 269.8/-16.76 sleeve 23.8% on 341d
+('B4', 'patched', 0.5, 1000000) X3_basket 281.3/-18.83 vs 269.8/-16.76 sleeve 11.2% on 341d
+('B4', 'patched', 1.0, 25000) X3_spy 256.6/-19.69 vs 252.0/-17.61 sleeve 8.1% on 341d
+('B4', 'patched', 1.0, 25000) X3_basket 243.4/-18.80 vs 252.0/-17.61 sleeve -5.5% on 341d
+('B4', 'patched', 1.0, 100000) X3_spy 258.4/-19.27 vs 251.6/-17.15 sleeve 8.5% on 341d
+('B4', 'patched', 1.0, 100000) X3_basket 246.3/-18.94 vs 251.6/-17.15 sleeve -2.7% on 341d
+('B4', 'patched', 1.0, 1000000) X3_spy 256.7/-19.49 vs 249.8/-17.04 sleeve 8.5% on 341d
+('B4', 'patched', 1.0, 1000000) X3_basket 246.5/-19.24 vs 249.8/-17.04 sleeve -2.3% on 341d
+('B4X', 'readme', 0.5, 25000) X3_spy 371.5/-18.98 vs 348.3/-18.62 sleeve 21.5% on 341d
+('B4X', 'readme', 0.5, 25000) X3_basket 358.3/-18.88 vs 348.3/-18.62 sleeve 8.7% on 341d
+('B4X', 'readme', 0.5, 100000) X3_spy 368.9/-19.94 vs 341.4/-18.49 sleeve 21.8% on 341d
+('B4X', 'readme', 0.5, 100000) X3_basket 353.3/-19.85 vs 341.4/-18.49 sleeve 10.0% on 341d
+('B4X', 'readme', 0.5, 1000000) X3_spy 363.4/-20.40 vs 336.6/-18.43 sleeve 21.9% on 341d
+('B4X', 'readme', 0.5, 1000000) X3_basket 349.0/-20.14 vs 336.6/-18.43 sleeve 10.2% on 341d
+('B4X', 'readme', 1.0, 25000) X3_spy 324.4/-20.15 vs 317.5/-20.42 sleeve 7.3% on 341d
+('B4X', 'readme', 1.0, 25000) X3_basket 310.8/-20.01 vs 317.5/-20.42 sleeve -4.7% on 341d
+('B4X', 'readme', 1.0, 100000) X3_spy 321.8/-20.35 vs 314.3/-19.02 sleeve 7.8% on 341d
+('B4X', 'readme', 1.0, 100000) X3_basket 310.8/-20.05 vs 314.3/-19.02 sleeve -2.4% on 341d
+('B4X', 'readme', 1.0, 1000000) X3_spy 317.7/-20.78 vs 310.4/-18.89 sleeve 7.8% on 341d
+('B4X', 'readme', 1.0, 1000000) X3_basket 306.8/-20.54 vs 310.4/-18.89 sleeve -2.1% on 341d
+('B4X', 'patched', 0.5, 25000) X3_spy 368.9/-19.19 vs 347.8/-18.68 sleeve 21.4% on 341d
+('B4X', 'patched', 0.5, 25000) X3_basket 354.0/-19.00 vs 347.8/-18.68 sleeve 8.6% on 341d
+('B4X', 'patched', 0.5, 100000) X3_spy 365.8/-19.88 vs 338.1/-18.48 sleeve 21.9% on 341d
+('B4X', 'patched', 0.5, 100000) X3_basket 352.0/-19.61 vs 338.1/-18.48 sleeve 10.0% on 341d
+('B4X', 'patched', 0.5, 1000000) X3_spy 360.7/-20.38 vs 333.9/-18.45 sleeve 21.9% on 341d
+('B4X', 'patched', 0.5, 1000000) X3_basket 346.3/-20.13 vs 333.9/-18.45 sleeve 10.2% on 341d
+('B4X', 'patched', 1.0, 25000) X3_spy 322.5/-20.45 vs 314.8/-19.77 sleeve 7.2% on 341d
+('B4X', 'patched', 1.0, 25000) X3_basket 309.2/-19.72 vs 314.8/-19.77 sleeve -4.8% on 341d
+('B4X', 'patched', 1.0, 100000) X3_spy 319.1/-20.46 vs 312.4/-19.00 sleeve 7.7% on 341d
+('B4X', 'patched', 1.0, 100000) X3_basket 307.8/-20.11 vs 312.4/-19.00 sleeve -2.5% on 341d
+('B4X', 'patched', 1.0, 1000000) X3_spy 315.2/-20.77 vs 308.0/-18.87 sleeve 7.8% on 341d
+('B4X', 'patched', 1.0, 1000000) X3_basket 304.3/-20.50 vs 308.0/-18.87 sleeve -2.1% on 341d
+X3_spy|B4 {'dual_ok': 0, 'median_dg_pp': 15.631873037163313, 'min_dg_pp': 4.650367916887044, 'median_dD_pp': 2.105394809445965, 'max_dD_pp': 2.463250621434643, 'calmar_up': 2, 'scen_set_ok': 4, 'shallow_ok': 0, 'worst_d_not_worse': 8, 'worst_5d_not_worse': 4, 'es_not_worse': 0, 'f2_dominated': 2, 'median_boot_dual_share': 0.119, 'worst_p_g': 0.297, 'worst_p_D': 0.973, 'median_sleeve_ret_sum_pct': 15.954657892662269}
+X3_spy|B4X {'dual_ok': 1, 'median_dg_pp': 14.43421262702973, 'min_dg_pp': 6.680008176986529, 'median_dD_pp': 1.4251199244349033, 'max_dD_pp': 1.9638381259462823, 'calmar_up': 5, 'scen_set_ok': 4, 'shallow_ok': 0, 'worst_d_not_worse': 5, 'worst_5d_not_worse': 7, 'es_not_worse': 0, 'f2_dominated': 0, 'median_boot_dual_share': 0.11525, 'worst_p_g': 0.2475, 'worst_p_D': 0.963, 'median_sleeve_ret_sum_pct': 14.640722953762374}
+X3_basket|B4 {'dual_ok': 0, 'median_dg_pp': 1.9700809392750873, 'min_dg_pp': -8.584696692564231, 'median_dD_pp': 1.7839712443633138, 'max_dD_pp': 2.2185832654607607, 'calmar_up': 0, 'scen_set_ok': 5, 'shallow_ok': 0, 'worst_d_not_worse': 8, 'worst_5d_not_worse': 2, 'es_not_worse': 0, 'f2_dominated': 6, 'median_boot_dual_share': 0.056249999999999994, 'worst_p_g': 0.8955, 'worst_p_D': 0.981, 'median_sleeve_ret_sum_pct': 3.6486692129361322}
+X3_basket|B4X {'dual_ok': 0, 'median_dg_pp': 1.3610460683940673, 'min_dg_pp': -6.639127958233981, 'median_dD_pp': 1.1211031163246565, 'max_dD_pp': 1.7059933652314618, 'calmar_up': 2, 'scen_set_ok': 3, 'shallow_ok': 0, 'worst_d_not_worse': 7, 'worst_5d_not_worse': 3, 'es_not_worse': 0, 'f2_dominated': 6, 'median_boot_dual_share': 0.061, 'worst_p_g': 0.7875, 'worst_p_D': 0.971, 'median_sleeve_ret_sum_pct': 3.244212876839593}
+hashes {'protected': 16, 'inputs': 25}
