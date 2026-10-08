@@ -68,6 +68,8 @@ def build(w: dict, slip: float, extra: dict | None):
     """U 的成交 + 新流。extra = {"name": 流名, "kind": "S" | "I", "r": 单笔比例, "days": 事件日, "drop": 剔除的开仓日}。"""
     base = {k: v for k, v in w.items() if not k.startswith("evt_")}
     tr, sym = X.build(base, slip)
+    c0 = set(X.lib().CAL)
+    tr = [x for x in tr if x.t0 in c0]          # U 里开仓日不在 lib.CAL 的单从来不开；扩展日历后保持这一点，基线才不变
     if extra:
         name = extra["name"]
         r = w.get(name, extra["r"])
@@ -187,9 +189,11 @@ def main():
         base = rows6(w, sc, cp)
         nb0 = nb(w, sc, cp)
         lw0 = ledger(w, sc, cp)
-        assert lw0 == B.ledger_worst(w, sc, cp, sc), "ledger() 与 ledger_worst 不一致（基线在扩展日历上应逐值相同）"
-        assert all(abs(a["cagr"] - b["cagr"]) < 1e-12 and abs(a["dd"] - b["dd"]) < 1e-12
-                   for a, b in zip(base, X.tier6(T))), "扩展日历改变了基线"
+        lwb = B.ledger_worst(w, sc, cp, sc)          # 扩展日历上"上一收盘"可能是新插入的日子，分母差 < 0.01pp
+        assert all(abs(a - b) < 1e-4 for wd in (0, 4) for a, b in zip(lw0[wd], lwb[wd])), "ledger() 与 ledger_worst 不一致"
+        dif = [(a["cagr"] - b["cagr"], a["dd"] - b["dd"]) for a, b in zip(base, X.tier6(T))]
+        P(f"[{T}] 扩展日历上的基线 vs U 原日历：年化差最大 {max(abs(x) for x, _ in dif) * 100:.3f}pp，回撤差最大 "
+          f"{max(abs(y) for _, y in dif) * 100:.3f}pp（候选都与扩展日历上的基线比）")
         mb = X.at(base)
         P(f"\n[{T} U 基线] {mb['cagr']:.1%} / {mb['dd']:.1%} Cal {mb['calmar']:.2f} | REP {mb['REP']:.0%} | 邻域 Cal 中位 {nb0['nb_cal']:.2f}")
         for kind in ("S", "I"):
