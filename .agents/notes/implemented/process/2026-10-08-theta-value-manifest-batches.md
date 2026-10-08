@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-Value 订阅期要下的数据按上沿估算约 40 GB（zstd level 19）（[manifest.py](../../../../IB2/sellput/explore/theta_value/manifest.py) 的汇总），云端容器只有约 29 GB 可写磁盘，而且容器是临时的。
+Value 订阅期要下的数据按上沿估算约 42 GB（zstd level 19）（[manifest.py](../../../../IB2/sellput/explore/theta_value/manifest.py) 的汇总），云端容器只有约 29 GB 可写磁盘，而且容器是临时的。
 下载结果要同时满足两件事：本会话的研究线程能读到；用户能用 `uvx hf sync ./data hf://buckets/silverwolf-x/i` 拿到。下载会跨好几天，中断后要能接着跑，不能重下已经同步、已经从本地删掉的块。
 
 ## Decision
@@ -15,13 +15,13 @@ Value 订阅期要下的数据按上沿估算约 40 GB（zstd level 19）（[man
 - **压缩**：文件按 zstd level 19 落盘（见[原始存储](../architecture/2026-09-30-thetadata-raw-storage-read-views.md)）；改用之前已下载的文件由同目录的 `recompress.py` 改写，下载进程停着时运行。
 - **释放**：`--free` 只在核对通过后删除本批的盘中文件（分钟报价）；EOD 与持仓量体积小，始终留在本地供研究读取。已同步、已释放的批次记在本目录的 `state.json`，重跑时跳过。
 
-与 [IB2/TODO.md](../../../../IB2/TODO.md) 三的差别，依据 2026-10-08 的首日实测（issue #4、#9）：
+与 [IB2/TODO.md](../../../../IB2/TODO.md) 三的差别。用户 2026-10-08 要求 TODO 里要下的全部都要下，清单因此补回了 SOXL put-eod 和五个时点的 at-time；剩下的差别都只是多下，或者没有权限：
 
-- 不下 `option-greeks1`：Value 没有权限。
-- 不下 `option-at-time`：IWM、SPY 有全天 1 分钟报价；RUTW、SPXW、QQQ 改下 15:00–16:00 的 1 分钟报价，它覆盖 15:30–16:00 的所有时点。at-time 在 `expiration="*"` 时只能逐日请求，单独下并不省请求数。
-- EOD 从 2020-01 下到最近一个完整交易日，而不是只补 2023-05 以前：云端没有用户本机 2023-06 以后的旧文件，研究线程要连续样本。
-- SOXL 只下 call+put 的 option-eod dte45，put dte45 由读取层从超集筛出。
-- RUTW 尾盘报价下到最新，而不是只到 2024-06；到期日当天取全天没有做，尾盘窗口已覆盖 15:50–15:55 的买回。
+- 不下 `option-greeks1`：Value 没有权限（issue #4、#9 实测）。
+- EOD、VIX EOD 从 2020-01 下到最近一个完整交易日，而不是只补 2023-05 以前：云端没有用户本机 2023-06 以后的旧文件，研究线程要连续样本。
+- RUTW 尾盘报价下到最新，而不是只到 2024-06。
+- RUTW "到期日当天取全天" 用 dte1 全天报价（2021-01 → 2024-06）代替：SDK 只在 `max_dte` 为真值时才把它放进请求，`max_dte=0` 等于不过滤；
+  dte1 每天都包含当天到期的合约，代价是非到期日也下了次日到期的合约（估算约 0.4 GB）。
 
 ## Alternatives considered
 

@@ -3,10 +3,10 @@ python -B IB2/sellput/explore/theta_value/manifest.py        写 manifest.parque
 
 与 IB2/TODO.md 三的差别（依据 2026-10-08 首日实测，见 issue #4 #9）：
 - 没有 option-greeks1：Value 无权限。
-- 没有 option-at-time：IWM、SPY 有全天 1 分钟报价；RUTW、SPXW、QQQ 改下 15:00–16:00 的 1 分钟报价，
-  覆盖 15:30–16:00 的全部时点，at-time 是它的子集。
-- EOD 从 2020-01 下到最近一个完整交易日（云端没有 2023-06 以后的旧文件，研究要连续样本）；SOXL 只下 call+put，
-  put dte45 由读取层从 call+put 超集筛出。
+- EOD 从 2020-01 下到最近一个完整交易日（云端没有 2023-06 以后的旧文件，研究要连续样本）。
+- RUTW 到期日当天的全天报价用 dte1 全天下载代替：SDK 把 max_dte=0 当成不过滤（`if max_dte:`），
+  dte1 每天都含当天到期的合约，到期日之外多下了次日到期的合约。
+- 其余条目与 TODO 一致（用户 2026-10-08：TODO 里要下的全部都要下），包括 SOXL put-eod、五个时点的 at-time。
 - 盘中块按年分批：每批下完就同步到 HF，磁盘不够时可以释放本地文件。
 """
 from __future__ import annotations
@@ -28,17 +28,23 @@ FIRST = T.TIERS['value'][1]
 MANIFEST = HERE / 'manifest.parquet'
 FULL, TAIL = '0930-1600', '1500-1600'
 
-# (优先级, thetadl 子命令, 目标 SYM:DTE, 起点, 额外参数, 是否从近往远)
+TIMES = ['--times', '1530', '1545', '1550', '1555', '1600']
+
+# (优先级, thetadl 子命令, 目标 SYM:DTE, 起点, 额外参数, 是否从近往远, 终点；None 为最近一个完整交易日)
 TASKS = [
-    ('P0', 'option-eod', ['IWM:50', 'SPY:50', 'QQQ:50', 'SPXW:60', 'RUTW:50', 'SOXL:45'], FIRST, [], False),
-    ('P0', 'option-oi', ['IWM:50', 'SPY:50', 'RUTW:50', 'SPXW:50', 'QQQ:50'], FIRST, [], False),
-    ('P1', 'option-quote', ['IWM:10'], date(2021, 6, 1), ['--window', FULL], True),
-    ('P1', 'option-quote', ['SPY:10'], FIRST, ['--window', FULL], True),
-    ('P2', 'option-quote', ['RUTW:10'], date(2021, 1, 1), ['--window', TAIL], True),
-    ('P2', 'option-quote', ['SOXL:30'], FIRST, ['--window', FULL], True),
-    ('P3', 'option-quote', ['SPXW:10'], FIRST, ['--window', TAIL], True),
-    ('P3', 'option-quote', ['QQQ:10'], FIRST, ['--window', TAIL], True),
-    ('P3', 'option-eod', ['VIX:120'], FIRST, [], False),
+    ('P0', 'option-eod', ['IWM:50', 'SPY:50', 'QQQ:50', 'SPXW:60', 'RUTW:50', 'SOXL:45'], FIRST, [], False, None),
+    ('P0', 'put-eod', ['SOXL:45'], FIRST, [], False, None),
+    ('P0', 'option-oi', ['IWM:50', 'SPY:50', 'RUTW:50', 'SPXW:50', 'QQQ:50'], FIRST, [], False, None),
+    ('P0', 'option-at-time', ['SPY:10', 'SPXW:10'], FIRST, TIMES, True, None),
+    ('P0', 'option-at-time', ['IWM:10', 'RUTW:10', 'QQQ:10'], date(2021, 1, 1), TIMES, True, None),
+    ('P1', 'option-quote', ['IWM:10'], date(2021, 6, 1), ['--window', FULL], True, None),
+    ('P1', 'option-quote', ['SPY:10'], FIRST, ['--window', FULL], True, None),
+    ('P2', 'option-quote', ['RUTW:10'], date(2021, 1, 1), ['--window', TAIL], True, None),
+    ('P2', 'option-quote', ['RUTW:1'], date(2021, 1, 1), ['--window', FULL], True, date(2024, 6, 30)),
+    ('P2', 'option-quote', ['SOXL:30'], FIRST, ['--window', FULL], True, None),
+    ('P3', 'option-quote', ['SPXW:10'], FIRST, ['--window', TAIL], True, None),
+    ('P3', 'option-quote', ['QQQ:10'], FIRST, ['--window', TAIL], True, None),
+    ('P3', 'option-eod', ['VIX:120'], FIRST, [], False, None),
 ]
 
 
@@ -46,12 +52,13 @@ def batches(end: date | None = None):
     """每个任务按自然年切批；盘中任务从近往远。批次即一次 thetadl 调用的 --start/--end。"""
     end = end or T.last_complete_day()
     order = 0
-    for priority, endpoint, targets, start, extra, newest_first in TASKS:
-        years = list(range(start.year, end.year + 1))
+    for priority, endpoint, targets, start, extra, newest_first, stop in TASKS:
+        last = min(stop or end, end)
+        years = list(range(start.year, last.year + 1))
         for year in (reversed(years) if newest_first else years):
-            a, b = max(start, date(year, 1, 1)), min(end, date(year, 12, 31))
-            yield dict(order=order, priority=priority, endpoint=endpoint, targets=targets, extra=extra,
-                       start=a, end=b, batch=f"{priority}_{endpoint}_{'-'.join(t.split(':')[0] for t in targets)}_{year}")
+            a, b = max(start, date(year, 1, 1)), min(last, date(year, 12, 31))
+            yield dict(order=order, priority=priority, endpoint=endpoint, targets=targets, extra=extra, start=a, end=b,
+                       batch=f"{priority}_{endpoint}_{'-'.join(t.replace(':', '') for t in targets)}_{year}")
             order += 1
 
 
