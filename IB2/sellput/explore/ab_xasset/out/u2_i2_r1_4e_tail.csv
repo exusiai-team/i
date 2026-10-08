@@ -1,0 +1,37 @@
+base,cap,cfg,group,n_deeper,max_excess_pp,at
+B4,25000,B4+ladder fine(B4L caps),weekend,0,0.32916503564777155,b_half_0.065
+B4,25000,B4+ladder fine(B4L caps),monday,6,1.3476851993614647,a_same_0.005
+B4,25000,B4+ladder coarse(B4 11 scen),weekend,7,3.0281785633207576,c_iwm1_spy0.04
+B4,25000,B4+ladder coarse(B4 11 scen),monday,9,3.401000328280823,c_iwm1_spy0.03
+B4,25000,B4+ladder fine(U-derived caps from B4),weekend,1,1.0310947637476975,b_half_0.065
+B4,25000,B4+ladder fine(U-derived caps from B4),monday,4,1.374227150454907,a_same_0.005
+B4,100000,B4+ladder fine(B4L caps),weekend,0,0.35824790281753643,c_iwm1_spy0.03
+B4,100000,B4+ladder fine(B4L caps),monday,4,1.1828780387250146,c_iwm1_spy0.02
+B4,100000,B4+ladder coarse(B4 11 scen),weekend,7,3.8634385723136364,c_iwm1_spy0.03
+B4,100000,B4+ladder coarse(B4 11 scen),monday,4,4.017979038502276,c_iwm1_spy0.03
+B4,100000,B4+ladder fine(U-derived caps from B4),weekend,1,0.5758314344171831,c_iwm1_spy0.02
+B4,100000,B4+ladder fine(U-derived caps from B4),monday,4,1.1819138255005177,c_iwm1_spy0.02
+B4,1000000,B4+ladder fine(B4L caps),weekend,0,0.3712396149203309,c_iwm1_spy0.02
+B4,1000000,B4+ladder fine(B4L caps),monday,0,0.4621717689470728,c_iwm1_spy0.03
+B4,1000000,B4+ladder coarse(B4 11 scen),weekend,3,3.916076970832949,c_iwm1_spy0.04
+B4,1000000,B4+ladder coarse(B4 11 scen),monday,3,4.066327248474345,c_iwm1_spy0.03
+B4,1000000,B4+ladder fine(U-derived caps from B4),weekend,2,0.5064175237884133,c_iwm1_spy0.04
+B4,1000000,B4+ladder fine(U-derived caps from B4),monday,2,0.6007587546639339,c_iwm1_spy0.03
+B4G,25000,B4G+ladder fine(B4L caps),weekend,2,0.7615148903265756,b_half_0.070
+B4G,25000,B4G+ladder fine(B4L caps),monday,38,6.0362584944999185,a_same_0.065
+B4G,25000,B4G+ladder coarse(B4 11 scen),weekend,7,3.114141695587533,c_iwm1_spy0.04
+B4G,25000,B4G+ladder coarse(B4 11 scen),monday,43,6.2169257504818445,a_same_0.065
+B4G,25000,B4G+ladder fine(U-derived caps from B4G),weekend,0,0.35877079039005055,b_half_0.065
+B4G,25000,B4G+ladder fine(U-derived caps from B4G),monday,7,1.3601053396996132,a_same_0.010
+B4G,100000,B4G+ladder fine(B4L caps),weekend,0,0.40556910212216635,c_iwm1_spy0.04
+B4G,100000,B4G+ladder fine(B4L caps),monday,40,5.742384045394227,a_same_0.095
+B4G,100000,B4G+ladder coarse(B4 11 scen),weekend,6,3.812704926259318,c_iwm1_spy0.03
+B4G,100000,B4G+ladder coarse(B4 11 scen),monday,42,5.747458111735865,a_same_0.065
+B4G,100000,B4G+ladder fine(U-derived caps from B4G),weekend,3,0.8688805039807845,c_iwm1_spy0.04
+B4G,100000,B4G+ladder fine(U-derived caps from B4G),monday,3,0.9783461074094821,c_iwm1_spy0.03
+B4G,1000000,B4G+ladder fine(B4L caps),weekend,0,0.3870499612410247,c_iwm1_spy0.02
+B4G,1000000,B4G+ladder fine(B4L caps),monday,38,5.616341429716543,a_same_0.095
+B4G,1000000,B4G+ladder coarse(B4 11 scen),weekend,4,3.916634344354872,c_iwm1_spy0.03
+B4G,1000000,B4G+ladder coarse(B4 11 scen),monday,43,5.61101058021733,a_same_0.095
+B4G,1000000,B4G+ladder fine(U-derived caps from B4G),weekend,4,0.8606352951726765,c_iwm1_spy0.03
+B4G,1000000,B4G+ladder fine(U-derived caps from B4G),monday,3,0.965286987387412,c_iwm1_spy0.03

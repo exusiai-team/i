@@ -105,3 +105,4 @@ Status: implemented
 - `python g19_leak.py`：alpha 账本。
 - `python g20_diversify.py`：IWM / SPY / QQQ 拆分预算与历史真实周末代入公式。
 - `python g21_robust.py`：bootstrap 区间（按 ISO 周分块重抽 5000 次，种子 0）与 slip / 利息表。
+- 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：预算分给 SPY / QQQ、平日加流对 6 档都是 0/6。

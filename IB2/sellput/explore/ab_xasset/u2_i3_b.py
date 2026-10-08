@@ -486,7 +486,7 @@ def stage_n1scr():
     df = pl.DataFrame(rows)
     df.write_csv(C.OUT / "u2_i3_b_n1scr.csv")
     pl.Config.set_tbl_rows(100)
-    print(df.with_columns((pl.col(pl.Float64) * 100).round(2).exclude("sharpe_wk"), pl.col("sharpe_wk").round(3)))
+    print(df.with_columns((pl.col(pl.Float64).exclude("sharpe_wk") * 100).round(2), pl.col("sharpe_wk").round(3)))
 
 
 def stage_n4():
@@ -499,13 +499,25 @@ rows = []
 for (name, h), (p, rate) in pred.items():
     p = p[(p.index >= pd.Timestamp('2023-06-01')) & (p.index <= pd.Timestamp('2026-09-23'))].dropna()
     rows.append(dict(model=name, horizon=h, n_days=len(p), rate=rate, threshold=2 * rate, p_max=float(p.max()), p_max_date=str(p.idxmax().date()),
-                     n_flag=int((p >= 2 * rate).sum()), p_q99=float(p.quantile(0.99))))
+                     n_flag=int((p >= 2 * rate).sum()), p_q99=float(p.quantile(0.99)),
+                     flag_dates=";".join(str(t.date()) for t in p.index[p >= 2 * rate])))
 pl.DataFrame(rows).write_csv(sys.argv[1])
-print(pl.DataFrame(rows))
+print(pl.DataFrame(rows).drop("flag_dates"))
 """
     out = C.OUT / "u2_i3_b_n4.csv"
     r = subprocess.run([sys.executable, "-B", "-c", code, str(out)], cwd=MEDIR, capture_output=True, text=True, env={**__import__("os").environ, "PYTHONUTF8": "1"})
     print(r.stdout, r.stderr[-2000:])
+    # 原 N4 的账户规则 = 达到 2 × 训练事件率的那天不开新单。标记日上 U 各档有没有新单：没有 = 规则零动作，6 个条件与基线逐位相同。
+    import datetime as dt
+    import u2_i2_lib as X
+    d = pl.read_csv(out)
+    flags = sorted({dt.date.fromisoformat(s) for v in d["flag_dates"].drop_nulls().to_list() for s in v.split(";") if s})
+    print("标记日（任一模型 / 期限）：", ", ".join(map(str, flags)))
+    for t in ("B4G", "B4XG", "C80G", "B4", "B4X"):
+        for slip in (0.5, 1.0):
+            tr, _ = X.build(X.tier(t)[0], slip)
+            hit = sorted({str(x.t0) for x in tr if x.t0 in flags})
+            print(f"{t} slip {slip}：标记日新单 {sum(x.t0 in flags for x in tr)} 笔 {hit}")
 
 
 def stage_n23scr():
@@ -546,4 +558,6 @@ def stage_n23scr():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.set_start_method("spawn")  # Linux 默认 fork 会继承 polars 线程池，子进程第一次并行调用就卡死；spawn 与原 Windows 环境一致
     {"pools": stage_pools, "run": stage_run, "n7": stage_n7, "n1scr": stage_n1scr, "n4": stage_n4, "n23scr": stage_n23scr}[sys.argv[1]]()

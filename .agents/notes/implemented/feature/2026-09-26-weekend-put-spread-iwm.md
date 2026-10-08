@@ -313,3 +313,4 @@ Status: implemented
   - `python w12_iv.py SOXL TSLA TQQQ NVDA QQQ IWM SPY`
   - `python w08_final.py IWM`
 - 2026-10-08 起部分取代：README 的计划 C 改按唯一口径 U 报（补上 IWM 周二到期挂牌前的缺口）：周末 + 周一→周二 71.2% / −12.4% → 58.6% / −22.1%，最深一天 2024-02-13（[唯一口径与开仓精选](../testing/2026-10-08-unified-basis-and-entry-selection.md)）。
+- 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：其他开平仓日、其他标的、IV 过滤、窄翼、FOMC / CPI 过滤都维持否决；周五→周二单做（53.7% / −13.4%）高于只做周五→周一（43.4% / −13.0%）但同窗口低于计划 C，SPY 是更低风险更低收益而不是更差；长历史压力测试用的是合成定价，与只用真实数据的规则冲突，不跑。

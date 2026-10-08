@@ -73,3 +73,4 @@ Status: rejected — IBIT 的周末期权买卖两边都没有优势，作为对
   - RUTW 与 IWM 同样用 EOD 17:15 的快照。RUT 期权 16:15 收盘，快照里的报价可能是收盘后的，这对 RUTW 更不利。所以这个比较只说明“按同一数据口径，RUTW 不优于 IWM”，不代表盘中可成交价格的比较。
 - **数据留存**：原始下载在 `data/theta/raw/IBIT/`（dte50 月文件 + 股票年文件）和 `data/theta/raw/RUTW/`（dte50 至 2024-06、sr60_dte7 的 2024-07、dte7 自 2024-08）；`data/theta/IBIT/`、`data/theta/RUTW/` 是旧的精简快照，只读。加工结果只在研究目录。RUTW 的 dte50 与 dte7 文件并存，按 max_dte 50 读只能取到前半段。
 - **复现**：在 `IB2/sellput/explore/multi_engine_research/` 下依次运行 `w_weekend.py enrich IBIT`、`w_weekend.py t1 IBIT`、`w_weekend.py enrich RUTW`、`w_weekend.py t4`。产物是 `out/w_IBIT_t1.json`、`w_IBIT_trades_*.pkl`、`w_RUTW_t4.json`、`w_RUTW_t4_pool.pkl`。
+- 唯一口径 U 下的判定见[试错表 U 重测](../../implemented/testing/2026-10-08-u-retest-trial-table.md)：IBIT 周末多头跨式每 1 美元风险 −5.7%、空头价差 −2.0%；RUTW 周五→周一比 IWM 低 0.24pp（t −1.9）、最差一笔 −27.9% 对 −18.1%，维持否决。

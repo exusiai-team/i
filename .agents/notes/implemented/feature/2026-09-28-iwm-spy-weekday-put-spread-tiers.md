@@ -151,3 +151,4 @@ NOTE.md 的参照点（NOTE.md 已于 2026-09-28 并入 `IB2/sellput/README.md`�
 - `python u03_tail_tiers.py`：跳空损益公式和 2000 年以来的真实频率。
 - `python plan.py --tier A --equity 25000 --replay 2026-09-25`：重放当天会下的单。
   应输出 IWM 2026-09-28 到期 279/255 put 价差，限价 $0.33，张数按现行 A 的比例（8 张）。
+- 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：SPX 30 天价差（加进现行档最多 3/6 双优）、VIX 卖 call 价差（全部 0/6）、尾部对冲 put、日历价差、GLD / TLT 周末、财报 IV 挤压（只覆盖有盘口的 206 个事件）都维持否决。

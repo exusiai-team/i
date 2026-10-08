@@ -110,3 +110,4 @@ A 在各账户规模上平滑单调；B 在 $1M 上平滑，$25k 上有取整噪
 - `python u03_tail_tiers.py`：跳空到期损益表。
 - `python g14_call_cells.py`、`python g15_etf_weekend.py`、`python g16_frontier.py A`：三个被否方向的证据。
 - `python plan.py --tier A --equity 25000 --replay 2024-12-16`：开 iwm_mon1，iwm_mon2 输出"持有期内有 FOMC 决议日，多天流不开"。
+- 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：call 价差 / 铁鹰、ETF 周末、CPI 规则维持否决；联合重配 28 条流验收不过（回撤上限 18% 的点对 B4G 4/6，21% 的点对 B4XG 0/6，REP 都低于默认档）。
