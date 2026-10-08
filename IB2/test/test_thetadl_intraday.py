@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import polars as pl
+import pyarrow.parquet as pq
 from polars.testing import assert_frame_equal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'download'))
@@ -173,6 +174,8 @@ class IntradayTests(unittest.TestCase):
         self.assertEqual([c[0] for c in client.calls], weekdays)            # 周末不请求，节假日请求一次
         self.assertEqual(stats['skipped'], 31 - len(weekdays))
         assert_frame_equal(pl.read_parquet(job.out), pl.concat(client.responses), check_exact=True)
+        meta = pq.ParquetFile(job.out).metadata                              # 落盘一律 zstd
+        self.assertEqual({meta.row_group(0).column(i).compression for i in range(meta.num_columns)}, {'ZSTD'})
         self.assertFalse(job.partdir.exists())
         self.assertTrue(job.done())
         n = len(client.calls)
@@ -314,7 +317,7 @@ class IntradayTests(unittest.TestCase):
         self.assertIn('SPY_at1600_dte10_202401', out.getvalue())
         bad = (['option-quote', 'SPY'], ['option-quote', 'SPY:10', '--window', '1600-0930'],
                ['option-at-time', 'SPY:10'], ['option-quote', 'SPY:10', '--chunk', 'week'],
-               ['option-oi', 'SPY:10', '--strike-range', '5'])
+               ['option-oi', 'SPY:10', '--strike-range', '5'], ['option-eod', ':50'])
         for argv in bad:
             with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 T.main(argv + ['--cache', str(self.root), '--plan'])

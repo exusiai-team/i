@@ -16,6 +16,8 @@ Status: implemented
   这里的原始数据指 SDK 已解码响应，不是 gRPC 网络字节。
 - **原始文件放在 `IB2/data/theta/raw/<SYM>/` 与 `raw/earn/`**（`paths.THETA`）。迁移前的 slim 快照留在 `data/theta/<SYM>/`、`data/theta/earn/`（`paths.THETA_LEGACY`），
   只读保留，不作为原始缓存回退。
+- **落盘格式是 Parquet，zstd level 19**（`thetadl.PARQUET`，2026-10-08 用户指定）：`_atomic_parquet` 的整表写和流式写、续传分片都用它。
+  压缩不改变列、类型、值和行序。此前写的文件是 polars 默认的 zstd（level 3），用 `sellput/explore/theta_value/recompress.py` 逐值比对后原地改写。
 - **研究视图只在读取时生成**：`load_range` / `load_cached` 在内存里把 created 转为 date、转换 expiration/right、按 DTE / right / 区间筛选并选研究列，
   绝不写回原始数据。`load_range(raw=True)` 返回请求范围内的完整供应商行；`download=False` 缺覆盖即报错；`load_cached` 读已有范围，允许历史缺口，不联网。
 - **读取时复用原始超集**（`_parse_name` / `_superset` / `_cover` / `_subset`）：
@@ -33,6 +35,9 @@ Status: implemented
   `thetadl.derive()` 与 CLI 的 `--no-derive` 只为兼容旧调用保留，是无操作。
 
 ## Alternatives considered
+
+- **保持 polars 默认压缩**：写得快。否掉：用户要求 zstd 19。2026-10-08 实测 level 19 小 13%–19%（SPY 1 分钟报价 5.68 → 4.94 B/行，RUTW 尾盘 3.74 → 3.03，IWM EOD 19.45 → 16.87），
+  每百万行多约 1.5 秒写盘，相对每天 20 多秒的请求可以接受。
 
 - **原地覆盖旧文件**：现有路径无需迁移。但下载失败或接口尚未改完时会混用两种不兼容格式，而且旧研究快照无法恢复（目录无 git），故采用独立 raw 子目录。
 - **下载前 slim、把过滤后的子集写进 data/**：下载和磁盘更省，`Job.done` 这类"已缓存"判断只看目标文件是否存在，调用方不必知道超集规则。

@@ -56,8 +56,10 @@ def batches(end: date | None = None):
 
 
 def argv(row) -> list[str]:
-    """该批次的 thetadl 命令行参数（缓存根固定为 data/extra/theta/raw）。"""
-    return [row['endpoint'], *row['targets'], *row['extra'], '--tier', 'value', '--start', str(row['start']),
+    """该批次的 thetadl 命令行参数（缓存根固定为 data/extra/theta/raw）。
+    batches() 的行里 targets / extra 是列表，manifest.parquet 的行里是空格连接的字符串，两种都接受。"""
+    targets, extra = (v.split() if isinstance(v, str) else v for v in (row['targets'], row['extra']))
+    return [row['endpoint'], *targets, *extra, '--tier', 'value', '--start', str(row['start']),
             '--end', str(row['end']), '--cache', str(THETA_EXTRA)]
 
 

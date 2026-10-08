@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-Value 订阅期要下的数据按上沿估算约 46 GB（[manifest.py](../../../../IB2/sellput/explore/theta_value/manifest.py) 的汇总），云端容器只有约 29 GB 可写磁盘，而且容器是临时的。
+Value 订阅期要下的数据按上沿估算约 40 GB（zstd level 19）（[manifest.py](../../../../IB2/sellput/explore/theta_value/manifest.py) 的汇总），云端容器只有约 29 GB 可写磁盘，而且容器是临时的。
 下载结果要同时满足两件事：本会话的研究线程能读到；用户能用 `uvx hf sync ./data hf://buckets/silverwolf-x/i` 拿到。下载会跨好几天，中断后要能接着跑，不能重下已经同步、已经从本地删掉的块。
 
 ## Decision
@@ -12,6 +12,7 @@ Value 订阅期要下的数据按上沿估算约 46 GB（[manifest.py](../../../
 - **清单**：`sellput/explore/theta_value/manifest.parquet`，每行是"任务 × 自然年"一批，带优先级、`thetadl.py` 参数、该批全部月块路径、估算请求数 / 行数 / 字节。估算来自 `thetadl.estimate`，按每天合约数上沿，偏多。
 - **执行**：`run.py` 按清单顺序对每批调用一次 `thetadl.main`，下载、续传、缓存判断全部沿用 `download/thetadl.py`，不另写下载代码。盘中任务从近往远排。
 - **同步**：`--sync` 时每批下完在 IB2 目录执行 `uvx hf sync ./data hf://buckets/silverwolf-x/i`。`hf sync` 默认 `--no-delete`，不会因为本地已释放而删掉远端；随后 `hf buckets list -R --json` 逐个核对本批文件（含 `.nodata`、`.gaps.json`）的大小。
+- **压缩**：文件按 zstd level 19 落盘（见[原始存储](../architecture/2026-09-30-thetadata-raw-storage-read-views.md)）；改用之前已下载的文件由同目录的 `recompress.py` 改写，下载进程停着时运行。
 - **释放**：`--free` 只在核对通过后删除本批的盘中文件（分钟报价）；EOD 与持仓量体积小，始终留在本地供研究读取。已同步、已释放的批次记在本目录的 `state.json`，重跑时跳过。
 
 与 [IB2/TODO.md](../../../../IB2/TODO.md) 三的差别，依据 2026-10-08 的首日实测（issue #4、#9）：
@@ -32,4 +33,4 @@ Value 订阅期要下的数据按上沿估算约 46 GB（[manifest.py](../../../
 
 - **收益**：下载与同步可以随时中断重跑；磁盘只需容纳一批盘中数据加全部 EOD；上传前后的核对有记录。
 - **代价**：释放后的盘中数据只在 HF 上，研究线程要先 `uvx hf sync hf://buckets/silverwolf-x/i ./data`（或 `--include` 选子集）拉回来。`state.json` 只在本容器里，容器回收后要靠 HF 列表重建，未同步的批次会重下。
-- **前提**：同步前 bucket 必须是私有的，否则等于公开转散布 ThetaData 数据（ToS 2.1）；这由用户决定，`--sync` 只在用户确认后使用。
+- **前提**：bucket 是公开的。用户 2026-10-08 确认它只用来把数据传回自己电脑，下载完会删除 bucket，本专案期间不改私有，要求照常同步。
