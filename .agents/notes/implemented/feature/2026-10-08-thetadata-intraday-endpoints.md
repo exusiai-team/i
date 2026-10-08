@@ -34,9 +34,28 @@ DAILY 端点（at-time、quote）的月任务在 `Downloader._daily` 里逐日�
 - 当月未走完的块照旧写 `_partial` 和 `progress.json` 水位，续传时把旧 `_partial` 也作为扫描源拼进去。
 - 一个月任务内部的日子串行；N 个请求槽由不同月份并行占满（见[按订阅档决定起点与请求槽数](../process/2026-10-08-thetadata-tier-n-slots.md)）。
 
-### 请求太大时按到期日拆
+### 两个槽用两个子进程，共用一个登录会话
 
-单日请求不能再二分日期。`_single_day` 包装 at-time / quote：`expiration="*"` 报 `large` 时，用 `option_list_expirations` 取 d..d+max_dte 内的到期日逐个请求，原样串接；单个到期日无数据就跳过。2026-10-08 的 SPY dte10 全天请求没有触发 570，这条路径只有离线测试覆盖。
+SDK 在 Python 里逐行解码，分钟报价的瓶颈是客户端 CPU（单请求时进程占用约 80%）。同一进程两个线程受 GIL 限制：实测 SPY + QQQ 各 5 天，2 线程 3.5 万行/秒，1 线程 3.9 万行/秒，线程反而更慢。
+
+- 给了 `client_factory` 且槽数 > 1 时，`Downloader` 把盘中月块的逐日下载交给 slots 个 spawn 子进程（`_fetch_days_in_child`），子进程只把计数传回来，分片已在磁盘上；父进程负责拼月文件和写盘。EOD 端点仍用线程（瓶颈在服务端，2 线程实测快 1.5 倍）。
+- 子进程按父进程的槽数抢跨进程请求槽；只给 1 个槽时所有子进程会挤在 0 号槽上串行（实测等待 27.9 秒，已修正）。
+- **同一账户新登录会让旧会话失效**：第二个 `ThetaClient` 登录后，第一个的请求返回 `UNAUTHENTICATED: Invalid session ID. This can occur if more than one terminal is running`（2026-10-08 实测）。子进程因此不能各自登录，而是用 `SharedSession`（会话 uuid 与订阅字段，可 pickle）经 `ThetaClient(existing_authorized_client=...)` 沿用父进程的会话。
+- 同一原因，下载期间不能在别的机器或 Theta Terminal 用同一账户登录。`_kind` 把 "Invalid session ID" 归为 `session`：先按瞬时错误重试（刚登录时偶尔出现一次），重试用完后与 `denied` 一样停止整个队列，不会两边互相踢。
+- 实测 2 子进程：SPY + QQQ 各 5 天共 747.5 万行用 131.4 秒，约 5.7 万行/秒，是单进程的 1.46 倍。
+
+### 请求太大或服务端数据损坏时逐级缩小
+
+单日请求不能再二分日期。`_single_day` 包装 at-time / quote：`expiration="*"` 报 `large`，或报服务端数据损坏（`_kind` 的 `corrupt`），就交给 `_isolate` 逐级缩小：
+
+1. `option_list_expirations` 取 d..d+max_dte 内的到期日，逐个请求；
+2. 某个到期日仍失败，拆成 put、call 两边；
+3. 某一边仍失败，用 `option_list_strikes` 逐个行权价请求；
+4. 单个行权价仍损坏就跳过，记进线程局部的 gaps；`Downloader._call` 把它写成日分片旁的 `.gaps.json`，月文件写成时 `_store_gaps` 汇总成 `<块>.gaps.json`。
+
+`corrupt` 不当瞬时错误重试：同一请求必然再错。实测 RUTW 2021-03-04（15:00–16:00，dte10）的全链请求返回 `INTERNAL: Corrupt FIT data: record has more fields than the established tick width (1)`，
+缩小后只有 2021-03-12 到期、行权价 2110 的 call 一个合约取不到，当天其余 75 万行照常落盘。`.gaps.json` 和 `.nodata` 一样是覆盖说明，研究代码用到这些合约时要先查它。
+SPY dte10 全天请求没有触发 570，按"太大"拆分只有离线测试覆盖。
 
 ### 读取视图
 
@@ -58,10 +77,12 @@ DAILY 端点（at-time、quote）的月任务在 `Downloader._daily` 里逐日�
 - **每天一个文件，不拼成月文件**：不需要流式拼接，续传天然按天。否掉：一个标的五年多就是 1,600 多个文件，`_sources` 每次读取都要列目录、解析文件名；按月和现有 EOD 文件的粒度一致，研究代码的块逻辑不用改。
 - **Flat files**：一个文件给全市场一天的分钟报价，请求最少。否掉：只给 Pro，而且只有最近 7 天，拿不到历史。
 - **订 Standard 或 Pro 一个月**：Standard 有 2016 起的历史、4 并发、一阶 greeks 和 trade_quote（能判断限价单是否成交），Pro 再到 2012、8 并发。否掉：用户已经订了 Value；按实测速度 Value 2 并发就能在订阅期内下完 P0–P1，2018 年的两次崩盘要的话以后另订一个月 Standard 补。
+- **每个子进程各自登录**：最简单，不碰 SDK 的会话字段。否掉：新登录会让上一个会话失效，两个子进程会互相踢下线。
+- **继续用线程，靠 GIL 释放重叠网络等待**：不用多进程。否掉：实测 2 线程比 1 线程还慢，解码是纯 Python。
 - **整月 `pl.concat` 后 `write_parquet`**：与 EOD 路径完全一致。否掉：SPY 一个月约 2 千万行，峰值内存数 GB，两个槽同时拼接时更高。
 
 ## Consequences
 
 - **收益**：Value 的三类盘中数据都能原样下载、断点续传，研究代码按需读出任意时间窗和 DTE，不往 data/ 写子集。磁盘按 5.64 B/行计，SPY 全天 1 分钟一年约 1.3 GB，比 TODO 按 22 B/行的估算小约 4 倍。
 - **代价**：逐日请求使 at-time 的请求数是按月方案的 20 多倍；`.parts` 在月文件写成前要多占一份磁盘。按到期日拆分的回退没有真实触发过。
-- **测试**：[test_thetadl_intraday.py](../../../../IB2/test/test_thetadl_intraday.py) 覆盖文件名往返、月文件等于逐日响应原样串接、周末不请求与节假日 `.nodata`、失败后只补缺的日子、`large` 按到期日拆、at-time 与 oi 原样落盘、读取视图与时间窗 / DTE / 单边超集、`--plan` 估算与参数校验、`data/extra` 只在默认缓存下作为来源。
+- **测试**：[test_thetadl_intraday.py](../../../../IB2/test/test_thetadl_intraday.py) 覆盖文件名往返、月文件等于逐日响应原样串接、周末不请求与节假日 `.nodata`、失败后只补缺的日子、`large` 按到期日拆、损坏片段缩小到单个行权价并写进 `.gaps.json`、at-time 与 oi 原样落盘、读取视图与时间窗 / DTE / 单边超集、`--plan` 估算与参数校验、spawn 子进程下载且两个槽同时在用、子进程里 denied 停止队列、Invalid session 重试后停止、`data/extra` 只在默认缓存下作为来源。

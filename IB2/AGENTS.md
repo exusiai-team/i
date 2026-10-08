@@ -106,7 +106,8 @@ python download/thetadl.py option-oi SPY:50 --tier value --cache data/extra/thet
 | `data/yf/earnings.parquet` | 财报日期 | `download/yfdata.py earnings` |
 | `data/yf/<TICKER>_<1h\|5m\|1m>_ext.parquet` | yfinance 含盘前盘后的日内线（美东时间、未复权）；滚动窗口，每次下载按时间戳合并累积 | `download/yfdata.py intraday` 的 `yf_intraday` |
 
-`_partial` 旁边的 `.progress.json` 是覆盖水位（确认到哪天），与 `_partial` 成对保留；`.nodata` 是"该块确认无数据"标记。
+`_partial` 旁边的 `.progress.json` 是覆盖水位（确认到哪天），与 `_partial` 成对保留；`.nodata` 是"该块确认无数据"标记；
+`.gaps.json` 列出盘中块里因服务端数据损坏而跳过的（日期、到期日、单边、行权价），其余数据完整。
 ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、空值和行序，不得删列、改名、转换、排序、去重或写派生子集。
 `load_range()` / `load_cached()` 仅在内存将 created（盘中端点为 timestamp）转为 date / minute、转换 expiration/right、选择 DTE/right/区间/时间窗及研究列。
 原始超集可被读取复用，但不生成 put/dte 子集文件。`load_range(raw=True)` 返回所选原始行的完整供应商列；

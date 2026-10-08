@@ -100,6 +100,35 @@ class Client:
         return pl.DataFrame({'symbol': 'SPY', 'expiration': [str(start + timedelta(days=i)) for i in range(60)]})
 
 
+def child_client():
+    """spawn 子进程按名字导入本模块取假客户端（client_factory 必须可 pickle）。"""
+    return Client(holidays={date(2024, 1, 15)})
+
+
+class SlowClient(Client):
+    """每次请求在 THETADL_TEST_TRACE 文件里记 start / end，用来量跨进程的在途峰值。"""
+
+    def option_history_quote(self, **kwargs):
+        import os
+        import time as clock
+        with open(os.environ['THETADL_TEST_TRACE'], 'a') as f:
+            f.write('start\n')
+        clock.sleep(0.15)
+        with open(os.environ['THETADL_TEST_TRACE'], 'a') as f:
+            f.write('end\n')
+        return super().option_history_quote(**kwargs)
+
+
+def slow_client():
+    return SlowClient()
+
+
+def denied_client():
+    client = Client()
+    client.option_history_quote = lambda **_: (_ for _ in ()).throw(RuntimeError('PERMISSION_DENIED'))
+    return client
+
+
 class IntradayTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -192,6 +221,47 @@ class IntradayTests(unittest.TestCase):
                          [('2024-01-02', '2024-01-04', 'call', 500.0)])
         self.assertFalse(job.partdir.exists())
         assert_frame_equal(out, pl.concat(client.responses), check_exact=True)
+
+    def test_daily_months_download_in_spawned_processes(self):
+        jobs = self.plan('option-quote', QUOTE, b=date(2024, 2, 29))
+        stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=child_client).run(jobs)
+        self.assertEqual(stats['fail'], [])
+        self.assertEqual(stats['requests'], 23 + 21)                       # 子进程的计数汇总回父进程
+        expected = pl.concat([quotes(d) for d in (date(2024, 1, 1) + timedelta(days=i) for i in range(60))
+                              if d.weekday() < 5 and d != date(2024, 1, 15)])
+        got = pl.concat([pl.read_parquet(j.out) for j in jobs])
+        assert_frame_equal(got, expected, check_exact=True)
+        self.assertTrue(all(j.done() for j in jobs))
+
+    def test_child_processes_fill_both_slots(self):
+        trace = self.root / 'trace.txt'
+        jobs = [T.plan_series('option-quote', [sym], date(2024, 1, 1), date(2024, 1, 5), 'month', QUOTE, self.root,
+                              date(2020, 1, 1))[0] for sym in ('SPY', 'QQQ')]
+        with patch.dict('os.environ', {'THETADL_TEST_TRACE': str(trace)}):
+            stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=slow_client).run(jobs)
+        self.assertEqual(stats['fail'], [])
+        active = peak = 0
+        for event in trace.read_text().split():
+            active += 1 if event == 'start' else -1
+            peak = max(peak, active)
+        self.assertEqual(peak, 2)
+
+    def test_invalid_session_is_retried_then_stops_queue(self):
+        client = Client()
+        client.option_history_quote = lambda **_: (_ for _ in ()).throw(
+            RuntimeError('StatusCode.UNAUTHENTICATED Invalid session ID. This can occur if more than one terminal'))
+        jobs = self.plan('option-quote', QUOTE, b=date(2024, 3, 31))
+        with patch.object(T.time, 'sleep'):
+            stats = self.dl(client, retries=2).run(jobs)
+        self.assertEqual(stats['retries'], 2)
+        self.assertEqual((len(stats['fail']), stats['stopped']), (1, 2))
+
+    def test_denied_in_child_process_stops_queue(self):
+        jobs = self.plan('option-quote', QUOTE, b=date(2024, 4, 30))
+        stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=denied_client).run(jobs)
+        self.assertTrue(all('PERMISSION_DENIED' in f[3] for f in stats['fail']))
+        self.assertEqual(stats['stopped'] + len(stats['fail']), 4)
+        self.assertGreaterEqual(stats['stopped'], 2)
 
     def test_holiday_only_month_writes_nodata(self):
         client = Client(holidays={date(2024, 1, 1)})

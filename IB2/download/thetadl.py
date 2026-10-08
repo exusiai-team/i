@@ -39,7 +39,7 @@ import tempfile
 import threading
 import time
 from contextlib import contextmanager
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -219,13 +219,15 @@ def _pid_alive(pid: int) -> bool:
 # ------------------------------------------------------------------ 错误分类
 
 def _kind(e: Exception) -> str:
-    """nodata / denied / large / corrupt / transient / fatal"""
+    """nodata / session / denied / large / corrupt / transient / fatal"""
     code = getattr(e, 'code', None)
     code = code() if callable(code) else code
     status = getattr(getattr(e, 'response', None), 'status_code', None)
     s = f'{type(e).__name__} {code} {status} {e}'
     if "NoData" in s or "No data found" in s or "NO_DATA" in s:
         return "nodata"
+    if "Invalid session ID" in s:   # 同一账户在别处新登录会踢掉本会话；也偶见于刚登录时，先按瞬时错误重试
+        return "session"
     if status in (401, 403) or any(k in s for k in ('PERMISSION_DENIED', 'UNAUTHENTICATED')) or 'subscription' in s.lower():
         return "denied"
     if "LARGE_REQUEST" in s or "too much data" in s.lower() or "too large" in s.lower():
@@ -823,11 +825,30 @@ def _store_gaps(job: Job):
 
 # ------------------------------------------------------------------ 执行
 
+def _fetch_days_in_child(job, start, factory, rpm, retries, request_lock, slots):
+    """子进程里逐日下载一个盘中月块的分片，只回传计数：分片已在磁盘上，不经进程间传 DataFrame。
+    子进程只有一个线程，但要按父进程的槽数抢锁，否则所有子进程都挤在 0 号槽上串行。"""
+    global REQUEST_LOCK
+    REQUEST_LOCK = request_lock
+    dl = Downloader(factory(), rpm=rpm, retries=retries, log=lambda s: print(s, flush=True), slots=slots)
+    try:
+        dl._fetch_days(job, start)
+    except Exception as error:  # noqa: BLE001
+        # gRPC 异常不一定能 pickle 回父进程；保留类型名与正文，父进程的 _kind 照样能分类。
+        code = getattr(error, 'code', None)
+        code = code() if callable(code) else code
+        raise RuntimeError(f'{type(error).__name__} {code} {error}') from None
+    return {k: getattr(dl, k) for k in ('requests', 'retried', 'resumed_parts', 'skipped')}, dl.timings
+
+
 class Downloader:
-    """slots 个网络线程共用一个 SDK client（gRPC channel 线程安全）；计数、limits、timings 都在锁内修改。"""
+    """slots 个网络线程共用一个 SDK client（gRPC channel 线程安全）；计数、limits、timings 都在锁内修改。
+    SDK 在 Python 里逐行解码，分钟报价是 CPU 瓶颈，线程受 GIL 限制几乎不加速（实测 2 线程 3.5 万行/秒，1 线程 3.9 万）。
+    给了 client_factory（通常是 SharedSession）时，盘中逐日端点改由 slots 个 spawn 子进程下载，子进程沿用父进程的登录会话，
+    跨进程请求槽照常互斥。"""
 
     def __init__(self, client, rpm: float = DEFAULT_RPM, retries: int = 4, log=print, derive: bool = False,
-                 slots: int | None = None):
+                 slots: int | None = None, client_factory=None):
         _request_gap(rpm)  # 校验在任何网络调用前执行。
         if retries < 0:
             raise ValueError('retries 不能为负数')
@@ -835,6 +856,7 @@ class Downloader:
         if not isinstance(slots, int) or slots < 1:
             raise ValueError('slots 必须至少为 1')
         self.client, self.rpm, self.retries, self.log, self.slots = client, rpm, retries, log, slots
+        self.client_factory, self._processes = client_factory, None
         self.limits = {}
         self.requests = self.retried = self.resumed_parts = self.derived = self.skipped = 0
         self.timings = dict(wait_seconds=0.0, request_seconds=0.0, transform_seconds=0.0, write_seconds=0.0)
@@ -910,7 +932,7 @@ class Downloader:
                     frames = [self._call(job, a, mid, True), self._call(job, mid + timedelta(days=1), b, True)]
                     frames = [p for p in frames if p is not None and not p.is_empty()]
                     return pl.concat(frames) if frames else None
-                if kind == 'transient' and attempt < self.retries:
+                if kind in ('transient', 'session') and attempt < self.retries:
                     delay = min(60, 5 * 2 ** attempt)
                     response = getattr(e, 'response', None)
                     retry_after = getattr(response, 'headers', {}).get('Retry-After')
@@ -943,18 +965,32 @@ class Downloader:
             raise RuntimeError(f'{job.endpoint} 不分片时不能跳过损坏片段：{gaps[:1]}')
         return df
 
-    def _daily(self, job, start) -> list[pl.LazyFrame]:
-        """盘中端点逐日请求，每天落一个 .parts 分片；返回按日期排好的分片扫描，不把整月装进内存。"""
-        days = []
+    def _fetch_days(self, job, start):
+        """盘中端点逐日请求，每天落一个 .parts 分片（已有的分片跳过）。"""
         d = start
         while d <= job.b:
             part = job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet'
-            if part.exists() and _is_raw(part):
-                self._add('resumed_parts')
-            elif part.with_suffix('.nodata').exists():
+            if (part.exists() and _is_raw(part)) or part.with_suffix('.nodata').exists():
                 self._add('resumed_parts')
             else:
                 self._call(job, d, d, checkpoint=True)
+            d += timedelta(days=1)
+
+    def _daily(self, job, start) -> list[pl.LazyFrame]:
+        """下载缺的日分片，返回按日期排好的分片扫描，不把整月装进内存。"""
+        if self._processes is None:
+            self._fetch_days(job, start)
+        else:
+            counts, timings = self._processes.submit(_fetch_days_in_child, job, start, self.client_factory,
+                                                     self.rpm, self.retries, REQUEST_LOCK, self.slots).result()
+            with self._lock:
+                for name, n in counts.items():
+                    setattr(self, name, getattr(self, name) + n)
+                for stage, seconds in timings.items():
+                    self.timings[stage] += seconds
+        days, d = [], start
+        while d <= job.b:
+            part = job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet'
             if part.exists():
                 days.append(pl.scan_parquet(part))
             d += timedelta(days=1)
@@ -1054,17 +1090,25 @@ class Downloader:
                 except Exception as error:
                     inflight.release()
                     failure(job, error)
-                    if _kind(error) == 'denied':
+                    if _kind(error) in ('denied', 'session'):
                         stop.set()
                     continue
                 pool.submit(self._finish, job, df, started).add_done_callback(lambda f, job=job: written(job, f))
-        with ThreadPoolExecutor(max_workers=1, thread_name_prefix='theta-write') as pool:
-            fetchers = [threading.Thread(target=fetcher, args=(pool,), name=f'theta-net-{i}')
-                        for i in range(min(self.slots, len(todo)))]
-            for thread in fetchers:
-                thread.start()
-            for thread in fetchers:
-                thread.join()
+        if self.client_factory and self.slots > 1 and any(j.endpoint in DAILY for j in todo):
+            import multiprocessing
+            self._processes = ProcessPoolExecutor(self.slots, mp_context=multiprocessing.get_context('spawn'))
+        try:
+            with ThreadPoolExecutor(max_workers=1, thread_name_prefix='theta-write') as pool:
+                fetchers = [threading.Thread(target=fetcher, args=(pool,), name=f'theta-net-{i}')
+                            for i in range(min(self.slots, len(todo)))]
+                for thread in fetchers:
+                    thread.start()
+                for thread in fetchers:
+                    thread.join()
+        finally:
+            if self._processes is not None:
+                self._processes.shutdown()
+                self._processes = None
         if stop.is_set():
             stats['stopped'] = len(todo) - taken[0]
         stats.update(requests=self.requests - before[0], retries=self.retried - before[1],
@@ -1086,6 +1130,37 @@ def check_tier(client, tier: str = TIER):
         names = {code: name for name, (code, _, _) in TIERS.items()}
         raise SystemExit(f'账户期权订阅为 {names.get(have, have)}，低于声明的 {tier}；改 --tier 或 THETADATA_TIER')
     return client
+
+
+@dataclass
+class SharedSession:
+    """可 pickle 的会话凭据：子进程用它建 client，不重新登录。
+    同一账户新登录会让旧会话失效（"Invalid session ID"，2026-10-08 实测），所以子进程必须沿用父进程的会话；
+    除 session_uuid 外，字段即 ThetaClient(existing_authorized_client=...) 要读的属性；SDK 的 AuthToken 不能 pickle，只传 uuid。"""
+    session_uuid: str
+    mdds_type: str
+    mdds_host: str
+    mdds_port: str
+    stock_subscription: int
+    options_subscription: int
+    index_subscription: int
+    email: str = ''
+    api_key: str | None = None
+    creds_file: str | None = None
+
+    @classmethod
+    def of(cls, client):
+        return cls(client.auth_token.session_uuid, *(getattr(client, k) for k in (
+            'mdds_type', 'mdds_host', 'mdds_port', 'stock_subscription', 'options_subscription', 'index_subscription')))
+
+    @property
+    def auth_token(self):
+        from thetadata.client import AuthToken
+        return AuthToken(session_uuid=self.session_uuid)
+
+    def __call__(self):
+        from thetadata import ThetaClient
+        return ThetaClient(existing_authorized_client=self, dataframe_type='polars')
 
 
 def make_client(tier: str = TIER):
@@ -1288,7 +1363,10 @@ def main(argv=None):
         return 0
     log = lambda s: print(s, flush=True)
     with SingleSession():
-        stats = Downloader(make_client(a.tier), rpm=a.rpm, retries=a.retries, log=log, slots=slots).run(jobs, a.workers)
+        client = make_client(a.tier)
+        factory = SharedSession.of(client) if slots > 1 and any(j.endpoint in DAILY for j in todo) else None
+        stats = Downloader(client, rpm=a.rpm, retries=a.retries, log=log, slots=slots,
+                           client_factory=factory).run(jobs, a.workers)
     return 1 if stats["fail"] else 0
 
 
