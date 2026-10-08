@@ -16,6 +16,7 @@ from __future__ import annotations
 import pickle
 import sys
 import time
+from dataclasses import replace
 
 import numpy as np
 import polars as pl
@@ -59,6 +60,33 @@ def reg_streams():
 reg_streams()
 
 
+def merge_panel():
+    """把 H = 21 的 SPXW 面板并进 transfer.panel("SPXW")（lib._trades 只读那份；panel_SPXW.pkl 里没有 H = 21 的格）。"""
+    f = C.OUT / "u2_i1_panel_SPXW.pkl"
+    if not f.exists():
+        return
+    import transfer as TR
+    d = TR.panel("SPXW")
+    for p in pickle.loads(f.read_bytes()):
+        d.setdefault((p["wd"], p["H"], p["delta"], p["width"]), {})[p["t0"]] = p
+
+
+merge_panel()
+
+# 30 天持有期几乎都含 FOMC：U 的"h ≥ 2 持有期含 FOMC 不开"是给 1–3 天的流定的，套在 SPX 30 天上每格只剩约 10 笔。
+# 原 SPX 30 天检验不设 FOMC 门槛，这里 SPX 流同样不设（VIX ≤ 30 照旧）。
+_stream_trades = L.stream_trades
+
+
+def _spx_stream_trades(sd, name, var, slip, gates):
+    if name.startswith("spx30_"):
+        gates = replace(gates, fomc=False)
+    return _stream_trades(sd, name, var, slip, gates)
+
+
+L.stream_trades = _spx_stream_trades
+
+
 def trades_table():
     import g_lib
     rows = []
@@ -67,7 +95,7 @@ def trades_table():
             for w in WIDTHS:
                 for tpv, tag in ((None, "hold"), (0.5, "tp50")):
                     d = L.sdef(f"spx30_d{int(dl * 100)}_w{int(w * 100)}_{tag}")
-                    ts = L.LIB._trades("SPXW", 0, H, dl, w, tpv, slip, L.LIB.Gates(basis="patched"))
+                    ts = L.LIB._trades("SPXW", 0, H, dl, w, tpv, slip, L.LIB.Gates(basis="patched", fomc=False))
                     if not ts:
                         continue
                     ror = np.array([x.pnl.sum() / x.risk for x in ts])
@@ -149,4 +177,6 @@ def main_sum():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.set_start_method("spawn")  # Linux 默认 fork 会继承 polars 线程池，子进程第一次并行调用就卡死；spawn 与原 Windows 环境一致
     {"panel": build_panel, "trades": trades_table, "acct": main_acct, "sum": main_sum}[sys.argv[1]]()

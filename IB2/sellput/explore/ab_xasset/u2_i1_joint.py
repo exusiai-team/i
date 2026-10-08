@@ -191,9 +191,22 @@ def main_report():
         nb = pl.DataFrame(p.map(nb_job, [(k, i) for k in keys for i in range(1, 40)], chunksize=4))
     cond.write_csv(C.OUT / "u2_i1_joint_cond.csv")
     nb.write_csv(C.OUT / "u2_i1_joint_nb.csv")
+    summarize(cond, nb, best)
+
+
+def main_sum():
+    """只用已存的 u2_i1_joint_cond.csv / _nb.csv 重出汇总（report 的最后一步）。"""
+    best = json.loads((C.OUT / "u2_i1_joint_best.json").read_text(encoding="utf-8"))
+    summarize(pl.read_csv(C.OUT / "u2_i1_joint_cond.csv"), pl.read_csv(C.OUT / "u2_i1_joint_nb.csv"), best)
+
+
+def summarize(cond, nb, best):
     nbs = nb.group_by("label").agg(nb_cal=pl.col("calmar").median())
     rows = []
     for D, role in ROLE.items():
+        if str(D) not in best:                         # 该回撤上限下起点就不满足约束，爬山没有结果
+            print(f"D = {D}（{role}）：起点不满足约束，无爬山结果")
+            continue
         ref = f"cur:{role}"
         a = cond.filter(pl.col("label") == str(D))
         b = cond.filter(pl.col("label") == ref)
@@ -215,4 +228,6 @@ def main_report():
 
 
 if __name__ == "__main__":
-    {"climb": main_climb, "report": main_report}[sys.argv[1]]()
+    import multiprocessing
+    multiprocessing.set_start_method("spawn")  # Linux 默认 fork 会继承 polars 线程池，子进程第一次并行调用就卡死；spawn 与原 Windows 环境一致
+    {"climb": main_climb, "report": main_report, "sum": main_sum}[sys.argv[1]]()

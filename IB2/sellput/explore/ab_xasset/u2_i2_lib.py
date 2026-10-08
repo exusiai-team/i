@@ -8,8 +8,9 @@ R3.portfolio / unified.run 逐位相同（`selfcheck()` 核对 B4G / B4XG / C80G
   size_mult(tr, ctx)      → 本单目标张数的倍数（旧仓亏损加仓 / 减仓、按星期几放大等）
   eq_basis(ctx)           → 定仓用权益（默认上一日权益；平滑 / 滞后定仓用）
   skip(tr, ctx)           → True 则不开
-  extra_caps              → 额外的账本级情景上限 [(scen, caps)]，与 caps 同口径同检查
+  extra_caps              → 额外的账本级情景上限 [(scen, caps)]，与 caps 同口径同检查；scen 可以是 callable(t) → 当日情景
   tail_kind               → "intrinsic"（默认，到期内在价值）| "net"（内在价值 + 旧仓当前盯市，R2 的 B4N）
+  交易 info["nobook"]=True → 不进尾部账本、不受情景上限（B7 的保护腿 exec 口径：只占额度）
 外部流（panel 里没有的 cell，如 iwm_mon3_w4、qqq_fri1_w4）用 opt/b4_streams、opt/b5_fillers 缓存的真实原始成交，
 门槛与 lib._trades 同款（VIX ≤ 30、周五 VIX/VIX3M < 1、h ≥ 2 持有期无补全日历 FOMC）。
 
@@ -170,6 +171,14 @@ def register(name: str, sym: str, wd: int, h: int, delta: float, width: float, t
 
 
 # ---------------------------------------------------------------- 账户循环
+OPEN_FEE = 1.30                       # 开仓佣金 $0.65 × 2 腿（g01 面板的 p["fee"]）；盯市 m_k = cost0 + fee + Σ pnl[:k+1]
+
+
+def net_v(tr, k: int) -> float:
+    """已消耗 k 个 pnl 项（含今天）后的每张负债 V = −m_{k−1}（r2_net 的 V），即"现在平掉"相对开仓的价值的相反数。"""
+    return -(tr.cost0 + OPEN_FEE + float(tr.pnl[:k].sum()))
+
+
 def port(trades, sym_of, scen, caps, capital, cal=None, lot=None, max_util=1.0, order=None, size_mult=None,
          eq_basis=None, skip=None, extra_caps=(), tail_kind="intrinsic", frac=None):
     """R3.portfolio 的带钩子版。lot 缺省 {"RUTW": 0.1}（U 的取整）；frac = 目标张数的取整单位覆盖（连续松弛用）。"""
@@ -207,12 +216,15 @@ def port(trades, sym_of, scen, caps, capital, cal=None, lot=None, max_util=1.0, 
             if c2 is not None and todays:
                 specs.append((sc2, c2))
         for sc, cp in specs:
+            if callable(sc):                          # 逐日情景（如按隐含波动缩放）：sc(t) → [(IWM 跌幅, SPY 跌幅)]
+                sc = sc(t)
             sh = [{"IWM": sp["IWM"][t] * (1 - di), "SPY": sp["SPY"][t] * (1 - ds), "RUTW": sp["RUTW"][t] * (1 - di),
                    "QQQ": sp["QQQ"].get(t, sp["SPY"][t]) * (1 - QQQ_BETA * ds)} for di, ds in sc]
             book = [sum(u * T.unit_payoff([(l.strike, l.qty) for l in tr.legs], x[sym_of[tr.info["stream"]]])
-                        for tr, u, _ in open_pos) for x in sh]
-            if tail_kind == "net":                    # 内在价值 + 旧仓当前盯市（从当前权益算起的真实盈亏）
-                book = [b - sum(u * float(tr.pnl[:k].sum()) for tr, u, k in open_pos) * 0.0 for b in book]
+                        for tr, u, _ in open_pos if not tr.info.get("nobook")) for x in sh]
+            if tail_kind == "net":                    # 内在价值 + 旧仓当前负债 V = −盯市（从当前权益算起的真实盈亏，r2_net 口径）
+                v_open = sum(u * net_v(tr, k) for tr, u, k in open_pos)
+                book = [b + v_open for b in book]
             blocks.append([sc, cp, sh, book])
         base_eq = eq if eq_basis is None else eq_basis(ctx)
         for tr in todays:
@@ -226,8 +238,9 @@ def port(trades, sym_of, scen, caps, capital, cal=None, lot=None, max_util=1.0, 
             if u * tr.risk > room:
                 u = math.floor(room / tr.risk / q + 1e-9) * q
             pays = []
-            for sc, cp, sh, book in blocks:
-                pay = [T.unit_payoff([(l.strike, l.qty) for l in tr.legs], x[s]) for x in sh]
+            for sc, cp, sh, book in (() if tr.info.get("nobook") else blocks):
+                pay = [T.unit_payoff([(l.strike, l.qty) for l in tr.legs], x[s]) + (net_v(tr, 1) if tail_kind == "net" else 0.0)
+                       for x in sh]
                 pays.append(pay)
                 for p, b, c in zip(pay, book, cp):
                     if p < 0:
@@ -235,7 +248,7 @@ def port(trades, sym_of, scen, caps, capital, cal=None, lot=None, max_util=1.0, 
             u = max(u, 0.0)
             if u <= 0:
                 continue
-            for blk, pay in zip(blocks, pays):
+            for blk, pay in zip(blocks if pays else (), pays):
                 blk[3] = [b + u * p for b, p in zip(blk[3], pay)]
             day_pnl += u * tr.pnl[0]
             used += u * tr.risk
