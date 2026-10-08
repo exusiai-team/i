@@ -22,5 +22,6 @@ README 二.5（IWM/SPY 按星期几的 put 价差组合）的全部回测数字�
 | `panel.py SYM ...` → `cells.py` → `analyze.py` | 跨标的验证：`out/panel_<SYM>.pkl` → `out/trades.parquet` → `out/report.md`、`out/t*.csv` |
 | `u2_rebuild_caches.py` | 新环境重建 `opt/out/trades/` 交易缓存 |
 
-数据：`download/thetadl.py option-eod`、`download/yfdata.py`；`opt/_enriched/{IWM,SPY}_dte14.parquet` 与 `RUTW_dte7.parquet` 用
-`python -B -c "import common as C, books; [books.enriched(s, C.UNIVERSE[s][0]) for s in ('IWM','SPY','RUTW')]"` 建（到期买回盘口要用）。
+数据：`download/thetadl.py option-eod`、`download/yfdata.py`；`opt/_enriched/{IWM,SPY,QQQ,SPXW}_dte14.parquet` 与 `RUTW_dte7.parquet` 用
+`python -B -c "import common as C, books; [books.enriched(s, C.UNIVERSE[s][0]) for s in ('IWM','SPY','RUTW','QQQ','SPXW')]"` 建（到期买回盘口；QQQ、SPXW 只有 `u_readme.py` 的换标的一步要）。
+多进程脚本（`unified.py`、`u_readme.py` 等）在 Linux 上用 spawn 跑，fork 会卡住。
