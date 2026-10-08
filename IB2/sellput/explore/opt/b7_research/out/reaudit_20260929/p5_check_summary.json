@@ -1,0 +1,138 @@
+{
+  "P3@0.0025": {
+    "B4": {
+      "tail_all_min_worst": -0.8767419875721623,
+      "tail_short_only_min_worst": -0.9060245130278335,
+      "base_tail_min_worst": -0.8819716186713502,
+      "shallow_deeper_pp_median": 0.052458239721175914,
+      "REP_dcagr_pp_median": -16.857591305277886,
+      "REP_ddd_pp_median": -0.16031329833453012,
+      "boot_p_calmar_gt_base": 0.35575,
+      "boot_p_dual": 0.034,
+      "boot_dcal_p05_p50_p95": [
+        -0.0462849016997996,
+        -0.008263844278235621,
+        0.03212750232732159
+      ],
+      "drop_ep1_dual": 0,
+      "drop_ep2_dual": 0,
+      "drop_ep3_dual": 0,
+      "drop_ep1_dcal_median": -0.02299698544109935,
+      "drop_ep2_dcal_median": 0.008828697777260142,
+      "drop_ep3_dcal_median": 0.0010550583068092423
+    },
+    "B4X": {
+      "tail_all_min_worst": -0.9817627471435265,
+      "tail_short_only_min_worst": -1.0580896324099458,
+      "base_tail_min_worst": -0.9767139111573364,
+      "shallow_deeper_pp_median": 4.0684132628612755,
+      "REP_dcagr_pp_median": 2.443409252061901,
+      "REP_ddd_pp_median": -0.17019451293949772,
+      "boot_p_calmar_gt_base": 0.7775,
+      "boot_p_dual": 0.616,
+      "boot_dcal_p05_p50_p95": [
+        -0.058264695696180466,
+        0.054633132622463054,
+        0.1172921204236593
+      ],
+      "drop_ep1_dual": 8,
+      "drop_ep2_dual": 11,
+      "drop_ep3_dual": 11,
+      "drop_ep1_dcal_median": 0.05648319678971647,
+      "drop_ep2_dcal_median": 0.0738356669026976,
+      "drop_ep3_dcal_median": 0.07963223334805436
+    }
+  },
+  "P3@0.005": {
+    "B4": {
+      "tail_all_min_worst": -0.865348748244185,
+      "tail_short_only_min_worst": -0.9363470660078386,
+      "base_tail_min_worst": -0.8819716186713502,
+      "shallow_deeper_pp_median": 0.07636974314284006,
+      "REP_dcagr_pp_median": -34.51083660064338,
+      "REP_ddd_pp_median": -0.28095326306659674,
+      "boot_p_calmar_gt_base": 0.3155,
+      "boot_p_dual": 0.024,
+      "boot_dcal_p05_p50_p95": [
+        -0.0925568327975082,
+        -0.021733924221198103,
+        0.058696665490947264
+      ],
+      "drop_ep1_dual": 0,
+      "drop_ep2_dual": 0,
+      "drop_ep3_dual": 0,
+      "drop_ep1_dcal_median": -0.05016215816478309,
+      "drop_ep2_dcal_median": 0.015433892559338913,
+      "drop_ep3_dcal_median": -0.019624706832021277
+    },
+    "B4X": {
+      "tail_all_min_worst": -0.9896634404881193,
+      "tail_short_only_min_worst": -1.068557981726148,
+      "base_tail_min_worst": -0.9767139111573364,
+      "shallow_deeper_pp_median": 4.2183667081070295,
+      "REP_dcagr_pp_median": -10.84567143435331,
+      "REP_ddd_pp_median": 0.13310896482496837,
+      "boot_p_calmar_gt_base": 0.59125,
+      "boot_p_dual": 0.40175,
+      "boot_dcal_p05_p50_p95": [
+        -0.11223655209759695,
+        0.014976228024043026,
+        0.11424895353668703
+      ],
+      "drop_ep1_dual": 5,
+      "drop_ep2_dual": 8,
+      "drop_ep3_dual": 8,
+      "drop_ep1_dcal_median": 0.0191868005328506,
+      "drop_ep2_dcal_median": 0.023965654612259524,
+      "drop_ep3_dcal_median": 0.02655548751353609
+    }
+  },
+  "P4@0.0025": {
+    "B4": {
+      "tail_all_min_worst": -0.8774785241175097,
+      "tail_short_only_min_worst": -0.8881783998735784,
+      "base_tail_min_worst": -0.8819716186713502,
+      "shallow_deeper_pp_median": 0.021488041935208146,
+      "REP_dcagr_pp_median": -21.583744865726253,
+      "REP_ddd_pp_median": -0.14827355135278997,
+      "boot_p_calmar_gt_base": 0.069,
+      "boot_p_dual": 0.01475,
+      "boot_dcal_p05_p50_p95": [
+        -0.08367993014505008,
+        -0.040269919793829545,
+        0.004966316384236348
+      ],
+      "drop_ep1_dual": 0,
+      "drop_ep2_dual": 0,
+      "drop_ep3_dual": 0,
+      "drop_ep1_dcal_median": -0.055638250404964895,
+      "drop_ep2_dcal_median": -0.028839502241069792,
+      "drop_ep3_dcal_median": -0.036786185624942735
+    },
+    "B4X": {
+      "tail_all_min_worst": -0.9755689534414163,
+      "tail_short_only_min_worst": -1.039692698126658,
+      "base_tail_min_worst": -0.9767139111573364,
+      "shallow_deeper_pp_median": 1.9423511231433432,
+      "REP_dcagr_pp_median": -24.069773609510392,
+      "REP_ddd_pp_median": -0.15048120383347463,
+      "boot_p_calmar_gt_base": 0.26675000000000004,
+      "boot_p_dual": 0.0495,
+      "boot_dcal_p05_p50_p95": [
+        -0.06714327544194224,
+        -0.018274401487381742,
+        0.031023915152868977
+      ],
+      "drop_ep1_dual": 0,
+      "drop_ep2_dual": 0,
+      "drop_ep3_dual": 0,
+      "drop_ep1_dcal_median": -0.04169851969894023,
+      "drop_ep2_dcal_median": 0.005248707682283471,
+      "drop_ep3_dcal_median": 4.8361085871528875e-05
+    }
+  },
+  "hashes": {
+    "protected": 16,
+    "inputs": 26
+  }
+}

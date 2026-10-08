@@ -1,0 +1,217 @@
+{
+ "status": "not run as candidate robustness: no candidate passed E2, all 12 E3 seats cancelled (plan section 9)",
+ "e2_gates": {
+  "M1_126": {
+   "a_cagr_stress_pos": true,
+   "b_reconciled": true,
+   "c_sharpe_gt_passive": false,
+   "sharpe": 0.7755447394750435,
+   "passive_sharpe": 0.884559692964653,
+   "fold_median_sharpe": 0.9836168906061135,
+   "turnover": 4.30938988802991,
+   "pass": false
+  },
+  "M1_63": {
+   "a_cagr_stress_pos": true,
+   "b_reconciled": true,
+   "c_sharpe_gt_passive": false,
+   "sharpe": 0.7781006460137524,
+   "passive_sharpe": 0.884559692964653,
+   "fold_median_sharpe": 1.1852341979916656,
+   "turnover": 6.095159629097862,
+   "pass": false
+  },
+  "M1_252": {
+   "a_cagr_stress_pos": true,
+   "b_reconciled": true,
+   "c_sharpe_gt_passive": false,
+   "sharpe": 0.8096845705430803,
+   "passive_sharpe": 0.884559692964653,
+   "fold_median_sharpe": 0.9062143171886631,
+   "turnover": 3.5447411130099704,
+   "pass": false
+  },
+  "M3_15": {
+   "a_cagr_stress_pos": false,
+   "b_reconciled": true,
+   "c_sharpe_gt_passive": false,
+   "sharpe": -0.02283201856272904,
+   "passive_sharpe": 0.5784962877384238,
+   "fold_median_sharpe": -0.06127023093660364,
+   "turnover": 32.40500770600803,
+   "pass": false
+  },
+  "M3_20": {
+   "a_cagr_stress_pos": false,
+   "b_reconciled": true,
+   "c_sharpe_gt_passive": false,
+   "sharpe": -0.1634632782219748,
+   "passive_sharpe": 0.5784962877384238,
+   "fold_median_sharpe": -0.14845256734192985,
+   "turnover": 17.651376843429652,
+   "pass": false
+  }
+ },
+ "random_entry": {
+  "M3_15": {
+   "p": 0.08190224570673713,
+   "entries": 434,
+   "eligible_days": 5299,
+   "cand_sharpe": -0.02283201856272904,
+   "cand_cagr": -0.0042642803507633165,
+   "rand_sharpe_p5_p50_p95": [
+    -0.6541645359174659,
+    -0.36912495026150494,
+    -0.08667854903096037
+   ],
+   "rand_cagr_p5_p50_p95": [
+    -0.03775902034517366,
+    -0.021520889563117374,
+    -0.006389716106055937
+   ],
+   "cand_sharpe_pctile": 0.985
+  },
+  "M3_20": {
+   "p": 0.04510284959426307,
+   "entries": 239,
+   "eligible_days": 5299,
+   "cand_sharpe": -0.1634632782219748,
+   "cand_cagr": -0.010884480361952331,
+   "rand_sharpe_p5_p50_p95": [
+    -0.5432612434406736,
+    -0.27687464709520226,
+    0.009865317618792053
+   ],
+   "rand_cagr_p5_p50_p95": [
+    -0.02464628501595768,
+    -0.012619609172118185,
+    -0.0003429740436055936
+   ],
+   "cand_sharpe_pctile": 0.755
+  }
+ },
+ "e3_diagnostic_main_rules": {
+  "B4|module1|0.1": {
+   "median_dg_pp": -39.83445073465577,
+   "median_dD_pp": -1.433838274435395,
+   "median_mod_vs_cash_dg_pp": 2.317432777216988,
+   "median_mod_vs_cash_dD_pp": 0.18026203516167683,
+   "median_calmar_ratio": -0.0754971935241337,
+   "dual_ok": 0,
+   "f2_dominated": 0,
+   "scen_ok_all": 12
+  },
+  "B4|module1|0.2": {
+   "median_dg_pp": -74.59479308315537,
+   "median_dD_pp": -2.8735485939843985,
+   "median_mod_vs_cash_dg_pp": 4.303796039085039,
+   "median_mod_vs_cash_dD_pp": 0.4513050461503798,
+   "median_calmar_ratio": -0.13996088134409107,
+   "dual_ok": 0,
+   "f2_dominated": 2,
+   "scen_ok_all": 12
+  },
+  "B4|module2|0.1": {
+   "median_dg_pp": -40.426883466945924,
+   "median_dD_pp": -1.4265084249635185,
+   "median_mod_vs_cash_dg_pp": 1.1599255059479008,
+   "median_mod_vs_cash_dD_pp": 0.1684459239096714,
+   "median_calmar_ratio": -0.0784972732454669,
+   "dual_ok": 0,
+   "f2_dominated": 1,
+   "scen_ok_all": 12
+  },
+  "B4|module2|0.2": {
+   "median_dg_pp": -76.12419612225752,
+   "median_dD_pp": -2.8211961543877173,
+   "median_mod_vs_cash_dg_pp": 1.9973444407716423,
+   "median_mod_vs_cash_dD_pp": 0.47225543074777554,
+   "median_calmar_ratio": -0.15231908093730456,
+   "dual_ok": 0,
+   "f2_dominated": 2,
+   "scen_ok_all": 12
+  },
+  "B4|both|0.1": {
+   "median_dg_pp": -40.893906380204896,
+   "median_dD_pp": -1.4098777937656182,
+   "median_mod_vs_cash_dg_pp": 1.379948669596609,
+   "median_mod_vs_cash_dD_pp": 0.23753246044747045,
+   "median_calmar_ratio": -0.07654451426233794,
+   "dual_ok": 0,
+   "f2_dominated": 2,
+   "scen_ok_all": 12
+  },
+  "B4|both|0.2": {
+   "median_dg_pp": -75.63074359661076,
+   "median_dD_pp": -2.816998610447452,
+   "median_mod_vs_cash_dg_pp": 2.7738565420602823,
+   "median_mod_vs_cash_dD_pp": 0.4594354789629218,
+   "median_calmar_ratio": -0.147096257606965,
+   "dual_ok": 0,
+   "f2_dominated": 1,
+   "scen_ok_all": 12
+  },
+  "B4X|module1|0.1": {
+   "median_dg_pp": -52.31180057960947,
+   "median_dD_pp": -1.570290670657154,
+   "median_mod_vs_cash_dg_pp": 2.652666763356515,
+   "median_mod_vs_cash_dD_pp": 0.20436555204533247,
+   "median_calmar_ratio": -0.08312597960880652,
+   "dual_ok": 0,
+   "f2_dominated": 1,
+   "scen_ok_all": 12
+  },
+  "B4X|module1|0.2": {
+   "median_dg_pp": -99.01667619008845,
+   "median_dD_pp": -3.103683526900186,
+   "median_mod_vs_cash_dg_pp": 4.3736191027976545,
+   "median_mod_vs_cash_dD_pp": 0.466736794594691,
+   "median_calmar_ratio": -0.16683965088413577,
+   "dual_ok": 0,
+   "f2_dominated": 1,
+   "scen_ok_all": 12
+  },
+  "B4X|module2|0.1": {
+   "median_dg_pp": -53.23971723818239,
+   "median_dD_pp": -1.5686130756663863,
+   "median_mod_vs_cash_dg_pp": 1.3620608954081348,
+   "median_mod_vs_cash_dD_pp": 0.2049055731354832,
+   "median_calmar_ratio": -0.08830142720790224,
+   "dual_ok": 0,
+   "f2_dominated": 2,
+   "scen_ok_all": 12
+  },
+  "B4X|module2|0.2": {
+   "median_dg_pp": -99.67139248537612,
+   "median_dD_pp": -3.1476758264927573,
+   "median_mod_vs_cash_dg_pp": 1.6754972782035304,
+   "median_mod_vs_cash_dD_pp": 0.4581157599210073,
+   "median_calmar_ratio": -0.17069102119802476,
+   "dual_ok": 0,
+   "f2_dominated": 2,
+   "scen_ok_all": 12
+  },
+  "B4X|both|0.1": {
+   "median_dg_pp": -52.740049314301785,
+   "median_dD_pp": -1.584743791714771,
+   "median_mod_vs_cash_dg_pp": 1.6909475897468607,
+   "median_mod_vs_cash_dD_pp": 0.21304557063088203,
+   "median_calmar_ratio": -0.08462074257280616,
+   "dual_ok": 0,
+   "f2_dominated": 3,
+   "scen_ok_all": 12
+  },
+  "B4X|both|0.2": {
+   "median_dg_pp": -98.91237154222102,
+   "median_dD_pp": -3.125031222536795,
+   "median_mod_vs_cash_dg_pp": 2.8724782873757126,
+   "median_mod_vs_cash_dD_pp": 0.47853890624024453,
+   "median_calmar_ratio": -0.16642944795995473,
+   "dual_ok": 0,
+   "f2_dominated": 1,
+   "scen_ok_all": 12
+  }
+ },
+ "holm_g_rejects": 0,
+ "holm_D_rejects": 3
+}

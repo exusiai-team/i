@@ -1,0 +1,102 @@
+{
+  "P1": {
+    "window": [
+      10,
+      14
+    ],
+    "otm": 0.07,
+    "summary": {
+      "B4": {
+        "median_dcagr_pp": -20.783592387646756,
+        "median_ddd_pp": 3.791610649828525,
+        "median_dcalmar": -0.24684751058633864,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "median_net_pnl_pct_cap": -1255.304788627024
+      },
+      "B4X": {
+        "median_dcagr_pp": -22.252881578796035,
+        "median_ddd_pp": 3.802682795670309,
+        "median_dcalmar": -0.22459507561402092,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "median_net_pnl_pct_cap": -1971.1368746567066
+      }
+    }
+  },
+  "P2": {
+    "window": [
+      10,
+      14
+    ],
+    "otm": 0.1,
+    "summary": {
+      "B4": {
+        "median_dcagr_pp": -20.42626781653287,
+        "median_ddd_pp": 4.680353602602766,
+        "median_dcalmar": -0.2767231763858769,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "median_net_pnl_pct_cap": -1222.598640571348
+      },
+      "B4X": {
+        "median_dcagr_pp": -21.72104368213126,
+        "median_ddd_pp": 4.689521408203046,
+        "median_dcalmar": -0.25246539973654525,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "median_net_pnl_pct_cap": -1930.8150670833882
+      }
+    }
+  },
+  "P3": {
+    "window": [
+      17,
+      25
+    ],
+    "otm": 0.07,
+    "summary": {
+      "B4": {
+        "median_dcagr_pp": -11.227680661287343,
+        "median_ddd_pp": 0.760171621598249,
+        "median_dcalmar": -0.08402863638853592,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "median_net_pnl_pct_cap": -700.0854298318534
+      },
+      "B4X": {
+        "median_dcagr_pp": -12.101688348754337,
+        "median_ddd_pp": 0.6418985519073772,
+        "median_dcalmar": -0.06893683671576212,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "median_net_pnl_pct_cap": -1099.6190771782497
+      }
+    }
+  },
+  "P4": {
+    "window": [
+      17,
+      25
+    ],
+    "otm": 0.1,
+    "summary": {
+      "B4": {
+        "median_dcagr_pp": -12.757108132457052,
+        "median_ddd_pp": 1.5122013608618923,
+        "median_dcalmar": -0.1251150257496701,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "median_net_pnl_pct_cap": -790.3406622771347
+      },
+      "B4X": {
+        "median_dcagr_pp": -13.654489107235301,
+        "median_ddd_pp": 1.4038624001746103,
+        "median_dcalmar": -0.10950092260272826,
+        "calmar_improved": 0,
+        "dd_shallower": 0,
+        "median_net_pnl_pct_cap": -1237.6364003300405
+      }
+    }
+  }
+}

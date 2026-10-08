@@ -1,0 +1,14 @@
+False local P0 cagr=0.3357 dd=-0.1466 sh=1.298 n=9 t=0.0s
+False local DEV cagr=0.2958 dd=-0.1138 sh=1.263 n=42 t=0.0s
+False local REP cagr=0.1654 dd=-0.0681 sh=1.020 n=17 t=0.0s
+False local FULL cagr=0.2969 dd=-0.1466 sh=1.279 n=75 t=0.0s
+False nb DEV cagr=0.2853 dd=-0.1138 sh=1.232 n=40 t=0.0s
+False nb REP cagr=0.1654 dd=-0.0681 sh=1.020 n=17 t=0.0s
+True local P0 cagr=0.3357 dd=-0.1466 sh=1.298 n=9 t=0.0s
+True local DEV cagr=0.2694 dd=-0.1332 sh=1.159 n=42 t=0.0s
+True local REP cagr=0.1635 dd=-0.0681 sh=1.007 n=17 t=0.0s
+True local FULL cagr=0.2756 dd=-0.1466 sh=1.223 n=74 t=0.0s
+True nb DEV cagr=0.2585 dd=-0.1332 sh=1.124 n=40 t=0.0s
+True nb REP cagr=0.1635 dd=-0.0681 sh=1.007 n=17 t=0.0s
+total 0.13225150108337402
+EXIT_CODE=0

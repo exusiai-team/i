@@ -1,0 +1,52 @@
+test_all_stream_caches_present_and_counted (test_audit.TestB2Reproduction.test_all_stream_caches_present_and_counted) ... ok
+test_counts_invariants (test_audit.TestB2Reproduction.test_counts_invariants) ... ok
+test_reference_numbers_reproduce (test_audit.TestB2Reproduction.test_reference_numbers_reproduce) ... ok
+test_main_writes_only_out_and_keeps_all_inputs (test_audit.TestEndToEnd.test_main_writes_only_out_and_keeps_all_inputs) ... ok
+test_truncated_workspace_scan_is_declared_not_conclusive (test_audit.TestEndToEnd.test_truncated_workspace_scan_is_declared_not_conclusive)
+--max-scan 截断时不能下"本地没有分钟盘口"的结论（fail closed 到 not_testable）。 ... ok
+test_alignment_refs_all_resolve (test_audit.TestEvidenceIntegrity.test_alignment_refs_all_resolve) ... ok
+test_blocker_code_refs_resolve (test_audit.TestEvidenceIntegrity.test_blocker_code_refs_resolve)
+blockers 的证据引文必须由 grep 现场定位；定位不到要现形，不能写死行号。 ... ok
+test_clock_refs_and_note_refs_resolve (test_audit.TestEvidenceIntegrity.test_clock_refs_and_note_refs_resolve) ... ok
+test_grep_line_never_invents_line_numbers (test_audit.TestEvidenceIntegrity.test_grep_line_never_invents_line_numbers) ... ok
+test_missing_day_confirmed_and_events_file_untouched (test_audit.TestFomcReadonly.test_missing_day_confirmed_and_events_file_untouched) ... ok
+test_classify_timestamped_file_by_schema (test_audit.TestIntradayClassification.test_classify_timestamped_file_by_schema) ... ok
+test_data_dir_scan_flags_csv_option_quote_by_header (test_audit.TestIntradayClassification.test_data_dir_scan_flags_csv_option_quote_by_header) ... ok
+test_has_option_schema_reads_csv_header (test_audit.TestIntradayClassification.test_has_option_schema_reads_csv_header) ... ok
+test_proxy_guard_flags_iwm_option_minute_file_and_excludes_bars (test_audit.TestIntradayClassification.test_proxy_guard_flags_iwm_option_minute_file_and_excludes_bars) ... ok
+test_data_dir_distinguishes_eod_report_timestamps (test_audit.TestMinuteQuoteEvidence.test_data_dir_distinguishes_eod_report_timestamps) ... ok
+test_intraday_name_scan_is_bounded_and_flags_truncation (test_audit.TestMinuteQuoteEvidence.test_intraday_name_scan_is_bounded_and_flags_truncation) ... ok
+test_raw_eod_reports_keep_timezones_not_intraday_quotes (test_audit.TestMinuteQuoteEvidence.test_raw_eod_reports_keep_timezones_not_intraday_quotes) ... ok
+test_schema_scan_detects_intraday_option_file (test_audit.TestMinuteQuoteEvidence.test_schema_scan_detects_intraday_option_file) ... ok
+test_install_local_yf_patches_every_holder (test_audit.TestOfflineGuards.test_install_local_yf_patches_every_holder) ... ok
+test_local_yf_daily_reads_cache_and_raises_when_missing (test_audit.TestOfflineGuards.test_local_yf_daily_reads_cache_and_raises_when_missing) ... ok
+test_network_is_blocked (test_audit.TestOfflineGuards.test_network_is_blocked) ... ok
+test_missing_reference_fails_closed (test_audit.TestReferenceCrosscheck.test_missing_reference_fails_closed) ... ok
+test_reference_input_hashes_match (test_audit.TestReferenceCrosscheck.test_reference_input_hashes_match) ... FAIL
+test_six_conditions_all_reproduced (test_audit.TestReferenceCrosscheck.test_six_conditions_all_reproduced) ... ok
+test_two_baselines_labeled_and_never_mixed (test_audit.TestReferenceCrosscheck.test_two_baselines_labeled_and_never_mixed)
+原日历基准（n=982，对齐笔记）与统一基准（补 2023-06-14，n=979，对齐父代理）必须并列标注、不可混比。 ... ok
+test_json_safe_types (test_audit.TestSanitize.test_json_safe_types) ... ok
+test_minute_verdict_downgraded_to_not_testable_when_scan_truncated (test_audit.TestScopeVerdicts.test_minute_verdict_downgraded_to_not_testable_when_scan_truncated) ... ok
+test_minute_verdict_unsupported_when_no_data_and_no_truncation (test_audit.TestScopeVerdicts.test_minute_verdict_unsupported_when_no_data_and_no_truncation) ... ok
+test_no_entry_claims_verification_of_intraday_fills (test_audit.TestScopeVerdicts.test_no_entry_claims_verification_of_intraday_fills) ... ok
+test_six_condition_entry_fails_closed_without_reference (test_audit.TestScopeVerdicts.test_six_condition_entry_fails_closed_without_reference) ... ok
+test_three_tiers_present_and_no_out_of_range_status (test_audit.TestScopeVerdicts.test_three_tiers_present_and_no_out_of_range_status) ... ok
+test_eod_rows_without_bid_carry_zero_bid_size (test_audit.TestTargetContractPairing.test_eod_rows_without_bid_carry_zero_bid_size)
+审计结论"bid<=0 的行 bid_size 也是 0"必须与数据一致（mid 只能由 ask 单边代理）。 ... ok
+test_no_trade_set_fails_closed (test_audit.TestTargetContractPairing.test_no_trade_set_fails_closed) ... ok
+test_pairing_invariants (test_audit.TestTargetContractPairing.test_pairing_invariants) ... ok
+
+======================================================================
+FAIL: test_reference_input_hashes_match (test_audit.TestReferenceCrosscheck.test_reference_input_hashes_match)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\GithubProject\i\IB2\sellput\explore\opt\b2_execution_audit\test_audit.py", line 395, in test_reference_input_hashes_match
+    self.assertTrue(ih["protected"]["all_match"], ih["protected"]["mismatch"])
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : [{'path': 'IB2/sellput/explore/opt/strategy.py', 'reason': 'sha256_differs', 'expected_sha256': 'fd867a8fa86725b0827eb99e50b1d2932c60f13ceacc44f8801943f94a04420e', 'local_sha256': '4ac09c2a6cfe87e30003d412a4f83f0c562745fd7ec84805a823cab72acfabc9'}, {'path': 'IB2/sellput/explore/opt/plan.py', 'reason': 'sha256_differs', 'expected_sha256': 'f37da7540eef727ff1f27ac85880fd89bf92f184e607c44085360f36c7f45722', 'local_sha256': '940a1aacb672e1981cbcd4b4b72d70840e00121cb8e8b2ee7f746609ca5f50f1'}, {'path': 'IB2/sellput/explore/opt/data.py', 'reason': 'sha256_differs', 'expected_sha256': '4f325a59f9580ca71a39e307a382913694a00bac31f21713fbec7c61738c02c4', 'local_sha256': '9547fa09242b20d796e1a5ecf2417e47e9933cedd4a45ac4a3e53b6522dab36c'}, {'path': 'IB2/sellput/README.md', 'reason': 'sha256_differs', 'expected_sha256': '65bc0346ea85b69856d23286e5f3fda00aa4e2ba9e57221b95f34534c0334b84', 'local_sha256': '1594b76c9f02d5424b03bfc461cc2d260995417bdbdb52696b0674f81bc41c30'}]
+
+----------------------------------------------------------------------
+Ran 34 tests in 18.229s
+
+FAILED (failures=1)

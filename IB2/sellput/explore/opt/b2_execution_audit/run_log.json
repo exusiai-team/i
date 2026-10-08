@@ -1,0 +1,444 @@
+{
+ "owner": "subagent_fixer",
+ "generated_at_local": "2026-09-29T10:52:01+09:00",
+ "generated_at_et": "2026-09-28T21:52:01-04:00",
+ "workdir": "E:\\GithubProject\\i",
+ "env": {
+  "PYTHONUTF8": "1",
+  "PYTHONDONTWRITEBYTECODE": "1",
+  "POLARS_MAX_THREADS": "2",
+  "python": "3.14.7",
+  "interpreter": "E:\\GithubProject\\i\\.venv\\Scripts\\python.exe",
+  "system_tz": [
+   "东京标准时间",
+   "东京夏令时"
+  ]
+ },
+ "commands": [
+  {
+   "id": "audit",
+   "purpose": "重算并覆盖写本目录 audit.json",
+   "cmd": "PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 POLARS_MAX_THREADS=2 ./.venv/Scripts/python.exe IB2/sellput/explore/opt/b2_execution_audit/audit.py",
+   "exit_code": 0,
+   "wall_seconds": 3.44,
+   "stdout_excerpt": "{\"out\": \"E:\\\\GithubProject\\\\i\\\\IB2\\\\sellput\\\\explore\\\\opt\\\\b2_execution_audit\\\\audit.json\", \"runtime_s\": 3.21, \"n_trades\": 982, \"cagr\": 2.3616976232479763, \"maxdd\": -0.16806432269273996, \"minute_verdict_iwm_spy\": \"not_available_locally\", \"pairing\": {\"n_legs\": 1964, \"eod_found\": 1964, \"intraday_found\": 0}, \"scope\": {\"available\": 8, \"unsupported\": 7, \"not_testable\": 3}, \"six_condition_match\": true, \"source_unchanged\": true, \"fomc_dropped\": 3}",
+   "stderr": ""
+  },
+  {
+   "id": "self_test",
+   "purpose": "全量离线自测",
+   "cmd": "PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 POLARS_MAX_THREADS=2 ./.venv/Scripts/python.exe -m unittest discover -s IB2/sellput/explore/opt/b2_execution_audit -p test_audit.py -v",
+   "exit_code": 0,
+   "wall_seconds": 9.82,
+   "n_tests": 34,
+   "unittest_runtime_seconds": 9.567,
+   "result": "OK",
+   "failures_or_errors": []
+  },
+  {
+   "id": "audit_truncated_scan",
+   "purpose": "验证 --max-scan 截断时结论 fail closed",
+   "cmd": "同上 + --out <tmp> --max-scan 5 --demo-day 2026-09-25",
+   "note": "由 test_audit.TestEndToEnd.test_truncated_workspace_scan_is_declared_not_conclusive 实际执行"
+  }
+ ],
+ "artifacts": {
+  "audit.py": {
+   "path": "IB2/sellput/explore/opt/b2_execution_audit/audit.py",
+   "bytes": 92674,
+   "sha256": "78baeff04eaef67e4c7c1f4b38fb8e409d64eb5a60fb1adf52b274c251e40821"
+  },
+  "test_audit.py": {
+   "path": "IB2/sellput/explore/opt/b2_execution_audit/test_audit.py",
+   "bytes": 26461,
+   "sha256": "5228c7aaa60518f630107454ecd07615973427d706ffe095394ee135db51184a"
+  },
+  "README.md": {
+   "path": "IB2/sellput/explore/opt/b2_execution_audit/README.md",
+   "bytes": 7612,
+   "sha256": "1bc2022a211abb2a17d2989167775c4ae4a835fec8e172edc089946339f3e54d"
+  },
+  "audit.json": {
+   "path": "IB2/sellput/explore/opt/b2_execution_audit/audit.json",
+   "bytes": 471883,
+   "sha256": "89c6e7d95083be1caafe3f07207bffe0849da8d522d70068aeb5b2897e40da3f"
+  }
+ },
+ "inputs": {
+  "n_inputs_hashed": 21,
+  "source_hash_before": {
+   "IB2/sellput/explore/opt/data.py": "4f325a59f9580ca71a39e307a382913694a00bac31f21713fbec7c61738c02c4",
+   "IB2/sellput/explore/opt/books.py": "9488afe35f11be2f65fdfee90bf972c24031e25a4145da15a59d1f4ad4909a2a",
+   "IB2/sellput/explore/opt/chain.py": "43df6cdd08332997514ec54ee52ae12825fc29bea71bc37eccf72be15d5e282a",
+   "IB2/sellput/explore/opt/bt.py": "7a970b1497446ae6c815d67d141c111ed25e5ff6fedad10fd0d123732291ef50",
+   "IB2/sellput/explore/opt/strat.py": "009e3d24c7fb5b0c909efad4916ba853022cad8916cc365946c115e4f9035de3",
+   "IB2/sellput/explore/opt/strategy.py": "fd867a8fa86725b0827eb99e50b1d2932c60f13ceacc44f8801943f94a04420e",
+   "IB2/sellput/explore/opt/signals.py": "fd195582dc6c69c1cbe6c263753f960b71fb9697601cbefb118a30043b72d30e",
+   "IB2/sellput/explore/opt/final.py": "5ca25dce5512c957f4b60e5d883e90bb5612e8b2f7e92e22530711593f8a0379",
+   "IB2/sellput/explore/opt/plan.py": "f37da7540eef727ff1f27ac85880fd89bf92f184e607c44085360f36c7f45722",
+   "IB2/sellput/explore/opt/live.py": "3fecb1840d4a46f633ce78c2ea7467d1b2b7eb9c2d0c51fdee493a32fedbc106",
+   "IB2/sellput/explore/opt/g01_paths.py": "8248c370523dfb2f8632c05b924322873265a6f3c806ede62e6e08d90fd92efa",
+   "IB2/sellput/explore/opt/g_lib.py": "7d68009b478ee13e958c1b4603e0e2d023280de64fb9e79bbeec2a174781f8b1",
+   "IB2/sellput/explore/opt/f18_report.py": "60f5fae67b5bb583a1d5bf340e5bd42979e72b9ea45024c1906383cc840997c1",
+   "IB2/sellput/explore/opt/g17_verify.py": "d36db89c70253fbe00cb246c00ca1466afe5c4168e2874b355f24f87c67e04ee",
+   "IB2/thetadl.py": "4b71cbfee8f3dc722a323acfcfab6b706f78cad54b2ee033bd541a1a59e53378",
+   "IB2/earn_dl.py": "43d3e25e7bca40dcd3ce7318545c09440e2e914f0337c28f49968713d9fc7d04",
+   "IB2/dl_sellput.py": "19d01cf10339e8b458823b6e3960b79164c7dc9055711b9b73570c44dac0f6cf",
+   ".agents/notes/proposed/feature/2026-09-28-b2-capital-granularity-and-tail-budget.md": "f012d5674895217f2d774281c7c468191cd9451fc76ff5a685440c9afc655b84",
+   ".agents/notes/proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md": "8d907b53d2ed8865ff270910cb298f4c7c52955bcf4915a91034128128363518",
+   "IB2/sellput/explore/events.parquet": "ba249c96be9b11b57202e6127c6fb70ea289ef6fd4693819253f0d7bb74d2c06",
+   "IB2/sellput/README.md": "65bc0346ea85b69856d23286e5f3fda00aa4e2ba9e57221b95f34534c0334b84"
+  },
+  "unchanged_all": true,
+  "unchanged_flags": {
+   "IB2/sellput/explore/opt/data.py": true,
+   "IB2/sellput/explore/opt/books.py": true,
+   "IB2/sellput/explore/opt/chain.py": true,
+   "IB2/sellput/explore/opt/bt.py": true,
+   "IB2/sellput/explore/opt/strat.py": true,
+   "IB2/sellput/explore/opt/strategy.py": true,
+   "IB2/sellput/explore/opt/signals.py": true,
+   "IB2/sellput/explore/opt/final.py": true,
+   "IB2/sellput/explore/opt/plan.py": true,
+   "IB2/sellput/explore/opt/live.py": true,
+   "IB2/sellput/explore/opt/g01_paths.py": true,
+   "IB2/sellput/explore/opt/g_lib.py": true,
+   "IB2/sellput/explore/opt/f18_report.py": true,
+   "IB2/sellput/explore/opt/g17_verify.py": true,
+   "IB2/thetadl.py": true,
+   "IB2/earn_dl.py": true,
+   "IB2/dl_sellput.py": true,
+   ".agents/notes/proposed/feature/2026-09-28-b2-capital-granularity-and-tail-budget.md": true,
+   ".agents/notes/proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md": true,
+   "IB2/sellput/explore/events.parquet": true,
+   "IB2/sellput/README.md": true
+  },
+  "parent_reference": {
+   "path": "IB2/sellput/explore/opt/b2_acceptance/reference_results.json",
+   "sha256": "9f1a17e1aa59fee23dd03b27b69f03369a6a98d15251664963a5ee0d612ae9b8",
+   "owner": "parent_verifier",
+   "calendar_patch": [
+    "2023-06-14"
+   ],
+   "protected_hashes_match": true,
+   "source_hashes_match": true
+  },
+  "events_parquet": {
+   "path": "IB2/sellput/explore/events.parquet",
+   "bytes": 1012,
+   "mtime": "2026-09-26T23:36:26",
+   "sha256": "ba249c96be9b11b57202e6127c6fb70ea289ef6fd4693819253f0d7bb74d2c06"
+  },
+  "events_unchanged_after_fomc_patch": true
+ },
+ "baselines": {
+  "rule": "两套日历样本数不同（unpatched 982 vs patched 979），禁止跨基准相减或替换：统一基准的数字只能与 reference_results.json 比，原日历数字只能与笔记比。",
+  "unified_baseline": {
+   "id": "unified_baseline_calendar_patch_2023_06_14",
+   "label": "统一基准（内存补齐 FOMC 2023-06-14 后）",
+   "calendar_patch": [
+    "2023-06-14"
+   ],
+   "n_trade_set": [
+    979
+   ],
+   "source": "父代理 IB2/sellput/explore/opt/b2_acceptance/reference_results.json（只读；本审计不重建）",
+   "used_for": "conditions[] 里 audit vs reference 的逐项对比与 all_match"
+  },
+  "own_calendar_baseline": {
+   "id": "own_calendar_no_fomc_patch",
+   "label": "本审计原日历基准（不补 2023-06-14，与笔记参考数字同口径）",
+   "calendar_patch": [],
+   "n_trade_set": [
+    982
+   ],
+   "source": ".agents/notes/proposed/feature/2026-09-28-b2-capital-granularity-and-tail-budget.md:9,80 （cagr 2.3617 / maxdd -0.1681 / sharpe 3.973 / worst_m -0.0985，仅 $25k）",
+   "used_for": "conditions[].own_calendar_baseline，仅并列展示"
+  },
+  "six_conditions_all_reproduced": true,
+  "max_abs_diff_vs_parent": 3.552713678800501e-15,
+  "own_calendar_25k_slip0_5": {
+   "cagr": 2.3617,
+   "maxdd": -0.1681,
+   "sharpe_report": 4.396,
+   "sharpe_trading_days_ffill": 3.973,
+   "worst_m": -0.0985
+  }
+ },
+ "key_numbers": {
+  "n_trades_unpatched": 982,
+  "n_trades_patched": 979,
+  "fomc_2023_06_14_trades_dropped": 3,
+  "minute_verdict_iwm_spy": "not_available_locally",
+  "minute_verdict_ib2_data_root": "not_available_locally",
+  "workspace_scan": {
+   "truncated": false,
+   "scanned_name_hits": 39,
+   "dirs_walked": 30991,
+   "name_token_counts": {
+    "IWM": 0,
+    "SPY": 0,
+    "QQQ": 13,
+    "SPX": 19,
+    "SOXL": 1
+   },
+   "option_like_intraday_files": [
+    {
+     "path": "IB/sample_data/SPX/SPX_quote_1m.csv",
+     "bytes": 278697560,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-01-16\",4350.000,\"CALL\",2025-08-19T09:30:00,0,5,0.00,50,0,5,0.00,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20250919_quotes_tick.csv",
+     "bytes": 83123842,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2025-09-19\",6455.000,\"PUT\",2025-08-19T09:30:02.779,44,5,82.10,50,20,5,83.10,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20251017_quotes_tick.csv",
+     "bytes": 77498320,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2025-10-17\",5990.000,\"CALL\",2025-08-19T09:30:02.637,2,5,525.90,50,2,5,530.50,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20251121_quotes_tick.csv",
+     "bytes": 217989568,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2025-11-21\",6165.000,\"PUT\",2025-08-19T09:30:02.84,47,5,88.90,50,46,5,89.90,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20251219_quotes_tick.csv",
+     "bytes": 274669703,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2025-12-19\",5700.000,\"CALL\",2025-08-19T09:30:02.068,2,5,863.70,50,2,5,867.90,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20260116_quotes_tick.csv",
+     "bytes": 327245817,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-01-16\",5900.000,\"CALL\",2025-08-19T09:30:02.221,1,5,723.40,50,1,5,725.80,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20260220_quotes_tick.csv",
+     "bytes": 360917675,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-02-20\",5350.000,\"CALL\",2025-08-19T09:30:02.43,2,5,1243.70,50,2,5,1248.80,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20260417_quotes_tick.csv",
+     "bytes": 282023771,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-04-17\",6275.000,\"PUT\",2025-08-19T09:30:02.47,24,5,211.50,50,27,5,213.70,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20260515_quotes_tick.csv",
+     "bytes": 24999276,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-05-15\",4275.000,\"CALL\",2025-08-19T09:30:02.569,2,5,2294.50,50,2,5,2304.30,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20260618_quotes_tick.csv",
+     "bytes": 52541530,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-06-18\",3000.000,\"PUT\",2025-08-19T09:30:02.164,436,5,14.00,50,366,5,14.50,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20260717_quotes_tick.csv",
+     "bytes": 48623973,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-07-17\",5925.000,\"PUT\",2025-08-19T09:30:02.69,36,5,187.80,50,39,5,189.70,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20260821_quotes_tick.csv",
+     "bytes": 146602431,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-08-21\",5375.000,\"PUT\",2025-08-19T09:30:02.812,55,5,123.10,50,46,5,124.90,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20260918_quotes_tick.csv",
+     "bytes": 133478280,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-09-18\",4100.000,\"PUT\",2025-08-19T09:30:02.59,148,5,44.00,50,116,5,44.80,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20261218_quotes_tick.csv",
+     "bytes": 44102759,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2026-12-18\",6500.000,\"PUT\",2025-08-19T09:30:02.115,77,5,388.90,50,12,5,391.60,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20270617_quotes_tick.csv",
+     "bytes": 106842432,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2027-06-17\",5250.000,\"PUT\",2025-08-19T09:30:02.698,45,5,183.80,50,44,5,187.20,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20271217_quotes_tick.csv",
+     "bytes": 76425928,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2027-12-17\",4550.000,\"CALL\",2025-08-19T09:30:02.457,2,5,2283.60,50,2,5,2319.30,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20281215_quotes_tick.csv",
+     "bytes": 111084183,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2028-12-15\",4700.000,\"PUT\",2025-08-19T09:30:02.101,56,5,191.10,50,71,5,202.20,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20291221_quotes_tick.csv",
+     "bytes": 202051307,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2029-12-21\",4200.000,\"PUT\",2025-08-19T09:30:02.103,71,5,162.60,50,84,5,179.60,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    },
+    {
+     "path": "IB/sample_data/SPX/quote_ticks/SPX_20301220_quotes_tick.csv",
+     "bytes": 113190494,
+     "header": [
+      "symbol,expiration,strike,right,timestamp,bid_size,bid_exchange,bid,bid_condition,ask_size,ask_exchange,ask,ask_condition",
+      "\"SPX\",\"2030-12-20\",800.000,\"CALL\",2025-08-19T09:30:02.449,1,5,5433.90,50,1,5,5733.90,50"
+     ],
+     "has_timestamp": true,
+     "option_schema": true
+    }
+   ],
+   "n_option_like_intraday_files": 19,
+   "option_like_by_underlying": {
+    "iwm_spy": [],
+    "other_underlyings": [
+     "IB/sample_data/SPX/SPX_quote_1m.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20250919_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20251017_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20251121_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20251219_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20260116_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20260220_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20260417_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20260515_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20260618_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20260717_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20260821_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20260918_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20261218_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20270617_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20271217_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20281215_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20291221_quotes_tick.csv",
+     "IB/sample_data/SPX/quote_ticks/SPX_20301220_quotes_tick.csv"
+    ]
+   },
+   "option_like_other_underlying_bytes": 2962108849,
+   "iwm_spy_named_intraday_files": [],
+   "iwm_spy_option_like_intraday_files": []
+  },
+  "option_minute_files_total": 19,
+  "option_minute_files_iwm_spy": 0,
+  "option_minute_files_other_underlyings": 19,
+  "option_minute_by_underlying": {
+   "SPX": 19
+  },
+  "underlying_bar_files": 16,
+  "data_root_files_with_timestamp": 3,
+  "data_root_option_like_with_timestamp": 0,
+  "pairing_legs_expected": 1964,
+  "pairing_eod_found": 1964,
+  "pairing_eod_missing": 0,
+  "pairing_eod_two_sided": 1529,
+  "pairing_eod_bid_size_0": 435,
+  "pairing_eod_volume_0": 140,
+  "pairing_eod_crossed_or_locked": 2,
+  "pairing_intraday_found": 0,
+  "scope_counts": {
+   "available": 8,
+   "unsupported": 7,
+   "not_testable": 3
+  },
+  "blockers": [
+   "no_intraday_nbbo",
+   "report_generation_time_discarded",
+   "live_chain_contract_unverified"
+  ],
+  "agent_proposed_status": "audit_complete_pending_parent_verification"
+ },
+ "known_limits": [
+  "本地只有 IWM/SPY 期权 EOD 盘口，零个 15:45–15:55 分钟 NBBO；所有盘中问题只能 unsupported / not_testable。",
+  "工作区仅有 SPX 期权分钟/tick 报价（19 个文件），与本轮 IWM/SPY 目标合约不可配对，也不允许当代理变量。",
+  "标的分钟 K 线（QQQ/SOXL/CN tick 等 16 个）无合约身份，不能冒充期权 NBBO。",
+  "EOD 入库时 created 被 .dt.date() 截断，17:15 ET 报告生成时点与最后报价时点本地都无法核对。",
+  "1964 条目标腿里 435 条当天 bid=0（bid_size 也为 0），mid 只能由 ask 单边代理；2 条腿 ask<=bid。",
+  "两套基准日历样本数不同（原日历 982 / 补 FOMC 后 979），只并列展示，禁止跨基准相减或互相顶替。",
+  "本轮不产出任何新的历史收益或合成盘中价格；父代理 replay.py 会独立重跑并给最终 verifier_status。"
+ ]
+}

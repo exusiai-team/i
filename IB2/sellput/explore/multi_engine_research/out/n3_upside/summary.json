@@ -1,0 +1,15 @@
+{
+ "registry_sha256": "aa0d854fd0d9adebae7e4d06766c6fa581136980e33d70f779014d2aaaf48716",
+ "source_sha256": "2bafff925d14cfc551ecd43298fc3875934a24bcc900d8b1413fd73e9d22019f",
+ "input_sha256": "20c734932009ed2aa58596bd79e18e0834127e1c88eaa36338d5958a7f7f3f53",
+ "conditions": 72,
+ "paired_rows": 8850,
+ "skip_rows": 0,
+ "passes": 0,
+ "eligible_streams": [],
+ "hashes": {
+  "protected": 16,
+  "inputs": 25
+ },
+ "decision": "reject_no_screen_pass"
+}

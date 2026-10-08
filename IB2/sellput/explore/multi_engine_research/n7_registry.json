@@ -1,0 +1,16 @@
+{
+  "name": "N7 reverse Russell relative value",
+  "origin": "Exploratory hypothesis after N6; researched history, not OOS",
+  "streams": ["iwm_fri1_w4", "iwm_mon2"],
+  "structure": "Sell one RUTW put spread; buy round(RUT forward/IWM forward) IWM puts at source short strike. Same expiry. RUT short nearest normalized source short, ties lower. RUT wing at or below normalized source wing",
+  "entry": "Existing source filters and calendars. Only entry quote availability affects entry. Never cancel based on future missing quotes",
+  "funding": "Integer bundles; one live bundle family. Sum RUT maximum loss plus IWM debit/fees; no cross-product margin credit. Budget=min(previous equity,current cash)",
+  "exit": "Expiry intrinsic and ITM fees; EOD proxy, execution unvalidated",
+  "slips": [0.5, 1.0],
+  "fees": {"IWM": 0.65, "RUTW": 1.2},
+  "capitals": [25000, 100000, 1000000],
+  "calendars": ["readme", "patched"],
+  "gaps": "Causal carry last valid mark; separate sensitivity missing long=0, missing spread=-width*100",
+  "promotion": "Strict CAGR/MDD dual improvement all 12 conditions or Calmar +15% in 10/12 against each fee-aligned B4/B4X. Passing only earns further checks",
+  "stop": "No additional ratios, strikes or filters if this fixed design fails"
+}

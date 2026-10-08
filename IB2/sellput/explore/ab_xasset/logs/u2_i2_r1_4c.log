@@ -1,0 +1,10 @@
+[ref B4]                           239.0%/-34.6% Cal  6.91 medDD -35.1% | nb Cal 6.97 dd中位 -33.1% p10 -35.1%
+B4 x0.9                            228.9%/-32.2% Cal  7.11 medDD -33.1% | vsB4 双优4/6 dC   +0.3pp dDD +2.16pp | vsB4G 双优0/6 dC  +18.0pp dDD -14.70pp | nb Cal 7.19 dd中位 -31.3% p10 -32.9% 配对B4:Cal74%/dd92%  配对B4G:Cal0%/dd0% | 改进方向
+B4 x1.1                            223.3%/-36.3% Cal  6.15 medDD -36.4% | vsB4 双优0/6 dC  -13.1pp dDD -1.45pp | vsB4G 双优0/6 dC   +6.2pp dDD -18.25pp | nb Cal 6.34 dd中位 -34.9% p10 -36.4% 配对B4:Cal0%/dd5%  配对B4G:Cal0%/dd0% | 否
+[ref B4G]                          214.8%/-18.1% Cal 11.88 medDD -18.3% | nb Cal 11.73 dd中位 -17.5% p10 -19.7%
+B4G x0.9                           209.7%/-18.3% Cal 11.43 medDD -18.7% | vsB4G 双优0/6 dC   +3.6pp dDD -0.54pp | vsB4 双优0/6 dC  -17.8pp dDD +16.10pp | nb Cal 11.74 dd中位 -17.8% p10 -18.9% 配对B4G:Cal36%/dd51%  配对B4:Cal100%/dd100% | 改进方向
+B4G x1.1                           204.4%/-17.6% Cal 11.64 medDD -18.3% | vsB4G 双优0/6 dC   -7.7pp dDD +0.03pp | vsB4 双优0/6 dC  -27.4pp dDD +16.88pp | nb Cal 11.31 dd中位 -18.1% p10 -20.6% 配对B4G:Cal23%/dd23%  配对B4:Cal100%/dd100% | 否
+[ref B4XG]                         268.1%/-20.8% Cal 12.88 medDD -20.6% | nb Cal 12.86 dd中位 -20.1% p10 -22.0%
+B4XG x0.9                          253.6%/-20.6% Cal 12.31 medDD -20.9% | vsB4XG 双优1/6 dC   -3.3pp dDD -0.20pp | vsB4 双优6/6 dC  +24.2pp dDD +13.99pp | nb Cal 12.64 dd中位 -20.1% p10 -20.9% 配对B4XG:Cal28%/dd62%  配对B4:Cal100%/dd100% | 否
+B4XG x1.1                          259.5%/-20.5% Cal 12.66 medDD -20.2% | vsB4XG 双优0/6 dC   -8.7pp dDD +0.38pp | vsB4 双优6/6 dC  +16.4pp dDD +14.94pp | nb Cal 12.64 dd中位 -20.3% p10 -22.9% 配对B4XG:Cal28%/dd46%  配对B4:Cal100%/dd100% | 否
+EXIT_CODE=0

@@ -1,0 +1,77 @@
+# b2_ladder_research run 2026-09-29T01:59:59+00:00
+root=E:\GithubProject\i
+out=E:\GithubProject\i\IB2\sellput\explore\opt\b2_ladder_research
+python=3.14.7 numpy=2.5.3 polars=1.44.2
+fee/spread: IWM=1.3 SPY=1.3 (panel [1.3])
+network=denied (socket.connect/connect_ex raise); caches read-only; missing input fails closed
+panel keys=120 rows=14237 | leg_delta keys=1924082
+calendar 2023-06-01 → 2026-09-23 (688 days); CAL_PATCH=['2023-06-14'] in-process only
+slip=0.5: B2 entries {'iwm_fri1': 143, 'iwm_fri1_w4': 144, 'spy_fri1_w': 144, 'spy_fri5': 103, 'iwm_mon1': 111, 'iwm_mon1_w4': 112, 'iwm_mon2': 122, 'spy_thu6': 100} total=979
+INT baseline      $25000    slip=0.5 legacy         CAGR=233.98% DD=-16.98% Sh=3.955 REP=305.43% fills=0/0
+INT baseline      $100000   slip=0.5 legacy         CAGR=248.14% DD=-17.02% Sh=3.996 REP=308.21% fills=0/0
+INT baseline      $1000000  slip=0.5 legacy         CAGR=252.73% DD=-17.10% Sh=4.008 REP=308.89% fills=0/0
+INT baseline      $25000    slip=0.5 current_equity CAGR=233.91% DD=-18.02% Sh=3.918 REP=308.36% fills=0/0
+INT baseline      $100000   slip=0.5 current_equity CAGR=249.01% DD=-18.61% Sh=3.962 REP=312.38% fills=0/0
+INT baseline      $1000000  slip=0.5 current_equity CAGR=253.42% DD=-18.76% Sh=3.973 REP=313.13% fills=0/0
+INT ladder_match  $25000    slip=0.5 legacy         CAGR=229.05% DD=-17.09% Sh=3.927 REP=295.50% fills=95/95
+INT ladder_match  $100000   slip=0.5 legacy         CAGR=242.28% DD=-17.85% Sh=3.936 REP=298.22% fills=95/95
+INT ladder_match  $1000000  slip=0.5 legacy         CAGR=246.26% DD=-17.95% Sh=3.943 REP=299.14% fills=95/95
+INT ladder_match  $25000    slip=0.5 current_equity CAGR=228.79% DD=-18.96% Sh=3.858 REP=299.55% fills=95/95
+INT ladder_match  $100000   slip=0.5 current_equity CAGR=242.42% DD=-19.38% Sh=3.898 REP=302.15% fills=95/95
+INT ladder_match  $1000000  slip=0.5 current_equity CAGR=246.96% DD=-19.48% Sh=3.909 REP=303.03% fills=95/95
+INT ladder_guard  $25000    slip=0.5 legacy         CAGR=227.99% DD=-17.09% Sh=3.919 REP=293.24% fills=83/95
+INT ladder_guard  $100000   slip=0.5 legacy         CAGR=241.49% DD=-17.84% Sh=3.931 REP=296.54% fills=83/95
+INT ladder_guard  $1000000  slip=0.5 legacy         CAGR=244.91% DD=-17.95% Sh=3.932 REP=297.14% fills=81/95
+INT ladder_guard  $25000    slip=0.5 current_equity CAGR=227.74% DD=-18.96% Sh=3.851 REP=296.96% fills=83/95
+INT ladder_guard  $100000   slip=0.5 current_equity CAGR=241.52% DD=-19.38% Sh=3.893 REP=300.02% fills=83/95
+INT ladder_guard  $1000000  slip=0.5 current_equity CAGR=246.08% DD=-19.47% Sh=3.905 REP=300.95% fills=83/95
+CONT(diag) baseline      $25000    slip=0.5 CAGR=233.98% DD=-16.98% Sh=3.955 IS=207.77% REP=305.43% 笔=902 fee=66,982
+CONT(diag) baseline      $100000   slip=0.5 CAGR=248.14% DD=-17.02% Sh=3.996 IS=225.65% REP=308.21% 笔=971 fee=306,939
+CONT(diag) baseline      $1000000  slip=0.5 CAGR=252.73% DD=-17.10% Sh=4.008 IS=231.57% REP=308.89% 笔=979 fee=3,203,542
+CONT(diag) ladder_match  $25000    slip=0.5 CAGR=229.91% DD=-17.13% Sh=3.936 IS=205.70% REP=295.35% 笔=901 fee=66,136
+CONT(diag) ladder_match  $100000   slip=0.5 CAGR=242.41% DD=-17.83% Sh=3.936 IS=221.35% REP=298.38% 笔=971 fee=299,116
+CONT(diag) ladder_match  $1000000  slip=0.5 CAGR=246.27% DD=-17.95% Sh=3.943 IS=226.27% REP=299.16% 笔=979 fee=3,102,845
+CONT(diag) ladder_guard  $25000    slip=0.5 CAGR=229.13% DD=-17.12% Sh=3.931 IS=205.29% REP=293.48% 笔=901 fee=65,850
+CONT(diag) ladder_guard  $100000   slip=0.5 CAGR=241.58% DD=-17.82% Sh=3.932 IS=220.90% REP=296.46% 笔=971 fee=297,790
+CONT(diag) ladder_guard  $1000000  slip=0.5 CAGR=245.41% DD=-17.95% Sh=3.939 IS=225.82% REP=297.14% 笔=979 fee=3,089,029
+slip=1.0: B2 entries {'iwm_fri1': 143, 'iwm_fri1_w4': 144, 'spy_fri1_w': 144, 'spy_fri5': 103, 'iwm_mon1': 111, 'iwm_mon1_w4': 112, 'iwm_mon2': 122, 'spy_thu6': 100} total=979
+INT baseline      $25000    slip=1.0 legacy         CAGR=218.71% DD=-16.74% Sh=3.834 REP=281.62% fills=0/0
+INT baseline      $100000   slip=1.0 legacy         CAGR=231.05% DD=-17.24% Sh=3.847 REP=284.67% fills=0/0
+INT baseline      $1000000  slip=1.0 legacy         CAGR=234.90% DD=-17.40% Sh=3.856 REP=285.30% fills=0/0
+INT baseline      $25000    slip=1.0 current_equity CAGR=219.54% DD=-18.25% Sh=3.786 REP=285.11% fills=0/0
+INT baseline      $100000   slip=1.0 current_equity CAGR=231.45% DD=-18.89% Sh=3.814 REP=288.29% fills=0/0
+INT baseline      $1000000  slip=1.0 current_equity CAGR=235.39% DD=-19.03% Sh=3.821 REP=289.09% fills=0/0
+INT ladder_match  $25000    slip=1.0 legacy         CAGR=214.40% DD=-17.17% Sh=3.789 REP=271.33% fills=95/95
+INT ladder_match  $100000   slip=1.0 legacy         CAGR=224.58% DD=-18.16% Sh=3.780 REP=274.95% fills=95/95
+INT ladder_match  $1000000  slip=1.0 legacy         CAGR=228.75% DD=-18.25% Sh=3.790 REP=275.91% fills=95/95
+INT ladder_match  $25000    slip=1.0 current_equity CAGR=215.07% DD=-18.75% Sh=3.768 REP=275.40% fills=95/95
+INT ladder_match  $100000   slip=1.0 current_equity CAGR=225.29% DD=-19.64% Sh=3.752 REP=278.17% fills=95/95
+INT ladder_match  $1000000  slip=1.0 current_equity CAGR=229.24% DD=-19.74% Sh=3.757 REP=279.31% fills=95/95
+INT ladder_guard  $25000    slip=1.0 legacy         CAGR=213.81% DD=-17.17% Sh=3.786 REP=269.90% fills=83/95
+INT ladder_guard  $100000   slip=1.0 legacy         CAGR=222.44% DD=-18.15% Sh=3.754 REP=267.61% fills=82/95
+INT ladder_guard  $1000000  slip=1.0 legacy         CAGR=227.96% DD=-18.24% Sh=3.786 REP=274.08% fills=83/95
+INT ladder_guard  $25000    slip=1.0 current_equity CAGR=214.29% DD=-18.75% Sh=3.762 REP=273.36% fills=83/95
+INT ladder_guard  $100000   slip=1.0 current_equity CAGR=224.51% DD=-19.64% Sh=3.747 REP=276.38% fills=83/95
+INT ladder_guard  $1000000  slip=1.0 current_equity CAGR=228.05% DD=-19.74% Sh=3.747 REP=277.50% fills=82/95
+CONT(diag) baseline      $25000    slip=1.0 CAGR=218.71% DD=-16.74% Sh=3.834 IS=195.42% REP=281.62% 笔=898 fee=59,796
+CONT(diag) baseline      $100000   slip=1.0 CAGR=231.05% DD=-17.24% Sh=3.847 IS=210.85% REP=284.67% 笔=971 fee=270,977
+CONT(diag) baseline      $1000000  slip=1.0 CAGR=234.90% DD=-17.40% Sh=3.856 IS=215.81% REP=285.30% 笔=979 fee=2,815,237
+CONT(diag) ladder_match  $25000    slip=1.0 CAGR=215.04% DD=-17.12% Sh=3.795 IS=193.45% REP=272.93% 笔=898 fee=59,169
+CONT(diag) ladder_match  $100000   slip=1.0 CAGR=224.63% DD=-18.18% Sh=3.780 IS=205.57% REP=275.05% 笔=971 fee=261,753
+CONT(diag) ladder_match  $1000000  slip=1.0 CAGR=228.78% DD=-18.24% Sh=3.791 IS=210.87% REP=275.88% 笔=979 fee=2,728,028
+CONT(diag) ladder_guard  $25000    slip=1.0 CAGR=213.88% DD=-17.11% Sh=3.787 IS=193.01% REP=269.64% 笔=898 fee=58,757
+CONT(diag) ladder_guard  $100000   slip=1.0 CAGR=223.96% DD=-18.17% Sh=3.777 IS=205.33% REP=273.16% 笔=971 fee=260,919
+CONT(diag) ladder_guard  $1000000  slip=1.0 CAGR=228.00% DD=-18.24% Sh=3.787 IS=210.44% REP=274.11% 笔=979 fee=2,716,760
+PROTECTED_UNCHANGED True | hashed inputs 24
+OUT daily_equity.csv            4261596 B  sha256=25dc2beb7cc630d989bc9e8cf6640ba1fdaf0187c94f850bb33fa20e8eab8188
+OUT daily_equity_continuous_diagnostic.csv    2081333 B  sha256=f8ead02be8188c41ff732247b6d36849c14fcaf03b2e84a47b7b7a5c335eb01d
+OUT execution.csv                527443 B  sha256=d481ea03df9f1b0f2372a01fe8fa92513c9124898dcb73a6c72f35b35335ac8b
+OUT coverage.csv                 472908 B  sha256=e70c056ef5d2f8e261afaa35ea91d92cd6863f5930565491c54fd26ae596f9e9
+OUT solutions.csv                 40892 B  sha256=6fbd96be60d6288fa1de217f899c4d312baaa067da8bd78343dc288fea309010
+OUT stress.csv                   154180 B  sha256=982d8e3bc74e2f5b49cabec0c350482301f416f41c392955223427770cbef75f
+OUT gap_evidence.csv              10166 B  sha256=15a73da5d8475cb1f0907df7fefa617e878001912a9c4fcfd2c2ca32eec5998d
+OUT integer_deviation.csv        142950 B  sha256=9b67cf6d8929246d9d7441500745cb43568f4f9fdf0be1f687c3b05622c56a86
+OUT results.json                  79437 B  sha256=02cb84d4ebf98204fe45c246bcae0eb0d4fe3c3e107db35066d837bda08dbfaf
+run_log.txt is this file (self-hash omitted) | elapsed 4.7s
+STATUS candidate_evidence_only: the three frozen configurations (baseline / ladder_match / ladder_guard) were run on the frozen B2 calendar; the 0.15/0.30-delta 4% ladder replaces the 0.20-delta 4% IWM streams only where the real quote-derived net delta of all four legs (and of the original long wing) is available; every unmatched, singular, negative-weight or guard-rejected entry keeps the original trade. Final verifier_status is owned by the parent verifier; no B2 upgrade or new-OOS claim is made here.
+verifier_status is owned by the parent verifier and is NOT produced here

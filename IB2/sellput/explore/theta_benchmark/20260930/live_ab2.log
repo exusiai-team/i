@@ -1,0 +1,108 @@
+START short-stock round=1 baseline rpm=20.0
+END short-stock baseline 9.322s sdk_calls=1.975s rows=4 requests=4 peak=1
+START short-stock round=1 baseline-rpm0 rpm=0.0
+END short-stock baseline-rpm0 1.279s sdk_calls=1.270s rows=4 requests=4 peak=1
+START short-stock round=1 candidate rpm=0.0
+END short-stock candidate 1.296s sdk_calls=1.286s rows=4 requests=4 peak=1
+START short-stock round=2 baseline-rpm0 rpm=0.0
+END short-stock baseline-rpm0 2.266s sdk_calls=2.258s rows=4 requests=4 peak=1
+START short-stock round=2 candidate rpm=0.0
+END short-stock candidate 1.284s sdk_calls=1.273s rows=4 requests=4 peak=1
+START short-stock round=2 baseline rpm=20.0
+END short-stock baseline 9.320s sdk_calls=1.275s rows=4 requests=4 peak=1
+START short-stock round=3 candidate rpm=0.0
+END short-stock candidate 1.575s sdk_calls=1.565s rows=4 requests=4 peak=1
+START short-stock round=3 baseline rpm=20.0
+END short-stock baseline 9.473s sdk_calls=1.436s rows=4 requests=4 peak=1
+START short-stock round=3 baseline-rpm0 rpm=0.0
+END short-stock baseline-rpm0 1.330s sdk_calls=1.317s rows=4 requests=4 peak=1
+START option-weeks round=1 baseline rpm=20.0
+END option-weeks baseline 50.293s sdk_calls=50.229s rows=139522 requests=4 peak=1
+START option-weeks round=1 baseline-rpm0 rpm=0.0
+END option-weeks baseline-rpm0 35.635s sdk_calls=35.598s rows=139522 requests=4 peak=1
+START option-weeks round=1 candidate rpm=0.0
+END option-weeks candidate 40.373s sdk_calls=39.745s rows=139522 requests=4 peak=1
+START option-weeks round=2 baseline-rpm0 rpm=0.0
+END option-weeks baseline-rpm0 36.579s sdk_calls=36.503s rows=139522 requests=4 peak=1
+START option-weeks round=2 candidate rpm=0.0
+END option-weeks candidate 25.841s sdk_calls=25.202s rows=139522 requests=4 peak=1
+START option-weeks round=2 baseline rpm=20.0
+END option-weeks baseline 37.011s sdk_calls=36.913s rows=139522 requests=4 peak=1
+START option-weeks round=3 candidate rpm=0.0
+END option-weeks candidate 44.300s sdk_calls=43.682s rows=139522 requests=4 peak=1
+START option-weeks round=3 baseline rpm=20.0
+END option-weeks baseline 40.766s sdk_calls=40.721s rows=139522 requests=4 peak=1
+START option-weeks round=3 baseline-rpm0 rpm=0.0
+END option-weeks baseline-rpm0 49.015s sdk_calls=48.915s rows=139522 requests=4 peak=1
+{
+  "short-stock": {
+    "baseline": {
+      "samples": 3,
+      "median_seconds": 9.321835500000816,
+      "min_seconds": 9.31994719999966,
+      "max_seconds": 9.473101800000222,
+      "median_sdk_call_seconds": 1.4360704999999143,
+      "median_outside_sdk_seconds": 8.037031300000308,
+      "total_requests": 12,
+      "peak_concurrency": 1,
+      "speedup_vs_baseline": 1.0
+    },
+    "baseline-rpm0": {
+      "samples": 3,
+      "median_seconds": 1.3297223999998096,
+      "min_seconds": 1.27933320000011,
+      "max_seconds": 2.2661576999998942,
+      "median_sdk_call_seconds": 1.3174294000009468,
+      "median_outside_sdk_seconds": 0.009055100001205574,
+      "total_requests": 12,
+      "peak_concurrency": 1,
+      "speedup_vs_baseline": 7.010362087607271
+    },
+    "candidate": {
+      "samples": 3,
+      "median_seconds": 1.2959854000000632,
+      "min_seconds": 1.2835260000001654,
+      "max_seconds": 1.5747780000001512,
+      "median_sdk_call_seconds": 1.2858821999998327,
+      "median_outside_sdk_seconds": 0.010103200000230572,
+      "total_requests": 12,
+      "peak_concurrency": 1,
+      "speedup_vs_baseline": 7.19285533617922
+    }
+  },
+  "option-weeks": {
+    "baseline": {
+      "samples": 3,
+      "median_seconds": 40.76633649999985,
+      "min_seconds": 37.011100499999884,
+      "max_seconds": 50.293211000000156,
+      "median_sdk_call_seconds": 40.721192100000735,
+      "median_outside_sdk_seconds": 0.06412940000063827,
+      "total_requests": 12,
+      "peak_concurrency": 1,
+      "speedup_vs_baseline": 1.0
+    },
+    "baseline-rpm0": {
+      "samples": 3,
+      "median_seconds": 36.57852730000013,
+      "min_seconds": 35.634562899999764,
+      "max_seconds": 49.015204999999696,
+      "median_sdk_call_seconds": 36.50329730000067,
+      "median_outside_sdk_seconds": 0.07522999999946478,
+      "total_requests": 12,
+      "peak_concurrency": 1,
+      "speedup_vs_baseline": 1.114488184984957
+    },
+    "candidate": {
+      "samples": 3,
+      "median_seconds": 40.37340630000017,
+      "min_seconds": 25.840579499999876,
+      "max_seconds": 44.30019360000006,
+      "median_sdk_call_seconds": 39.74529900000107,
+      "median_outside_sdk_seconds": 0.6281072999991011,
+      "total_requests": 12,
+      "peak_concurrency": 1,
+      "speedup_vs_baseline": 1.0097324014991442
+    }
+  }
+}

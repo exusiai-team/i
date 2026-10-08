@@ -1,0 +1,42 @@
+{
+ "iwm_fri2@0.5": {
+  "raw": 696,
+  "readme": 105,
+  "patched": 105
+ },
+ "iwm_fri2@1.0": {
+  "raw": 696,
+  "readme": 105,
+  "patched": 105
+ },
+ "qqq_fri1_w4@0.5": {
+  "raw": 709,
+  "readme": 127,
+  "patched": 127
+ },
+ "qqq_fri1_w4@1.0": {
+  "raw": 709,
+  "readme": 127,
+  "patched": 127
+ },
+ "spy_fri1_w4@0.5": {
+  "raw": 810,
+  "readme": 144,
+  "patched": 144
+ },
+ "spy_fri1_w4@1.0": {
+  "raw": 810,
+  "readme": 144,
+  "patched": 144
+ },
+ "qqq_mon1_w4@0.5": {
+  "raw": 564,
+  "readme": 132,
+  "patched": 132
+ },
+ "qqq_mon1_w4@1.0": {
+  "raw": 564,
+  "readme": 132,
+  "patched": 132
+ }
+}

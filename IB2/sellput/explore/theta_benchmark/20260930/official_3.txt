@@ -1,0 +1,104 @@
+There are various subscriptions you can purchase, for the various data types sold by Theta Data. This page describes what each subscription entails.
+REQUIRED
+To access any data, you must have the Theta Terminal running. You should have a terminal open that looks something similar to the image below.
+When you start the terminal, it will display the level of access you have for each type of data.
+Free Data ​
+1 year of free historical EOD (End of Day) data for US stocks and options is provided for free. There is a 20-requests/minute rate limit imposed on free accounts.
+Stock Data ​
+Theta Data has full historical coverage for the UTP tape going back to 2012-06-01. For symbols only available on the CTA tape, the history is limited to 2020-01-01. This includes symbols like SPY and GE . Be sure to read our Making Requests before purchasing a subscription.
+General Access ​
+Tier Granularity First Access Date Concurrent Requests Delay
+FREE EOD 2023-06-01 30 reqs/min 1 day
+VALUE 1 Minute 2021-01-01 2 15-minute
+STANDARD 1 Minute 2016-01-01 4 Real Time
+PRO Tick Level 2012-06-01 8 Real Time
+Historical Endpoint Access ​
+Endpoint FREE VALUE STANDARD PRO
+EOD Report ✔ ✔ ✔ ✔
+Quote ✔ ✔ ✔
+OHLC ✔ ✔ ✔
+[ Splits ] ✔ ✔
+Trades ✔ ✔
+Trade Quote ✔ ✔
+Real Time Endpoint Access ​
+Endpoint FREE VALUE STANDARD PRO
+Quote Snapshot Delayed (15min) Real Time Real Time
+OHLC Snapshot Delayed (15min) Real Time Real Time
+Trade Snapshot Real Time Real Time
+Bulk Quote Snapshot Real Time Real Time
+Real Time Streaming Access ​
+The number of contracts a tier can stream at the same time is defined below. All forms of equity streaming use real time data from the Nasdaq Basic feed.
+Stream FREE VALUE STANDARD PRO
+# of streamable contracts for quotes 0 0 1,000 2,000
+# of streamable contracts for trades 0 0 1,000 20,000 (use the full trade stream)
+Options Data ​
+General Access ​
+Tier Granularity First Access Date Concurrent Requests Delay
+FREE EOD 2023-06-01 30 reqs/min 1 day
+VALUE 1 Minute 2020-01-01 2 Real time
+STANDARD Tick Level 2016-01-01 4 Real time
+PRO Tick Level 2012-06-01 8 Real time
+Historical Endpoint Access ​
+Endpoint FREE VALUE STANDARD PRO
+EOD ✔ ✔ ✔ ✔
+Quote ✔ ✔ ✔
+Open Interest ✔ ✔ ✔
+OHLC ✔ ✔ ✔
+Trade ✔ ✔
+Trade Quote ✔ ✔
+Implied Volatility ✔ ✔
+Greeks 1st Order ✔ ✔
+Greeks 2nd Order ✔
+Greeks 3rd Order ✔
+Trade Greeks 1st Order ✔
+Trade Greeks 2nd Order ✔
+Trade Greeks 3rd Order ✔
+Real Time Endpoint Access ​
+Endpoint FREE VALUE STANDARD PRO
+Quote ✔ ✔ ✔
+Open Interest ✔ ✔ ✔
+OHLC ✔ ✔ ✔
+Trade ✔ ✔
+Real Time Streaming Access ​
+The number of contracts that a tier can stream at the same time is defined below.
+Stream FREE VALUE STANDARD PRO
+# of streamable contracts for quotes 0 0 10,000 15,000
+# of streamable contracts for trades 0 0 15,000 Unlimited (use the full trade stream)
+Full trade Stream ✔
+Index Data ​
+The resolution of the data is entirely dependent on the reporting exchange. For instance CBOE reports SPX every second.
+If the previous reported price has not changed, there will be no new tick reported by Theta Data. For instance, if the price of SPX is $4000 at 9:31:00 and the price has not changed at 9:31:01, a new price message will not be available historically and in real-time. This is easy to work around as any "missing" historical price tick can be interpreted as the price did not change from the previous tick.
+Tier Granularity First Access Date Delay Concurrent Requests
+FREE NO ACCESS NO ACCESS NO ACCESS NO ACCESS
+VALUE 1-minute 2023-01-01 15-minute 2
+STANDARD Lowest reported by venues 2022-01-01 real-time 4
+PRO Lowest reported by venues 2017-01-01 real-time 8
+Symbol Coverage ​
+Real-time / ongoing updates is available for all indices reported on the CGIF . This includes SPX and VIX . Historic coverage for indices such as RUT and DJX is available between the first access date and 2024-07-01. Access to NDX and other Nasdaq GIDs symbols requires a PRO subscription. Real-time NDX data is available for PRO subscribers; however, historical underlying data for NDX starts from 2026-05-11 .
+Endpoint Access ​
+Endpoint FREE VALUE STANDARD PRO
+EOD Report X X X X
+Price X X X
+Price Snapshot X X
+OHLC Snapshot X X
+Interest Rate Data ​
+Interest rate data reported daily by the NY Fed and Federal Reserve. SOFR is available daily at 8am ET while the treasuries are reported around 4:30pm ET.
+Tier Granularity First Access Date
+FREE EOD 2024-01-01
+VALUE EOD 1970-01-01
+Symbol Coverage ​
+SOFR
+TREASURY_M1
+TREASURY_M3
+TREASURY_M6
+TREASURY_Y1
+TREASURY_Y2
+TREASURY_Y3
+TREASURY_Y5
+TREASURY_Y7
+TREASURY_Y10
+TREASURY_Y20
+TREASURY_Y30
+Historical Endpoint Access ​
+Endpoint FREE VALUE
+EOD Report X X

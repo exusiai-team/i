@@ -1,0 +1,72 @@
+{
+ "created_at_utc": "2026-09-29T22:39:41.947099+00:00",
+ "baseline": "B4 original readme/slip0.5/$25k cached filled contracts, for audit selection only",
+ "purpose": "Determine whether EOD premiums and intraday exits are observable at executable quote sides. The six purposive dates cannot establish strategy superiority.",
+ "anchor_dates": {
+  "2023-08-14": "drawdown_window",
+  "2023-08-07": "preceding_same_weekday",
+  "2024-11-11": "drawdown_window",
+  "2024-11-04": "preceding_same_weekday",
+  "2025-02-28": "drawdown_window",
+  "2025-02-21": "preceding_same_weekday"
+ },
+ "filled_trades": 16,
+ "contract_days": 80,
+ "unique_contracts": 28,
+ "dates": [
+  "2023-08-07",
+  "2023-08-08",
+  "2023-08-09",
+  "2023-08-14",
+  "2023-08-15",
+  "2023-08-16",
+  "2024-11-04",
+  "2024-11-05",
+  "2024-11-06",
+  "2024-11-11",
+  "2024-11-12",
+  "2024-11-13",
+  "2025-02-21",
+  "2025-02-24",
+  "2025-02-25",
+  "2025-02-26",
+  "2025-02-27",
+  "2025-02-28",
+  "2025-03-03",
+  "2025-03-04",
+  "2025-03-05",
+  "2025-03-06",
+  "2025-03-07"
+ ],
+ "symbols": [
+  "IWM",
+  "SPY"
+ ],
+ "phase1": "Known-contract price audit, including all held days until expiry even if original trade took profit earlier. Full-minute quotes 09:30-16:00 ET; at least decision 15:45 and following executable quotes at 15:46,15:50,15:51,15:55,15:56.",
+ "phase2": "A causal entry/exit backtest additionally needs the full put chain at decision time for target expirations, synchronized underlying and VIX/VIX3M. Do not choose strikes with same-day EOD information then call earlier fills executable.",
+ "required_option_fields": [
+  "symbol",
+  "expiration",
+  "strike",
+  "right",
+  "quote timestamp and timezone",
+  "bid",
+  "ask",
+  "bid size",
+  "ask size",
+  "quote condition",
+  "last quote update time or explicit stale flag"
+ ],
+ "underlying_and_index_fields": [
+  "IWM/SPY timestamped bid and ask",
+  "VIX/VIX3M observations available at decision time"
+ ],
+ "costs": "Use observed bid/ask plus recorded contract commissions; no midpoint fills; both comparison strategies use identical timing and costs.",
+ "rejection": "Missing/invalid quote is no fill, not a zero-price free option. Data gaps do not authorize deleting already-open losses.",
+ "current_access": "ThetaData one-contract one-minute request returned PERMISSION_DENIED; see ../n5_quote_capability.json",
+ "order_routing": "No live trading and no paid data purchase authorized or performed by this manifest.",
+ "hashes": {
+  "protected": 16,
+  "inputs": 16
+ }
+}

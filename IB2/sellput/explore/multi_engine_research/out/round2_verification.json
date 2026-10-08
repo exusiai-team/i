@@ -1,0 +1,13 @@
+{
+  "registry_source_hashes": "PASS",
+  "condition_counts": [
+    72,
+    72,
+    48
+  ],
+  "equity_rows": 39888,
+  "new_tests_passed": 8,
+  "existing_tests_passed": 7,
+  "note_tree_and_format": "45 notes passed",
+  "outcome": "No promoted candidate; user goal remains unmet"
+}

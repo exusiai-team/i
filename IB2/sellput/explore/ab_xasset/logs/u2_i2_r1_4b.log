@@ -1,0 +1,8 @@
+prorata selfcheck (no caps) maxdiff 0.0
+[ref B4]                           239.0%/-34.6% Cal  6.91 medDD -35.1% | nb Cal 6.97 dd中位 -33.1% p10 -35.1%
+B4-prorata                         234.2%/-30.5% Cal  7.67 medDD -31.3% | vsB4 双优4/6 dC   +7.1pp dDD +3.95pp 前沿2/2 中位+4.79pp | vsB4G 双优0/6 dC  +25.0pp dDD -12.92pp | nb Cal 7.44 dd中位 -30.4% p10 -32.5% 配对B4:Cal92%/dd87%  配对B4G:Cal0%/dd0% | 改进
+[ref B4G]                          214.8%/-18.1% Cal 11.88 medDD -18.3% | nb Cal 11.73 dd中位 -17.5% p10 -19.7%
+B4G-prorata                        218.2%/-18.3% Cal 11.91 medDD -19.8% | vsB4G 双优0/6 dC  +15.7pp dDD -1.40pp 前沿5/6 中位+4.13pp | vsB4 双优2/6 dC   -3.8pp dDD +15.47pp | nb Cal 11.49 dd中位 -18.7% p10 -20.0% 配对B4G:Cal28%/dd23%  配对B4:Cal100%/dd100% | 否
+[ref B4XG]                         268.1%/-20.8% Cal 12.88 medDD -20.6% | nb Cal 12.86 dd中位 -20.1% p10 -22.0%
+B4XG-prorata                       273.0%/-21.0% Cal 12.98 medDD -21.6% | vsB4XG 双优0/6 dC  +12.8pp dDD -0.96pp 前沿6/6 中位+5.38pp | vsB4 双优6/6 dC  +40.3pp dDD +13.60pp | nb Cal 12.56 dd中位 -20.9% p10 -22.3% 配对B4XG:Cal44%/dd26%  配对B4:Cal100%/dd100% | 否
+EXIT_CODE=0

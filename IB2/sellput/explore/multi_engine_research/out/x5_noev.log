@@ -1,0 +1,27 @@
+('B4', 'readme', 0.5, 25000) X5_iwm_no_20250227 272.3/-17.13 vs 271.9/-17.16 calmar 15.90 vs 15.85 extra 19/24
+('B4', 'readme', 0.5, 100000) X5_iwm_no_20250227 273.8/-16.76 vs 273.2/-16.78 calmar 16.34 vs 16.28 extra 19/24
+('B4', 'readme', 0.5, 1000000) X5_iwm_no_20250227 273.1/-16.76 vs 271.7/-16.76 calmar 16.30 vs 16.21 extra 19/24
+('B4', 'readme', 1.0, 25000) X5_iwm_no_20250227 252.1/-17.58 vs 252.1/-17.76 calmar 14.34 vs 14.19 extra 19/24
+('B4', 'readme', 1.0, 100000) X5_iwm_no_20250227 253.6/-17.19 vs 252.7/-17.08 calmar 14.75 vs 14.79 extra 19/24
+('B4', 'readme', 1.0, 1000000) X5_iwm_no_20250227 252.7/-17.02 vs 251.6/-17.02 calmar 14.84 vs 14.79 extra 19/24
+('B4', 'patched', 0.5, 25000) X5_iwm_no_20250227 270.5/-17.20 vs 272.0/-17.14 calmar 15.73 vs 15.87 extra 19/24
+('B4', 'patched', 0.5, 100000) X5_iwm_no_20250227 271.7/-16.77 vs 271.3/-16.79 calmar 16.20 vs 16.16 extra 19/24
+('B4', 'patched', 0.5, 1000000) X5_iwm_no_20250227 271.1/-16.76 vs 269.8/-16.76 calmar 16.18 vs 16.10 extra 19/24
+('B4', 'patched', 1.0, 25000) X5_iwm_no_20250227 252.2/-17.36 vs 252.0/-17.61 calmar 14.52 vs 14.31 extra 19/24
+('B4', 'patched', 1.0, 100000) X5_iwm_no_20250227 252.0/-17.04 vs 251.6/-17.15 calmar 14.79 vs 14.67 extra 19/24
+('B4', 'patched', 1.0, 1000000) X5_iwm_no_20250227 250.9/-17.02 vs 249.8/-17.04 calmar 14.74 vs 14.66 extra 19/24
+('B4X', 'readme', 0.5, 25000) X5_iwm_no_20250227 345.4/-18.80 vs 348.3/-18.62 calmar 18.37 vs 18.71 extra 20/24
+('B4X', 'readme', 0.5, 100000) X5_iwm_no_20250227 342.4/-18.49 vs 341.4/-18.49 calmar 18.51 vs 18.46 extra 20/24
+('B4X', 'readme', 0.5, 1000000) X5_iwm_no_20250227 338.7/-18.44 vs 336.6/-18.43 calmar 18.37 vs 18.26 extra 20/24
+('B4X', 'readme', 1.0, 25000) X5_iwm_no_20250227 316.6/-20.04 vs 317.5/-20.42 calmar 15.80 vs 15.55 extra 20/24
+('B4X', 'readme', 1.0, 100000) X5_iwm_no_20250227 315.5/-19.00 vs 314.3/-19.02 calmar 16.61 vs 16.53 extra 20/24
+('B4X', 'readme', 1.0, 1000000) X5_iwm_no_20250227 312.2/-18.90 vs 310.4/-18.89 calmar 16.52 vs 16.43 extra 20/24
+('B4X', 'patched', 0.5, 25000) X5_iwm_no_20250227 344.8/-18.45 vs 347.8/-18.68 calmar 18.69 vs 18.61 extra 20/24
+('B4X', 'patched', 0.5, 100000) X5_iwm_no_20250227 339.0/-18.40 vs 338.1/-18.48 calmar 18.43 vs 18.30 extra 20/24
+('B4X', 'patched', 0.5, 1000000) X5_iwm_no_20250227 335.9/-18.45 vs 333.9/-18.45 calmar 18.20 vs 18.10 extra 20/24
+('B4X', 'patched', 1.0, 25000) X5_iwm_no_20250227 316.4/-20.15 vs 314.8/-19.77 calmar 15.70 vs 15.92 extra 20/24
+('B4X', 'patched', 1.0, 100000) X5_iwm_no_20250227 313.1/-18.96 vs 312.4/-19.00 calmar 16.51 vs 16.44 extra 20/24
+('B4X', 'patched', 1.0, 1000000) X5_iwm_no_20250227 309.7/-18.89 vs 308.0/-18.87 calmar 16.40 vs 16.32 extra 20/24
+X5_iwm_no_20250227|B4 {'lane_A': False, 'lane_B': False, 'scen_ok': False, 'pass': False, 'dual_ok': 8, 'calmar_up': 10, 'median_dcalmar': 0.00445730091245089, 'median_dg_pp': 0.5405283233082869, 'min_dg_pp': -1.4432368610315383, 'median_dD_pp': -0.018187604216052256, 'max_dD_pp': 0.11162332442972156, 'f2_not_dominated': 11, 'median_f2_gap_pp': 3.3536252479617668, 'scen_set_ok': 9, 'shallow_ok': 2}
+X5_iwm_no_20250227|B4X {'lane_A': False, 'lane_B': False, 'scen_ok': False, 'pass': False, 'dual_ok': 4, 'calmar_up': 10, 'median_dcalmar': 0.004627364678127743, 'median_dg_pp': 1.0537067595018712, 'min_dg_pp': -2.9562328888355083, 'median_dD_pp': 0.002926000374381399, 'max_dD_pp': 0.37984406230894274, 'f2_not_dominated': 10, 'median_f2_gap_pp': 2.0024025192653117, 'scen_set_ok': 7, 'shallow_ok': 1}
+hashes {'protected': 16, 'inputs': 26}

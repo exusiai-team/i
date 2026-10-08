@@ -1,0 +1,30 @@
+[
+  {
+    "url": "https://thetadata.net/docs/Articles/Data-And-Requests/Concurrent-Requests.html",
+    "fetched_utc": "2026-09-30T00:15:28.942241+00:00",
+    "sha256": "fb5c59f056dd67fb0244956410ca72211ef19f34bcf3cafe1382bf64ec20b108",
+    "last_modified": "Thu, 24 Sep 2026 14:54:24 GMT",
+    "text_file": "official_0.txt"
+  },
+  {
+    "url": "https://thetadata.net/docs/Code-Examples/Python/concurrent_requests.html",
+    "fetched_utc": "2026-09-30T00:15:30.715630+00:00",
+    "sha256": "0b196098822b0c64a8e49bd4dcb22aadd21c10003d6ad3eb769c85746a1bdfa1",
+    "last_modified": "Thu, 24 Sep 2026 14:54:24 GMT",
+    "text_file": "official_1.txt"
+  },
+  {
+    "url": "https://thetadata.net/docs/Python-Library/Getting-Started.html",
+    "fetched_utc": "2026-09-30T00:15:32.832394+00:00",
+    "sha256": "ad3b6b984622dbeb9a346e199213c31c4d6edb487497c6a9636fc864e5fca1cf",
+    "last_modified": "Thu, 24 Sep 2026 14:54:24 GMT",
+    "text_file": "official_2.txt"
+  },
+  {
+    "url": "https://thetadata.net/docs/Articles/Getting-Started/Subscriptions.html",
+    "fetched_utc": "2026-09-30T00:15:34.510679+00:00",
+    "sha256": "0dc66e076efa001788b7986b995520b2f9f2b500143b9160c0cfe4716329e5dd",
+    "last_modified": "Thu, 24 Sep 2026 14:54:24 GMT",
+    "text_file": "official_3.txt"
+  }
+]

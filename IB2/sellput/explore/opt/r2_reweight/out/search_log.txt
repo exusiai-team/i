@@ -1,0 +1,17 @@
+cost of one J (80 backtests incl. cache warm): 5.0s
+start J=12.7541 per-cond=[12.779335516110086, 12.728959767714931]
+  sweep 1 top: iwm_mon2x0.9             J=12.9591 (+1.61%)
+  sweep 1 top: iwm_fri1_w4x0.9          J=12.9023 (+1.16%)
+  sweep 1 top: spy_fri1_wx1.3           J=12.8159 (+0.48%)
+  sweep 1 top: spy_thu6x1.3             J=12.8024 (+0.38%)
+  sweep 1 top: spy_fri1_wx1.1           J=12.7942 (+0.31%)
+sweep 1: 40 moves in 25s; best iwm_mon2x0.9 J=12.9591 gain +1.61%
+  accepted -> {'iwm_fri1': 0.1197, 'iwm_fri1_w4': 0.62244, 'spy_fri1_w': 0.03591, 'spy_fri5': 0.08379, 'iwm_mon1': 0.07182, 'iwm_mon1_w4': 0.3591, 'iwm_mon2': 0.15513, 'spy_thu6': 0.0383, 'iwm_fri2': 0.1}
+  sweep 2 top: spy_thu6x1.3             J=13.0370 (+0.60%)
+  sweep 2 top: spy_fri5x0.75            J=13.0348 (+0.58%)
+  sweep 2 top: spy_fri1_wx1.3           J=12.9828 (+0.18%)
+  sweep 2 top: spy_fri5x1.3             J=12.9782 (+0.15%)
+  sweep 2 top: iwm_fri1x1.3             J=12.9753 (+0.13%)
+sweep 2: 40 moves in 43s; best spy_thu6x1.3 J=13.0370 gain +0.60%
+stop: best gain <= 1%
+final B4R: {'iwm_fri1': 0.1197, 'iwm_fri1_w4': 0.62244, 'spy_fri1_w': 0.03591, 'spy_fri5': 0.08379, 'iwm_mon1': 0.07182, 'iwm_mon1_w4': 0.3591, 'iwm_mon2': 0.15513, 'spy_thu6': 0.0383, 'iwm_fri2': 0.1}

@@ -1,0 +1,78 @@
+{
+ "registry_sha256": "47476da2359a33a9252a71ea696fdbf81c60527789caad9e81becb4df9889e34",
+ "source_sha256": "897dd2b9f36cda5214ad58a59ee185e6cf61fe4d360011ce9cfe95f3eb656af0",
+ "input_hashes": {
+  "E:\\GithubProject\\i\\IB2\\data\\yf\\IWM.parquet": "025a30443a9283d713bf761c705e337741ad0c57ea4fa757348891d044474271",
+  "E:\\GithubProject\\i\\IB2\\data\\yf\\SPY.parquet": "aef71871ce8f452eddbccd5a13f8ca383c3faba72e88c72a86e084ec13ace08e",
+  "E:\\GithubProject\\i\\IB2\\data\\yf\\HYG.parquet": "2117f36f2d3e3e34233119b74a76842136a0ff273f1b1a4284525223f16447ba",
+  "E:\\GithubProject\\i\\IB2\\data\\yf\\TLT.parquet": "2d17ce3689b1d7e19fa8997868aa8d5ff46e20867549ea6311e61e913cd36a29",
+  "E:\\GithubProject\\i\\IB2\\data\\yf\\XLF.parquet": "c3ae9a09b018e628c3e9107b84d82203fe5db017e0b14c57cf14c25b6e6d66cc",
+  "E:\\GithubProject\\i\\IB2\\data\\yf\\_VIX.parquet": "374c9d792f4c4df3eeb52b5395e3bca346b23441b3f1f60acdb410ddb9fb86f9",
+  "E:\\GithubProject\\i\\IB2\\data\\yf\\_VIX3M.parquet": "152ac4c1891908441a420b5d46c56e85de5a15f6a18352baf92e8a552758ce3a"
+ },
+ "conditions": 48,
+ "checks": {
+  "future_perturbation": "PASS",
+  "training_label_maturity": "PASS",
+  "feature_cutoff": "2024-12-31"
+ },
+ "hashes": {
+  "protected": 16,
+  "inputs": 25
+ },
+ "summary": [
+  {
+   "tier": "B4",
+   "model": "control",
+   "n": 12,
+   "dual_including_equal": 12,
+   "calmar15": 0,
+   "unchanged": true,
+   "flagged_trades": 0,
+   "median_dcagr_pp": 0.0,
+   "median_ddepth_pp": 0.0,
+   "median_calmar_relative": 0.0,
+   "candidate": false
+  },
+  {
+   "tier": "B4",
+   "model": "credit",
+   "n": 12,
+   "dual_including_equal": 12,
+   "calmar15": 0,
+   "unchanged": true,
+   "flagged_trades": 0,
+   "median_dcagr_pp": 0.0,
+   "median_ddepth_pp": 0.0,
+   "median_calmar_relative": 0.0,
+   "candidate": false
+  },
+  {
+   "tier": "B4X",
+   "model": "control",
+   "n": 12,
+   "dual_including_equal": 12,
+   "calmar15": 0,
+   "unchanged": true,
+   "flagged_trades": 0,
+   "median_dcagr_pp": 0.0,
+   "median_ddepth_pp": 0.0,
+   "median_calmar_relative": 0.0,
+   "candidate": false
+  },
+  {
+   "tier": "B4X",
+   "model": "credit",
+   "n": 12,
+   "dual_including_equal": 12,
+   "calmar15": 0,
+   "unchanged": true,
+   "flagged_trades": 0,
+   "median_dcagr_pp": 0.0,
+   "median_ddepth_pp": 0.0,
+   "median_calmar_relative": 0.0,
+   "candidate": false
+  }
+ ],
+ "decision": "no_candidate_no_threshold_retuning"
+}

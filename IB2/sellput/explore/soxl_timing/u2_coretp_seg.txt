@@ -1,0 +1,13 @@
+basis old
+  core tp0.5: P0 cagr 0.654 dd -0.213 sh 1.57 n22 | DEV cagr 0.628 dd -0.225 sh 1.63 n79 | REP cagr 0.593 dd -0.139 sh 1.56 n43 | min 1.56
+  core tp0.6: P0 cagr 0.733 dd -0.215 sh 1.69 n22 | DEV cagr 0.678 dd -0.224 sh 1.67 n78 | REP cagr 0.653 dd -0.135 sh 1.62 n43 | min 1.62
+  core tp0.7: P0 cagr 0.799 dd -0.215 sh 1.75 n22 | DEV cagr 0.651 dd -0.224 sh 1.59 n78 | REP cagr 0.733 dd -0.129 sh 1.75 n44 | min 1.59
+  core tp0.8: P0 cagr 0.724 dd -0.247 sh 1.60 n22 | DEV cagr 0.706 dd -0.221 sh 1.68 n78 | REP cagr 0.790 dd -0.126 sh 1.83 n44 | min 1.60
+  core tpNone: P0 cagr 0.727 dd -0.272 sh 1.54 n21 | DEV cagr 0.669 dd -0.217 sh 1.55 n77 | REP cagr 0.872 dd -0.122 sh 1.89 n43 | min 1.54
+basis U
+  core tp0.5: P0 cagr 0.652 dd -0.214 sh 1.57 n22 | DEV cagr 0.600 dd -0.217 sh 1.59 n77 | REP cagr 0.579 dd -0.139 sh 1.53 n43 | min 1.53
+  core tp0.6: P0 cagr 0.732 dd -0.216 sh 1.68 n22 | DEV cagr 0.650 dd -0.224 sh 1.61 n78 | REP cagr 0.639 dd -0.135 sh 1.60 n43 | min 1.60
+  core tp0.7: P0 cagr 0.797 dd -0.216 sh 1.75 n22 | DEV cagr 0.599 dd -0.224 sh 1.49 n78 | REP cagr 0.716 dd -0.130 sh 1.72 n44 | min 1.49
+  core tp0.8: P0 cagr 0.721 dd -0.248 sh 1.59 n22 | DEV cagr 0.661 dd -0.221 sh 1.61 n78 | REP cagr 0.776 dd -0.126 sh 1.81 n44 | min 1.59
+  core tpNone: P0 cagr 0.691 dd -0.275 sh 1.49 n21 | DEV cagr 0.614 dd -0.232 sh 1.45 n77 | REP cagr 0.856 dd -0.122 sh 1.86 n43 | min 1.45
+EXIT_CODE=0

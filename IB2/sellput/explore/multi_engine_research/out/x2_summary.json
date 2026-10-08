@@ -1,0 +1,54 @@
+{
+ "X2_h50|B4": {
+  "dual_ok": 0,
+  "median_dg_pp": -106.12399354530417,
+  "median_dD_pp": -2.6605904678347834,
+  "median_calmar_ratio": -0.2986707112810633,
+  "calmar_up": 0,
+  "set_worst_ok": 12,
+  "shallow_ok": 12,
+  "f2_dominated": 11,
+  "median_f2_gap_cagr_pp": -33.41405227760875,
+  "median_hedge_pnl_pct": -669.1855497039177
+ },
+ "X2_h50|B4X": {
+  "dual_ok": 0,
+  "median_dg_pp": -100.27862591838652,
+  "median_dD_pp": -2.9372346991807574,
+  "median_calmar_ratio": -0.17307647864442943,
+  "calmar_up": 0,
+  "set_worst_ok": 12,
+  "shallow_ok": 12,
+  "f2_dominated": 6,
+  "median_f2_gap_cagr_pp": -2.665076252158083,
+  "median_hedge_pnl_pct": -1133.7878131321108
+ },
+ "X2_h100|B4": {
+  "dual_ok": 0,
+  "median_dg_pp": -144.27018070445553,
+  "median_dD_pp": -4.001031960732638,
+  "median_calmar_ratio": -0.4234687962617229,
+  "calmar_up": 0,
+  "set_worst_ok": 12,
+  "shallow_ok": 12,
+  "f2_dominated": 12,
+  "median_f2_gap_cagr_pp": -31.453214357008452,
+  "median_hedge_pnl_pct": -725.1531091831217
+ },
+ "X2_h100|B4X": {
+  "dual_ok": 0,
+  "median_dg_pp": -145.04235977602048,
+  "median_dD_pp": -3.0617855991571408,
+  "median_calmar_ratio": -0.3281784526697028,
+  "calmar_up": 0,
+  "set_worst_ok": 6,
+  "shallow_ok": 12,
+  "f2_dominated": 12,
+  "median_f2_gap_cagr_pp": -45.609082104228875,
+  "median_hedge_pnl_pct": -1396.0893709656325
+ },
+ "hashes": {
+  "protected": 16,
+  "inputs": 25
+ }
+}

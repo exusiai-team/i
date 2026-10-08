@@ -1,0 +1,121 @@
+┌────────────────────────────────┬─────────┬──────────┬────────┬────────┬───────┬─────────┬─────────┬──────────┬────────┬────────┬───────┬─────────┐
+│ name                           ┆ ret_REP ┆ cagr_REP ┆ dd_REP ┆ sh_REP ┆ n_REP ┆ win_REP ┆ ret_DEV ┆ cagr_DEV ┆ dd_DEV ┆ sh_DEV ┆ n_DEV ┆ win_DEV │
+╞════════════════════════════════╪═════════╪══════════╪════════╪════════╪═══════╪═════════╪═════════╪══════════╪════════╪════════╪═══════╪═════════╡
+│ local FINAL spread slip0.5 old ┆ 0.165   ┆ 0.165    ┆ -0.068 ┆ 1.020  ┆ 17    ┆ 0.882   ┆ 0.563   ┆ 0.296    ┆ -0.114 ┆ 1.263  ┆ 42    ┆ 0.905   │
+│ local FINAL spread slip0.5 U   ┆ 0.163   ┆ 0.163    ┆ -0.068 ┆ 1.007  ┆ 17    ┆ 0.882   ┆ 0.508   ┆ 0.269    ┆ -0.133 ┆ 1.159  ┆ 42    ┆ 0.905   │
+│ local FINAL spread slip1.0 old ┆ 0.113   ┆ 0.114    ┆ -0.072 ┆ 0.760  ┆ 16    ┆ 0.875   ┆ 0.487   ┆ 0.259    ┆ -0.122 ┆ 1.145  ┆ 41    ┆ 0.902   │
+│ local FINAL spread slip1.0 U   ┆ 0.110   ┆ 0.110    ┆ -0.072 ┆ 0.734  ┆ 16    ┆ 0.875   ┆ 0.422   ┆ 0.227    ┆ -0.141 ┆ 1.033  ┆ 42    ┆ 0.905   │
+│ local 满额 CSP slip0.5 old     ┆ 0.073   ┆ 0.074    ┆ -0.080 ┆ 0.607  ┆ 12    ┆ 0.833   ┆ 0.385   ┆ 0.208    ┆ -0.121 ┆ 1.043  ┆ 40    ┆ 0.925   │
+│ local 满额 CSP slip0.5 U       ┆ 0.073   ┆ 0.074    ┆ -0.080 ┆ 0.607  ┆ 12    ┆ 0.833   ┆ 0.385   ┆ 0.208    ┆ -0.121 ┆ 1.044  ┆ 40    ┆ 0.925   │
+│ local 满额 CSP slip1.0 old     ┆ 0.070   ┆ 0.070    ┆ -0.082 ┆ 0.581  ┆ 12    ┆ 0.833   ┆ 0.374   ┆ 0.203    ┆ -0.120 ┆ 1.016  ┆ 40    ┆ 0.925   │
+│ local 满额 CSP slip1.0 U       ┆ 0.070   ┆ 0.070    ┆ -0.082 ┆ 0.581  ┆ 12    ┆ 0.833   ┆ 0.375   ┆ 0.203    ┆ -0.120 ┆ 1.017  ┆ 40    ┆ 0.925   │
+│ nb FINAL spread slip0.5 old    ┆ 0.165   ┆ 0.165    ┆ -0.068 ┆ 1.020  ┆ 17    ┆ 0.882   ┆ 0.541   ┆ 0.285    ┆ -0.114 ┆ 1.232  ┆ 40    ┆ 0.900   │
+│ nb FINAL spread slip0.5 U      ┆ 0.163   ┆ 0.163    ┆ -0.068 ┆ 1.007  ┆ 17    ┆ 0.882   ┆ 0.486   ┆ 0.258    ┆ -0.133 ┆ 1.124  ┆ 40    ┆ 0.900   │
+│ nb FINAL spread slip1.0 old    ┆ 0.113   ┆ 0.114    ┆ -0.072 ┆ 0.760  ┆ 16    ┆ 0.875   ┆ 0.468   ┆ 0.250    ┆ -0.122 ┆ 1.117  ┆ 40    ┆ 0.900   │
+│ nb FINAL spread slip1.0 U      ┆ 0.110   ┆ 0.110    ┆ -0.072 ┆ 0.734  ┆ 16    ┆ 0.875   ┆ 0.408   ┆ 0.220    ┆ -0.141 ┆ 1.006  ┆ 41    ┆ 0.902   │
+│ nb 满额 CSP slip0.5 old        ┆ 0.073   ┆ 0.074    ┆ -0.080 ┆ 0.607  ┆ 12    ┆ 0.833   ┆ 0.376   ┆ 0.204    ┆ -0.121 ┆ 1.024  ┆ 39    ┆ 0.923   │
+│ nb 满额 CSP slip0.5 U          ┆ 0.073   ┆ 0.074    ┆ -0.080 ┆ 0.607  ┆ 12    ┆ 0.833   ┆ 0.376   ┆ 0.204    ┆ -0.121 ┆ 1.025  ┆ 39    ┆ 0.923   │
+│ nb 满额 CSP slip1.0 old        ┆ 0.070   ┆ 0.070    ┆ -0.082 ┆ 0.581  ┆ 12    ┆ 0.833   ┆ 0.362   ┆ 0.196    ┆ -0.120 ┆ 0.993  ┆ 38    ┆ 0.921   │
+│ nb 满额 CSP slip1.0 U          ┆ 0.070   ┆ 0.070    ┆ -0.082 ┆ 0.581  ┆ 12    ┆ 0.833   ┆ 0.362   ┆ 0.197    ┆ -0.120 ┆ 0.994  ┆ 38    ┆ 0.921   │
+└────────────────────────────────┴─────────┴──────────┴────────┴────────┴───────┴─────────┴─────────┴──────────┴────────┴────────┴───────┴─────────┘
+┌────────────────────────────────┬───────────┬─────────┬─────────┬────────┬──────────┬─────────┬──────────┬──────────┬────────┬──────────────────┬───────────┬──────────┬──────────┬────────────────┬───────────┐
+│ name                           ┆ cagr_FULL ┆ dd_FULL ┆ sh_FULL ┆ n_FULL ┆ win_FULL ┆ cagr_P0 ┆ cagr_DEV ┆ cagr_REP ┆ sh_min ┆ worst_month_FULL ┆ hold_FULL ┆ hold_DEV ┆ hold_REP ┆ peak_risk_FULL ┆ fees_FULL │
+╞════════════════════════════════╪═══════════╪═════════╪═════════╪════════╪══════════╪═════════╪══════════╪══════════╪════════╪══════════════════╪═══════════╪══════════╪══════════╪════════════════╪═══════════╡
+│ local FINAL spread slip0.5 old ┆ 0.297     ┆ -0.147  ┆ 1.279   ┆ 75     ┆ 0.920    ┆ 0.336   ┆ 0.296    ┆ 0.165    ┆ 1.020  ┆ -0.090           ┆ 8.987     ┆ 8.976    ┆ 9.882    ┆ 0.438          ┆ 1229.150  │
+│ local FINAL spread slip0.5 U   ┆ 0.276     ┆ -0.147  ┆ 1.223   ┆ 74     ┆ 0.919    ┆ 0.336   ┆ 0.269    ┆ 0.163    ┆ 1.007  ┆ -0.090           ┆ 8.959     ┆ 8.976    ┆ 9.882    ┆ 0.432          ┆ 1212.900  │
+│ local FINAL spread slip1.0 old ┆ 0.259     ┆ -0.146  ┆ 1.177   ┆ 74     ┆ 0.919    ┆ 0.328   ┆ 0.259    ┆ 0.114    ┆ 0.760  ┆ -0.090           ┆ 9.459     ┆ 9.585    ┆ 10.562   ┆ 0.442          ┆ 1183.000  │
+│ local FINAL spread slip1.0 U   ┆ 0.244     ┆ -0.146  ┆ 1.118   ┆ 73     ┆ 0.918    ┆ 0.328   ┆ 0.227    ┆ 0.110    ┆ 0.734  ┆ -0.090           ┆ 9.452     ┆ 9.619    ┆ 10.562   ┆ 0.432          ┆ 1148.550  │
+│ local 满额 CSP slip0.5 old     ┆ 0.216     ┆ -0.113  ┆ 1.221   ┆ 68     ┆ 0.926    ┆ 0.155   ┆ 0.208    ┆ 0.074    ┆ 0.607  ┆ -0.031           ┆ 8.559     ┆ 8.675    ┆ 10.750   ┆ 1.016          ┆ 237.900   │
+│ local 满额 CSP slip0.5 U       ┆ 0.216     ┆ -0.113  ┆ 1.222   ┆ 68     ┆ 0.926    ┆ 0.155   ┆ 0.208    ┆ 0.074    ┆ 0.607  ┆ -0.031           ┆ 8.559     ┆ 8.675    ┆ 10.750   ┆ 1.016          ┆ 226.850   │
+│ local 满额 CSP slip1.0 old     ┆ 0.206     ┆ -0.113  ┆ 1.166   ┆ 67     ┆ 0.925    ┆ 0.151   ┆ 0.203    ┆ 0.070    ┆ 0.581  ┆ -0.027           ┆ 8.791     ┆ 8.800    ┆ 10.917   ┆ 1.025          ┆ 235.300   │
+│ local 满额 CSP slip1.0 U       ┆ 0.206     ┆ -0.113  ┆ 1.167   ┆ 67     ┆ 0.925    ┆ 0.151   ┆ 0.203    ┆ 0.070    ┆ 0.581  ┆ -0.027           ┆ 8.791     ┆ 8.800    ┆ 10.917   ┆ 1.025          ┆ 224.250   │
+└────────────────────────────────┴───────────┴─────────┴─────────┴────────┴──────────┴─────────┴──────────┴──────────┴────────┴──────────────────┴───────────┴──────────┴──────────┴────────────────┴───────────┘
+┌────────────────────────────────┬─────────────────┬─────────────────┬──────────┬──────────┬───────────────┬───────────────┬──────────┬──────────┐
+│ name                           ┆ worst_month_DEV ┆ worst_month_REP ┆ hold_DEV ┆ hold_REP ┆ peak_risk_DEV ┆ peak_risk_REP ┆ fees_DEV ┆ fees_REP │
+╞════════════════════════════════╪═════════════════╪═════════════════╪══════════╪══════════╪═══════════════╪═══════════════╪══════════╪══════════╡
+│ local FINAL spread slip0.5 old ┆ -0.016          ┆ -0.002          ┆ 8.976    ┆ 9.882    ┆ 0.432         ┆ 0.362         ┆ 658.450  ┆ 81.250   │
+│ local FINAL spread slip0.5 U   ┆ -0.024          ┆ -0.002          ┆ 8.976    ┆ 9.882    ┆ 0.436         ┆ 0.362         ┆ 646.750  ┆ 81.250   │
+│ local FINAL spread slip1.0 old ┆ -0.018          ┆ -0.006          ┆ 9.585    ┆ 10.562   ┆ 0.430         ┆ 0.379         ┆ 625.950  ┆ 76.050   │
+│ local FINAL spread slip1.0 U   ┆ -0.040          ┆ -0.006          ┆ 9.619    ┆ 10.562   ┆ 0.430         ┆ 0.379         ┆ 609.700  ┆ 76.050   │
+│ local 满额 CSP slip0.5 old     ┆ -0.013          ┆ 0.000           ┆ 8.675    ┆ 10.750   ┆ 1.037         ┆ 0.923         ┆ 148.850  ┆ 18.200   │
+│ local 满额 CSP slip0.5 U       ┆ -0.013          ┆ 0.000           ┆ 8.675    ┆ 10.750   ┆ 1.037         ┆ 0.923         ┆ 139.750  ┆ 16.900   │
+│ local 满额 CSP slip1.0 old     ┆ -0.014          ┆ -0.001          ┆ 8.800    ┆ 10.917   ┆ 1.051         ┆ 0.929         ┆ 148.850  ┆ 18.200   │
+│ local 满额 CSP slip1.0 U       ┆ -0.014          ┆ -0.001          ┆ 8.800    ┆ 10.917   ┆ 1.050         ┆ 0.929         ┆ 139.750  ┆ 16.900   │
+│ nb FINAL spread slip0.5 old    ┆ -0.016          ┆ -0.002          ┆ 8.950    ┆ 9.882    ┆ 0.429         ┆ 0.362         ┆ 631.150  ┆ 81.250   │
+│ nb FINAL spread slip0.5 U      ┆ -0.024          ┆ -0.002          ┆ 9.000    ┆ 9.882    ┆ 0.429         ┆ 0.362         ┆ 615.550  ┆ 81.250   │
+│ nb FINAL spread slip1.0 old    ┆ -0.018          ┆ -0.006          ┆ 9.675    ┆ 10.562   ┆ 0.428         ┆ 0.379         ┆ 598.650  ┆ 76.050   │
+│ nb FINAL spread slip1.0 U      ┆ -0.040          ┆ -0.006          ┆ 9.659    ┆ 10.562   ┆ 0.435         ┆ 0.379         ┆ 586.300  ┆ 76.050   │
+│ nb 满额 CSP slip0.5 old        ┆ -0.013          ┆ 0.000           ┆ 8.667    ┆ 10.750   ┆ 1.050         ┆ 0.923         ┆ 144.950  ┆ 18.200   │
+│ nb 满额 CSP slip0.5 U          ┆ -0.013          ┆ 0.000           ┆ 8.667    ┆ 10.750   ┆ 1.050         ┆ 0.923         ┆ 135.850  ┆ 16.900   │
+│ nb 满额 CSP slip1.0 old        ┆ -0.014          ┆ -0.001          ┆ 8.816    ┆ 10.917   ┆ 0.988         ┆ 0.929         ┆ 143.650  ┆ 18.200   │
+│ nb 满额 CSP slip1.0 U          ┆ -0.014          ┆ -0.001          ┆ 8.816    ┆ 10.917   ┆ 0.988         ┆ 0.929         ┆ 134.550  ┆ 16.900   │
+└────────────────────────────────┴─────────────────┴─────────────────┴──────────┴──────────┴───────────────┴───────────────┴──────────┴──────────┘
+┌─────────────────┬────────┬───┬─────────────┬───────────┬───────────┬──────────────────────────────┬──────┬────────┐
+│ zone            ┆ u_note ┆ n ┆ pnl_old_sum ┆ pnl_u_sum ┆ delta_sum ┆ name                         ┆ per  ┆ scope  │
+╞═════════════════╪════════╪═══╪═════════════╪═══════════╪═══════════╪══════════════════════════════╪══════╪════════╡
+│ B_buyback_short ┆ ok     ┆ 5 ┆ -456.500    ┆ -627.750  ┆ -171.250  ┆ local FINAL spread slip0.5 U ┆ DEV  ┆ built  │
+│ C_both_otm      ┆ ok     ┆ 2 ┆ 190.900     ┆ 190.900   ┆ 0.000     ┆ local FINAL spread slip0.5 U ┆ DEV  ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 5 ┆ null        ┆ -3736.800 ┆ -1036.000 ┆ local FINAL spread slip0.5 U ┆ DEV  ┆ traded │
+│ C_both_otm      ┆ ok     ┆ 2 ┆ null        ┆ 1295.800  ┆ 0.000     ┆ local FINAL spread slip0.5 U ┆ DEV  ┆ traded │
+│ B_buyback_short ┆ ok     ┆ 7 ┆ -1333.400   ┆ -1526.400 ┆ -193.000  ┆ local FINAL spread slip0.5 U ┆ FULL ┆ built  │
+│ C_both_otm      ┆ ok     ┆ 3 ┆ 231.600     ┆ 231.600   ┆ 0.000     ┆ local FINAL spread slip0.5 U ┆ FULL ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 7 ┆ null        ┆ -7060.500 ┆ -1272.500 ┆ local FINAL spread slip0.5 U ┆ FULL ┆ traded │
+│ C_both_otm      ┆ ok     ┆ 3 ┆ null        ┆ 2015.800  ┆ 0.000     ┆ local FINAL spread slip0.5 U ┆ FULL ┆ traded │
+│ B_buyback_short ┆ ok     ┆ 2 ┆ -876.900    ┆ -898.650  ┆ -21.750   ┆ local FINAL spread slip0.5 U ┆ REP  ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 2 ┆ null        ┆ -1216.850 ┆ -47.000   ┆ local FINAL spread slip0.5 U ┆ REP  ┆ traded │
+│ B_buyback_short ┆ ok     ┆ 5 ┆ -474.750    ┆ -715.750  ┆ -241.000  ┆ local FINAL spread slip1.0 U ┆ DEV  ┆ built  │
+│ C_both_otm      ┆ ok     ┆ 2 ┆ 186.400     ┆ 186.400   ┆ 0.000     ┆ local FINAL spread slip1.0 U ┆ DEV  ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 5 ┆ null        ┆ -4081.600 ┆ -1388.000 ┆ local FINAL spread slip1.0 U ┆ DEV  ┆ traded │
+│ C_both_otm      ┆ ok     ┆ 2 ┆ null        ┆ 1191.100  ┆ 0.000     ┆ local FINAL spread slip1.0 U ┆ DEV  ┆ traded │
+│ B_buyback_short ┆ ok     ┆ 7 ┆ -1378.650   ┆ -1672.650 ┆ -294.000  ┆ local FINAL spread slip1.0 U ┆ FULL ┆ built  │
+│ C_both_otm      ┆ ok     ┆ 3 ┆ 226.100     ┆ 226.100   ┆ 0.000     ┆ local FINAL spread slip1.0 U ┆ FULL ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 7 ┆ null        ┆ -7213.050 ┆ -1823.000 ┆ local FINAL spread slip1.0 U ┆ FULL ┆ traded │
+│ C_both_otm      ┆ ok     ┆ 3 ┆ null        ┆ 1853.900  ┆ 0.000     ┆ local FINAL spread slip1.0 U ┆ FULL ┆ traded │
+│ B_buyback_short ┆ ok     ┆ 2 ┆ -903.900    ┆ -956.900  ┆ -53.000   ┆ local FINAL spread slip1.0 U ┆ REP  ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 2 ┆ null        ┆ -1307.850 ┆ -97.000   ┆ local FINAL spread slip1.0 U ┆ REP  ┆ traded │
+│ csp_itm         ┆ ok     ┆ 5 ┆ -188.250    ┆ -185.000  ┆ 3.250     ┆ local 满额 CSP slip0.5 U     ┆ DEV  ┆ built  │
+│ csp_otm         ┆ ok     ┆ 1 ┆ 114.850     ┆ 114.850   ┆ 0.000     ┆ local 满额 CSP slip0.5 U     ┆ DEV  ┆ built  │
+│ csp_itm         ┆ ok     ┆ 5 ┆ null        ┆ -681.600  ┆ 9.100     ┆ local 满额 CSP slip0.5 U     ┆ DEV  ┆ traded │
+│ csp_otm         ┆ ok     ┆ 1 ┆ null        ┆ 344.550   ┆ 0.000     ┆ local 满额 CSP slip0.5 U     ┆ DEV  ┆ traded │
+│ csp_itm         ┆ ok     ┆ 7 ┆ -777.850    ┆ -773.300  ┆ 4.550     ┆ local 满额 CSP slip0.5 U     ┆ FULL ┆ built  │
+│ csp_otm         ┆ ok     ┆ 2 ┆ 191.700     ┆ 191.700   ┆ 0.000     ┆ local 满额 CSP slip0.5 U     ┆ FULL ┆ built  │
+│ csp_itm         ┆ ok     ┆ 7 ┆ null        ┆ -1179.300 ┆ 11.050    ┆ local 满额 CSP slip0.5 U     ┆ FULL ┆ traded │
+│ csp_otm         ┆ ok     ┆ 2 ┆ null        ┆ 575.100   ┆ 0.000     ┆ local 满额 CSP slip0.5 U     ┆ FULL ┆ traded │
+│ csp_itm         ┆ ok     ┆ 2 ┆ -589.600    ┆ -588.300  ┆ 1.300     ┆ local 满额 CSP slip0.5 U     ┆ REP  ┆ built  │
+│ csp_itm         ┆ ok     ┆ 2 ┆ null        ┆ -588.300  ┆ 1.300     ┆ local 满额 CSP slip0.5 U     ┆ REP  ┆ traded │
+│ csp_itm         ┆ ok     ┆ 5 ┆ -197.500    ┆ -194.250  ┆ 3.250     ┆ local 满额 CSP slip1.0 U     ┆ DEV  ┆ built  │
+│ csp_otm         ┆ ok     ┆ 1 ┆ 113.350     ┆ 113.350   ┆ 0.000     ┆ local 满额 CSP slip1.0 U     ┆ DEV  ┆ built  │
+│ csp_itm         ┆ ok     ┆ 5 ┆ null        ┆ -707.100  ┆ 9.100     ┆ local 满额 CSP slip1.0 U     ┆ DEV  ┆ traded │
+│ csp_otm         ┆ ok     ┆ 1 ┆ null        ┆ 340.050   ┆ 0.000     ┆ local 满额 CSP slip1.0 U     ┆ DEV  ┆ traded │
+│ csp_itm         ┆ ok     ┆ 7 ┆ -807.100    ┆ -802.550  ┆ 4.550     ┆ local 满额 CSP slip1.0 U     ┆ FULL ┆ built  │
+│ csp_otm         ┆ ok     ┆ 2 ┆ 189.700     ┆ 189.700   ┆ 0.000     ┆ local 满额 CSP slip1.0 U     ┆ FULL ┆ built  │
+│ csp_itm         ┆ ok     ┆ 7 ┆ null        ┆ -1227.050 ┆ 11.050    ┆ local 满额 CSP slip1.0 U     ┆ FULL ┆ traded │
+│ csp_otm         ┆ ok     ┆ 2 ┆ null        ┆ 569.100   ┆ 0.000     ┆ local 满额 CSP slip1.0 U     ┆ FULL ┆ traded │
+│ csp_itm         ┆ ok     ┆ 2 ┆ -609.600    ┆ -608.300  ┆ 1.300     ┆ local 满额 CSP slip1.0 U     ┆ REP  ┆ built  │
+│ csp_itm         ┆ ok     ┆ 2 ┆ null        ┆ -608.300  ┆ 1.300     ┆ local 满额 CSP slip1.0 U     ┆ REP  ┆ traded │
+│ B_buyback_short ┆ ok     ┆ 5 ┆ -456.500    ┆ -627.750  ┆ -171.250  ┆ nb FINAL spread slip0.5 U    ┆ DEV  ┆ built  │
+│ C_both_otm      ┆ ok     ┆ 2 ┆ 190.900     ┆ 190.900   ┆ 0.000     ┆ nb FINAL spread slip0.5 U    ┆ DEV  ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 5 ┆ null        ┆ -3736.800 ┆ -1036.000 ┆ nb FINAL spread slip0.5 U    ┆ DEV  ┆ traded │
+│ C_both_otm      ┆ ok     ┆ 2 ┆ null        ┆ 1295.800  ┆ 0.000     ┆ nb FINAL spread slip0.5 U    ┆ DEV  ┆ traded │
+│ B_buyback_short ┆ ok     ┆ 2 ┆ -876.900    ┆ -898.650  ┆ -21.750   ┆ nb FINAL spread slip0.5 U    ┆ REP  ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 2 ┆ null        ┆ -1216.850 ┆ -47.000   ┆ nb FINAL spread slip0.5 U    ┆ REP  ┆ traded │
+│ B_buyback_short ┆ ok     ┆ 5 ┆ -474.750    ┆ -715.750  ┆ -241.000  ┆ nb FINAL spread slip1.0 U    ┆ DEV  ┆ built  │
+│ C_both_otm      ┆ ok     ┆ 2 ┆ 186.400     ┆ 186.400   ┆ 0.000     ┆ nb FINAL spread slip1.0 U    ┆ DEV  ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 5 ┆ null        ┆ -4081.600 ┆ -1388.000 ┆ nb FINAL spread slip1.0 U    ┆ DEV  ┆ traded │
+│ C_both_otm      ┆ ok     ┆ 2 ┆ null        ┆ 1191.100  ┆ 0.000     ┆ nb FINAL spread slip1.0 U    ┆ DEV  ┆ traded │
+│ B_buyback_short ┆ ok     ┆ 2 ┆ -903.900    ┆ -956.900  ┆ -53.000   ┆ nb FINAL spread slip1.0 U    ┆ REP  ┆ built  │
+│ B_buyback_short ┆ ok     ┆ 2 ┆ null        ┆ -1307.850 ┆ -97.000   ┆ nb FINAL spread slip1.0 U    ┆ REP  ┆ traded │
+│ csp_itm         ┆ ok     ┆ 5 ┆ -188.250    ┆ -185.000  ┆ 3.250     ┆ nb 满额 CSP slip0.5 U        ┆ DEV  ┆ built  │
+│ csp_otm         ┆ ok     ┆ 1 ┆ 114.850     ┆ 114.850   ┆ 0.000     ┆ nb 满额 CSP slip0.5 U        ┆ DEV  ┆ built  │
+│ csp_itm         ┆ ok     ┆ 5 ┆ null        ┆ -681.600  ┆ 9.100     ┆ nb 满额 CSP slip0.5 U        ┆ DEV  ┆ traded │
+│ csp_otm         ┆ ok     ┆ 1 ┆ null        ┆ 344.550   ┆ 0.000     ┆ nb 满额 CSP slip0.5 U        ┆ DEV  ┆ traded │
+│ csp_itm         ┆ ok     ┆ 2 ┆ -589.600    ┆ -588.300  ┆ 1.300     ┆ nb 满额 CSP slip0.5 U        ┆ REP  ┆ built  │
+│ csp_itm         ┆ ok     ┆ 2 ┆ null        ┆ -588.300  ┆ 1.300     ┆ nb 满额 CSP slip0.5 U        ┆ REP  ┆ traded │
+│ csp_itm         ┆ ok     ┆ 5 ┆ -197.500    ┆ -194.250  ┆ 3.250     ┆ nb 满额 CSP slip1.0 U        ┆ DEV  ┆ built  │
+│ csp_otm         ┆ ok     ┆ 1 ┆ 113.350     ┆ 113.350   ┆ 0.000     ┆ nb 满额 CSP slip1.0 U        ┆ DEV  ┆ built  │
+│ csp_itm         ┆ ok     ┆ 5 ┆ null        ┆ -707.100  ┆ 9.100     ┆ nb 满额 CSP slip1.0 U        ┆ DEV  ┆ traded │
+│ csp_otm         ┆ ok     ┆ 1 ┆ null        ┆ 340.050   ┆ 0.000     ┆ nb 满额 CSP slip1.0 U        ┆ DEV  ┆ traded │
+│ csp_itm         ┆ ok     ┆ 2 ┆ -609.600    ┆ -608.300  ┆ 1.300     ┆ nb 满额 CSP slip1.0 U        ┆ REP  ┆ built  │
+│ csp_itm         ┆ ok     ┆ 2 ┆ null        ┆ -608.300  ┆ 1.300     ┆ nb 满额 CSP slip1.0 U        ┆ REP  ┆ traded │
+└─────────────────┴────────┴───┴─────────────┴───────────┴───────────┴──────────────────────────────┴──────┴────────┘
+EXIT_CODE=0

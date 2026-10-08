@@ -1,0 +1,18 @@
+{
+  "probed_at_utc": "2026-09-29T22:47:28.803077+00:00",
+  "symbol": "IWM",
+  "date": "2026-09-25",
+  "expiration": "2026-09-28",
+  "strike": 279.0,
+  "endpoint": "option_history_quote",
+  "interval": "1m",
+  "time_window_et": [
+    "15:50:00",
+    "15:51:00"
+  ],
+  "purchased": false,
+  "raw_files_written": false,
+  "status": "PERMISSION_DENIED",
+  "error_class": "_MultiThreadedRendezvous",
+  "category": "denied"
+}

@@ -1,0 +1,590 @@
+{
+  "owner": "parent_verifier",
+  "checks": [
+    {
+      "name": "gate_independent_ledger_checks",
+      "passed": true,
+      "decision_rows": 17208,
+      "holdings_checked": 10260,
+      "orders_checked": 4392
+    }
+  ],
+  "definition_audit": [
+    {
+      "case": "baseline",
+      "capital": 25000,
+      "slip": 0.5,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 25000,
+      "slip": 0.5,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 100000,
+      "slip": 0.5,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 100000,
+      "slip": 0.5,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 1000000,
+      "slip": 0.5,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 1000000,
+      "slip": 0.5,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "gate_half",
+      "capital": 25000,
+      "slip": 0.5,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 25000,
+      "slip": 0.5,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 100000,
+      "slip": 0.5,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 100000,
+      "slip": 0.5,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 1000000,
+      "slip": 0.5,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 1000000,
+      "slip": 0.5,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 25000,
+      "slip": 0.5,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 25000,
+      "slip": 0.5,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 100000,
+      "slip": 0.5,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 100000,
+      "slip": 0.5,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 1000000,
+      "slip": 0.5,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 1000000,
+      "slip": 0.5,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "baseline",
+      "capital": 25000,
+      "slip": 1.0,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 25000,
+      "slip": 1.0,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 100000,
+      "slip": 1.0,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 100000,
+      "slip": 1.0,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 1000000,
+      "slip": 1.0,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "baseline",
+      "capital": 1000000,
+      "slip": 1.0,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 0
+    },
+    {
+      "case": "gate_half",
+      "capital": 25000,
+      "slip": 1.0,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 25000,
+      "slip": 1.0,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 100000,
+      "slip": 1.0,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 100000,
+      "slip": 1.0,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 1000000,
+      "slip": 1.0,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "gate_half",
+      "capital": 1000000,
+      "slip": 1.0,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 46
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 25000,
+      "slip": 1.0,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 25000,
+      "slip": 1.0,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 100000,
+      "slip": 1.0,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 100000,
+      "slip": 1.0,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 1000000,
+      "slip": 1.0,
+      "sizing_mode": "legacy",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    },
+    {
+      "case": "unconditional_half",
+      "capital": 1000000,
+      "slip": 1.0,
+      "sizing_mode": "current_equity",
+      "total_days": 159,
+      "market_days": 157,
+      "cost_only_days": [
+        "2023-07-07",
+        "2025-07-14"
+      ],
+      "target_difference_dates": [
+        "2025-07-14"
+      ],
+      "halved_fills": 122
+    }
+  ]
+}

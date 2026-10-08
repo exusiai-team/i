@@ -1,0 +1,558 @@
+{
+  "B4|readme|0.5|25000": {
+    "obs": 221,
+    "binding_obs": 73,
+    "replacement_frees_units": 72,
+    "hold_adv_per_unit_median": 72.99999818205833,
+    "hold_adv_positive_share": 0.8642533936651584,
+    "close_friction_per_unit_median": -2.050002264976513,
+    "spearman_ratio_old_vs_hold_adv": 0.20745402937183763,
+    "net_positive_share_when_frees": 0.5138888888888888,
+    "net_sum_pct_equity_if_all_replaced": -5.474878408586504,
+    "top1_share_of_positive_net": 0.41621483360514455,
+    "by_stream": {
+      "spy_thu6": {
+        "n": 57,
+        "net_sum_pct_eq": -5.330145966104198
+      },
+      "iwm_fri2": {
+        "n": 6,
+        "net_sum_pct_eq": 0.26035275708712075
+      },
+      "spy_fri5": {
+        "n": 9,
+        "net_sum_pct_eq": -0.4050851995694256
+      }
+    },
+    "walk_forward": {
+      "events": 72,
+      "tested": 56,
+      "chosen": 19,
+      "fallback": 3,
+      "realized_net_sum_pct_equity": -3.68417043861539,
+      "quarters": [
+        [
+          "2024-06-01",
+          0.0
+        ],
+        [
+          "2024-09-01",
+          -0.01016338072776208
+        ],
+        [
+          "2024-12-01",
+          -0.000591350929872758
+        ],
+        [
+          "2025-03-01",
+          -0.008789211956422701
+        ],
+        [
+          "2025-06-01",
+          0.0
+        ],
+        [
+          "2025-09-01",
+          -0.0021608747998877642
+        ],
+        [
+          "2025-12-01",
+          -0.007335581788548315
+        ],
+        [
+          "2026-03-01",
+          -0.002993853445234026
+        ],
+        [
+          "2026-06-01",
+          -0.004807450738426265
+        ]
+      ],
+      "quarters_positive": 0,
+      "quarters_negative": 7
+    }
+  },
+  "B4|readme|0.5|1000000": {
+    "obs": 211,
+    "binding_obs": 64,
+    "replacement_frees_units": 64,
+    "hold_adv_per_unit_median": 77.50001065433027,
+    "hold_adv_positive_share": 0.8530805687203792,
+    "close_friction_per_unit_median": -2.0500059902668113,
+    "spearman_ratio_old_vs_hold_adv": 0.28484432234432233,
+    "net_positive_share_when_frees": 0.515625,
+    "net_sum_pct_equity_if_all_replaced": -5.691482919062052,
+    "top1_share_of_positive_net": 0.28207630075939344,
+    "by_stream": {
+      "spy_thu6": {
+        "n": 57,
+        "net_sum_pct_eq": -3.9931283518481817
+      },
+      "iwm_fri2": {
+        "n": 2,
+        "net_sum_pct_eq": -0.0560342745998261
+      },
+      "spy_fri5": {
+        "n": 5,
+        "net_sum_pct_eq": -1.6423202926140439
+      }
+    },
+    "walk_forward": {
+      "events": 64,
+      "tested": 47,
+      "chosen": 23,
+      "fallback": 2,
+      "realized_net_sum_pct_equity": -3.0569740020276504,
+      "quarters": [
+        [
+          "2024-06-01",
+          0.006756617279265731
+        ],
+        [
+          "2024-09-01",
+          -0.012957557735764957
+        ],
+        [
+          "2024-12-01",
+          0.0
+        ],
+        [
+          "2025-03-01",
+          0.000786101996820732
+        ],
+        [
+          "2025-06-01",
+          -0.0014751969594230978
+        ],
+        [
+          "2025-09-01",
+          -0.02367970460117491
+        ],
+        [
+          "2025-12-01",
+          0.0
+        ],
+        [
+          "2026-03-01",
+          0.0
+        ],
+        [
+          "2026-06-01",
+          0.0
+        ]
+      ],
+      "quarters_positive": 2,
+      "quarters_negative": 3
+    }
+  },
+  "B4|readme|1.0|25000": {
+    "obs": 222,
+    "binding_obs": 76,
+    "replacement_frees_units": 75,
+    "hold_adv_per_unit_median": 75.00000186264516,
+    "hold_adv_positive_share": 0.8693693693693694,
+    "close_friction_per_unit_median": -3.050005036592495,
+    "spearman_ratio_old_vs_hold_adv": 0.12117566643882433,
+    "net_positive_share_when_frees": 0.5333333333333333,
+    "net_sum_pct_equity_if_all_replaced": -3.3046913366392103,
+    "top1_share_of_positive_net": 0.36278004336836944,
+    "by_stream": {
+      "spy_thu6": {
+        "n": 59,
+        "net_sum_pct_eq": -5.095996423408001
+      },
+      "spy_fri5": {
+        "n": 9,
+        "net_sum_pct_eq": 1.381167261109443
+      },
+      "iwm_fri2": {
+        "n": 7,
+        "net_sum_pct_eq": 0.41013782565934775
+      }
+    },
+    "walk_forward": {
+      "events": 75,
+      "tested": 59,
+      "chosen": 22,
+      "fallback": 3,
+      "realized_net_sum_pct_equity": -3.095585587627277,
+      "quarters": [
+        [
+          "2024-06-01",
+          0.0
+        ],
+        [
+          "2024-09-01",
+          -0.009834656890340009
+        ],
+        [
+          "2024-12-01",
+          0.0
+        ],
+        [
+          "2025-03-01",
+          -0.013108389117256265
+        ],
+        [
+          "2025-06-01",
+          0.0
+        ],
+        [
+          "2025-09-01",
+          0.005117493440314886
+        ],
+        [
+          "2025-12-01",
+          -0.004937208686717285
+        ],
+        [
+          "2026-03-01",
+          -0.003070434947005435
+        ],
+        [
+          "2026-06-01",
+          -0.005122659675268657
+        ]
+      ],
+      "quarters_positive": 1,
+      "quarters_negative": 5
+    }
+  },
+  "B4|readme|1.0|1000000": {
+    "obs": 225,
+    "binding_obs": 65,
+    "replacement_frees_units": 65,
+    "hold_adv_per_unit_median": 71.99999392032625,
+    "hold_adv_positive_share": 0.8666666666666667,
+    "close_friction_per_unit_median": -2.800000152736903,
+    "spearman_ratio_old_vs_hold_adv": 0.2557255244755245,
+    "net_positive_share_when_frees": 0.5230769230769231,
+    "net_sum_pct_equity_if_all_replaced": -6.498423959965351,
+    "top1_share_of_positive_net": 0.3008792087366604,
+    "by_stream": {
+      "spy_thu6": {
+        "n": 58,
+        "net_sum_pct_eq": -4.7293827554661885
+      },
+      "iwm_fri2": {
+        "n": 2,
+        "net_sum_pct_eq": -0.06179363903018131
+      },
+      "spy_fri5": {
+        "n": 5,
+        "net_sum_pct_eq": -1.7072475654689798
+      }
+    },
+    "walk_forward": {
+      "events": 65,
+      "tested": 48,
+      "chosen": 24,
+      "fallback": 2,
+      "realized_net_sum_pct_equity": -3.421215019270725,
+      "quarters": [
+        [
+          "2024-06-01",
+          0.006510415593691723
+        ],
+        [
+          "2024-09-01",
+          -0.012033818256252098
+        ],
+        [
+          "2024-12-01",
+          0.0
+        ],
+        [
+          "2025-03-01",
+          -0.002638412155512877
+        ],
+        [
+          "2025-06-01",
+          -0.0017732613999133537
+        ],
+        [
+          "2025-09-01",
+          -0.02427707397472064
+        ],
+        [
+          "2025-12-01",
+          0.0
+        ],
+        [
+          "2026-03-01",
+          0.0
+        ],
+        [
+          "2026-06-01",
+          0.0
+        ]
+      ],
+      "quarters_positive": 1,
+      "quarters_negative": 4
+    }
+  },
+  "B4X|readme|0.5|25000": {
+    "obs": 222,
+    "binding_obs": 47,
+    "replacement_frees_units": 47,
+    "hold_adv_per_unit_median": 72.24999628961086,
+    "hold_adv_positive_share": 0.8693693693693694,
+    "close_friction_per_unit_median": -2.05000126380474,
+    "spearman_ratio_old_vs_hold_adv": 0.20444033302497688,
+    "net_positive_share_when_frees": 0.5106382978723404,
+    "net_sum_pct_equity_if_all_replaced": -4.662708984051147,
+    "top1_share_of_positive_net": 0.3383803546263402,
+    "by_stream": {
+      "spy_thu6": {
+        "n": 47,
+        "net_sum_pct_eq": -4.662708984051147
+      }
+    },
+    "walk_forward": {
+      "events": 47,
+      "tested": 38,
+      "chosen": 0,
+      "fallback": 0,
+      "realized_net_sum_pct_equity": 0.0,
+      "quarters": [
+        [
+          "2024-06-01",
+          0.0
+        ],
+        [
+          "2024-09-01",
+          0.0
+        ],
+        [
+          "2024-12-01",
+          0.0
+        ],
+        [
+          "2025-03-01",
+          0.0
+        ],
+        [
+          "2025-06-01",
+          0.0
+        ],
+        [
+          "2025-09-01",
+          0.0
+        ],
+        [
+          "2025-12-01",
+          0.0
+        ],
+        [
+          "2026-03-01",
+          0.0
+        ],
+        [
+          "2026-06-01",
+          0.0
+        ]
+      ],
+      "quarters_positive": 0,
+      "quarters_negative": 0
+    }
+  },
+  "B4X|readme|0.5|1000000": {
+    "obs": 219,
+    "binding_obs": 55,
+    "replacement_frees_units": 55,
+    "hold_adv_per_unit_median": 75.30000072084367,
+    "hold_adv_positive_share": 0.867579908675799,
+    "close_friction_per_unit_median": -2.050002264976513,
+    "spearman_ratio_old_vs_hold_adv": 0.1770562770562771,
+    "net_positive_share_when_frees": 0.5818181818181818,
+    "net_sum_pct_equity_if_all_replaced": -3.288327553910564,
+    "top1_share_of_positive_net": 0.2680827924166252,
+    "by_stream": {
+      "spy_thu6": {
+        "n": 55,
+        "net_sum_pct_eq": -3.288327553910564
+      }
+    },
+    "walk_forward": {
+      "events": 55,
+      "tested": 38,
+      "chosen": 23,
+      "fallback": 0,
+      "realized_net_sum_pct_equity": -3.1401475524610993,
+      "quarters": [
+        [
+          "2024-06-01",
+          0.008339538794022681
+        ],
+        [
+          "2024-09-01",
+          -0.014000201420645134
+        ],
+        [
+          "2024-12-01",
+          0.0
+        ],
+        [
+          "2025-03-01",
+          0.0016341005490871686
+        ],
+        [
+          "2025-06-01",
+          -0.0016232987424706308
+        ],
+        [
+          "2025-09-01",
+          -0.025751614704605075
+        ],
+        [
+          "2025-12-01",
+          0.0
+        ],
+        [
+          "2026-03-01",
+          0.0
+        ],
+        [
+          "2026-06-01",
+          0.0
+        ]
+      ],
+      "quarters_positive": 2,
+      "quarters_negative": 3
+    }
+  },
+  "B4X|readme|1.0|25000": {
+    "obs": 225,
+    "binding_obs": 48,
+    "replacement_frees_units": 48,
+    "hold_adv_per_unit_median": 74.99999776482584,
+    "hold_adv_positive_share": 0.8622222222222222,
+    "close_friction_per_unit_median": -2.8000045299530143,
+    "spearman_ratio_old_vs_hold_adv": 0.2236213634389926,
+    "net_positive_share_when_frees": 0.5416666666666666,
+    "net_sum_pct_equity_if_all_replaced": -5.495992906057196,
+    "top1_share_of_positive_net": 0.37451684212355946,
+    "by_stream": {
+      "spy_thu6": {
+        "n": 48,
+        "net_sum_pct_eq": -5.495992906057196
+      }
+    },
+    "walk_forward": {
+      "events": 48,
+      "tested": 39,
+      "chosen": 0,
+      "fallback": 0,
+      "realized_net_sum_pct_equity": 0.0,
+      "quarters": [
+        [
+          "2024-06-01",
+          0.0
+        ],
+        [
+          "2024-09-01",
+          0.0
+        ],
+        [
+          "2024-12-01",
+          0.0
+        ],
+        [
+          "2025-03-01",
+          0.0
+        ],
+        [
+          "2025-06-01",
+          0.0
+        ],
+        [
+          "2025-09-01",
+          0.0
+        ],
+        [
+          "2025-12-01",
+          0.0
+        ],
+        [
+          "2026-03-01",
+          0.0
+        ],
+        [
+          "2026-06-01",
+          0.0
+        ]
+      ],
+      "quarters_positive": 0,
+      "quarters_negative": 0
+    }
+  },
+  "B4X|readme|1.0|1000000": {
+    "obs": 223,
+    "binding_obs": 56,
+    "replacement_frees_units": 56,
+    "hold_adv_per_unit_median": 75.00000596046449,
+    "hold_adv_positive_share": 0.8699551569506726,
+    "close_friction_per_unit_median": -2.8000119805336112,
+    "spearman_ratio_old_vs_hold_adv": 0.1975393028024607,
+    "net_positive_share_when_frees": 0.5892857142857143,
+    "net_sum_pct_equity_if_all_replaced": -4.12496374987348,
+    "top1_share_of_positive_net": 0.2885245015895014,
+    "by_stream": {
+      "spy_thu6": {
+        "n": 56,
+        "net_sum_pct_eq": -4.12496374987348
+      }
+    },
+    "walk_forward": {
+      "events": 56,
+      "tested": 39,
+      "chosen": 24,
+      "fallback": 0,
+      "realized_net_sum_pct_equity": -3.5898770034752827,
+      "quarters": [
+        [
+          "2024-06-01",
+          0.008048472881881073
+        ],
+        [
+          "2024-09-01",
+          -0.012868328402312612
+        ],
+        [
+          "2024-12-01",
+          0.0
+        ],
+        [
+          "2025-03-01",
+          -0.002472054062121642
+        ],
+        [
+          "2025-06-01",
+          -0.0019473924687027856
+        ],
+        [
+          "2025-09-01",
+          -0.02665946798349686
+        ],
+        [
+          "2025-12-01",
+          0.0
+        ],
+        [
+          "2026-03-01",
+          0.0
+        ],
+        [
+          "2026-06-01",
+          0.0
+        ]
+      ],
+      "quarters_positive": 1,
+      "quarters_negative": 4
+    }
+  },
+  "hashes": {
+    "protected": 16,
+    "inputs": 23
+  }
+}

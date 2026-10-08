@@ -1,0 +1,50 @@
+{
+  "owner": "parent_verifier",
+  "lane": "gate",
+  "source_hashes": {
+    "IB2\\sellput\\explore\\opt\\b2_gate_research\\gate_lib.py": "cf5f42070a1e328c60e16e5ebb5a2415c3531f92289b7d56956881c4f7597138",
+    "IB2\\sellput\\explore\\opt\\b2_gate_research\\run.py": "24fbd530a8b108dfcf31d47618e706574b8ee1b49d3aa8432956937fbf7aa057",
+    "IB2\\sellput\\explore\\opt\\b2_gate_research\\test_gate.py": "f749b3a5b2d3b9b662cb50b24c6b29875e6237973310d6db0f9b33b30b3f87d8"
+  },
+  "commands": [
+    {
+      "kind": "tests",
+      "argv": [
+        "E:\\GithubProject\\i\\.venv\\Scripts\\python.exe",
+        "E:\\GithubProject\\i\\IB2\\sellput\\explore\\opt\\b2_gate_research\\test_gate.py"
+      ],
+      "exit_code": 0,
+      "seconds": 0.681,
+      "log": "IB2\\sellput\\explore\\opt\\b2_acceptance\\replays\\gate\\tests.log"
+    },
+    {
+      "kind": "run",
+      "argv": [
+        "E:\\GithubProject\\i\\.venv\\Scripts\\python.exe",
+        "E:\\GithubProject\\i\\IB2\\sellput\\explore\\opt\\b2_gate_research\\run.py",
+        "--out",
+        "E:\\GithubProject\\i\\IB2\\sellput\\explore\\opt\\b2_acceptance\\replays\\gate"
+      ],
+      "exit_code": 0,
+      "seconds": 1.287,
+      "log": "IB2\\sellput\\explore\\opt\\b2_acceptance\\replays\\gate\\run.log"
+    }
+  ],
+  "verdict": "replay_passed",
+  "protected_unchanged": {
+    "IB2/sellput/explore/opt/strategy.py": true,
+    "IB2/sellput/explore/opt/plan.py": true,
+    "IB2/sellput/explore/opt/bt.py": true,
+    "IB2/sellput/explore/opt/g_lib.py": true,
+    "IB2/sellput/explore/opt/final.py": true,
+    "IB2/sellput/explore/opt/data.py": true,
+    "IB2/sellput/explore/events.parquet": true,
+    "IB2/sellput/README.md": true
+  },
+  "code_unchanged_during_replay": true,
+  "reproduced_csvs": {
+    "equity.csv": true,
+    "decisions.csv": true,
+    "definition_diff.csv": true
+  }
+}
