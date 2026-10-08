@@ -1241,7 +1241,7 @@ def estimate(job: Job) -> tuple[int, int, int]:
     """(请求数, 预计行数, 预计字节)：盘中端点逐日一个请求；行数按每天合约数 × max_dte/10 × 每天行数。"""
     days = _weekdays(job.a, job.b)
     requests = days if job.endpoint in DAILY else 1
-    contracts = CONTRACTS_PER_DAY.get(job.sym, 1500) * min(1.0, (job.params.get('max_dte') or 10) / 10)
+    contracts = CONTRACTS_PER_DAY.get(job.sym, 1500) * (job.params.get('max_dte') or 10) / 10   # 粗按到期天数线性放大
     if job.params.get('right', 'both') != 'both' or job.endpoint == 'put-eod':
         contracts /= 2
     if job.endpoint == 'option-quote':
