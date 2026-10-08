@@ -1,2 +1,4 @@
-__pycache__/
-*.pyc
+/*
+!/.agents/
+!/IB2/
+/IB2/data/

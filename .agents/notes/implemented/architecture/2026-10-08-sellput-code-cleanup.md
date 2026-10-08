@@ -24,7 +24,7 @@ Status: implemented
 
 再从这些入口做静态依赖闭包（解析 import、`importlib`、`spec_from_file_location`，按 `sys.path.insert` 的目录消歧），闭包外的 `.py` 全部删除。
 数据与输出文件：保留脚本按名字读的 `.parquet` / `.pkl`（面板、逐笔表、SOXL 面板），以及保留脚本自己的输出；其余删除。
-另删掉跟踪进 git 的 `__pycache__/*.pyc`，仓库根加 `.gitignore` 忽略它们。
+另删掉跟踪进 git 的 `__pycache__/*.pyc`。仓库根的 `.gitignore` 是用户的规则（只跟踪 `.agents/`、`IB2/`，排除 `IB2/data/`），不要改。
 
 ### 结果
 
