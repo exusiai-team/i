@@ -20,6 +20,7 @@ README 二.5（IWM/SPY 按星期几的 put 价差组合）的全部回测数字�
 | `entry_scan.py`、`cpi_dates.csv` | 开仓门槛的长历史预筛（README 结论速览"开仓择时"）→ `out/entry_scan*.csv` |
 | `u3_cash.py` | 闲置现金按 IBKR 规则计息（README 结论速览"闲置现金利息"）→ `out/u3_cash.csv` |
 | `u_long.py` | 2020 起的长 EOD（ThetaData Value，`data/extra/theta/raw`）按 U 重跑 C80G / B4G / B4XG（README 二.5"2020 起的长 EOD"）→ `long/u_long_{cond,year,dd,stream,tail}.csv`；先 `THETADATA_TIER=value python -B panel.py IWM SPY RUTW` 建 `long/panel_*.pkl`（不入库） |
+| `u_long_select.py` | 在长 EOD 上重选（README 二.5"在长 EOD 上重选"）：保留段 2025-09-25 起、3 折向前滚动，每段先选 Δ × 宽度再爬山配比例；参数 无 / `r2` / `r3` = 第 1 / 2 / 3 轮（采用 `r3`），`tail` 只重跑第 1 轮的账本尾部 → `long/u_long_select[_r2\|_r3]_{grid,climb,eval,tail}.csv`、`.json`（`THETADATA_TIER=value`，每轮约 5 分钟） |
 | `panel.py SYM ...` → `cells.py` → `analyze.py` | 跨标的验证：`out/panel_<SYM>.pkl` → `out/trades.parquet` → `out/report.md`、`out/t*.csv` |
 | `u2_rebuild_caches.py` | 新环境重建 `opt/out/trades/` 交易缓存 |
 
