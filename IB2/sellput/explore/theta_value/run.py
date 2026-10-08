@@ -27,7 +27,8 @@ from manifest import IB2, T  # noqa: E402
 
 STATE = HERE / 'state.json'
 BUCKET = 'silverwolf-x/i'
-SYNC = ['uvx', 'hf', 'sync', './data', f'hf://buckets/{BUCKET}']
+# 排除写到一半的临时文件和续传分片：同步时另一个下载进程可能还在写。
+SYNC = ['uvx', 'hf', 'sync', './data', f'hf://buckets/{BUCKET}', '--exclude', '*.tmp', '--exclude', '*.parts/*']
 
 
 def load_state() -> dict:
