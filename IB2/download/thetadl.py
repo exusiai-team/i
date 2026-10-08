@@ -6,10 +6,12 @@
   3. 自适应切块：先按大块请求（减少请求数）；服务端报"请求太大"就自动二分重试。
      stock-eod 默认按年切（单次上限 365 天），期权默认按月（文件名与研究代码兼容）。
   4. 增量续传：分片检查点；_partial 按明确的覆盖水位补新日期，水位对各入口的参数写法不敏感。
-  5. 有界流水线：网络并发固定 1；--workers 只控制在途结果数，下一次请求可与上一块写盘重叠。
+  5. 有界流水线：网络并发 = 订阅档的请求槽数（FREE 1、VALUE 2）；--workers 只控制在途结果数，请求可与写盘重叠。
 
-FREE 账户并发=1。本机协作入口共用请求锁，--cache 不改变锁的范围。
-以官方 Concurrent Requests 专页为准：不主动限制 RPM，FREE 账户并发固定 1。
+订阅档由 --tier 或环境变量 THETADATA_TIER 决定（默认 free），它决定历史起点 FIRST 与请求槽数 SLOTS；
+认证后核对 SDK 返回的 options_subscription，账户档位低于声明档位时直接退出。
+本机协作入口共用 N 个请求槽（N 个跨进程文件锁），--cache 不改变锁的范围。
+以官方 Concurrent Requests 专页为准：不主动限制 RPM，并发按账户共享。
 --rpm 可选，用于用户主动降低请求频率；默认 0。
 跨机器或其它未接入 request_slot 的程序仍需避免同时请求同一账户。
 
@@ -17,7 +19,7 @@ FREE 账户并发=1。本机协作入口共用请求锁，--cache 不改变锁�
 本地超集只在读取时复用；缺块才下载，当期块按水位增量补齐，已覆盖时不联网。
 
 用法（在 IB2 目录运行）：
-  python download/thetadl.py option-eod SPXW QQQ --max-dte 60 [--strike-range 40] [--chunk month] [--plan]
+  python download/thetadl.py option-eod SPXW QQQ --max-dte 60 [--tier value] [--strike-range 40] [--chunk month] [--plan]
   python download/thetadl.py option-eod SPXW:60 VIX:120 IWM:50    （每个标的单独的 max_dte）
   python download/thetadl.py put-eod SOXL QQQ --max-dte 45        （sellput 的 put 缓存：<SYM>_put_eod_dte<N>_<YYYYMM>）
   python download/thetadl.py stock-eod SPY QQQ --start 2024-01-01
@@ -37,7 +39,7 @@ import tempfile
 import threading
 import time
 from contextlib import contextmanager
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -48,12 +50,18 @@ import polars as pl
 from paths import ENV, THETA as CACHE, THETA_LEGACY
 
 HERE = Path(__file__).resolve().parent
-FIRST = date(2023, 6, 1)        # 免费档期权/股票历史起点
-# https://thetadata.net/docs/Articles/Data-And-Requests/Concurrent-Requests.html
-# FREE: 1 account-wide concurrent request; no artificial request-rate limit.
-DEFAULT_RPM = 0.0
-REQUEST_LOCK = Path(tempfile.gettempdir()) / 'thetadata-free-request.lock'
-_REQUEST_MUTEX = threading.Lock()
+# 订阅档 → (SDK options_subscription 代码, 期权历史起点, 账户并发请求数)。
+# 起点见 Subscriptions 页；并发见 https://thetadata.net/docs/Articles/Data-And-Requests/Concurrent-Requests.html
+# value=1 为 2026-10-08 实测；free/standard/pro 的代码按档位顺序推定。
+TIERS = {'free': (0, date(2023, 6, 1), 1), 'value': (1, date(2020, 1, 1), 2),
+         'standard': (2, date(2016, 1, 1), 4), 'pro': (3, date(2012, 6, 1), 8)}
+TIER = os.environ.get('THETADATA_TIER', 'free').strip().lower() or 'free'
+if TIER not in TIERS:
+    raise SystemExit(f'THETADATA_TIER={TIER!r} 无效，可选 {sorted(TIERS)}')
+FIRST = TIERS[TIER][1]          # 当前档位的期权/股票历史起点
+SLOTS = TIERS[TIER][2]          # 当前档位的账户并发请求数
+DEFAULT_RPM = 0.0               # 官方并发页：不限每分钟次数，只限并发
+REQUEST_LOCK = Path(tempfile.gettempdir()) / 'thetadata-request.lock'   # 节流水位；槽锁是同名 .<i>.lock
 _CLIENT_MUTEX = threading.Lock()
 _CLIENT = None
 
@@ -120,23 +128,48 @@ def _locked_file(path: Path, blocking=True):
                 fcntl.flock(f, fcntl.LOCK_UN)
 
 
+def _slot_path(i: int) -> Path:
+    return REQUEST_LOCK.with_name(f'{REQUEST_LOCK.stem}.{i}{REQUEST_LOCK.suffix}')
+
+
 @contextmanager
-def request_slot(rpm: float = DEFAULT_RPM):
-    # 本机协作入口共用一个槽，直到 SDK 完整消费响应流才释放。
-    # 禁止为掩盖首包延迟向服务端预投第二个请求：FREE 在途请求上限为 1；官方并发页的排队说明针对 Terminal REST。
+def request_slot(rpm: float = DEFAULT_RPM, slots: int | None = None):
+    # 本机协作入口共用 N 个槽（N 个固定路径的 OS 文件锁），直到 SDK 完整消费响应流才释放。
+    # 每次 open 都是独立的文件描述，同进程的不同线程之间同样互斥，所以线程与进程共用一套槽。
+    # 禁止为掩盖首包延迟向服务端预投多余请求：在途请求数不超过账户并发；官方并发页的排队说明针对 Terminal REST。
     gap = _request_gap(rpm)
-    with _REQUEST_MUTEX, _locked_file(REQUEST_LOCK) as f:
-        f.seek(0)
-        raw = f.read().strip()
-        next_start = float(raw) if raw else 0.0
-        delay = next_start - time.time()
-        if delay > 0:
-            time.sleep(delay)
-        f.seek(0)
-        f.truncate()
-        f.write(f'{time.time() + gap:.9f}\n'.encode())
-        f.flush()
+    slots = slots or SLOTS
+    if slots < 1:
+        raise ValueError('slots 必须至少为 1')
+    while True:
+        for i in range(slots):
+            held = _locked_file(_slot_path(i), blocking=False)
+            try:
+                held.__enter__()
+                break
+            except (BlockingIOError, PermissionError):
+                continue
+        else:
+            time.sleep(0.05)
+            continue
+        break
+    try:
+        if gap:
+            with _locked_file(REQUEST_LOCK) as f:
+                f.seek(0)
+                raw = f.read().strip()
+                next_start = float(raw) if raw else 0.0
+                start = max(time.time(), next_start)
+                f.seek(0)
+                f.truncate()
+                f.write(f'{start + gap:.9f}\n'.encode())
+                f.flush()
+            delay = start - time.time()
+            if delay > 0:
+                time.sleep(delay)
         yield
+    finally:
+        held.__exit__(None, None, None)
 
 
 class SingleSession:
@@ -385,13 +418,15 @@ def _tag(a: date, b: date, chunk: str, whole: bool) -> str:
     return f"{a:%Y%m}" if chunk == "month" and a.day == 1 and whole else f"{a:%Y%m%d}_{b:%Y%m%d}"
 
 
-def plan_series(endpoint, syms, start, end, chunk, params, cache: Path) -> list[Job]:
-    """option-eod / stock-eod：每个标的按块生成任务。option-eod 按月的文件名与 data.py 缓存兼容。"""
+def plan_series(endpoint, syms, start, end, chunk, params, cache: Path, first: date | None = None) -> list[Job]:
+    """option-eod / stock-eod：每个标的按块生成任务。option-eod 按月的文件名与 data.py 缓存兼容。
+    first 是订阅档的历史起点，默认取当前档位 FIRST。"""
     today_cut = last_complete_day()
     end = min(end, today_cut)
+    first = first or FIRST
     jobs = []
     for sym in syms:
-        for a, b in _chunks(max(start, FIRST), end, chunk):
+        for a, b in _chunks(max(start, first), end, chunk):
             nominal_end = _chunk_end(a, chunk)
             partial = b < nominal_end and b >= today_cut      # 被"今天"截断：存 _partial，下次补齐
             whole = b == nominal_end or partial               # 被 --end 截断的块不是整块，文件名写明区间
@@ -590,15 +625,25 @@ def _store(job: Job, df: pl.DataFrame | None, through: date):
 # ------------------------------------------------------------------ 执行
 
 class Downloader:
-    def __init__(self, client, rpm: float = DEFAULT_RPM, retries: int = 4, log=print, derive: bool = False):
+    """slots 个网络线程共用一个 SDK client（gRPC channel 线程安全）；计数、limits、timings 都在锁内修改。"""
+
+    def __init__(self, client, rpm: float = DEFAULT_RPM, retries: int = 4, log=print, derive: bool = False,
+                 slots: int | None = None):
         _request_gap(rpm)  # 校验在任何网络调用前执行。
         if retries < 0:
             raise ValueError('retries 不能为负数')
-        self.client, self.rpm, self.retries, self.log = client, rpm, retries, log
+        slots = SLOTS if slots is None else slots
+        if not isinstance(slots, int) or slots < 1:
+            raise ValueError('slots 必须至少为 1')
+        self.client, self.rpm, self.retries, self.log, self.slots = client, rpm, retries, log, slots
         self.limits = {}
         self.requests = self.retried = self.resumed_parts = self.derived = self.skipped = 0
         self.timings = dict(wait_seconds=0.0, request_seconds=0.0, transform_seconds=0.0, write_seconds=0.0)
-        self._timing_lock = threading.Lock()
+        self._lock = threading.Lock()
+
+    def _add(self, name, n=1):
+        with self._lock:
+            setattr(self, name, getattr(self, name) + n)
 
     @contextmanager
     def _measure(self, stage):
@@ -606,24 +651,25 @@ class Downloader:
         try:
             yield
         finally:
-            with self._timing_lock:
+            with self._lock:
                 self.timings[stage] += time.monotonic() - started
 
     def _call(self, job: Job, a: date, b: date, checkpoint=False) -> pl.DataFrame | None:
         part = job.partdir / f'{a:%Y%m%d}_{b:%Y%m%d}.parquet'
         if checkpoint:
             if part.with_suffix('.nodata').exists():
-                self.resumed_parts += 1
+                self._add('resumed_parts')
                 return None
             if part.exists():
                 try:
                     df = pl.read_parquet(part)
-                    self.resumed_parts += 1
+                    self._add('resumed_parts')
                     return df
                 except (OSError, pl.exceptions.PolarsError):
                     pass
         key = (job.endpoint, job.sym, json.dumps(job.params, sort_keys=True))
-        limit = self.limits.get(key, MAX_DAYS.get(job.endpoint))
+        with self._lock:
+            limit = self.limits.get(key, MAX_DAYS.get(job.endpoint))
         if limit and (b - a).days >= limit:
             frames = []
             start = a
@@ -637,14 +683,15 @@ class Downloader:
         # 区间只含周末（常见于周一前补水位）：EOD 只在交易日生成，不发请求。
         attempts = 0 if _weekend_only(a, b) else self.retries + 1
         if not attempts:
-            self.skipped += 1
+            self._add('skipped')
             df = None
         for attempt in range(attempts):
             try:
                 queued = time.monotonic()
-                with request_slot(self.rpm):
-                    self.timings['wait_seconds'] += time.monotonic() - queued
-                    self.requests += 1
+                with request_slot(self.rpm, self.slots):
+                    with self._lock:
+                        self.timings['wait_seconds'] += time.monotonic() - queued
+                        self.requests += 1
                     with self._measure('request_seconds'):
                         raw = ENDPOINTS[job.endpoint](self.client, job.sym, a, b, job.params)
                 # 原始 SDK 响应：不选列、不改类型、不排序、不去重。
@@ -657,7 +704,8 @@ class Downloader:
                     break
                 if kind == 'large' and a < b:
                     mid = a + (b - a) // 2
-                    self.limits[key] = (mid - a).days + 1
+                    with self._lock:
+                        self.limits[key] = (mid - a).days + 1
                     self.log(f'  split {job.sym} {a}..{b}')
                     frames = [self._call(job, a, mid, True), self._call(job, mid + timedelta(days=1), b, True)]
                     frames = [p for p in frames if p is not None and not p.is_empty()]
@@ -675,7 +723,7 @@ class Downloader:
                                 delay = max(delay, parsedate_to_datetime(retry_after).timestamp() - time.time())
                             except (TypeError, ValueError, OverflowError):
                                 pass
-                    self.retried += 1
+                    self._add('retried')
                     self.log(f'  retry {job.sym} {a}..{b} in {delay}s: {str(e)[:100]}')
                     time.sleep(delay)
                     continue
@@ -737,41 +785,59 @@ class Downloader:
             unique[key] = job
         todo = [j for j in unique.values() if not j.done()]
         stats = {'ok': 0, 'rows': 0, 'fail': [], 'cached': len(unique) - len(todo), 'stopped': 0}
-        self.log(f'{len(unique)} 块，已缓存 {stats["cached"]}，待下 {len(todo)}（网络并发=1，流水线={workers}）')
+        self.log(f'{len(unique)} 块，已缓存 {stats["cached"]}，待下 {len(todo)}（网络并发={self.slots}，流水线={workers}）')
         t0 = time.monotonic()
         before = self.requests, self.retried, self.resumed_parts, self.derived, self.skipped
         timing_before = self.timings.copy()
+        mutex = threading.Lock()
+        queue = iter(todo)
+        taken = [0]
+        stop = threading.Event()
+        inflight = threading.BoundedSemaphore(workers)   # 已下载、待写盘的结果数上限，控制内存
         def failure(job, error):
-            stats['fail'].append((job.sym, job.a, job.b, f'{type(error).__name__} {str(error)[:200]}'))
+            with mutex:
+                stats['fail'].append((job.sym, job.a, job.b, f'{type(error).__name__} {str(error)[:200]}'))
             self.log(f'FAIL {job.sym} {job.a}..{job.b} {_kind(error)}: {str(error)[:160]}')
-        def collect(pending, all_done=False):
-            finished = list(pending) if all_done else wait(pending, return_when=FIRST_COMPLETED).done
-            for future in finished:
-                job = pending.pop(future)
-                try:
-                    _, rows, seconds = future.result()
-                    stats['ok'] += 1
-                    stats['rows'] += rows
-                    count = stats['ok'] + len(stats['fail'])
-                    self.log(f'[{count}/{len(todo)}] {job.sym} {job.a}..{job.b} rows={rows} {seconds:.1f}s')
-                except Exception as error:
-                    failure(job, error)
-        # 主线程是唯一网络生产者；仅本地写盘交给后台。缓存结果数也有上限。
-        with ThreadPoolExecutor(max_workers=1, thread_name_prefix='theta-write') as pool:
-            pending = {}
-            for i, job in enumerate(todo):
-                while len(pending) >= workers:
-                    collect(pending)
+        def written(job, future):
+            inflight.release()
+            try:
+                _, rows, seconds = future.result()
+            except Exception as error:
+                failure(job, error)
+                return
+            with mutex:
+                stats['ok'] += 1
+                stats['rows'] += rows
+                count = stats['ok'] + len(stats['fail'])
+            self.log(f'[{count}/{len(todo)}] {job.sym} {job.a}..{job.b} rows={rows} {seconds:.1f}s')
+        def fetcher(pool):
+            # 每个网络线程依次领取任务；同一时刻在途请求数由 request_slot 的 N 个槽兜底。
+            while not stop.is_set():
+                with mutex:
+                    job = next(queue, None)
+                    if job is None:
+                        return
+                    taken[0] += 1
+                inflight.acquire()      # 先占结果名额再请求：workers=1 时下载与写盘严格串行
                 try:
                     started = time.monotonic()
                     df = self._prepare(job)
-                    pending[pool.submit(self._finish, job, df, started)] = job
                 except Exception as error:
+                    inflight.release()
                     failure(job, error)
                     if _kind(error) == 'denied':
-                        stats['stopped'] = len(todo) - i - 1
-                        break
-            collect(pending, all_done=True)
+                        stop.set()
+                    continue
+                pool.submit(self._finish, job, df, started).add_done_callback(lambda f, job=job: written(job, f))
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix='theta-write') as pool:
+            fetchers = [threading.Thread(target=fetcher, args=(pool,), name=f'theta-net-{i}')
+                        for i in range(min(self.slots, len(todo)))]
+            for thread in fetchers:
+                thread.start()
+            for thread in fetchers:
+                thread.join()
+        if stop.is_set():
+            stats['stopped'] = len(todo) - taken[0]
         stats.update(requests=self.requests - before[0], retries=self.retried - before[1],
                      resumed_parts=self.resumed_parts - before[2], derived=self.derived - before[3],
                      skipped=self.skipped - before[4], seconds=time.monotonic() - t0)
@@ -784,13 +850,22 @@ class Downloader:
         return stats
 
 
-def make_client():
+def check_tier(client, tier: str = TIER):
+    """账户实际档位低于声明档位时退出：否则会按错误的起点和并发发请求。"""
+    have = getattr(client, 'options_subscription', None)
+    if isinstance(have, int) and have < TIERS[tier][0]:
+        names = {code: name for name, (code, _, _) in TIERS.items()}
+        raise SystemExit(f'账户期权订阅为 {names.get(have, have)}，低于声明的 {tier}；改 --tier 或 THETADATA_TIER')
+    return client
+
+
+def make_client(tier: str = TIER):
     global _CLIENT
     with _CLIENT_MUTEX:
         if _CLIENT is None:
             from thetadata import ThetaClient
             _CLIENT = ThetaClient(dotenv_path=ENV, dataframe_type='polars')
-        return _CLIENT
+        return check_tier(_CLIENT, tier)
 
 
 def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | None = None, chunk: str | None = None,
@@ -851,14 +926,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("endpoint", choices=sorted(ENDPOINTS))
     ap.add_argument("targets", nargs="+", help="标的列表，期权可写 SYM:DTE 单独指定 max_dte；events 模式为事件文件路径")
-    ap.add_argument("--start", type=date.fromisoformat, default=FIRST)
+    ap.add_argument('--tier', default=TIER, choices=list(TIERS),
+                    help=f'订阅档，决定历史起点与请求槽数；默认取 THETADATA_TIER（当前 {TIER}）')
+    ap.add_argument('--slots', type=int, default=None, help='网络并发，默认等于订阅档的账户并发，不能超过它')
+    ap.add_argument("--start", type=date.fromisoformat, default=None, help='默认订阅档的历史起点')
     ap.add_argument("--end", type=date.fromisoformat, default=None)
     ap.add_argument("--chunk", default=None, choices=["day", "week", "month", "quarter", "year"],
                     help="默认 stock-eod 按年、option-eod 按月")
     ap.add_argument("--max-dte", type=int, default=None)
     ap.add_argument("--strike-range", type=int, default=None, help="只要 ATM 附近 N 个行权价（服务端过滤）")
     ap.add_argument("--right", default="both", choices=["both", "call", "put"])
-    ap.add_argument('--workers', type=int, default=2, help='在途结果上限，默认 2；网络并发始终为 1')
+    ap.add_argument('--workers', type=int, default=2, help='已下载待写盘的结果上限，默认 2；网络并发见 --slots')
     ap.add_argument('--rpm', type=float, default=DEFAULT_RPM, help='默认 0，不主动节流；可设置每分钟请求上限')
     ap.add_argument('--retries', type=int, default=4, help='每个分片的瞬时错误重试次数')
     ap.add_argument("--cache", type=Path, default=CACHE)
@@ -866,6 +944,11 @@ def main(argv=None):
     ap.add_argument("--plan", action="store_true", help="只列出要下的块，不联网")
     ap.add_argument("--no-derive", action="store_true", help="兼容旧命令；原始下载始终禁止派生落盘")
     a = ap.parse_args(argv)
+    first, tier_slots = TIERS[a.tier][1:]
+    slots = tier_slots if a.slots is None else a.slots
+    if not 1 <= slots <= tier_slots:
+        ap.error(f'slots 必须在 1..{tier_slots}（{a.tier} 档账户并发）')
+    a.start = a.start or first
     if a.workers < 1 or a.retries < 0 or not math.isfinite(a.rpm) or a.rpm < 0:
         ap.error('workers >= 1、retries >= 0、rpm 必须是有限非负数')
     if a.max_dte is not None and a.max_dte <= 0:
@@ -895,12 +978,12 @@ def main(argv=None):
                 p['max_dte'] = int(dte)
             if a.endpoint == 'put-eod' and p['max_dte'] is None:
                 ap.error(f'{target}：put-eod 必须给 --max-dte 或写成 SYM:DTE')
-            jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), chunk, p, a.cache)
+            jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), chunk, p, a.cache, first)
     todo = [j for j in jobs if not j.done()]
     if a.plan:
         pacing = f'{a.rpm:g} RPM' if a.rpm else '不主动节流'
         print(f'{len(jobs)} 块，已缓存 {len(jobs) - len(todo)}，待下载原始数据 {len(todo)}；'
-              f'网络并发=1，{pacing}，流水线={a.workers}')
+              f'订阅档 {a.tier}（起点 {first}），网络并发={slots}，{pacing}，流水线={a.workers}')
         for j in todo[:20]:
             print(f"  {j.sym} {j.a}..{j.b} -> {j.out.relative_to(a.cache) if j.out.is_relative_to(a.cache) else j.out}")
         if len(todo) > 20:
@@ -911,7 +994,7 @@ def main(argv=None):
         return 0
     log = lambda s: print(s, flush=True)
     with SingleSession():
-        stats = Downloader(make_client(), rpm=a.rpm, retries=a.retries, log=log).run(jobs, a.workers)
+        stats = Downloader(make_client(a.tier), rpm=a.rpm, retries=a.retries, log=log, slots=slots).run(jobs, a.workers)
     return 1 if stats["fail"] else 0
 
 

@@ -116,7 +116,8 @@ ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、�
    `sellput/margin.py` 的 `DATA`、`IB_DATA`、`CACHE`（= `THETA`）与 `opt/data.py` 的 `CACHE`、`YF` 都是从这里转引的别名。
 4. **每次探索结束就清理外层残留。** `IB2/` 根、`download/`、`data/`、`test/`、`sellput/`（除 `explore/`）里不留备份目录（`.bak`）、
    下载日志、排队脚本、一次性整理脚本、`__pycache__`。临时文件只能放在 `sellput/explore/` 内部。
-5. **ThetaData 免费档同一时间只能有一个会话。** 移动或改写 `data/theta/` 前，先确认没有下载进程在跑
+5. **ThetaData 同一账户的在途请求数受订阅档限制（FREE 1、VALUE 2），本机只开一个下载进程。** 档位用 `--tier` 或环境变量
+   `THETADATA_TIER` 声明（默认 free），决定历史起点和请求槽数。移动或改写 `data/theta/` 前，先确认没有下载进程在跑
    （`data/theta/.thetadl.lock` 是操作系统文件锁，文件常驻、不会删除，文件存在或里面有 PID 都不代表有进程在跑；
-   要看有没有 thetadl / python 下载进程。另有跨进程请求锁 `%TEMP%/thetadata-free-request.lock`）。
+   要看有没有 thetadl / python 下载进程。另有跨进程请求槽 `%TEMP%/thetadata-request.<i>.lock`，i = 0..N-1）。
 6. **本目录不是 git 仓库。** 删除不可恢复，批量删除或移动前先向用户确认。

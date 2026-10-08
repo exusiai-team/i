@@ -67,7 +67,7 @@ def test_plan_names_compatible_with_data_py(tmp: Path):
 def test_quarter_split_retry_nodata(tmp: Path):
     fake = Fake(max_days=40, flaky=1, nodata={(2023, 8)})
     logs = []
-    dl = T.Downloader(fake, rpm=1e9, retries=2, log=logs.append)
+    dl = T.Downloader(fake, rpm=1e9, retries=2, log=logs.append, slots=1)   # 请求次数断言依赖串行学习块长
     jobs = T.plan_series("option-eod", ["QQQ"], date(2023, 6, 1), date(2023, 9, 30), "quarter", {"max_dte": 30}, tmp)
     with patch.object(T.time, 'sleep'):
         st = dl.run(jobs)
