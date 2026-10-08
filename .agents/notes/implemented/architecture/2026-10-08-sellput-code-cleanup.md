@@ -79,4 +79,19 @@ git show d8a0d93:IB2/sellput/explore/ab_xasset/u2_i4_b.py > u2_i4_b.py   # 只�
 
 ## Verification
 
-（见下）
+清理后在本容器重跑，输出与清理前提交的版本逐值比对（忽略行序与 1e-15 以下的浮点尾数）：
+
+- `ab_xasset/`：`unified.py`、`unified_g.py`、`unified_nb.py`、`u_kcheck.py`、`u_readme.py`（全部 8 个 `out/u_readme_*.csv`）逐值相同；
+  三个默认档 $25k slip 0.5：C80G 112.4% / −10.0%、B4G 214.8% / −18.1%、B4XG 268.1% / −20.8%，与 README 一致。
+  `unified.csv` 另多出 B4XG 的 6 行（旧文件写于 B4XG 进 `strategy.TIERS` 之前），其余 78 行相同；没有提交这份重写。
+- `u3_cash.py`（走 `unified.run` 的新路径）：`out/u3_cash.csv` 与 `logs/u3_cash.log` 逐字节相同；`realperf.py` 的 `out/realperf_tails.csv` 逐字节相同。
+- `spread/u_expiry.py`、`u_combo.py`、`u_expiry_bullets.py`：逐值相同（zones 表只差行序）；`u2_cands.py`、`u2_sizing.py` 导入即运行，输出逐值相同。
+- `weekend/u2_soxl.py`（本地）：`u2_soxl.csv` 逐字节相同。
+- `opt/plan.py --tier {B4XG,B4G,C80G} --equity 25000 --replay 2026-09-18` 正常出单。
+- 全部保留模块可导入；`ruff check --select F` 对改过的文件无报错。
+
+运行注意（与清理无关的环境前提）：
+- 本容器里 `Pool` 用 fork 会卡住，按项目约定用 spawn 跑（`multiprocessing.set_start_method("spawn")`，进程数 ≤ 4）。
+- `u_readme.py` 的换标的一步要 `opt/_enriched/{QQQ,SPXW}_dte14.parquet`，用 `books.enriched` 现建（同 `ab_xasset/README.md` 的命令，标的换成 QQQ、SPXW）。
+- `options.py` 依赖仓库外的 `IB/option_pricing.py`；本容器没有，`spread/u2_oldk.py` 没能跑，其余 SOXL 脚本用占位模块导入。
+- `test_sellput.py`、`test_spread.py` 测的是没有改动的 `margin.py`、`options.py`、`spread.py`，本容器没有 pytest，没跑。
