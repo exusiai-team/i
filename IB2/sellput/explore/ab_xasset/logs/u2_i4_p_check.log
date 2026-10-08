@@ -16,3 +16,4 @@ B4 slip 0.5 $1,000,000: |J1 screen − U| 7.11e-15  |portfolio_exit − U| 7.11e
 B4 slip 1.0 $25,000: |J1 screen − U| 7.11e-15  |portfolio_exit − U| 7.11e-15  |port − U| 0.00e+00
 B4 slip 1.0 $100,000: |J1 screen − U| 7.11e-15  |portfolio_exit − U| 7.11e-15  |port − U| 0.00e+00
 B4 slip 1.0 $1,000,000: |J1 screen − U| 7.11e-15  |portfolio_exit − U| 7.11e-15  |port − U| 0.00e+00
+EXIT_CODE=0

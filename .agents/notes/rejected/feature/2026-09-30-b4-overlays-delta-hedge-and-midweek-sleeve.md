@@ -96,4 +96,4 @@ B4 样本期里，周末到周一的漂移是 2000 年以来均值的 5–10 倍
 - **复现**：在 `IB2/sellput/explore/multi_engine_research/` 下依次运行 `test_accounting.py`、`x2_run.py`（→ `out/x2_metrics.csv`、`x2_summary.json`）、`x3_run.py`（→ `out/x3_metrics.csv`、`x3_summary.json`）；星期效应和周二到周四窗口的统计是同目录下的一次性诊断，数字见上表。
 
 相关（2026-10-05）：按真实周收益重新加权、让周末漂移回到长期水平的 bootstrap，年化中位从 272% 降到 241%；上面的线性归因用开仓 delta，卖 put 价差的上方收益封顶，所以高估了漂移的作用，见 [R1 稳健性体检](../../implemented/testing/2026-10-05-r1-robustness-audit-neighbourhood-score.md)。
-- 2026-10-08 按唯一口径 U 重测：delta 对冲 0/6；周二→周四持 SPY 在 U 下回撤不再加深（B4G +17pp，严格双优 2/6），长历史扣费未重算，留作线索（[试错表 U 重测](../../implemented/testing/2026-10-08-u-retest-trial-table.md)）。
+- 2026-10-08 按唯一口径 U 重测：delta 对冲 0/6；周二→周四持 SPY 在 U 下回撤代价消失（B4G +17pp，回撤差 0.25pp 内 6/6，严格双优 2/6），但同一窗口的长历史扣费后约为 0（SPY 1993 → 2023-05 每周 +0.061%，t 1.5；U 样本期 +0.279%），维持否决，留作前瞻线索（[试错表 U 重测](../../implemented/testing/2026-10-08-u-retest-trial-table.md)）。

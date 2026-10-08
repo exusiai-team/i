@@ -129,3 +129,4 @@ N6 的 484 个不同入场/到期/短腿条件全部有入场保护报价；4 �
 - `n6_gap_check.py`：零估值敏感性 48 条件，无新候选。
 - `n7_reverse_pair.py`；`-m unittest discover -s IB2/sellput/explore/multi_engine_research -p test_n7.py -v`（到期费用、整数预算、当日亏损后的可用资金、未来缺报价不改变入场、无有效报价不开仓）。全账户最大现金对账误差 2.62e-10 美元。产物 `out/n7_reverse_pair/{summary.json,metrics.csv,trades.csv,orders.csv,ledger.csv,skips.json}`。
 - `n5_capability_probe.py [--recent]`；`n5_execution_manifest.py`：生成 80 个去重合约日，只读现有基准。
+- 2026-10-08 按唯一口径 U 重测：反向罗素配对 6 个条件年化 −38% 到 −72%；IWM 卖方加同到期 RUTW put 在 4 档 × h 0.5 / 1 全部 0/6，维持否决（[试错表 U 重测](2026-10-08-u-retest-trial-table.md)）。

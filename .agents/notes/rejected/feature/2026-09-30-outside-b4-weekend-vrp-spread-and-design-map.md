@@ -76,3 +76,4 @@ Status: rejected — 用同到期的 SPY/QQQ put 对冲 IWM 周末 put 价差，
   2. **新的周末标的**：有周一到期、且方差溢价比接近 IWM 的品种。RUTW 与 IBIT 已检验，都不如 IWM，见[新周末标的](2026-09-30-new-weekend-underlyings-ibit-rutw.md)。
   3. **前瞻样本**：显示周末漂移回到长期水平。那时对冲类结构（X2、N1）才会在同一段时间上显出相对优势。
 - **复现**：在 `IB2/sellput/explore/multi_engine_research/` 下运行 `PYTHONUTF8=1 ../../../../.venv/Scripts/python.exe -B n1_screen.py`。
+- 2026-10-08 按唯一口径 U 重测：IWM 周末腿加同到期 SPY / QQQ put 后每周 Sharpe 只降不升（0.85 → 0.73 到 0.05），账户层 12 个配置对 B4 / B4X / B4G / B4XG 全部 0/6，维持否决（[试错表 U 重测](../../implemented/testing/2026-10-08-u-retest-trial-table.md)）。

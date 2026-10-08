@@ -241,3 +241,4 @@ B4 mon2_w4                         vs B4    219.2%/-30.4% Cal 7.2 | 双优 0/6 �
 B4 relax                           vs B4    235.8%/-35.1% Cal 6.7 | 双优 0/6 ΔCAGR中位 -1.6pp ΔDD中位 -0.01pp | 前沿优势>0 6/6(范围外0) min +1.60 med +8.70pp  -
 B4 order_rev                       vs B4    257.9%/-31.2% Cal 8.3 | 双优 6/6 ΔCAGR中位 +27.2pp ΔDD中位 +3.67pp | 前沿优势>0 6/6(范围外0) min +5.89 med +22.19pp  PASS
 B4 legsel                          vs B4    267.0%/-35.3% Cal 7.6 | 双优 0/6 ΔCAGR中位 +21.0pp ΔDD中位 -1.18pp | 前沿优势>0 6/6(范围外0) min +10.20 med +14.29pp  -
+EXIT_CODE=0

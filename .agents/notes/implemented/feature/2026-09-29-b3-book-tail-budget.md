@@ -69,3 +69,5 @@ B3 是 B2 之上的进取档，现在作为对照保留；它的持仓尾部预�
 - 前序证据：`b2_gate_research/`、`b2_ladder_research/`、`b2_execution_audit/`、`b2_acceptance/`、`b2_overlap_frontier/`（各自 README）。这些目录是 B3 之前的冻结快照，其输入文件校验针对 B3 之前的 `strategy.py`、`plan.py`、README，B3 之后按设计报不一致；B2 的行为没有变，由 `verify.py` 复现 README 数字确认。
 
 相关：[B4 周五→周二吃预算余量](2026-09-29-b4-iwm-fri2-leftover-budget.md)（当前进取基准，原样沿用本档的预算规则与上限）、[B2 进取档](2026-09-28-weekday-spread-tier-b2.md)、[FOMC 规则与档位倍数](2026-09-28-weekday-spread-fomc-and-sizing.md)、[盘中盘口回测提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)。
+
+- 2026-10-08 按唯一口径 U 重测：B3 之上的因素倾斜与 B2 之后的各方向对现行档 0–2/6；过 R2 线的期限结构 / IWM-SPY 相关倾斜等 13 组都卡在账本尾部（周五或周一同跌深 0.6–14.4pp），维持否决（[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)）。

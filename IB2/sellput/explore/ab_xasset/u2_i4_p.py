@@ -16,6 +16,7 @@ U 的交易（R3.build → MIN_0.25%，含 RUTW 补位）进各原研究的账�
          基线在 SHALLOW 下的历史最坏值，每天生效）。
   j3c    FIFO + 同一浅跌上限（对照）；j3 = J1 的 MILP 联合分配 + 浅跌上限。
   j1     binding 日（FIFO 被尾部 / 额度削减且当天 ≥ 2 笔新单）用 MILP 联合分配，前 12 个月一律 FIFO；j1s 再加"浅跌情景亏损不超过 FIFO"护栏。
+  j1s2   j1s 过 R2 线的档位（B4XG）再过 U 晋级后两关：账本尾部、邻域 Calmar（另报 REP）。
   g6     旧仓替换诊断：多日流（iwm_fri2、spy_thu6、spy_fri5 及 RUTW 补位）当天收盘可平，只要平掉能让今天的新单多成交就平
          （按剩余可赚比例从低到高贪心），平仓价 = 当天收盘 mid − slip × 半价差 − 佣金。
   hold   旧仓净持有价值（frontier.replacement_value / walk_forward）：沿基线路径记录每个"旧仓 × binding 日"平掉它能多成交的新单的事后损益
@@ -24,7 +25,7 @@ U 的交易（R3.build → MIN_0.25%，含 RUTW 补位）进各原研究的账�
          排当天最前、计入尾部账本；档位权重 × k ∈ {1.00, 1.04, 1.08, 1.12, 1.16}（原 B2 × 1.14–1.32）。
 判定：对同档"年化更高且回撤不深"≥ 5/6 且对同档纯杠杆前沿回撤优势 6/6 为正（R2 规则按 U 缩放）；另报 Calmar 变高的条件数与 Calmar 变化中位
 （B7 原报法）。
-输出 out/u2_i4_p_<stage>.csv、logs/u2_i4_p_<stage>.log。用法：python -B u2_i4_p.py <check|prot|p5|p5s|j3|j1|j1s|g6|hold|hedge>
+输出 out/u2_i4_p_<stage>.csv、logs/u2_i4_p_<stage>.log。用法：python -B u2_i4_p.py <check|prot|p5|p5s|j3|j1|j1s|j1s2|g6|hold|hedge>
 """
 from __future__ import annotations
 
@@ -256,6 +257,65 @@ def s_j3():
         judge("J3（MILP + 浅跌上限）", rj, tier, csv,
               f"对 J3c 双优 {X.dual(rj, rc)}/6")
     B.write_csv(csv, C.OUT / "u2_i4_p_j3.csv")
+
+
+def j1s_run(w, scen, caps, slip, cap):
+    """J1s 在任意权重 / 上限上的一次运行（迷你 RUTW），返回 (权益 / 本金, done, sym)。"""
+    AL, _ = patch()
+    tr, sym = X.build(w, slip)
+    mt = [mini(x, sym) for x in tr]
+    eq, done = AL.portfolio_j1(mt, X.lib().CAL, 0.1, cap, spot_rec(), sym, scen, caps, mode="run", start=start_of(),
+                               shallow_guard=True)[:2]
+    return eq.with_columns(pl.col("equity") / cap), done, sym
+
+
+def ledger_of(done, sym, eq, cap, eval_scen, out):
+    """u2_i2_bcommon.ledger_worst 的同一算法，账本来自给定的 done（周一 / 周五开仓日新单下完后，内在价值 / 定仓权益的历史最坏）。"""
+    sp = X.spot()
+    v = eq["equity"].to_numpy() * cap
+    prev = dict(zip(X.lib().CAL, np.concatenate([[cap], v[:-1]])))
+    by = {}
+    for tr, u in done:
+        by.setdefault(tr.t0, []).append((tr, u))
+    for wd in (0, 4):
+        live = []
+        for t_ in X.lib().CAL:
+            live = [(tr, u) for tr, u in live if tr.dates[-1] > t_]
+            if t_ in by:
+                live += by[t_]
+                if t_.weekday() != wd:
+                    continue
+                sh = [{"IWM": sp["IWM"][t_] * (1 - di), "SPY": sp["SPY"][t_] * (1 - ds), "RUTW": sp["RUTW"][t_] * (1 - di)}
+                      for di, ds in eval_scen]
+                for j, x in enumerate(sh):
+                    val = sum(u * X.tail().unit_payoff([(l.strike, l.qty) for l in tr.legs], x[sym[tr.info["stream"]]])
+                              for tr, u in live)
+                    out[wd][j] = max(out[wd][j], -val / prev[t_])
+
+
+def s_j1s2():
+    """j1s 按 R2 规则过线的档位（B4XG）再过 U 晋级的后两关：账本尾部不深（TAIL_SCEN，6 条件取最差，> 0.1pp 记更深）、
+    邻域 Calmar 中位更高（robust.draws 40 次，$25k slip 0.5，同一组随机数）；另报 REP 段 6 条件中位。"""
+    import robust
+    S = X.S()
+    for tier in ("B4XG",):
+        w, scen, caps = X.tier(tier)
+        rows, lw = [], {0: [0.0] * len(S.TAIL_SCEN), 4: [0.0] * len(S.TAIL_SCEN)}
+        for slip, cap in X.CONDS:
+            eq, done, sym = j1s_run(w, scen, caps, slip, cap)
+            rows.append(dict(slip=slip, capital=cap, **X.metrics(eq)))
+            ledger_of(done, sym, eq, cap, S.TAIL_SCEN, lw)
+        lw_b = B.ledger_worst(w, scen, caps, S.TAIL_SCEN)
+        deeper = {wd: max((c - b) * 100 for c, b in zip(lw[wd], lw_b[wd])) for wd in (4, 0)}
+        nb = [X.metrics(j1s_run(wi, scen, robust.scale_caps(caps, k), 0.5, 25_000)[0])["calmar"]
+              for wi, k in robust.draws(w, 40)[1:]]
+        nb_b = X.nb_cal(w, scen, caps)
+        base, _ = B.base(tier)
+        rep = float(np.median([r["REP"] for r in rows]))
+        rep_b = float(np.median([r["REP"] for r in base]))
+        ok = max(deeper.values()) <= 0.1 and float(np.median(nb)) > nb_b["nb_cal"] and X.dual(rows, base) == 6
+        P(f"{tier} J1S：双优 {X.dual(rows, base)}/6 | 尾部最深多 周五 {deeper[4]:+.2f}pp 周一 {deeper[0]:+.2f}pp | 邻域 Calmar {np.median(nb):.2f} 对 "
+          f"{nb_b['nb_cal']:.2f}（p10 {np.quantile(nb, 0.1):.2f} 对 {nb_b['nb_cal_p10']:.2f}）| REP 中位 {rep:.1%} 对 {rep_b:.1%} | U 晋级 {'过' if ok else '不过'}")
 
 
 G6_STREAMS = ("iwm_fri2", "spy_thu6", "spy_fri5")
