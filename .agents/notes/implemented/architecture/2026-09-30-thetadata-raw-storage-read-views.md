@@ -19,10 +19,11 @@ Status: implemented
 - **研究视图只在读取时生成**：`load_range` / `load_cached` 在内存里把 created 转为 date、转换 expiration/right、按 DTE / right / 区间筛选并选研究列，
   绝不写回原始数据。`load_range(raw=True)` 返回请求范围内的完整供应商行；`download=False` 缺覆盖即报错；`load_cached` 读已有范围，允许历史缺口，不联网。
 - **读取时复用原始超集**（`_parse_name` / `_superset` / `_cover` / `_subset`）：
-  - 来源是同一标的目录里按 thetadl 命名的文件。完整块按文件名的日期段；`_partial` 只信 `progress.json` 水位以内的日期，且水位记录的身份必须与文件名推出的参数一致；
+  - 来源是同一标的目录里按 thetadl 命名的文件；目标在默认 `data/theta/raw` 时，`data/extra/theta/raw/<SYM>/`（`paths.THETA_EXTRA`，Value 订阅期补下的）也算来源。完整块按文件名的日期段；`_partial` 只信 `progress.json` 水位以内的日期，且水位记录的身份必须与文件名推出的参数一致；
     `.nodata` 表示该段确认无数据。
   - 超集条件：同端点族（期权与期权、股票与股票）；来源 right ⊇ 目标（put-eod 只有 P）；来源 max_dte 为空或 ≥ 目标（服务端按 `expiration − date` 天数 ≤ max_dte 过滤，含等号）；
     双方都没有 strike_range（它按每日 ATM 选行权价，不参与推导）。
+    盘中端点（oi / at-time / quote）只在同端点内复用，另要求 interval、时点、strike_range 相同，quote 的时间窗包含目标时间窗，见[盘中子命令](../feature/2026-10-08-thetadata-intraday-endpoints.md)。
   - 拼接从块起点贪心选覆盖当前日期、延伸最远的来源，各段只负责互不重叠的日期；两段之间只隔周末时直接跨过。
   - 过滤只影响返回值：日期落在本段内、DTE ≤ 目标、right 属于目标（按原始 `right` 列筛）。
 - **stock-eod 当年 `_partial` 的文件名用名义年末**，实际水位在 `progress.json`；续传只拼接新 SDK 响应，跨响应 schema 不一致时报错，不以 relaxed concat 静默改类型。
