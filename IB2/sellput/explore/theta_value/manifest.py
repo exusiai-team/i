@@ -35,10 +35,12 @@ TASKS = [
     ('P0', 'option-eod', ['IWM:50', 'SPY:50', 'QQQ:50', 'SPXW:60', 'RUTW:50', 'SOXL:45'], FIRST, [], False, None),
     ('P0', 'put-eod', ['SOXL:45'], FIRST, [], False, None),
     ('P0', 'option-oi', ['IWM:50', 'SPY:50', 'RUTW:50', 'SPXW:50', 'QQQ:50'], FIRST, [], False, None),
-    ('P0', 'option-at-time', ['SPY:10', 'SPXW:10'], FIRST, TIMES, True, None),
-    ('P0', 'option-at-time', ['IWM:10', 'RUTW:10', 'QQQ:10'], date(2021, 1, 1), TIMES, True, None),
     ('P1', 'option-quote', ['IWM:10'], date(2021, 6, 1), ['--window', FULL], True, None),
     ('P1', 'option-quote', ['SPY:10'], FIRST, ['--window', FULL], True, None),
+    # at-time 实测每个请求约 6 秒（2026-10-08，SPY 一天约 2,300 行），5 个时点共约 4 万次请求、两个槽约 40 小时；
+    # IWM、SPY 的全天报价和其余标的的尾盘报价都包含这些时点，所以排在 P1 报价之后，先拿到超集。
+    ('P1', 'option-at-time', ['SPY:10', 'SPXW:10'], FIRST, TIMES, True, None),
+    ('P1', 'option-at-time', ['IWM:10', 'RUTW:10', 'QQQ:10'], date(2021, 1, 1), TIMES, True, None),
     ('P2', 'option-quote', ['RUTW:10'], date(2021, 1, 1), ['--window', TAIL], True, None),
     ('P2', 'option-quote', ['RUTW:1'], date(2021, 1, 1), ['--window', FULL], True, date(2024, 6, 30)),
     ('P2', 'option-quote', ['SOXL:30'], FIRST, ['--window', FULL], True, None),
