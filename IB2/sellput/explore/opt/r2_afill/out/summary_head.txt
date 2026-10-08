@@ -1,5 +1,0 @@
-R2d A-level filler streams (pre-registered; real cached data only). Files: sel_log.txt (all k tables), selection_chosen.csv, incumbent_A.csv,
-report_raw.txt, headtohead_12.csv, headtohead_A4win_vs_A5.csv, neighbourhood.csv, tail_check.csv, gain_all.csv, pts_A.csv, pts_A4.csv.
-Notes: iwm_mon2 filler is an alias stream ("iwm_mon2@f", same definition) appended last since A/A4 already contain iwm_mon2.
-Frontier gain None = candidate CAGR above the base x k' (0.6..1.6) frontier's max CAGR (frontier saturates ~1.40 on A); counted as failure per pre-registration.
-A4 own fine caps: A4 never cut (0 cuts in 12 conditions, equity identical to uncapped). A caps == TAIL_CAP["A5"] (float noise only).
