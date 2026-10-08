@@ -31,10 +31,12 @@ import numpy as np
 import polars as pl
 
 import common as C
-import u2_i2_bcommon as B
-import u2_i2_lib as X
+import transfer as TR
+import unified as U
+import tail  # noqa: E402  （opt/，common 已加进 sys.path）
 
 TIERS = ("C80G", "B4G", "B4XG")
+CONDS = U.CONDS
 LOG = C.HERE / "logs" / "u3_cash.log"
 
 
@@ -67,6 +69,26 @@ def tbill(t_prev, t, eq):
 CANDS = {"K1": ibkr(), "K2": tbill, "K3": ibkr(-0.02)}
 
 
+def metrics(eq) -> dict:
+    return {k: float(v) for k, v in TR._lib().metrics(eq).items()}
+
+
+def tier(name: str):
+    S = TR._lib().S
+    return dict(S.TIERS[name]), S.tail_scen(name), S.TAIL_CAP.get(name)
+
+
+def at(rows, slip=0.5, cap=25_000) -> dict:
+    return next(r for r in rows if r["slip"] == slip and r["capital"] == cap)
+
+
+def summ(rows, base) -> dict:
+    """6 个条件对基线：双优个数（年化更高且回撤不深）、年化 / 回撤差的中位。"""
+    return dict(dual=sum(a["cagr"] > b["cagr"] and a["dd"] >= b["dd"] - 1e-12 for a, b in zip(rows, base)),
+                d_cagr=float(np.median([a["cagr"] - b["cagr"] for a, b in zip(rows, base)])),
+                d_dd=float(np.median([a["dd"] - b["dd"] for a, b in zip(rows, base)])))
+
+
 def P(*a):
     s = " ".join(str(x) for x in a)
     print(s, flush=True)
@@ -78,7 +100,7 @@ def path(w, sc, cp, slip, cap, capmul=1.0, pot=None, **kw):
     """一条 U 权益曲线（已除本金）、成交、标的映射、每个交易日的定仓分母（上一收盘权益）。
     pot = 利息函数时按 K1s 记账：交易与基线逐笔相同，利息单独累计、加在权益上（计息余额 = 基线权益 + 已累计利息）。"""
     c0 = cap * capmul
-    eq, done, sym = X.run(w, sc, cp, slip, c0, **kw)
+    eq, done, sym = U.run(w, sc, cp, slip, c0, **kw)
     cal = eq["date"].to_list()
     v = eq["equity"].to_numpy() * c0
     if pot is not None:
@@ -91,23 +113,24 @@ def path(w, sc, cp, slip, cap, capmul=1.0, pot=None, **kw):
 
 
 def rows6(w, sc, cp, **kw):
-    return [dict(slip=s, capital=c, **X.metrics(path(w, sc, cp, s, c, **kw)[0])) for s, c in X.CONDS]
+    return [dict(slip=s, capital=c, **metrics(path(w, sc, cp, s, c, **kw)[0])) for s, c in CONDS]
 
 
 def ledger(w, sc, cp, **kw):
-    """u2_i2_bcommon.ledger_worst 的同款（周一 / 周五开仓日新单下完后账本在该档情景下的内在价值 / 上一收盘权益，6 条件最坏），
-    分母换成 path() 的权益，好让 K1s 与安慰剂也能算。"""
+    """周一 / 周五开仓日新单下完后，账本在该档情景下的到期内在价值 / 上一收盘权益，6 条件最坏（正数 = 亏损占权益比例）；
+    分母用 path() 的权益，好让 K1s 与安慰剂也能算。"""
     out = {0: [0.0] * len(sc), 4: [0.0] * len(sc)}
-    sp = X.spot()
-    unit = X.tail().unit_payoff
-    for slip, cap in X.CONDS:
+    sp = U.spot()
+    unit = tail.unit_payoff
+    cal = TR._lib().CAL
+    for slip, cap in CONDS:
         _, done, sym, prev = path(w, sc, cp, slip, cap, **kw)
         by = {}
         for tr, u in done:
             by.setdefault(tr.t0, []).append((tr, u))
         for wd in (0, 4):
             live = []
-            for t_ in X.lib().CAL:
+            for t_ in cal:
                 live = [(tr, u) for tr, u in live if tr.dates[-1] > t_]
                 if t_ not in by:
                     continue
@@ -122,9 +145,9 @@ def ledger(w, sc, cp, **kw):
 
 
 def nb(w, sc, cp, **kw):
-    """邻域：robust.draws 40 次（与 u2_i2_lib.nb_cal 同一组随机数），$25k slip 0.5，Calmar 中位与 10% 分位。"""
+    """邻域：robust.draws 40 次（权重 ±10%、上限 ±5%，同一组随机数），$25k slip 0.5，Calmar 中位与 10% 分位。"""
     import robust
-    cal = [X.metrics(path(w2, sc, robust.scale_caps(cp, k), 0.5, 25_000, **kw)[0])["calmar"]
+    cal = [metrics(path(w2, sc, robust.scale_caps(cp, k), 0.5, 25_000, **kw)[0])["calmar"]
            for w2, k in robust.draws(w, 40)[1:]]
     return dict(nb_cal=float(np.median(cal)), nb_cal_p10=float(np.quantile(cal, 0.1)))
 
@@ -142,29 +165,28 @@ def main():
     LOG.write_text("", encoding="utf-8")
     out = []
     for T in TIERS:
-        w, sc, cp = X.tier(T)
+        w, sc, cp = tier(T)
         base = rows6(w, sc, cp)
         nb0 = nb(w, sc, cp)
         lw0 = ledger(w, sc, cp)
-        assert lw0 == B.ledger_worst(w, sc, cp, sc), "ledger() 与 ledger_worst 不一致"
-        mb = X.at(base)
+        mb = at(base)
         P(f"[{T} U 基线] {mb['cagr']:.1%} / {mb['dd']:.1%} Cal {mb['calmar']:.2f} Sharpe {mb['sharpe']:.2f} | "
           f"P0 {mb['P0']:.0%} DEV {mb['DEV']:.0%} REP {mb['REP']:.0%} | 邻域 Cal 中位 {nb0['nb_cal']:.2f}")
         for k, (kw, gate) in VARIANTS.items():
             rows = rows6(w, sc, cp, **kw)
-            o = X.summ(rows, base)
-            m = X.at(rows)
+            o = summ(rows, base)
+            m = at(rows)
             line = dict(tier=T, cand=k, cagr=m["cagr"], dd=m["dd"], calmar=m["calmar"], sharpe=m["sharpe"],
                         P0=m["P0"], DEV=m["DEV"], REP=m["REP"], REP_dd=m["REP_dd"], worst_m=m["worst_m"],
                         dual=o["dual"], d_cagr=o["d_cagr"], d_dd=o["d_dd"],
                         d_dd_min=min(a["dd"] - b["dd"] for a, b in zip(rows, base)),
-                        **{f"cagr_{s}_{c}": r["cagr"] for (s, c), r in zip(X.CONDS, rows)},
-                        **{f"dd_{s}_{c}": r["dd"] for (s, c), r in zip(X.CONDS, rows)})
+                        **{f"cagr_{s}_{c}": r["cagr"] for (s, c), r in zip(CONDS, rows)},
+                        **{f"dd_{s}_{c}": r["dd"] for (s, c), r in zip(CONDS, rows)})
             P(f"  {k} {m['cagr']:.1%} / {m['dd']:.1%} Cal {m['calmar']:.2f} Sharpe {m['sharpe']:.2f} | "
               f"P0 {m['P0']:.0%} DEV {m['DEV']:.0%} REP {m['REP']:.0%} | 双优 {o['dual']}/6 "
               f"ΔCAGR 中位 {o['d_cagr'] * 100:+.1f}pp ΔDD 中位 {o['d_dd'] * 100:+.2f}pp 最深 {line['d_dd_min'] * 100:+.2f}pp")
             P("     " + " ".join(f"{s}/{c // 1000}k {r['cagr']:.1%}/{r['dd']:.1%} (基线 {b['cagr']:.1%}/{b['dd']:.1%})"
-                                 for (s, c), r, b in zip(X.CONDS, rows, base)))
+                                 for (s, c), r, b in zip(CONDS, rows, base)))
             if gate:
                 n1 = nb(w, sc, cp, **kw)
                 lw = ledger(w, sc, cp, **kw)

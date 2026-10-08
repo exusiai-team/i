@@ -384,6 +384,7 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 
 "U 下"一列是按唯一口径 U 逐行重测的结果（[试错表 U 重测](../../.agents/notes/implemented/testing/2026-10-08-u-retest-trial-table.md)）："维持" = U 下仍没有候选同时过 6/6 双优、账本尾部、邻域三关去替代 C80G / B4G / B4XG；"只胜父档" = 只对当年的父档（B4 / B4X / A5 / C）过线，对现行默认档不过。
 第一列只写试过什么；当时口径下的数字和结论留在各自笔记里作历史，以"U 下"一列为准。
+表里提到的研究脚本（`u2_*.py`、`u3_cpi.py`、`u3_entry.py` 等）在 2026-10-08 的代码清理里移除，代码只留现行档位要用的部分；复现某一行时用 `git checkout d8a0d93 -- IB2/sellput/explore` 取回清理前的全部脚本与输出（[代码清理](../../.agents/notes/implemented/architecture/2026-10-08-sellput-code-cleanup.md)）。
 
 | 方向 | U 下 | 笔记 |
 |---|---|---|
@@ -427,14 +428,14 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 |---|---|
 | `margin.py`、`options.py`、`margin_<T>.ipynb`、`bt_<T>.ipynb` | 二.1 |
 | `spread.py`（`FINAL`）、`spread_SOXL.ipynb`、`make_notebooks.py` | 二.2 |
-| `explore/weekend/` | 二.3 |
-| `explore/soxl_timing/` | 二.4 |
-| `explore/opt/`（`strategy.py`、`plan.py`、`tail.py`） | 二.5 |
-| `explore/opt/r1_robust/` | 二.5 的稳健性体检（邻域、门槛平移、去漂移重抽样）与 B4L |
-| `explore/opt/r2_tiers/`、`r2_cstruct/`、`r2_afill/`、`r2_net/`、`r2_reweight/`、`r2_b4k/` | 二.5 的 R2 轮：A5 的上限与选参、C 结构与填充流对照、否决的三个 B4 方向 |
-| `explore/ab_xasset/` | 二.5 的跨标的验证（面板、逐笔表、迁移、补缺口口径、C80 的邻域与重抽样）、真实表现体检（`realperf.py`、`expiry.py`）、G 系（`r3_gapaware.py`、`r3_report.py`、`r3_b4g.py`）、唯一口径 U（`unified.py`、`unified_g.py`、`unified_nb.py`；README 全部数字 `u_readme.py`；按 U 重选比例 / 倍数 / 上限 `u_chain.py`、`u_kcheck.py`、`u_select.py`；试错表 U 重测 `u2_*.py`（新环境先跑 `u2_rebuild_caches.py` 重建 `opt/out` 缓存））、开仓择时预筛（`entry_scan.py`、`cpi_dates.csv`）、闲置现金利息（`u3_cash.py`）、CPI 后一天流（`u3_cpi.py`）、周四 / 周五拆开开仓（`u3_entry.py`） |
-| `explore/spread/` | 二.2 的探索脚本；SOXL 按 U 的到期处理重跑（`u_expiry.py`、`u_expiry_bullets.py`、`u_combo.py`，二.2 / 二.4） |
-| `explore/synth/` | 合成定价，已弃用 |
+| `explore/weekend/` | 二.3（本地目录，不进 git） |
+| `explore/soxl_timing/` | 二.4（`u2_select.py`、`u2_wrap.py` 与它们用的 `s02` / `s05` / `s09` / `s10` 库，[报告](explore/soxl_timing/u2_REPORT.md)） |
+| `explore/opt/`（`strategy.py`、`plan.py`、`tail.py`） | 二.5 的档位定义、实盘出单、尾部预算；其余是回测底层（`final.py`、`bt.py`、`books.py`、`chain.py`、`g_lib.py` 等） |
+| `explore/opt/r1_robust/`、`explore/opt/b2_gate_research/gate_lib.py` | U 引擎底层：流定义、成交与门槛、日历（`lib.py`、`gate_lib.Offline`）与邻域抽样（`robust.draws`） |
+| `explore/ab_xasset/` | 二.5 的唯一口径 U（`unified.py` 与引擎 `r3_gapaware.py`、`gapfill.py`、`expiry_rule.py`；README 全部数字 `u_readme.py`；按 U 重选比例 / 倍数 / 上限 `u_chain.py`、`u_kcheck.py`、`u_select.py`；`unified_g.py`、`unified_nb.py`）、跨标的验证（`panel.py`、`cells.py`、`analyze.py`、`transfer.py`）、按周重抽与尾部次数（`realperf.py`）、开仓择时预筛（`entry_scan.py`）、闲置现金利息（`u3_cash.py`）；新环境先跑 `u2_rebuild_caches.py`。见目录里的 [README](explore/ab_xasset/README.md) |
+| `explore/spread/` | 二.1 / 二.2 / 二.4 按 U 重跑（`u2_oldk.py`、`u_expiry.py`、`u_expiry_bullets.py`、`u_combo.py`）与 U 上的选参（`u2_final_grid.py`、`u2_cands.py`、`u2_filters_ladder.py`、`u2_neighborhood.py`、`u2_sizing.py`） |
+| `explore/theta_raw_refresh/`、`explore/theta_benchmark/` | 数据下载的重新校验与基准（不属于策略） |
 | `test_sellput.py`、`test_spread.py` | 离线单测 |
 
-复现命令在各笔记的 Verification / 测试一节。
+2026-10-08 起只留现行策略要用的代码：否决方向的研究脚本、合成定价（`explore/synth/`）、多收益源（`explore/multi_engine_research/`）与它们的输出都已移除，清单与取回方法见[代码清理](../../.agents/notes/implemented/architecture/2026-10-08-sellput-code-cleanup.md)。
+复现命令在各笔记的 Verification / 测试一节；笔记里提到的已删脚本按上面的方法取回。
