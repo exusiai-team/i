@@ -486,7 +486,7 @@ def stage_n1scr():
     df = pl.DataFrame(rows)
     df.write_csv(C.OUT / "u2_i3_b_n1scr.csv")
     pl.Config.set_tbl_rows(100)
-    print(df.with_columns((pl.col(pl.Float64) * 100).round(2).exclude("sharpe_wk"), pl.col("sharpe_wk").round(3)))
+    print(df.with_columns((pl.col(pl.Float64).exclude("sharpe_wk") * 100).round(2), pl.col("sharpe_wk").round(3)))
 
 
 def stage_n4():

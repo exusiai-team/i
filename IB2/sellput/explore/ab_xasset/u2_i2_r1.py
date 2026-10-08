@@ -430,7 +430,7 @@ def derived_caps(w, sc, cp, bscen):
     import u_chain as UC
 
     class P:
-        map = staticmethod(map)
+        map = staticmethod(lambda f, xs: list(map(f, xs)))
 
     return UC.caps_from(P, w, sc, cp, bscen)
 
