@@ -1,6 +1,7 @@
 """U 引擎的成交构建与账户循环（unified.run 用；原 R3 重配研究的公共部分，研究变体已移除，见 2026-10-08 的代码清理笔记）。
 
-  build      各流的真实成交；IWM 周二到期挂牌前的流（gapfill.FILL_SLOTS）用同一指数 RUTW 同参数的成交补位，单独成流、紧跟原流抢额度。
+  build      各流的真实成交；IWM 周一 / 周二 / 周三到期挂牌前的流（gapfill.FILL_SLOTS）在 IWM 当天没有这笔时用同一指数 RUTW 同参数的成交补位，
+             单独成流、紧跟原流抢额度（U 原窗口只补得到周二）。
   portfolio  账户循环：上一日权益定仓、整数张（lot 覆盖取整单位，U 的 RUTW 补位按 0.1 张）、在场最大亏损 ≤ 100% 权益、
              周五 / 周一（及按档位的其他星期）开仓前按尾部情景与上限削减新单；cash 钩子记现金利息（u3_cash.py）。
 """
@@ -29,10 +30,11 @@ def build(weights: dict, slip: float, gates, fill: bool):
             out.append(replace(x, info={"w": rf / 0.1, "stream": n}))
         if fill and d["sym"] == "IWM" and (d["wd"], d["H"]) in GF.FILL_SLOTS:
             t1 = GF.first_iwm(d["wd"], d["H"], d["delta"], d["width"])
+            have = TR.panel("IWM")[(d["wd"], d["H"], d["delta"], d["width"])]
             m = n + "~rutw"
             sym[m] = "RUTW"
             for x in lib._trades("RUTW", d["wd"], d["H"], d["delta"], d["width"], d["tp"], slip, gates):
-                if x.t0 < t1:
+                if x.t0 < t1 and x.t0 not in have:
                     out.append(replace(x, info={"w": rf / 0.1, "stream": m}))
     return out, sym
 

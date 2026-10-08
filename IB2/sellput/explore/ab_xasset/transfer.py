@@ -27,7 +27,7 @@ TIERS = ("A", "B2")
 @lru_cache(maxsize=None)
 def panel(sym: str) -> dict:
     out: dict = {}
-    for p in pickle.loads((C.OUT / f"panel_{sym}.pkl").read_bytes()):
+    for p in pickle.loads((C.PANELS / f"panel_{sym}.pkl").read_bytes()):
         out.setdefault((p["wd"], p["H"], p["delta"], p["width"]), {})[p["t0"]] = p
     return out
 

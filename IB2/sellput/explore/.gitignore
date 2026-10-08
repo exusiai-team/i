@@ -1,5 +1,6 @@
 # Local research data and outputs; keep on disk, never track in Git.
 /_cache/
 /opt/_enriched/
+/opt/_enriched_*/
 /opt/out/
 /weekend/

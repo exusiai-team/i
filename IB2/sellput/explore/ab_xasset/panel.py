@@ -1,7 +1,7 @@
 """逐笔路径面板：每个标的、每个开仓日、每个 (h, Δ, 宽度) 一笔价差，选腿与 strategy.py / plan.py 相同（opt/g01_paths.one）。
 
 一笔记录开仓到到期前每个收盘的盯市 m、平仓滑点 h、短腿 |Δ| / IV / 远期，到期按结算价内在价值（与 opt/g01 同口径），
-所以任意 slip、止盈规则都能离线重放。输出 out/panel_<SYM>.pkl。
+所以任意 slip、止盈规则都能离线重放。输出 out/panel_<SYM>.pkl（THETADATA_TIER=value 时 long/panel_<SYM>.pkl，2020 起）。
 用法：python panel.py SYM [SYM ...]
 """
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 import pickle
 import sys
 import time
-from multiprocessing import Pool
+import multiprocessing as mp
 
 import polars as pl
 
@@ -57,11 +57,11 @@ def build(sym: str):
     w = safe_workers(2.0, cap=8)
     chunks = [(sym, dates[k::w * 4]) for k in range(w * 4)]
     t0, rows = time.time(), []
-    with Pool(w, initializer=_init, initargs=(sym,)) as pool:
+    with mp.get_context("spawn").Pool(w, initializer=_init, initargs=(sym,)) as pool:   # Linux 上 fork 会卡住
         for r in pool.imap_unordered(run_dates, chunks):
             rows += r
-    C.OUT.mkdir(exist_ok=True)
-    (C.OUT / f"panel_{sym}.pkl").write_bytes(pickle.dumps(rows))
+    C.PANELS.mkdir(exist_ok=True)
+    (C.PANELS / f"panel_{sym}.pkl").write_bytes(pickle.dumps(rows))
     print(f"{sym}: {len(dates)} 个开仓日，{len(rows)} 笔，workers={w}，{time.time() - t0:.0f}s", flush=True)
 
 

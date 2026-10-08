@@ -181,6 +181,12 @@ EXPIRY_BAND = 0.0025
 # （federalreserve.gov/monetarypolicy/fomccalendars.htm，2026-09-28 核对），每年年底补下一年。
 FOMC_FUTURE = ["2026-10-28", "2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
                "2027-07-28", "2027-09-15", "2027-10-27", "2027-12-08"]
+# events.parquet 从 2023-06-13 起；2020-01 → 2023-05 的事先公布的决议日给 2020 起的长 EOD 用（ab_xasset/u_long.py）。
+# 2020-03 只记原定的 03-18（03-03、03-15 是临时会议，开仓时不可知）。这些日期都早于 2023-06，不影响 U 原窗口的任何一笔。
+FOMC_PAST = ["2020-01-29", "2020-03-18", "2020-04-29", "2020-06-10", "2020-07-29", "2020-09-16", "2020-11-05", "2020-12-16",
+             "2021-01-27", "2021-03-17", "2021-04-28", "2021-06-16", "2021-07-28", "2021-09-22", "2021-11-03", "2021-12-15",
+             "2022-01-26", "2022-03-16", "2022-05-04", "2022-06-15", "2022-07-27", "2022-09-21", "2022-11-02", "2022-12-14",
+             "2023-02-01", "2023-03-22", "2023-05-03"]
 _FOMC: frozenset | None = None
 
 
@@ -193,7 +199,7 @@ def fomc_days() -> frozenset:
         import polars as pl
         ev = pl.read_parquet(Path(__file__).resolve().parents[1] / "events.parquet")
         hist = set(ev.filter(pl.col("kind") == "FOMC")["d"].to_list())
-        _FOMC = frozenset(hist | {date.fromisoformat(d) for d in FOMC_FUTURE})
+        _FOMC = frozenset(hist | {date.fromisoformat(d) for d in FOMC_PAST + FOMC_FUTURE})
     return _FOMC
 
 

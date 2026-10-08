@@ -26,6 +26,10 @@ import data  # noqa: E402  （先导入：设置 download/ 路径）
 import polars as pl  # noqa: E402
 import yfdata  # noqa: E402
 
+# 路径面板：免费档（2023-06 起）在 out/（入库）；THETADATA_TIER=value 读 2020 起的长 EOD，面板放 long/（可从数据重建，不入库）
+LONG = HERE / "long"
+PANELS = OUT if data.TIER == "free" else LONG
+
 _REAL_YF = yfdata.yf_daily
 
 
