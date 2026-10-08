@@ -47,7 +47,7 @@ class RawTests(unittest.TestCase):
         self.addCleanup(lock.stop)
 
     def test_all_endpoints_preserve_entire_response_exactly(self):
-        for ep in T.ENDPOINTS:
+        for ep in set(T.ENDPOINTS) - T.INTRADAY:      # 盘中端点见 test_thetadl_intraday.py
             with self.subTest(endpoint=ep):
                 client = Client()
                 job = T.Job(ep, 'QQQ', date(2024, 1, 1), date(2024, 1, 5), self.root / f'{ep}.parquet')
@@ -78,7 +78,7 @@ class RawTests(unittest.TestCase):
         raw = full(date(2024, 1, 1), date(2024, 1, 5))
         raw.write_parquet(path)
         before = path.read_bytes()
-        for ep in T.ENDPOINTS:
+        for ep in set(T.ENDPOINTS) - T.INTRADAY:
             eager = T.read_eod(path, ep)
             assert_frame_equal(eager, T.scan_eod(path, ep).collect(), check_exact=True)
             self.assertIn('date', eager.columns)
