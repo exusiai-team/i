@@ -1,8 +1,0 @@
-R2e: is 1.14 still the right B4 base multiplier? (B4m(m) = B2 x m + iwm_fri2, caps TAIL_CAP["B4"], 11 scen)
-Reproduction: B4m(1.14) == B4 exactly in all 12 conditions (CAGR and DD differ by 0.0). B4 $25k slip0.5 readme = 271.85% / -17.16%, cuts 214.
-Rule: beats B4 iff dual >= 10/12 and frontier gain > 0 in 12/12.
-Result: NO m beats B4. Max dual = 0/12 for B4m (all m), 1/12 for B4m2 (only m=1.14, which is B4 with rf 0.20; patched/1.0/25k, gain +0.05pp).
- m < 1.14: CAGR higher in most conditions (m=1.10: 12/12) but DD deeper in 12/12; frontier gain negative everywhere (m=1.12: -0.75..-0.18pp).
- m > 1.14: DD shallower in only 4/12 (m=1.16/1.18, all at $25k), CAGR lower in 12/12; gain > 0 only in 4/12 at $25k, negative at $100k/$1M.
-Tables: selection.csv (summary per m), gain.csv (per condition), p.csv (raw incl. book_worst on 11 scen + HIST5), selection.txt (printout).
-Neighbourhood / tail checks skipped: nothing beats B4, so no chosen m to test.

@@ -44,6 +44,8 @@
   - 样本偏幸运：按 2006–2023 的频率，样本段应有约 3.2 次周一→周二、1.8 次过门槛的周末罗素跌 ≥ 3%，实际只有 1 次和 0 次。G 系去掉的是周一那部分，周末尾部原样保留：B4G 周末同跌 3% / 4.7% 时在场亏损约 −45% / −73%，B4XG 遇到 1997-10 那样的周末最多约 −94%。
   - 样本期 IWM 周末漂移（+0.225%）远高于 2000–2023（+0.005%）；漂移回到常态，年化会降，尾部不会降（[R1](../../.agents/notes/implemented/testing/2026-10-05-r1-robustness-audit-neighbourhood-score.md)）。
   - 所有回测都是 EOD 盘口，没有盘中成交验证；盘后大跌把价外短腿推进价内的行权没有模拟。
+- **闲置现金利息（U 不算，可叠加在任一档上）**：现金留在 IBKR 账户里按 ^IRX − 0.5% 计息（前 $10k 不计息、净值不足 $100k 按比例打折），持仓一笔不改。
+  利息不拿来加仓时三档都过晋级三关：年化中位 +2.5pp，回撤 6 个条件都浅 0.1–0.5pp，账本不深；利息进权益、跟着加仓时年化中位 C80G / B4G / B4XG +8.2 / +11.2 / +13.4pp，回撤差在 ±0.4pp 的整数张取整噪声里（本金 × 1.01 的安慰剂同样有这个量级），按事先定的 0.1pp 容差不算晋级（[闲置现金利息](../../.agents/notes/implemented/testing/2026-10-08-u3-idle-cash-interest.md)）。
 - 新策略只按 U 口径报数：6 个条件、邻域（`r1_robust/robust.draws`）和账本尾部。工具：`explore/ab_xasset/unified.py`（`run` / `run_tier`）。回撤约 10% 看 C80G，约 18% 看 B4G，约 21% 看 B4XG。
 
 ## 共同设定
@@ -382,6 +384,7 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 
 "U 下"一列是按唯一口径 U 逐行重测的结果（[试错表 U 重测](../../.agents/notes/implemented/testing/2026-10-08-u-retest-trial-table.md)）："维持" = U 下仍没有候选同时过 6/6 双优、账本尾部、邻域三关去替代 C80G / B4G / B4XG；"只胜父档" = 只对当年的父档（B4 / B4X / A5 / C）过线，对现行默认档不过。
 第一列只写试过什么；当时口径下的数字和结论留在各自笔记里作历史，以"U 下"一列为准。
+表里提到的研究脚本（`u2_*.py`、`u3_cpi.py`、`u3_entry.py` 等）在 2026-10-08 的代码清理里移除，代码只留现行档位要用的部分；复现某一行时用 `git checkout d8a0d93 -- IB2/sellput/explore` 取回清理前的全部脚本与输出（[代码清理](../../.agents/notes/implemented/architecture/2026-10-08-sellput-code-cleanup.md)）。
 
 | 方向 | U 下 | 笔记 |
 |---|---|---|
@@ -411,6 +414,9 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 | 到期与平仓（IBKR 规则）：到期任其交割、次日开盘清掉、整单平的旧规则、开更远到期提前平、多日流按状态动态平仓（日历 / 事件 / 线性 / 树 / VRP）、按 VIX / 已实现波动 / 报价缩放的到期带 | 维持 MIN_0.25%（`u2_expiry_models.py`、`u2_closeday.py`）：任其交割对 B4G / B4XG / C80G 年化 −6 到 −31pp、回撤深 15–23pp；整单平旧规则 0/6；同一出场日开更远到期，9 条流里 8 条每笔更低，spy_fri1_w +0.02pp（t 0.2）；动态平仓里 P5 / P2 在个别档 6/6 但只多 0.3–1.0pp，它们的 IS 增益 ≤ 0、事先不会入选；动态到期带对同一决策代理的固定 0.25% 全部 0/6 | [IBKR 到期处理](../../.agents/notes/implemented/feature/2026-10-05-ibkr-expiry-handling-short-buyback.md)、[动态平仓与动态到期带](../../.agents/notes/rejected/feature/2026-10-05-dynamic-state-exit-and-expiry-band.md) |
 | B4G / C80G 之后（事先定选法）：周一→周二降权后整体 × k 补年化、只收紧周一尾部上限、把周一预算挪给周一→周三 | 维持（`u2_i2_g.py`）：G 档之上再 × k 对现行档 0/6（只加杠杆，前沿优势 ≤ 0）；收紧周一上限在 B4G / B4XG 上几乎不改一单，在父档上年化少 24–100pp；预算挪给周一→周三全部只胜父档，对现行档 0/6、回撤深 5–15pp | [B4G / C80G](../../.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md) |
 | 开仓择时（2026-10-08，唯一口径 U）：在 ^RUT 长历史（2006-07 → 2023-05，期权回测没用过，前后两半都要成立）上扫 VIX、VIX/VIX3M、VIX9D/VIX、VVIX、SKEW、前 1 / 5 日涨跌、20 日均线偏离、已实现 / 隐含波动、VIX 1 / 5 日变化（88 格）与 CPI 日——按隐含波动归一化后没有一个稳定预测跳空；"VIX 高不开"只对 % 跌幅成立，期权样本里高 VIX 的周反而全组最赚（最差一笔为正）；CPI 窗口 2006–2014 尾部更浅、2015–2023 更深 | U 下做的 | [唯一口径与开仓精选](../../.agents/notes/implemented/testing/2026-10-08-unified-basis-and-entry-selection.md) |
+| 闲置现金按 IBKR 规则计息（2026-10-08；K1 利息进权益加仓、K1s 不加仓、K2 全额按 ^IRX、K3 利率 −2pp，另加本金 × 1.01 安慰剂） | K1s 三档都过三关（年化中位 +2.5pp、回撤更浅、账本不深、邻域 Calmar 更高）；K1 年化中位 +8 到 +13pp、邻域 Calmar 三档更高，但个别条件回撤深 0.3–0.4pp、账本深 0.45–0.5pp，与安慰剂的取整噪声同量级（安慰剂回撤 −0.39pp、账本 +0.34pp、双优 0–2/6），按 0.1pp 容差不晋级；U 仍不算利息（`u3_cash.py`） | [闲置现金利息](../../.agents/notes/implemented/testing/2026-10-08-u3-idle-cash-interest.md) |
+| CPI 公布后一天卖 put 价差（2026-10-08；公布当天收盘开、次日到期，0.20Δ / 宽 4%，SPY 或 IWM + RUTW 补位，单笔 2% / 4% / 6% 排最后；另测 FOMC 会后一天） | 维持：逐笔 SPY +1.46%（t 3.4，胜率 91%，最差 −7.6%）、IWM +1.77%（t 2.4），但每年只有约 10 笔，加进三档年化中位只多 0.5–3.3pp、回撤不变，18 个组合双优 1–5/6、账本深 0.1–1.3pp（与取整噪声同量级），没有过三关；FOMC 会后一天 t 0.3（`u3_cpi.py`） | [CPI 后一天（否决）](../../.agents/notes/rejected/feature/2026-10-08-post-cpi-day-put-spread-stream.md) |
+| 周末风险拆两个时点开（2026-10-08；iwm_fri1_w4 的 25% / 50% 挪给周四收盘开、周一到期的 iwm_thu2_w4，同 0.20Δ / 宽 4%，总风险不变） | 维持：周四开的单逐笔 +1.83%（t 1.8），最差 −97.7%（2024-08-01 开，周五非农暴跌；那个周五期限结构门槛没让开仓）；三档年化中位少 16–67pp、回撤深到 −14% 至 −34%，双优 0/6，账本深 7–16pp，邻域 Calmar 全部更低。周五收盘开仓用的是最新的门槛信息，提前一天开就丢了它（`u3_entry.py`） | [周四 / 周五拆开开仓（否决）](../../.agents/notes/rejected/feature/2026-10-08-split-weekend-entry-thu-fri.md) |
 | 1-min 盘口回测（未做） | 未做 | [盘中盘口提案](../../.agents/notes/proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md) |
 | 反向罗素配对：卖 RUTW 有限风险 put spread、买配比 IWM put | 维持：6 个条件年化 −38% 到 −72%，回撤 −80% 到 −99%（`u2_i3_b.py n7`） | [同因子保护、反向配对与盘中数据依赖](../../.agents/notes/implemented/testing/2026-09-29-same-index-hedge-and-intraday-data-gate.md) |
 | IWM 卖方搭配同到期 RUTW put（同罗素因子保护，h = 0.5 / 1） | 维持：4 档 × 2 个 h 全部 0/6；B4 半对冲 82.1% / −23.3%（Calmar 3.5，B4 6.9），h = 1 时年化 −12% 到 +19%（`u2_i3_b.py`） | [同因子保护与盘中数据依赖](../../.agents/notes/implemented/testing/2026-09-29-same-index-hedge-and-intraday-data-gate.md) |
@@ -422,14 +428,14 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 |---|---|
 | `margin.py`、`options.py`、`margin_<T>.ipynb`、`bt_<T>.ipynb` | 二.1 |
 | `spread.py`（`FINAL`）、`spread_SOXL.ipynb`、`make_notebooks.py` | 二.2 |
-| `explore/weekend/` | 二.3 |
-| `explore/soxl_timing/` | 二.4 |
-| `explore/opt/`（`strategy.py`、`plan.py`、`tail.py`） | 二.5 |
-| `explore/opt/r1_robust/` | 二.5 的稳健性体检（邻域、门槛平移、去漂移重抽样）与 B4L |
-| `explore/opt/r2_tiers/`、`r2_cstruct/`、`r2_afill/`、`r2_net/`、`r2_reweight/`、`r2_b4k/` | 二.5 的 R2 轮：A5 的上限与选参、C 结构与填充流对照、否决的三个 B4 方向 |
-| `explore/ab_xasset/` | 二.5 的跨标的验证（面板、逐笔表、迁移、补缺口口径、C80 的邻域与重抽样）、真实表现体检（`realperf.py`、`expiry.py`）、G 系（`r3_gapaware.py`、`r3_report.py`、`r3_b4g.py`）、唯一口径 U（`unified.py`、`unified_g.py`、`unified_nb.py`；README 全部数字 `u_readme.py`；按 U 重选比例 / 倍数 / 上限 `u_chain.py`、`u_kcheck.py`、`u_select.py`；试错表 U 重测 `u2_*.py`（新环境先跑 `u2_rebuild_caches.py` 重建 `opt/out` 缓存））、开仓择时预筛（`entry_scan.py`、`cpi_dates.csv`） |
-| `explore/spread/` | 二.2 的探索脚本；SOXL 按 U 的到期处理重跑（`u_expiry.py`、`u_expiry_bullets.py`、`u_combo.py`，二.2 / 二.4） |
-| `explore/synth/` | 合成定价，已弃用 |
+| `explore/weekend/` | 二.3（本地目录，不进 git） |
+| `explore/soxl_timing/` | 二.4（`u2_select.py`、`u2_wrap.py` 与它们用的 `s02` / `s05` / `s09` / `s10` 库，[报告](explore/soxl_timing/u2_REPORT.md)） |
+| `explore/opt/`（`strategy.py`、`plan.py`、`tail.py`） | 二.5 的档位定义、实盘出单、尾部预算；其余是回测底层（`final.py`、`bt.py`、`books.py`、`chain.py`、`g_lib.py` 等） |
+| `explore/opt/r1_robust/`、`explore/opt/b2_gate_research/gate_lib.py` | U 引擎底层：流定义、成交与门槛、日历（`lib.py`、`gate_lib.Offline`）与邻域抽样（`robust.draws`） |
+| `explore/ab_xasset/` | 二.5 的唯一口径 U（`unified.py` 与引擎 `r3_gapaware.py`、`gapfill.py`、`expiry_rule.py`；README 全部数字 `u_readme.py`；按 U 重选比例 / 倍数 / 上限 `u_chain.py`、`u_kcheck.py`、`u_select.py`；`unified_g.py`、`unified_nb.py`）、跨标的验证（`panel.py`、`cells.py`、`analyze.py`、`transfer.py`）、按周重抽与尾部次数（`realperf.py`）、开仓择时预筛（`entry_scan.py`）、闲置现金利息（`u3_cash.py`）；新环境先跑 `u2_rebuild_caches.py`。见目录里的 [README](explore/ab_xasset/README.md) |
+| `explore/spread/` | 二.1 / 二.2 / 二.4 按 U 重跑（`u2_oldk.py`、`u_expiry.py`、`u_expiry_bullets.py`、`u_combo.py`）与 U 上的选参（`u2_final_grid.py`、`u2_cands.py`、`u2_filters_ladder.py`、`u2_neighborhood.py`、`u2_sizing.py`） |
+| `explore/theta_raw_refresh/`、`explore/theta_benchmark/` | 数据下载的重新校验与基准（不属于策略） |
 | `test_sellput.py`、`test_spread.py` | 离线单测 |
 
-复现命令在各笔记的 Verification / 测试一节。
+2026-10-08 起只留现行策略要用的代码：否决方向的研究脚本、合成定价（`explore/synth/`）、多收益源（`explore/multi_engine_research/`）与它们的输出都已移除，清单与取回方法见[代码清理](../../.agents/notes/implemented/architecture/2026-10-08-sellput-code-cleanup.md)。
+复现命令在各笔记的 Verification / 测试一节；笔记里提到的已删脚本按上面的方法取回。

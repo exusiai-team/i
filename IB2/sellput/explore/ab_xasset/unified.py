@@ -41,9 +41,10 @@ def spot():
 
 
 def run(weights: dict, scen, caps, slip=0.5, capital=25_000, trade_filter=None, expiry=True, gates: dict | None = None,
-        cal=None):
+        cal=None, cash=None):
     """U 口径的一条权益曲线。trade_filter(trade) → bool 可在定仓前剔除个别开仓（开仓门槛研究用）；
-    gates 覆盖 r1_robust.lib.Gates 的字段（如 {"ts_max": None}）；cal 换起止日（默认 lib.CAL 全段）。
+    gates 覆盖 r1_robust.lib.Gates 的字段（如 {"ts_max": None}）；cal 换起止日（默认 lib.CAL 全段）；
+    cash(t_prev, t, eq) → 现金利息（美元，记进当日损益；u3_cash.py，缺省不算利息）。
     返回 (逐日权益 / 本金, [(trade, units)], {stream: sym})。"""
     lib = TR._lib()
     tr, sym = R3.build(weights, slip, lib.Gates(basis="patched", **(gates or {})), True)
@@ -51,7 +52,7 @@ def run(weights: dict, scen, caps, slip=0.5, capital=25_000, trade_filter=None, 
         tr = [x for x in tr if trade_filter(x)]
     if expiry:
         tr = ER.adjust(tr, sym, slip, EXPIRY)
-    eq, done = R3.portfolio(tr, cal or lib.CAL, capital, spot(), sym, scen, caps, LOT)
+    eq, done = R3.portfolio(tr, cal or lib.CAL, capital, spot(), sym, scen, caps, LOT, cash)
     return eq.with_columns(pl.col("equity") / capital), done, sym
 
 
