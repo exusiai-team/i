@@ -8,6 +8,7 @@
   同时要求同跌 12% 在场亏损不超过角色上限（35% / 50% / 65%）。保留段已被看过 3 次，只报不比。
 
 第二批 eff（结构按资金效率打分）4 个、第三批 grade（尾部上限按跌幅分级）3 个，都是看过上一批后、跑之前定的（定义见 u_long_select.py）。
+第四批 lev（放大稳健候选）：U_VARIANT=wide+eff+stop2+grade THETADATA_TIER=value python -B u_long_refine.py lev，再不带参数汇总。
 用法（ab_xasset 下）：先跑 logs/run_refine.sh、run_refine2.sh（11 个变体；stop1.5 / stop3 / top2+stop2 是看过前 8 个之后加的邻域与组合核对）、run_refine3.sh、run_refine4.sh，再 THETADATA_TIER=value python -B u_long_refine.py
 输出 long/u_long_refine_{blend,summary}.csv。
 """
@@ -20,13 +21,14 @@ import sys
 import numpy as np
 import polars as pl
 
+_ARGS = sys.argv[1:]
 sys.argv = sys.argv[:1] + ["r3"]          # u_long_select 按第 3 轮的设置导入（SEL_CAP、尾部上限）
 import common as C  # noqa: E402
 import u_long_select as M  # noqa: E402
 import unified as U  # noqa: E402
 
 VARIANTS = ("base", "wide", "top2", "stop1", "stop1.5", "stop2", "stop3", "top2+stop2", "trend", "ddbrake", "vix",
-            "eff", "wide+eff", "eff+stop2", "wide+eff+stop2", "grade", "eff+grade", "wide+eff+stop2+grade")
+            "eff", "wide+eff", "eff+stop2", "wide+eff+stop2", "grade", "eff+grade", "wide+eff+stop2+grade", "lev")
 PAIR = {"稳健": "C80G", "进取": "B4G", "放大": "B4XG"}
 CAPS = {"稳健": 0.35, "进取": 0.50, "放大": 0.65}
 
@@ -122,5 +124,63 @@ def _row(variant, label, ev, tl, role):
     return r
 
 
+# ---------------------------------------------------------------- 第四批（2026-10-09，盘中验证后）：放大稳健候选
+# 盘中报价那条线验证过稳健候选（wide+eff+stop2+grade），进取 / 放大的 stop2 候选在盘中成交下不比第 3 轮好。
+# 这里不再给进取 / 放大另选结构，而是把同一折稳健候选的比例整体乘 k（单笔仍 ≤ 1），尾部上限换成该角色的分级上限：
+# k 在 1 / 1.25 / 1.5 / 2 / 2.5 / 3 里按训练段（$1M）年化最大、回撤 ≥ −D 挑；稳健 k = 1（即候选本身）。
+# 要用 U_VARIANT=wide+eff+stop2+grade 跑（停损、分级上限、扩网格的流定义随之生效）。
+LEV_K = (1.0, 1.25, 1.5, 2.0, 2.5, 3.0)
+LEV_SRC = "u_long_select_r3_wide+eff+stop2+grade.json"
+
+
+def lev_w(fold, k):
+    p = json.loads((C.LONG / LEV_SRC).read_text(encoding="utf-8"))["pick"][f"{fold}|稳健"]
+    return {n: round(min(1.0, v * k), 4) for n, v in p["w"].items()}
+
+
+def lev_train(a):
+    fold, role, k = a
+    (ta, tz), _ = M.FOLDS[fold]
+    eq, _, _ = M.ev(lev_w(fold, k), f"surv_{CAPS[role]}", M.cal_of(ta, tz), cap=M.SEL_CAP)
+    return dict(fold=fold, role=role, k=k, **M.stats_of(eq))
+
+
+def main_lev():
+    import os
+    assert os.environ.get("U_VARIANT") == "wide+eff+stop2+grade", "要 U_VARIANT=wide+eff+stop2+grade"
+    roles = {"稳健": (1.0,), "进取": LEV_K, "放大": LEV_K}
+    D = dict(M.ROLES)
+    with mp.get_context("spawn").Pool(4) as pool:
+        tr = pl.DataFrame(pool.map(lev_train, [(f, r, k) for f in M.FOLDS for r, ks in roles.items() for k in ks]))
+        tr.write_csv(C.LONG / "u_long_select_r3_lev_climb.csv")
+        pick = {}
+        for f in M.FOLDS:
+            for r in roles:
+                g = tr.filter((pl.col("fold") == f) & (pl.col("role") == r) & (pl.col("dd") >= -D[r])).sort("cagr", descending=True)
+                k = g["k"][0] if g.height else 1.0
+                pick[f"{f}|{r}"] = dict(fold=f, role=r, k=k, mode=f"surv_{CAPS[r]}", w=lev_w(f, k))
+        (C.LONG / "u_long_select_r3_lev.json").write_text(json.dumps(dict(pick=pick), indent=1, ensure_ascii=False), encoding="utf-8")
+        jobs = []
+        for f, (_, te) in M.FOLDS.items():
+            for r in roles:
+                p = pick[f"{f}|{r}"]
+                jobs += [(f"new_{r}", f, (p["w"], p["mode"]), te, 0.5, c) for c in (25_000, 1_000_000)]
+        full = (M.S0, M.HOLD[1])
+        for r in roles:
+            p = pick[f"FINAL|{r}"]
+            for slip, cap in U.CONDS:
+                jobs += [(f"new_{r}", "FULL", (p["w"], p["mode"]), full, slip, cap),
+                         (f"new_{r}", "SEL", (p["w"], p["mode"]), (M.S0, M.SEL_END), slip, cap),
+                         (f"new_{r}", "HOLD6", (p["w"], p["mode"]), M.HOLD, slip, cap)]
+        ev = pl.DataFrame(pool.map(M.eval_job, jobs, chunksize=2))
+        ev.write_csv(C.LONG / "u_long_select_r3_lev_eval.csv")
+        tl = pl.DataFrame([x for y in pool.map(M.tail_job, [(f"new_{r}", (pick[f"FINAL|{r}"]["w"], pick[f"FINAL|{r}"]["mode"]), s, c)
+                                                           for r in roles for s, c in U.CONDS]) for x in y])
+        tl.write_csv(C.LONG / "u_long_select_r3_lev_tail.csv")
+    for k, v in pick.items():
+        print(k, v["k"], v["w"])
+    print(tr.with_columns(pl.col(pl.Float64).round(3)).sort("fold", "role", "k"))
+
+
 if __name__ == "__main__":
-    main()
+    main_lev() if _ARGS[:1] == ["lev"] else main()
