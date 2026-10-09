@@ -1,4 +1,4 @@
-"""S15：唯一口径 L 的 IWM / SPY 榜单数（2020-12-01 → 2026-09-23，$25k、slip 0.5）。
+"""S15：唯一口径 L 的 IWM / SPY 榜单数（S0 → DATA_END，见 explore/windows.py；$25k、slip 0.5）。
 执行 = 实盘：IWM 流开仓日 13:30 分钟报价成交（s12_resel 的成交表与 swap，门槛 union，挂牌前 RUTW 补位仍 EOD）；
 SPY 周四流 spy_thu6_d20_w16 在有分钟报价的日子（2022-01 起）按 15:50 盘中成交、收盘止盈 30% + 收盘 2 倍停损（s9_spy 的 "15:50|close"），
 尾部预算的 SPY 基准价同日换成 15:50 远期；其余 SPY 流（旧档的 spy_fri1_w / spy_fri5 / spy_thu6 0.30Δ、I 系的 SPY 周五→下周五）没有分钟路径，仍 EOD。
