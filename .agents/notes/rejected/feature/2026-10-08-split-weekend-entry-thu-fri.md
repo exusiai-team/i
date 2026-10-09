@@ -1,6 +1,6 @@
 # Agent Note: 周末风险拆成周四、周五两个时点开——提前一天开就丢了周五的门槛信息，三档全面变差
 
-Status: rejected
+Status: rejected — 提前到周四开丢了周五收盘的门槛信息，三档六个组合全面变差
 
 ## Problem
 
@@ -8,7 +8,7 @@ Status: rejected
 
 剩下一个没试过的形状：现行三档的周末风险几乎全在周五收盘一次开出（iwm_fri1_w4），开仓价、隐含波动、期限结构门槛都押在一个收盘上。试错表里和周四有关的只有"再加一条吃余量的周四流"（加风险）和 28 条流的联合重配，没有在总风险不变的前提下把同一份周末风险分两个时点开。
 
-## Decision
+## Proposal
 
 `explore/ab_xasset/u3_entry.py`，方案在看结果前写进 docstring：
 
