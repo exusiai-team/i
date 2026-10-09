@@ -11,7 +11,8 @@
         dd_hi   现价 / 当日最高 − 1                  up_lo   现价 / 当日最低 − 1，lo_age 当日最低距今分钟数
         iv_atm  平价附近 put 隐含波动率              iv_s    短腿隐含波动率          cr  权利金 / 风险（slip 0.5）
   现价 = 最近到期的平价远期（iq.Day.chain 同法；最近到期常是 0DTE，≈ 现价）。
-另存 out/sig_trades_IWM.pkl：{(流键, 分钟, slip): {t0: bt.Trade}}，给逐档回测用（不入库，可重建）。
+另存 out/sig_trades_IWM.pkl：{(流键, 分钟, slip[, "cs2"]): {t0: (bt.Trade, 开仓分钟远期)}}，给逐档回测用（不入库，可重建）；
+"cs2" = 加收盘 2 倍停损（rules.cs_2.0）。流 = ipaths.TIER_STREAMS + CAND_STREAMS（s7_signal 只用前者）。
 用法：THETADATA_TIER=value python -B isig.py [进程数]
 """
 from __future__ import annotations
@@ -33,6 +34,10 @@ import rules as R
 
 MINS = tuple(iq.mi_of(f"{h:02d}:{m:02d}") for h in range(10, 16) for m in range(0, 60, 10) if (h, m) <= (15, 50))
 DSTOP = (0.35, 0.50, 0.65)
+# PR #15 改进轮的候选里新出现的 IWM 流（稳健 = wide+eff+stop2+grade 的 f1 Δ0.25 宽 20%、m1 Δ0.25 宽 8%、f2 Δ0.20 宽 2%）
+CAND_STREAMS = ((4, 1, 0.25, 0.20), (0, 1, 0.25, 0.08), (4, 2, 0.20, 0.02))
+STREAMS = P.TIER_STREAMS + CAND_STREAMS
+CS2 = R.make("cs_2.0")
 
 
 def _cached_fwd():
@@ -117,7 +122,7 @@ def job(idx):
             continue
         s = spot_day(d0)
         for H in P.HS[wd]:
-            sp = [(d, w) for (a_, h, d, w) in P.TIER_STREAMS if a_ == wd and h == H]
+            sp = [(d, w) for (a_, h, d, w) in STREAMS if a_ == wd and h == H]
             if not sp or i + H >= len(cal):
                 continue
             E = cal[i + H]
@@ -144,6 +149,8 @@ def job(idx):
                         if y is None:
                             continue
                         trades.setdefault((key, mi, slip), {})[t0] = (y, p["F0"])
+                        z = I.to_trade(p, f["F"], slip, CS2) if H >= 2 else y        # 收盘 2 倍停损（候选档用）
+                        trades.setdefault((key, mi, slip, "cs2"), {})[t0] = (z, p["F0"])
                         row[f"ret{int(slip * 10):02d}"] = y.total / y.risk
                         if slip == 0.5:
                             row["cr"] = -y.cost0 / y.risk

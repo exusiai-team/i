@@ -20,7 +20,8 @@ HF bucket `silverwolf-x/i` 的 `extra/`）。SPY 分钟数据到齐前，SPY 流
 | `s6_midday.py` | 午后开仓的稳健性（门槛未来信息、细网格、slip 1.0、按周重抽、逐档） → `out/s6_{stream,tiers,boot}.csv` |
 | `isig.py` | 訊號面板：10:00 → 15:50 每 10 分钟各一笔 + 该分钟的盘中特征与 Δ 止损结果 → `out/sig_IWM.parquet`、`out/sig_trades_IWM.pkl` |
 | `s7_signal.py` | 按訊號择时开仓 / 跳过、岭回归、Δ 止损，向前滚动与按周重抽 → `out/s7_{policy,pick,boot,dstop}.csv` |
-| `s7_tiers.py` | 6 档在訊號政策下的 U 回测 → `out/s7_tiers.csv` |
+| `s7_tiers.py` | 6 档在訊號政策下的 U 回测（门槛逐笔判断 `gate_ok`）→ `out/s7_tiers.csv` |
+| `s8_cands.py` | PR #15 改进轮候选（`U_VARIANT=wide+eff+stop2+grade` 稳健、`U_VARIANT=stop2` 进取 放大）在 EOD / 15:50 / 13:30 下 → `out/s8_<变体>.csv`（先跑 `ab_xasset/panel.py IWM SPY RUTW --extra`） |
 
 `cache/`、`out/*.pkl`、`out/*.parquet` 可重建、不入库；`out/*.csv` 入库。多进程脚本用 spawn。
 结论见 sellput README 二.5"盘中分钟报价检验"与 [笔记](../../../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)。

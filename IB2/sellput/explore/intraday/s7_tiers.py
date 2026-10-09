@@ -27,16 +27,40 @@ def store():
 
 @lru_cache(maxsize=None)
 def choices():
-    d = S7.load()
+    d = S7.load(streams=None)
     P = S7.policies(d)
-    uni = {(r[:4], r[4]) for r in d.filter(d["mi"] == S7.M1550).select(S7.KD).iter_rows()}
+    uni = {(r[:4], r[4]): r[5] for r in d.filter(d["mi"] == S7.M1550).select(S7.KD + ["E"]).iter_rows()}
     out = {}
     for n in POLICIES:
         out[n] = {((r[0], r[1], r[2], r[3]), r[4]): r[5] for r in P[n].select(S7.KD + ["mi"]).iter_rows()}
     return uni, out
 
 
-def swap_pick(trades, sym, slip, policy, gate="union"):
+@lru_cache(maxsize=None)
+def _sigmaps():
+    from final import _sig
+    sig = _sig()
+    ds = sorted(sig)
+    return sig, {d: ds[i - 1] for i, d in enumerate(ds) if i}, I.TR._lib().FOMC_PATCHED
+
+
+def gate_ok(key, t0, E, gate) -> bool:
+    """isim.gate_days 的逐笔版（不靠路径面板枚举开仓日，候选档的新流也能用）。"""
+    sig, prev, fomc = _sigmaps()
+    wd, H, _, _ = key
+    if H >= 2 and any(t0 < d <= E for d in fomc):
+        return False
+
+    def ok(x):
+        if x is None or (x["vix"] or 99) > 30:
+            return False
+        return wd != 4 or (x["ts"] is not None and x["ts"] < 1.0)
+    a, b = ok(sig.get(t0)), ok(sig.get(prev.get(t0)))
+    return (gate == "close" and a) or (gate == "prev" and b) or (gate == "union" and (a or b))
+
+
+def swap_pick(trades, sym, slip, policy, gate="union", rule=None):
+    """IWM 流按政策换成訊號面板的盘中成交；rule = "cs2" 时取加了收盘 2 倍停损的那一版。"""
     uni, ch = choices()
     pick = ch[policy]
     st = {"swapped": 0, "kept_eod": 0, "skipped": 0, "added": 0, "removed": 0}
@@ -47,14 +71,14 @@ def swap_pick(trades, sym, slip, policy, gate="union"):
             seen.setdefault(n, (x.info, set()))[1].add(x.t0)
     for x in trades:
         n = x.info["stream"]
-        if sym[n] == "IWM" and x.t0 not in I.gate_days(I.stream_key(n)[1], gate):
+        if sym[n] == "IWM" and not gate_ok(I.stream_key(n)[1], x.t0, x.legs[0].exp, gate):
             st["removed"] += 1
             continue
         keep.append(x)
     for n, (info, have) in seen.items():
         key = I.stream_key(n)[1]
-        for t0 in sorted(I.gate_days(key, gate) - have):
-            if (key, t0) in uni:
+        for t0 in sorted(t for (k, t) in uni if k == key and t not in have):
+            if gate_ok(key, t0, uni[(key, t0)], gate):
                 keep.append(_blank(info, t0))
                 st["added"] += 1
     order = {}
@@ -73,7 +97,8 @@ def swap_pick(trades, sym, slip, policy, gate="union"):
                 st["kept_eod"] += 1
             continue
         mi = pick.get((key, x.t0))
-        y = None if mi is None else store().get((key, mi, slip), {}).get(x.t0)
+        sk = (key, mi, slip) if rule is None else (key, mi, slip, rule)
+        y = None if mi is None else store().get(sk, {}).get(x.t0)
         if y is None:
             st["skipped"] += 1
             continue
@@ -87,11 +112,14 @@ def _blank(info, t0):
     return Trade(t0, [], 0.0, 1.0, [t0], None, "_blank", dict(info))
 
 
-def run(t, policy, slip, capital, win):
-    w, scen, caps, gates = I.tier_spec(t)
+def run(t, policy, slip, capital, win, spec=None, rule=None):
+    """spec = (权重, 情景, 上限, gates) 覆盖 tier_spec(t)（s8_cands 的候选档）；policy = "eod" 不换成盘中成交。"""
+    w, scen, caps, gates = spec or I.tier_spec(t)
     lib = I.TR._lib()
     tr, sym = I.R3.build(w, slip, lib.Gates(basis="patched", **(gates or {})), True)
-    tr, st = swap_pick(tr, sym, slip, policy)
+    st = {}
+    if policy != "eod":
+        tr, st = swap_pick(tr, sym, slip, policy, rule=rule)
     tr = I.ER.adjust(tr, sym, slip, I.U.EXPIRY)
     spot = I.U.spot()
     f0 = {x.t0: x.info["F0"] for x in tr if "F0" in x.info}

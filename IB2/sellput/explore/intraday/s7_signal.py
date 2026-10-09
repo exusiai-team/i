@@ -36,11 +36,16 @@ XCOLS = ["r_prev", "r_open", "r_30", "r_60", "rv", "dd_hi", "up_lo", "lo_age", "
          "tod"]
 
 
-def load(gate="union") -> pl.DataFrame:
+def load(gate="union", streams="tier") -> pl.DataFrame:
+    """streams = "tier"：只用现行与新档的 10 条流（S7 的研究面）；None：面板里全部流（s7_tiers 的成交查表用，不按门槛筛，
+    门槛由 s7_tiers.gate_ok 逐笔判断）。"""
+    import ipaths as P
     d = pl.read_parquet(I.OUT / "sig_IWM.parquet")
-    keep = [dict(wd=k[0], H=k[1], delta=k[2], width=k[3], t0=t)
-            for k in {tuple(r) for r in d.select(K).unique().iter_rows()} for t in I.gate_days(k, gate)]
-    d = d.join(pl.DataFrame(keep), on=KD)
+    if streams == "tier":
+        d = d.join(pl.DataFrame(list(P.TIER_STREAMS), schema=K, orient="row"), on=K)
+        keep = [dict(wd=k[0], H=k[1], delta=k[2], width=k[3], t0=t)
+                for k in {tuple(r) for r in d.select(K).unique().iter_rows()} for t in I.gate_days(k, gate)]
+        d = d.join(pl.DataFrame(keep), on=KD)
     d = d.sort(K + ["mi", "t0"]).with_columns(
         (pl.col("cr") / pl.col("cr").rolling_median(20, min_samples=5).shift(1).over(K + ["mi"])).alias("cr_rel"),
         (pl.col("iv_atm") - pl.col("rv")).alias("vrp"), (pl.col("mi") / 390).alias("tod"),
