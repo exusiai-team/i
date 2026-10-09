@@ -7,7 +7,8 @@
 判准（跑之前定）：向前滚动 3 折测试段拼接（样本外）的年化 / |最差一折回撤|，$25k 与 $1M 各算一次取平均，越高越好；
   同时要求同跌 12% 在场亏损不超过角色上限（35% / 50% / 65%）。保留段已被看过 3 次，只报不比。
 
-用法（ab_xasset 下）：先跑 logs/run_refine.sh 与 logs/run_refine2.sh（11 个变体；stop1.5 / stop3 / top2+stop2 是看过前 8 个之后加的邻域与组合核对），再 THETADATA_TIER=value python -B u_long_refine.py
+第二批 eff（结构按资金效率打分）4 个、第三批 grade（尾部上限按跌幅分级）3 个，都是看过上一批后、跑之前定的（定义见 u_long_select.py）。
+用法（ab_xasset 下）：先跑 logs/run_refine.sh、run_refine2.sh（11 个变体；stop1.5 / stop3 / top2+stop2 是看过前 8 个之后加的邻域与组合核对）、run_refine3.sh、run_refine4.sh，再 THETADATA_TIER=value python -B u_long_refine.py
 输出 long/u_long_refine_{blend,summary}.csv。
 """
 from __future__ import annotations
@@ -24,7 +25,8 @@ import common as C  # noqa: E402
 import u_long_select as M  # noqa: E402
 import unified as U  # noqa: E402
 
-VARIANTS = ("base", "wide", "top2", "stop1", "stop1.5", "stop2", "stop3", "top2+stop2", "trend", "ddbrake", "vix")
+VARIANTS = ("base", "wide", "top2", "stop1", "stop1.5", "stop2", "stop3", "top2+stop2", "trend", "ddbrake", "vix",
+            "eff", "wide+eff", "eff+stop2", "wide+eff+stop2", "grade", "eff+grade", "wide+eff+stop2+grade")
 PAIR = {"稳健": "C80G", "进取": "B4G", "放大": "B4XG"}
 CAPS = {"稳健": 0.35, "进取": 0.50, "放大": 0.65}
 

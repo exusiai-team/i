@@ -93,8 +93,13 @@ if sys.argv[1:2] == ["r3"]:
 #   top2 每个开仓位取邻域分数前 2 的结构一起进爬山；stop1 / stop2 持有 ≥ 2 天的仓位在到期前某个收盘亏损 ≥ 1 / 2 倍权利金就平仓；
 #   trend 开仓日 ^RUT（IWM、RUTW）/ ^GSPC（SPY）收盘低于 200 日均线时这条流不开；
 #   ddbrake 权益比历史高点低 10% 以上时新单按一半定仓；vix 新单按 clip(当天 VIX / 20, 0.5, 1.5) 定仓。
+#   eff（2026-10-09 第二批，修 wide 暴露的缺陷）：结构打分改成资金效率——单笔比例 1 时这条流一年的收益 A1 = ann × cap、
+#   回撤 M1 = mdd × cap（cap = 平均在场风险），在角色回撤预算 D 内能放的杠杆 k = min(1, D / |M1|)，分数 = A1 × k = min(A1, D × ratio)；
+#   每个角色按自己的 D 各选一套结构（原打分 ratio 与杠杆无关，比例上限 1 时极远价外的格子拿不到需要的杠杆）。
+#   grade（第三批，eff 把尾部预算在同跌 3% 时就用满）：尾部上限按情景跌幅分级，c × sqrt(max(IWM 跌幅, SPY 跌幅) / 12%)，
+#   同跌 3% / 4.7% / 8% / 12% 分别 ≤ 0.50 / 0.63 / 0.82 / 1.00 × c（第 3 轮自己的账本大致就是这个形状）。
 VARIANT = os.environ.get("U_VARIANT", "")
-TOPK, STOP, TREND, SIZE = 1, None, False, None
+TOPK, STOP, TREND, SIZE, EFF, GRADE = 1, None, False, None, False, False
 if VARIANT:
     assert SEL_CAP == 1_000_000, "U_VARIANT 只配 r3"
     TAG = f"_r3_{VARIANT}"
@@ -110,6 +115,10 @@ if VARIANT:
             TREND = True
         elif part in ("ddbrake", "vix"):
             SIZE = part
+        elif part == "eff":
+            EFF = True
+        elif part == "grade":
+            GRADE = True
         elif part != "base":
             raise SystemExit(f"未知 U_VARIANT {VARIANT}")
 
@@ -197,6 +206,8 @@ def tail_of(mode):
         return (), None
     c = float(mode.split("_")[1])
     sc = S.TAIL_SCEN_BY_TIER["B4X"]
+    if GRADE:
+        return sc, {wd: tuple(c * min(1.0, (max(a, b) / 0.12) ** 0.5) for a, b in sc) for wd in (0, 3, 4)}
     return sc, {wd: (c,) * len(sc) for wd in (0, 3, 4)}
 
 
@@ -222,13 +233,19 @@ def grid_job(a):
     tr = [x for x in unit_trades(n) if ta <= x.t0 <= tz]
     pnl, risk = daily_pnl(tr, cal)
     m = metrics(pnl, risk, cal, ta, tz)
-    return dict(stream=n, train_end=str(tz), n=len(tr), ann=m.get("ann", np.nan), mdd=m.get("mdd", np.nan),
+    return dict(stream=n, train_end=str(tz), n=len(tr), ann=m.get("ann", np.nan), mdd=m.get("mdd", np.nan), cap=m.get("cap", np.nan),
                 ratio=m.get("ratio", np.nan), win=float(np.mean([x.total > 0 for x in tr])) if tr else np.nan,
                 worst=float(min((x.total / x.risk for x in tr), default=np.nan)))
 
 
-def pick_struct(g: pl.DataFrame) -> dict:
-    """每个开仓位取 3×3 邻域平均分最高的合格格子（TOPK = 2 时取前 2）。返回 {开仓位: 流名或流名列表}。"""
+def _score(r, D):
+    if D is None:
+        return r["ratio"]
+    return min(r["ann"] * r["cap"], D * r["ratio"])       # 资金效率（EFF）：比例上限 1 内、回撤预算 D 下的年收益
+
+
+def pick_struct(g: pl.DataFrame, D=None) -> dict:
+    """每个开仓位取 3×3 邻域平均分最高的合格格子（TOPK = 2 时取前 2；D 给了就按资金效率打分）。返回 {开仓位: 流名或流名列表}。"""
     out = {}
     by = {r["stream"]: r for r in g.iter_rows(named=True)}
     for p, sym, *_ in SLOTS:
@@ -239,7 +256,7 @@ def pick_struct(g: pl.DataFrame) -> dict:
                 r = by[sname(p, d, w)]
                 if r["n"] < MIN_N or not (r["ann"] > 0):
                     continue
-                nb = [by[sname(p, ds[a], ws[b])]["ratio"] for a in range(max(0, i - 1), min(len(ds), i + 2))
+                nb = [_score(by[sname(p, ds[a], ws[b])], D) for a in range(max(0, i - 1), min(len(ds), i + 2))
                       for b in range(max(0, j - 1), min(len(ws), j + 2))]
                 nb = [x if np.isfinite(x) else 0.0 for x in nb]
                 s = float(np.mean(nb))
@@ -362,14 +379,15 @@ def main():
         # 第 1 步
         grid = pl.DataFrame(pool.map(grid_job, [(n, tr) for n in names for tr, _ in FOLDS.values()], chunksize=8))
         grid.write_csv(C.LONG / f"u_long_select{TAG}_grid.csv")
-        struct = {f: pick_struct(grid.filter(pl.col("train_end") == str(tr[1]))) for f, (tr, _) in FOLDS.items()}
+        struct = {f: ({r: pick_struct(grid.filter(pl.col("train_end") == str(tr[1])), D) for r, D in ROLES.items()} if EFF
+                      else pick_struct(grid.filter(pl.col("train_end") == str(tr[1])))) for f, (tr, _) in FOLDS.items()}
         print("结构", json.dumps(struct, indent=1))
         # 第 2 步
         order = {p: i for i, (p, *_) in enumerate(SLOTS)}
         jobs = []
         for f, st in struct.items():
-            nm = flat(st, order)
-            for D in ROLES.values():
+            for role, D in ROLES.items():
+                nm = flat(st[role] if EFF else st, order)
                 for m in ROLE_MODES[D]:
                     for lab in ("all05", "all10", "f1only"):
                         for s in SEEDS:
@@ -383,7 +401,7 @@ def main():
                 g = cl.filter((pl.col("fold") == f) & (pl.col("D") == D)).sort(
                     ["train_cagr", "mode", "start", "seed"], descending=[True, False, False, False])
                 b = g.row(0, named=True)
-                st_names = flat(struct[f], order)
+                st_names = flat(struct[f][role] if EFF else struct[f], order)
                 w = json.loads(b["w"])
                 pick[f"{f}|{role}"] = dict(fold=f, role=role, D=D, mode=b["mode"], w={n: w[n] for n in st_names if n in w},
                                            train_cagr=b["train_cagr"], train_dd=b["train_dd"])

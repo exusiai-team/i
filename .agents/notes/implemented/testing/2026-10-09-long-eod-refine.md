@@ -1,4 +1,4 @@
-# Agent Note: 在长 EOD 第 3 轮上逐项改进——只有收盘停损（2 倍权利金）在样本外变好，好处集中在 2022-10 → 2023-09
+# Agent Note: 在长 EOD 第 3 轮上逐项改进——收盘停损（2 倍权利金）三个角色都变好；资金效率打分只在配上分级尾部上限后对稳健有用
 
 Status: implemented
 
@@ -49,6 +49,36 @@ Status: implemented
 - stop2 下 SPY 周四→第 6 个交易日（Δ 0.20、宽 8%）在 F1 和终选都被选上；第 3 轮的 F1 只有 SPY 周五→下周五。
 - wide 的终选 7 个开仓位里 5 个落在扩出来的格子（Δ 0.05 / 0.07 或宽 16% / 20%），多数单笔比例顶到 1.0，训练段年化 16% / 20% / 22%（r3 24% / 37% / 50%）。
 
+### 第二批：结构按资金效率打分（看过第一批后定 4 个变体）
+
+wide 暴露的缺陷：结构分数 ratio = 年化 / |回撤| 与杠杆无关，但单笔比例上限是 1。`eff` 改成单笔比例 1 时一年的收益 A1 = ann × cap、回撤 M1 = mdd × cap（cap = 平均在场风险），
+杠杆 k = min(1, D / |M1|)，分数 = A1 × k = min(A1, D × ratio)，每个角色按自己的 D 各选一套结构（`pick_struct(g, D)`）。
+
+| 变体 | 稳健 | 进取 | 放大 | 同跌 3% 在场亏损（稳健 / 进取 / 放大） |
+|---|---|---|---|---|
+| r3 | 2.26 | 2.17 | 2.26 | −15% / −24% / −31% |
+| eff | 2.44 | 1.67 | 1.40 | −24% / −43% / −59% |
+| wide+eff | 2.56 | 2.78 | 0.63 | −28% / −46% / −58% |
+| eff+stop2 | 3.46 | 2.90 | 2.46 | −32% / −50% / −65% |
+| wide+eff+stop2 | 4.10 | 2.74 | 2.93 | −35% / −50% / −65% |
+
+- eff 挑中 IWM 周五→周二 Δ 0.20–0.25、宽 2%（A1 = 0.95 / 1.20）。这条流训练段到 2022-09 只有 2 笔、到 2023-09 只有 4 笔、到 2024-09 37 笔（IWM 周二到期 2024-04 挂牌，RUTW 周二 2023-11 前很少），压力段没有样本。
+- 尾部上限对 2%–12% 的情景是同一个 c，同跌 3% 就能把预算用满；回测里过门槛的周末跌 ≥ 3% 很少，所以回撤看不出来。与现行档在长 EOD 上出事的机制相同，否掉。
+
+### 第三批：尾部上限按跌幅分级（看过第二批后定 3 个变体）
+
+`grade`：情景上限 = c × min(1, sqrt(max(IWM 跌幅, SPY 跌幅) / 12%))，同跌 3% / 4.7% / 8% / 12% ≤ 0.50 / 0.63 / 0.82 / 1.00 × c。
+
+| 变体 | 稳健 | 进取 | 放大 |
+|---|---|---|---|
+| grade | 2.26 | 2.28 | 2.17 |
+| eff+grade | 2.32 | 1.41 | 1.47 |
+| wide+eff+stop2+grade | **2.90** | 2.05 | 2.31 |
+
+- 稳健 wide+eff+stop2+grade（$25k、slip 0.5）：滚动拼接 20.6% / 最差一折 −7.3%，F1 +18.8% / −7.3%；全段 29.7% / −8.1%，6 个条件中位 29.1% / −9.0%；保留段 47.3% / −3.5%；同跌 3% / 4.7% / 12% 最坏 −18% / −22% / −35%。
+  比例：IWM 周五→周一 Δ0.25 宽 20% 0.39、IWM 周一→周二 Δ0.25 宽 8% 0.43、SPY 周四→第 6 天 Δ0.20 宽 16% 0.77、IWM 周五→周二 Δ0.20 宽 2% 0.19。对第 3 轮每一项都更好。
+- 进取、放大加上分级后不如只加 stop2：资金效率打分在这两个角色上的好处来自多扛浅跌风险。
+
 ## Alternatives considered
 
 - **采用 stop2 替换第 3 轮** —— 滚动分数三个角色都高、1.5–3 倍是平台；但好处集中在一折，保留段与全段回撤都更差，盘中那条线在现行档上的盘中停损也没通过向前滚动。只列候选。
@@ -57,12 +87,13 @@ Status: implemented
 
 ## Consequences
 
-- README 结论速览与二.5 新增"在长 EOD 上继续改进"；第 3 轮仍是推荐的新三档，现行档与 `strategy.TIERS`、`plan.py` 不变。
+- README 结论速览与二.5 新增"在长 EOD 上继续改进"。候选（都不定案，等盘中验证）：稳健 = wide+eff+stop2+grade，进取 / 放大 = stop2；现行档与 `strategy.TIERS`、`plan.py` 不变。
+- 18 个变体里按滚动分数挑每个角色最好的，这个分数对被挑中的变体偏乐观；保留段对稳健候选仍然更好（47.3% / −3.5% 对 30.4% / −2.2%）。
 - 代码：`R3.portfolio` / `U.run` 加 `size(t, eq, peak)` 钩子（缺省倍数 1，`base` 变体与 r3 逐位相同）；`transfer.panel` 有 `panel_<SYM>_x.pkl` 时一并读入（格子不重叠）；`u_long_select` 的终选在训练段年化相同时按 模式 / 起点 / 种子 定序（之前 imap_unordered 的到达顺序会在完全等价的几组之间随机挑，评估结果不变）。
-- **重访信号**：结构打分改成资金效率口径后重跑 wide；盘中线若在新三档上检验收盘 / 盘中停损，再决定 stop2。
+- **重访信号**：盘中线若在候选上检验收盘 / 盘中停损，再决定 stop2；IWM 周五→周二流的样本到 2027 年后再看；拿到 2016 起的数据后整套重跑。
 
 ## Verification
 
-- `IB2/sellput/explore/ab_xasset` 下：`THETADATA_TIER=value python -B panel.py IWM SPY RUTW --extra`（`logs/panel_long_x.log`）、`logs/run_refine.sh`、`logs/run_refine2.sh`（11 个变体，`logs/u_long_select_r3_<变体>.log` 都 EXIT_CODE=0），再 `THETADATA_TIER=value python -B u_long_refine.py`（`logs/u_long_refine.log`）。
+- `IB2/sellput/explore/ab_xasset` 下：`THETADATA_TIER=value python -B panel.py IWM SPY RUTW --extra`（`logs/panel_long_x.log`）、`logs/run_refine.sh`、`run_refine2.sh`、`run_refine3.sh`、`run_refine4.sh`（18 个变体，`logs/u_long_select_r3_<变体>.log` 都 EXIT_CODE=0），再 `THETADATA_TIER=value python -B u_long_refine.py`（`logs/u_long_refine.log`）。
 - `base` 的评估表与 `u_long_select_r3_eval.csv` 逐行相同。
 - 各变体的账本最坏值都等于角色上限（blend 除外）。

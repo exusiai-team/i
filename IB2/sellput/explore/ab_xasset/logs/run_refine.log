@@ -11,3 +11,12 @@ stop1.5 done 01:25:24
 stop3 done 01:27:50
 top2+stop2 done 01:34:45
 ALL2_DONE
+eff done 01:40:36
+wide+eff done 01:43:12
+eff+stop2 done 01:44:59
+wide+eff+stop2 done 01:47:17
+ALL3_DONE
+grade done 01:52:52
+eff+grade done 01:55:46
+wide+eff+stop2+grade done 01:58:26
+ALL4_DONE
