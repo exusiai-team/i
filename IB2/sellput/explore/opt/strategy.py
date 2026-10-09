@@ -6,8 +6,11 @@
 持有 ≥ 2 个交易日的流：持有期内有 FOMC 决议日不开（g17）。
 单笔最大亏损 = rf × 当前权益；所有在场最大亏损合计 ≤ 100% 权益（按列出顺序抢额度）。
 
+现行档（2026-10-09 起，用户确认替换）：R1 稳健（默认）、R15 进取、R2 放大，13:30 开仓，见文件末尾 TIERS["R1"] 的注释。
+  R 系是 2020 起长 EOD 上重选、再用 IWM 1 分钟报价验证过的；下面 C80G / B4G / B4XG 等旧档保留给研究代码对照。
+
 唯一口径 U（2026-10-08 起，ab_xasset/unified.py：IWM 周二到期挂牌前用 RUTW 补位、完整 FOMC 日历、扣到期买回短腿成本；$25k、slip 0.5）：
-  C80G 稳健（默认）112.4% / −10.0%；B4G 进取（默认）214.8% / −18.1%；B4XG 放大（可选）268.1% / −20.8%；
+  C80G 稳健（旧默认）112.4% / −10.0%；B4G 进取（旧默认）214.8% / −18.1%；B4XG 放大 268.1% / −20.8%（2023-06 起的窗口；长 EOD 上回撤 −54% 到 −72%）；
   对照 B4 239.0% / −34.6%、B4X 300.2% / −39.3%、C 170.6% / −25.4%、C80 123.6% / −20.1%、A5 108.3% / −29.7%。
   下面各档的数字是旧口径（不含挂牌缺口、不扣到期成本）下的选参记录。
 
@@ -48,6 +51,7 @@ class Stream:
     delta: float          # 短腿 |Δ|
     width: float          # 长腿 = 短腿行权价 − width × F
     tp: float | None      # 止盈（赚到权利金的比例）；None = 持有到期
+    stop: float | None = None   # 收盘停损：开仓日之后、到期前的某次收盘（15:50 那一轮）平仓成本 ≥ (1 + stop) × 权利金就平；None = 不停损
 
     @property
     def ts_gate(self) -> bool:
@@ -77,6 +81,12 @@ STREAMS = {
     "spy_fri8": Stream("spy_fri8", "SPY", 4, 8, 0.40, 0.02, 0.3),
     "spy_thu6": Stream("spy_thu6", "SPY", 3, 6, 0.30, 0.02, 0.3),
     "spy_thu8": Stream("spy_thu8", "SPY", 3, 8, 0.30, 0.02, 0.3),
+    # R 系（2026-10-09，PR #15 改进轮的稳健候选：资金效率打分 + 扩网格 + 收盘 2 倍停损 + 分级尾部上限，盘中报价验证见 intraday/s8_cands.py）。
+    # 名字后缀与研究里的 L_<开仓位>_d<Δ>_w<宽> 对应（ab_xasset/u_long_select.py）；stop 只对持有 ≥ 2 天的流有意义。
+    "iwm_fri1_d25_w20": Stream("iwm_fri1_d25_w20", "IWM", 4, 1, 0.25, 0.20, None, 2.0),     # L_f1_d25_w20
+    "iwm_mon1_d25_w8": Stream("iwm_mon1_d25_w8", "IWM", 0, 1, 0.25, 0.08, None, 2.0),       # L_m1_d25_w8
+    "spy_thu6_d20_w16": Stream("spy_thu6_d20_w16", "SPY", 3, 6, 0.20, 0.16, 0.3, 2.0),      # L_st6_d20_w16（止盈 30%）
+    "iwm_fri2_d20_w2": Stream("iwm_fri2_d20_w2", "IWM", 4, 2, 0.20, 0.02, None, 2.0),       # L_f2_d20_w2
 }
 
 # 权重：f15–f17 在 P0+DEV 上选出的原始比例 × 档位倍数（g17：加了 FOMC 规则后回撤变小，按 IS 回撤不超过原档选倍数）
@@ -155,6 +165,23 @@ TIERS["C80G"] = {n: rf * (0.25 if n in ("iwm_mon1", "iwm_mon1_w4") else 1.0) for
 TIERS["B4XG"] = {n: rf * (0.25 if n in ("iwm_mon1", "iwm_mon1_w4") else 1.0) for n, rf in TIERS["B4X"].items()}
 TAIL_SCEN_BY_TIER["B4XG"] = TAIL_SCEN_BY_TIER["B4X"]
 TAIL_CAP["B4XG"] = TAIL_CAP["B4X"]
+# R 系三档（2026-10-09 起的现行档，用户确认替换 C80G / B4G / B4XG）：同一组流与比例，R15 / R2 = R1 × 1.5 / 2（单笔 ≤ 1），
+# 额度顺序 = 下面列出的顺序。尾部情景 = B4X 的 16 个；上限按跌幅分级：c × min(1, sqrt(max(IWM 跌幅, SPY 跌幅) / 12%))，
+# 稳健 c = 0.35、进取 0.50、放大 0.65（同跌 3% 只准用一半），周一、周四、周五开仓时都查。
+# 实盘 13:30 开仓（plan.py）；唯一口径 U 在分钟报价执行（13:30、门槛按开仓时已知值）下，2021-10-18 → 2026-09-23、$25k、slip 0.5：
+#   R1 37.8% / −7.6%、R15 58.7% / −11.1%、R2 78.2% / −15.2%；保留段 2025-09-25 → 2026-09-23：57.2% / −5.8%、94.7% / −8.3%、127.1% / −12.2%。
+#   EOD 全段 2020-12 → 2026-09：29.7% / −8.1%、46.4% / −11.5%、59.7% / −15.6%（ab_xasset/long/u_long_select_r3_{wide+eff+stop2+grade,lev}.json）。
+_R1 = {"iwm_fri1_d25_w20": 0.39, "iwm_mon1_d25_w8": 0.43, "spy_thu6_d20_w16": 0.77, "iwm_fri2_d20_w2": 0.19}
+TIERS["R1"] = dict(_R1)
+TIERS["R15"] = {n: round(min(1.0, rf * 1.5), 4) for n, rf in _R1.items()}
+TIERS["R2"] = {n: round(min(1.0, rf * 2.0), 4) for n, rf in _R1.items()}
+for _t, _c in (("R1", 0.35), ("R15", 0.50), ("R2", 0.65)):
+    TAIL_SCEN_BY_TIER[_t] = TAIL_SCEN_BY_TIER["B4X"]
+    TAIL_CAP[_t] = {wd: tuple(_c * min(1.0, (max(a, b) / 0.12) ** 0.5) for a, b in TAIL_SCEN_BY_TIER[_t]) for wd in (0, 3, 4)}
+DEFAULT_TIER = "R1"
+# 开仓时刻（美东，plan.py 的 mode）：IWM 流 13:30（分钟报价验证过，intraday/s6_midday.py、s8_cands.py）；
+# SPY 流仍 15:50，SPY 分钟报价还没下载，13:30 对 SPY 没验证过。SPY 数据到齐、验证后再改。
+ENTRY_TIME = {"IWM": "13:30", "SPY": "15:50"}
 TAIL_SCEN_BY_TIER["A5"] = TAIL_SCEN_BY_TIER["B4L"]
 TAIL_CAP["A5"] = {
     0: (0.0537, 0.1356, 0.2185, 0.3056, 0.387, 0.4431, 0.4979, 0.5551, 0.6089, 0.6627, 0.7164, 0.7702, 0.824, 0.8777,

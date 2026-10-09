@@ -1,13 +1,21 @@
-"""每日下单计划（可反复执行）：美东 15:45–15:55 跑一次，按 strategy.TIERS 输出今天要开的价差、止盈挂单、到期日要平的仓。
+"""每日下单计划（可反复执行），按 strategy.TIERS 输出今天要开的价差、止盈挂单、到期日要平的仓与停损要平的仓。
+
+一天跑两次（2026-10-09 起，现行档 R1 / R15 / R2，见 strategy.py）：
+  美东 13:30  mode="open"：开 IWM 流的新仓（strategy.ENTRY_TIME；盘中报价研究 intraday/s6_midday.py、s8_cands.py：13:30 开仓同 Δ 多收 5%–11% 权利金，
+              每 1 美元风险多赚约 0.3%–0.5%，保留段成立）。开仓门槛（VIX ≤ 30、周五流 VIX / VIX3M < 1）用"此刻实时值或前一交易日收盘值
+              任一通过"（与回测的 union 门槛同义：回测里是开仓日收盘或前一日收盘任一通过，13:30 时收盘未知，用实时值代替）。
+  美东 15:50–15:55  mode="close"：到期日处理、收盘停损（带 stop 的流：开仓日之后、到期前，平仓成本 ≥ (1 + stop) × 权利金就平），
+              以及 SPY 流的新仓（SPY 分钟报价还没有，13:30 没验证过，仍按收盘前开）。
 
 选腿与回测完全相同（delta 反解自真实盘口、长腿 = 短腿 − 宽度×F、限价 = 中间价 − 0.5×半价差）。
 交易日历：用 SPY 挂牌的每日到期日当“未来交易日”（SPY 每个交易日都有到期）。
 到期日（IBKR 规则，strategy.EXPIRY_BAND）：15:50–15:55 再跑一次。长腿 < 现价 < 短腿 × (1 + 0.25%) 的价差只买回短腿，
 长腿任其作废；两腿都价外任其作废；两腿都价内（现价 ≤ 长腿）任其行权对冲，IBKR 行权 / 被行权不收佣金，不用平。
 
-演练：python plan.py --tier A --equity 25000 --replay 2026-09-25   （用 ThetaData EOD 缓存当天收盘盘口）
+演练：python plan.py --tier R1 --equity 25000 --replay 2026-09-25   （用 ThetaData EOD 缓存当天收盘盘口，mode="all" 两步一起）
 实盘：把券商实时盘口整理成 {sym: DataFrame(expiration, right[C/P], strike, bid, ask)} 传给 plan()，
-      连同当时的 VIX 与 VIX3M（周五流的期限结构门槛要用）。多天流另查 strategy.fomc_days()（持有期内有 FOMC 决议日不开）。
+      连同当时的 VIX 与 VIX3M、前一交易日收盘的 VIX 与 VIX3M（门槛要用）。多天流另查 strategy.fomc_days()（持有期内有 FOMC 决议日不开）。
+      持仓要带 "opened"（开仓日），收盘停损只在开仓日之后才查。
 """
 from __future__ import annotations
 
@@ -19,8 +27,8 @@ import numpy as np
 import polars as pl
 
 from chain import enrich
-from strategy import (EXPIRY_BAND, MAX_UTIL, STREAMS, TAIL_CAP, TIERS, TS_MAX, VIX_MAX, fomc_days, fomc_ok, normal_gap,
-                      tail_scen, ts_ok)
+from strategy import (DEFAULT_TIER, ENTRY_TIME, EXPIRY_BAND, MAX_UTIL, STREAMS, TAIL_CAP, TIERS, TS_MAX, VIX_MAX, fomc_days, fomc_ok,
+                      normal_gap, tail_scen, ts_ok)
 from tail import cap_units, shocked, unit_payoff
 
 SLIP = 0.5
@@ -42,17 +50,53 @@ def _pick(q: pl.DataFrame, E: date, delta: float, width: float):
     return s, l
 
 
+def _gate(s, vix, vix3m) -> bool:
+    return vix is not None and vix == vix and vix <= VIX_MAX and ts_ok(s, vix, vix3m)
+
+
+def _close_debit(q: pl.DataFrame, E: date, short: float, long: float) -> float | None:
+    """按回测同一记账（mid + SLIP × 半价差）买回整个价差的每股成本；缺报价时 None。"""
+    puts = q.filter((pl.col("expiration") == E) & (pl.col("right") == "P"))
+    a = puts.filter(pl.col("strike") == short)
+    b = puts.filter(pl.col("strike") == long)
+    if a.is_empty() or b.is_empty():
+        return None
+    sa, sb = a.row(0, named=True), b.row(0, named=True)
+    if not (sa["ask"] > 0 and sb["ask"] > 0):
+        return None
+    mid = (sa["bid"] + sa["ask"]) / 2 - (sb["bid"] + sb["ask"]) / 2
+    return mid + SLIP * ((sa["ask"] - sa["bid"]) + (sb["ask"] - sb["bid"])) / 2
+
+
 def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_positions: list[dict] | None = None,
-         vix3m: float | None = None, spots: dict | None = None) -> dict:
-    """open_positions: [{"stream", "sym", "expiration", "short", "long", "qty", "credit", "max_loss"}]（credit/max_loss 为每张美元）。
-    vix3m：当时的 VIX3M；周五流在 VIX / VIX3M ≥ TS_MAX 或缺 VIX3M 时不开。
-    spots：{"IWM": 价, "SPY": 价}，尾部预算的情景基准（实盘传实时标的价；回测用收盘价）；缺省用期权链隐含远期中位数。"""
+         vix3m: float | None = None, spots: dict | None = None, vix_prev: float | None = None, vix3m_prev: float | None = None,
+         mode: str = "all") -> dict:
+    """open_positions: [{"stream", "sym", "expiration", "short", "long", "qty", "credit", "max_loss", "opened"}]（credit/max_loss 为每张美元）。
+    vix / vix3m：此刻的 VIX / VIX3M；vix_prev / vix3m_prev：前一交易日收盘值。某条流此刻或前一日收盘任一通过门槛（VIX ≤ 30，
+    周五流另要 VIX / VIX3M < TS_MAX，缺 VIX3M 按不通过）就开。
+    spots：{"IWM": 价, "SPY": 价}，尾部预算的情景基准（实盘传实时标的价；回测用收盘价）；缺省用期权链隐含远期中位数。
+    mode："open"（13:30：开 ENTRY_TIME 为 13:30 的流 + 止盈挂单）、"close"（15:50–15:55：到期日处理 + 收盘停损 + 开 ENTRY_TIME
+    为 15:50 的流）、"all"（演练，两步一起）。"""
+    assert mode in ("open", "close", "all"), mode
     open_positions = open_positions or []
-    out = {"open": [], "skip": [], "take_profit": [], "close_before_expiry": [], "settle_at_expiry": []}
-    for p in open_positions:                         # 止盈挂单（GTC）与到期日处理
+    out = {"open": [], "skip": [], "take_profit": [], "stop_close": [], "close_before_expiry": [], "settle_at_expiry": []}
+    for p in open_positions:                         # 止盈挂单（GTC）、收盘停损与到期日处理
         s = STREAMS[p["stream"]]
-        if s.tp is not None:
+        if s.tp is not None and mode != "close":
             out["take_profit"].append({**p, "limit_debit_per_share": round(p["credit"] / 100 * (1 - s.tp), 2)})
+        if mode == "open":
+            continue
+        if s.stop is not None and p["expiration"] > today:
+            if "opened" not in p:
+                out["skip"].append(f"{p['stream']} {p['expiration']}: 持仓缺 opened（开仓日），查不了收盘停损")
+            elif p["opened"] < today and (q := chains.get(p["sym"])) is not None:
+                debit = _close_debit(q, p["expiration"], p["short"], p["long"])
+                limit = (1 + s.stop) * p["credit"] / 100
+                if debit is None:
+                    out["skip"].append(f"{p['stream']} {p['expiration']}: 缺报价，查不了收盘停损")
+                elif debit >= limit:
+                    out["stop_close"].append({**p, "close_debit_per_share": round(debit, 2), "stop_at": round(limit, 2),
+                                              "reason": f"收盘停损：买回成本 ≥ (1 + {s.stop:g}) × 权利金，整组平掉"})
         if p["expiration"] == today:
             q = chains.get(p["sym"])
             spot = float(enrich(q.with_columns(pl.lit(today).alias("date")))["F"].drop_nulls().median()) if q is not None else float("nan")
@@ -61,8 +105,12 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
             elif not spot >= p["short"] * (1 + EXPIRY_BAND):
                 out["close_before_expiry"].append({**p, "spot": spot, "action": "buy_short",
                                                    "reason": f"现价夹在两行权价之间或离短腿 <{EXPIRY_BAND:.2%}：收盘前只买回短腿，长腿任其作废"})
-    if not vix <= VIX_MAX:
-        out["skip"].append(f"VIX {vix:.1f} > {VIX_MAX}：今天不开新仓")
+    when = {"open": ("13:30",), "close": ("15:50",), "all": ("13:30", "15:50")}[mode]
+    todays = [n for n in TIERS[tier] if STREAMS[n].weekday == today.weekday() and ENTRY_TIME[STREAMS[n].sym] in when]
+    if not todays:
+        return out
+    if not any(_gate(STREAMS[n], vix, vix3m) or _gate(STREAMS[n], vix_prev, vix3m_prev) for n in todays):
+        out["skip"].append(f"VIX 此刻 {vix:.1f}、前一日收盘 {vix_prev if vix_prev is not None else '缺'}：今天的流门槛都不过，不开新仓")
         return out
     spy = chains.get("SPY")
     if spy is None:
@@ -84,11 +132,13 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
         book = [sum(p["qty"] * unit_payoff([(p["short"], -1), (p["long"], 1)], x[p["sym"]]) for p in live) for x in shock]
     for name, rf in TIERS[tier].items():
         s = STREAMS[name]
-        if today.weekday() != s.weekday:
+        if name not in todays:
             continue
-        if not ts_ok(s, vix, vix3m):
+        if not (_gate(s, vix, vix3m) or _gate(s, vix_prev, vix3m_prev)):
             ts = f"{vix / vix3m:.3f}" if vix3m else "缺 VIX3M"
-            out["skip"].append(f"{name}: VIX/VIX3M = {ts} ≥ {TS_MAX}（期限结构倒挂），周五流不开")
+            tp_ = f"{vix_prev / vix3m_prev:.3f}" if vix_prev and vix3m_prev else "缺"
+            out["skip"].append(f"{name}: 此刻 VIX {vix:.1f}、VIX/VIX3M {ts}，前一日收盘 VIX {vix_prev}、{tp_}：门槛都不过"
+                               f"（VIX ≤ {VIX_MAX}{'，周五流 VIX/VIX3M < ' + str(TS_MAX) if s.ts_gate else ''}）")
             continue
         if len(trading_days) < s.h:
             out["skip"].append(f"{name}: 交易日历不足")
@@ -140,7 +190,9 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
                             "short": sh["strike"], "long": lg["strike"], "short_delta": round(float(sh["delta"]), 3), "qty": qty,
                             "limit_credit_per_share": round(limit, 2), "mid": round(mid, 2), "max_loss_total": round(qty * ml),
                             "take_profit_debit_per_share": None if s.tp is None else round(limit * (1 - s.tp), 2),
-                            "exit": f"持有到期（到期日现价在两行权价之间或离短腿 <{EXPIRY_BAND:.2%} 则收盘前买回短腿）" if s.tp is None else f"止盈 {s.tp:.0%}，否则持有到期"})
+                            "exit": (f"持有到期（到期日现价在两行权价之间或离短腿 <{EXPIRY_BAND:.2%} 则收盘前买回短腿）" if s.tp is None
+                                     else f"止盈 {s.tp:.0%}，否则持有到期")
+                                    + ("" if s.stop is None or s.h < 2 else f"；开仓日之后的 15:50 买回成本 ≥ {1 + s.stop:g} × 权利金就平")})
     return out
 
 
@@ -148,16 +200,19 @@ def replay(tier: str, day: date, equity: float) -> dict:
     from data import load, yf_daily
     syms = {STREAMS[n].sym for n in TIERS[tier]} | {"SPY"}
     chains = {s: load(s, 50, start=day, end=day).drop("date") for s in syms}
-    vix = yf_daily("^VIX").filter(pl.col("date") == day)["close"]
-    v3 = yf_daily("^VIX3M").filter(pl.col("date") == day)["close"]
+
+    def last(t, before: bool):
+        d = yf_daily(t).sort("date")
+        c = (d.filter(pl.col("date") < day).tail(1) if before else d.filter(pl.col("date") == day))["close"]
+        return float(c[0]) if len(c) and c[0] is not None else None
+    vix, v3, pv, pv3 = last("^VIX", False), last("^VIX3M", False), last("^VIX", True), last("^VIX3M", True)
     spots = {s: float(c[0]) for s in ("IWM", "SPY") if len(c := yf_daily(s).filter(pl.col("date") == day)["close"])}
-    return plan(tier, day, chains, float(vix[0]) if len(vix) else float("nan"), equity,
-                vix3m=float(v3[0]) if len(v3) else None, spots=spots)
+    return plan(tier, day, chains, vix if vix is not None else float("nan"), equity, vix3m=v3, spots=spots, vix_prev=pv, vix3m_prev=pv3)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tier", default="A", choices=list(TIERS))
+    ap.add_argument("--tier", default=DEFAULT_TIER, choices=list(TIERS))
     ap.add_argument("--equity", type=float, default=25_000)
     ap.add_argument("--replay", type=date.fromisoformat, required=True)
     a = ap.parse_args()

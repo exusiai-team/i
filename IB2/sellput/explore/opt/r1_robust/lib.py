@@ -50,7 +50,7 @@ class Gates:
 
 def stream_def(name: str):
     s = S.STREAMS[name]
-    return dict(sym=s.sym, wd=s.weekday, H=s.h, delta=s.delta, width=s.width, tp=s.tp)
+    return dict(sym=s.sym, wd=s.weekday, H=s.h, delta=s.delta, width=s.width, tp=s.tp, stop=s.stop)
 
 
 @lru_cache(maxsize=None)
@@ -73,13 +73,43 @@ def _trades(sym, wd, H, delta, width, tp, slip, gates: Gates) -> tuple:
     return tuple(out)
 
 
+@lru_cache(maxsize=None)
+def _trades_stop(sym, wd, H, delta, width, tp, slip, gates: Gates, stop: float) -> tuple:
+    """_trades 加收盘停损（strategy.Stream.stop）：到期前某个收盘亏损 ≥ stop × 权利金就平，止盈照旧。"""
+    sig = _sig()
+    fomc = FOMC_PATCHED if gates.basis == "patched" else FOMC_README
+    rule = lambda st: (tp is not None and st["gain"] >= tp) or st["gain"] <= -stop  # noqa: E731
+    out = []
+    for t0, p in sorted(g_lib.panel(sym).get((wd, H, delta, width), {}).items()):
+        s = sig.get(t0)
+        if s is None or (s["vix"] or 99) > gates.vix_max:
+            continue
+        if wd == 4 and gates.ts_max is not None and not (s["ts"] is not None and s["ts"] < gates.ts_max):
+            continue
+        if gates.fomc and H >= 2 and any(t0 < d <= p["E"] for d in fomc):
+            continue
+        x = g_lib.to_trade(p, rule, slip)
+        if x is not None:
+            out.append(x)
+    return tuple(out)
+
+
+def trades_of(d: dict, slip, gates: Gates, sym: str | None = None) -> tuple:
+    """一条流（stream_def 字典）的成交；sym 覆盖标的（RUTW 补位）。流带 stop 时走 _trades_stop，
+    除非 u_long_select 的 U_VARIANT 停损补丁（_stop）已经把 _trades 换成对所有流都停损的版本。"""
+    args = (sym or d["sym"], d["wd"], d["H"], d["delta"], d["width"], d["tp"], slip, gates)
+    if d.get("stop") and globals().get("_stop") is None:
+        return _trades_stop(*args, d["stop"])
+    return _trades(*args)
+
+
 def trades(defs: dict, weights: dict, slip=0.5, gates: Gates = Gates()) -> tuple[list, dict]:
     """defs[name] = stream_def 字典；weights 的顺序 = 抢额度顺序。返回 (交易列表, {stream: sym})。"""
     out, sym = [], {}
     for name, w in weights.items():
         d = defs[name]
         sym[name] = d["sym"]
-        for x in _trades(d["sym"], d["wd"], d["H"], d["delta"], d["width"], d["tp"], slip, gates):
+        for x in trades_of(d, slip, gates):
             out.append(replace(x, info={"w": w / 0.1, "stream": name}))
     return out, sym
 
