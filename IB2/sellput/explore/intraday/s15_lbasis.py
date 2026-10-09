@@ -5,6 +5,8 @@ SPY 周四流 spy_thu6_d20_w16 在有分钟报价的日子（2022-01 起）按 1
 spy = eod 一列是核对：应逐位等于 ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_i1330_eval.csv 的 FULL 行。
 单进程顺序跑（补丁挂在模块上，不进 spawn 子进程）。
 用法（先 s12_resel.py build、s9_spy.py paths）：THETADATA_TIER=value python -B s15_lbasis.py → out/s15_lbasis.csv、out/s15_tail.csv
+完整 L（2026-10-09，S16）：U_EXEC=L 时 SPY 三个开仓位的全部流都按 15:50 盘中成交（l_spy1550.patch，SPY 分钟数据 2020-01 起），
+不再另包 s9 的周四流换单；只跑一种执行，输出 out/s15_lbasis_L.csv、out/s15_tail_L.csv（先 l_spy1550.py build）。榜单按这一版。
 """
 import os
 import runpy
@@ -24,7 +26,8 @@ import polars as pl  # noqa: E402
 import iq  # noqa: E402
 import s9_spy as S9  # noqa: E402
 
-TIERS = ("R1", "R15", "R2", "I1", "I15", "I2", "C80G", "B4G", "B4XG", "PlanC")
+FULL_L = os.environ["U_EXEC"] == "L"
+TIERS = ("R1", "R15", "R2", "I1", "I15", "I2", "C80G", "B4G", "B4XG", "PlanC") + (("L1", "L15", "L2", "E1") if FULL_L else ())
 MI = iq.mi_of("15:50")
 R3, U = LS["R3"], LS["U"]
 _orig = R3.build
@@ -52,8 +55,9 @@ _SPY0 = dict(U.spot()["SPY"])
 if __name__ == "__main__":
     full = (LS["S0"], LS["HOLD"][1])
     rows, tails = [], []
-    for spy in ("eod", "15:50|close"):
-        spy_on(spy != "eod")
+    for spy in (("L",) if FULL_L else ("eod", "15:50|close")):
+        if not FULL_L:
+            spy_on(spy != "eod")
         for t in TIERS:
             r = LS["eval_job"]((t, "FULL", t, full, 0.5, 25_000))
             rows.append(dict(spy=spy, **r, calmar=r["cagr"] / -r["dd"]))
@@ -61,7 +65,8 @@ if __name__ == "__main__":
                 tails += [dict(spy=spy, **x) for x in LS["tail_job"]((t, t, 0.5, 25_000))]
             print(spy, t, f"{r['cagr'] * 100:.1f}% / {r['dd'] * 100:.1f}%  Calmar {r['cagr'] / -r['dd']:.2f}  {r['n']} 笔", flush=True)
     df = pl.DataFrame(rows)
-    df.write_csv(iq.HERE / "out" / "s15_lbasis.csv")
-    pl.DataFrame(tails).write_csv(iq.HERE / "out" / "s15_tail.csv")
+    sfx = "_L" if FULL_L else ""
+    df.write_csv(iq.HERE / "out" / f"s15_lbasis{sfx}.csv")
+    pl.DataFrame(tails).write_csv(iq.HERE / "out" / f"s15_tail{sfx}.csv")
     pl.Config.set_tbl_rows(50); pl.Config.set_tbl_cols(-1); pl.Config.set_tbl_width_chars(250)
     print(df.select("spy", "label", "n", "cagr", "dd", "calmar", "sharpe", "worst_day", "worst_m").sort("spy", "calmar", descending=[False, True]))

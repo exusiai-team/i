@@ -125,9 +125,11 @@ if VARIANT:
 
 # 执行（S12，2026-10-09）：U_EXEC=i1330 时 IWM 流换成开仓日 13:30 的盘中成交（intraday/s12_resel.py，门槛 union），输出另加 _i1330 后缀；
 # 评估另报现行 R1 / R15 / R2（同一执行）。
+# U_EXEC=L（2026-10-09）：唯一口径 L 的完整执行——IWM 流 13:30 之外，SPY 三个开仓位的全部格子也换成 15:50 盘中成交
+# （intraday/l_spy1550.py，2020-01 起；止盈流收盘止盈 30% + 收盘 2 倍停损），输出加 _L 后缀；评估另报现行 R / I 系（同一执行）。
 EXEC = os.environ.get("U_EXEC", "")
 if EXEC:
-    assert EXEC == "i1330" and VARIANT, "U_EXEC 只配 U_VARIANT"
+    assert EXEC in ("i1330", "L") and VARIANT, "U_EXEC 只配 U_VARIANT"
     TAG += f"_{EXEC}"
 
 
@@ -182,8 +184,12 @@ def _patch_stop():
 _patch_stop()
 if EXEC and __name__ in ("__main__", "__mp_main__"):     # 只在主脚本（含 spawn 子进程）里包；intraday/isim 导入本模块时不包，免得循环导入
     sys.path.insert(0, str(C.OPT.parent / "intraday"))
-    import s12_resel  # noqa: E402
-    s12_resel.patch(R3, U)
+    if EXEC == "L":
+        import l_spy1550  # noqa: E402
+        l_spy1550.patch(R3, U)
+    else:
+        import s12_resel  # noqa: E402
+        s12_resel.patch(R3, U)
 _ABOVE: dict = {}
 
 
@@ -420,7 +426,7 @@ def main():
         (C.LONG / f"u_long_select{TAG}.json").write_text(json.dumps(dict(struct=struct, pick=pick), indent=1, ensure_ascii=False),
                                                    encoding="utf-8")
         # 评估：每折测试段（新档 vs 现行档 / 计划 C），终选在保留段、全段与 6 个条件
-        refs = ("C80G", "B4G", "B4XG", "PlanC") + (("R1", "R15", "R2") if EXEC else ())
+        refs = ("C80G", "B4G", "B4XG", "PlanC") + (("R1", "R15", "R2") if EXEC else ()) + (("I1", "I15", "I2") if EXEC == "L" else ())
         ev_jobs = []
         for f, (_, te) in FOLDS.items():
             for role in ROLES:
