@@ -26,6 +26,7 @@ HF bucket `silverwolf-x/i` 的 `extra/`）；SPY 1 分钟 NBBO 只有 2025-01 �
 | `gex.py SPY IWM` | 开盘前已知的持仓量特征（做市商净 gamma、零 gamma 翻转点、put / call 持仓比）→ `out/gex_<SYM>.parquet`（要 `opt/_enriched_value/<SYM>_dte50.parquet`） |
 | `s10_gex.py quint` / `wf` | 持仓量特征对 R1 的 4 条流（EOD，2020-12 起）分组收益、向前滚动跳过规则 → `out/s10_{quint,wf}.csv`（`tiers` 把选中的规则放进 U 回测，没有规则通过所以没跑） |
 | `s11_r1sig.py` | R1 的 3 条 IWM 流、基准 13:30：S7 政策 + 盘中期限结构 `ts_iv` + 持仓量跳过，向前滚动与按周重抽 → `out/s11_{policy,pick,boot}.csv` |
+| `s13_exit.py paths\|run` | R1 的 3 条 IWM 流 13:30 开仓路径 → `out/paths_r1_1330_IWM.pkl`；全部平仓规则 + 收盘止盈对现行收盘 2 倍停损，向前滚动 → `out/s13_{stream,pick,summary}.csv` |
 | `s12_resel.py build` | IWM 网格（4 个开仓位 × 36 格）13:30 成交表 → `out/i1330_IWM.pkl`；`U_VARIANT=wide+eff+stop2+grade U_EXEC=i1330 python -B ../ab_xasset/u_long_select.py r3` 在 13:30 执行下重跑选档 → `ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_i1330_*` |
 
 `cache/`、`out/*.pkl`、`out/*.parquet` 可重建、不入库；`out/*.csv` 入库。多进程脚本用 spawn。
