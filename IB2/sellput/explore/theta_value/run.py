@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import polars as pl
@@ -69,6 +70,22 @@ def on_remote(row) -> dict[str, int] | None:
             return None
         found.update(hits)
     return found
+
+
+ATTEMPTS, PAUSE = 3, 120
+
+
+def download(row) -> bool:
+    """跑一批；有失败块就重新登录再跑，已下的块和日分片直接续用。
+    同一账户在别处登录会让本会话失效（Invalid session ID），thetadl 随即停止队列，不重新登录就再也请求不成功。"""
+    for attempt in range(1, ATTEMPTS + 1):
+        if T.main(M.argv(row)) == 0:
+            return True
+        if attempt < ATTEMPTS:
+            print(f'RETRY {row["batch"]}：第 {attempt} 次有失败块，{PAUSE}s 后重新登录再跑', flush=True)
+            time.sleep(PAUSE)
+            T._CLIENT = None
+    return False
 
 
 def hf(args: list[str]) -> str:
@@ -151,7 +168,7 @@ def main(argv=None):
             continue
         print(f'== {row["batch"]} {row["start"]}..{row["end"]}，磁盘剩余 {shutil.disk_usage(IB2).free / 1e9:.1f} GB',
               flush=True)
-        if not done.get('freed') and T.main(M.argv(row)) != 0:
+        if not done.get('freed') and not download(row):
             print(f'FAIL {row["batch"]}：有失败块，本批不同步、不释放；重跑本脚本续传', flush=True)
             continue
         if not a.sync:

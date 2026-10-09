@@ -13,6 +13,7 @@ Value 订阅期要下的数据按上沿估算约 42 GB（zstd level 19）（[man
 - **执行**：`run.py` 按清单顺序对每批调用一次 `thetadl.main`，下载、续传、缓存判断全部沿用 `download/thetadl.py`，不另写下载代码。盘中任务从近往远排。
 - **同步**：`--sync` 时每批下完，在后台线程里（与下一批下载重叠，同时最多一个）先列远端核对，已一致就跳过，否则在 IB2 目录执行 `uvx hf sync ./data hf://buckets/silverwolf-x/i`。`hf sync` 默认 `--no-delete`，不会因为本地已释放而删掉远端；随后 `hf buckets list -R --json` 逐个核对本批文件（含 `.nodata`、`.gaps.json`）的大小。
 - **压缩**：文件按 zstd level 19 落盘（见[原始存储](../architecture/2026-09-30-thetadata-raw-storage-read-views.md)）；改用之前已下载的文件由同目录的 `recompress.py` 改写，下载进程停着时运行。
+- **重试**：一批有失败块时重新登录再跑，最多 3 次、间隔 120 秒。2026-10-08、10-09 两次出现 `Invalid session ID`（同一账户在别处登录会让本会话失效），thetadl 随即停止队列，旧会话之后的请求全部失败，不重新登录整批都会白跑。
 - **释放**：`--free` 只在核对通过后删除本批的盘中文件（分钟报价）；EOD 与持仓量体积小，始终留在本地供研究读取。已同步、已释放的批次记在本目录的 `state.json`，重跑时跳过。
 
 与 [IB2/TODO.md](../../../../IB2/TODO.md) 三的差别。用户 2026-10-08 要求 TODO 里要下的全部都要下，清单因此补回了 SOXL put-eod 和五个时点的 at-time；剩下的差别都只是多下，或者没有权限：
