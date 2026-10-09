@@ -40,6 +40,32 @@ def spot():
     return R3._SPOT
 
 
+_RV: dict | None = None
+
+
+def rv_prev() -> dict:
+    """{t: strategy.rv20(IWM、SPY 到 t 前一交易日为止的收盘)}：V 系（strategy.VOL_SIZE）的定仓输入，不用当天收盘。"""
+    global _RV
+    if _RV is None:
+        S = TR._lib().S
+        per = {}
+        for sym in ("IWM", "SPY"):
+            d = C.yf_daily(sym).sort("date")
+            ds, c = d["date"].to_list(), d["close"].to_list()
+            per[sym] = {ds[i]: c[i - 21:i] for i in range(21, len(ds))}
+        _RV = {t: S.rv20({s: per[s][t] for s in per}) for t in per["IWM"] if t in per["SPY"]}
+    return _RV
+
+
+def vol_size(tier: str):
+    """V 系的 size 钩子（当天新单倍数 = strategy.vol_mult），其余档 None。"""
+    S = TR._lib().S
+    if tier not in getattr(S, "VOL_SIZE", {}):
+        return None
+    rv = rv_prev()
+    return lambda t, eq, peak: S.vol_mult(tier, rv[t]) if t in rv else 1.0
+
+
 def run(weights: dict, scen, caps, slip=0.5, capital=25_000, trade_filter=None, expiry=True, gates: dict | None = None,
         cal=None, cash=None, size=None):
     """U 口径的一条权益曲线。trade_filter(trade) → bool 可在定仓前剔除个别开仓（开仓门槛研究用）；
@@ -59,7 +85,7 @@ def run(weights: dict, scen, caps, slip=0.5, capital=25_000, trade_filter=None, 
 
 def run_tier(tier: str, slip=0.5, capital=25_000, **kw):
     S = TR._lib().S
-    return run(dict(S.TIERS[tier]), S.tail_scen(tier), S.TAIL_CAP.get(tier), slip, capital, **kw)
+    return run(dict(S.TIERS[tier]), S.tail_scen(tier), S.TAIL_CAP.get(tier), slip, capital, **{"size": vol_size(tier), **kw})
 
 
 def one(args):
