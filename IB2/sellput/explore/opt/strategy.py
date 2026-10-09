@@ -8,6 +8,7 @@
 
 现行档（2026-10-09 起，用户确认替换）：R1 稳健（默认）、R15 进取、R2 放大，13:30 开仓，见文件末尾 TIERS["R1"] 的注释。
   R 系是 2020 起长 EOD 上重选、再用 IWM 1 分钟报价验证过的；下面 C80G / B4G / B4XG 等旧档保留给研究代码对照。
+候选对照：I1 / I15 / I2（同一选法改在 13:30 盘中成交上重选，收益更高、回撤更深，不是默认档），见 TIERS["I1"] 的注释。
 
 唯一口径 U（2026-10-08 起，ab_xasset/unified.py：IWM 周二到期挂牌前用 RUTW 补位、完整 FOMC 日历、扣到期买回短腿成本；$25k、slip 0.5）：
   C80G 稳健（旧默认）112.4% / −10.0%；B4G 进取（旧默认）214.8% / −18.1%；B4XG 放大 268.1% / −20.8%（2023-06 起的窗口；长 EOD 上回撤 −54% 到 −72%）；
@@ -87,6 +88,10 @@ STREAMS = {
     "iwm_mon1_d25_w8": Stream("iwm_mon1_d25_w8", "IWM", 0, 1, 0.25, 0.08, None, 2.0),       # L_m1_d25_w8
     "spy_thu6_d20_w16": Stream("spy_thu6_d20_w16", "SPY", 3, 6, 0.20, 0.16, 0.3, 2.0),      # L_st6_d20_w16（止盈 30%）
     "iwm_fri2_d20_w2": Stream("iwm_fri2_d20_w2", "IWM", 4, 2, 0.20, 0.02, None, 2.0),       # L_f2_d20_w2
+    # I 系候选（2026-10-09，intraday/s12_resel.py：同一选法在 13:30 盘中成交上重选）新出现的流
+    "spy_fri5_d20_w8": Stream("spy_fri5_d20_w8", "SPY", 4, 5, 0.20, 0.08, 0.3, 2.0),        # L_sf5_d20_w8（止盈 30%）
+    "iwm_mon2_d10_w8": Stream("iwm_mon2_d10_w8", "IWM", 0, 2, 0.10, 0.08, None, 2.0),       # L_m2_d10_w8
+    "iwm_fri2_d25_w2": Stream("iwm_fri2_d25_w2", "IWM", 4, 2, 0.25, 0.02, None, 2.0),       # L_f2_d25_w2
 }
 
 # 权重：f15–f17 在 P0+DEV 上选出的原始比例 × 档位倍数（g17：加了 FOMC 规则后回撤变小，按 IS 回撤不超过原档选倍数）
@@ -178,9 +183,21 @@ TIERS["R2"] = {n: round(min(1.0, rf * 2.0), 4) for n, rf in _R1.items()}
 for _t, _c in (("R1", 0.35), ("R15", 0.50), ("R2", 0.65)):
     TAIL_SCEN_BY_TIER[_t] = TAIL_SCEN_BY_TIER["B4X"]
     TAIL_CAP[_t] = {wd: tuple(_c * min(1.0, (max(a, b) / 0.12) ** 0.5) for a, b in TAIL_SCEN_BY_TIER[_t]) for wd in (0, 3, 4)}
+# I 系三档（候选，不是默认档；用户 2026-10-09 要求加入作对照）：同一选法改在 13:30 盘中成交上重选（intraday/s12_resel.py，
+# ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_i1330.json 的 FINAL 稳健），I15 / I2 = I1 × 1.5 / 2，尾部上限同 R 系。
+# 13:30 执行、$25k、slip 0.5：保留段 65.3% / −9.5%、119.4% / −9.2%、169.7% / −12.3%（R 系 57.2% / −5.8%、94.7% / −8.3%、127.3% / −12.2%）；
+#   全段 2020-12 → 2026-09 39.4% / −9.9%、60.6% / −16.4%、81.4% / −20.0%（R 系 35.3% / −8.5%、54.6% / −11.9%、72.2% / −15.4%）；
+#   向前滚动 3 折连乘 ×2.54 / ×3.91 / ×5.47（R 系的选法 ×1.87 / ×2.55 / ×2.96），领先几乎全在 F3。收益更高、回撤更深，所以没换成默认。
+_I1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.40, "iwm_mon2_d10_w8": 0.44, "spy_thu6_d20_w16": 0.70, "iwm_fri2_d25_w2": 0.29}
+TIERS["I1"] = dict(_I1)
+TIERS["I15"] = {n: round(min(1.0, rf * 1.5), 4) for n, rf in _I1.items()}
+TIERS["I2"] = {n: round(min(1.0, rf * 2.0), 4) for n, rf in _I1.items()}
+for _t, _r in (("I1", "R1"), ("I15", "R15"), ("I2", "R2")):
+    TAIL_SCEN_BY_TIER[_t] = TAIL_SCEN_BY_TIER[_r]
+    TAIL_CAP[_t] = TAIL_CAP[_r]
 DEFAULT_TIER = "R1"
 # 开仓时刻（美东，plan.py 的 mode）：IWM 流 13:30（分钟报价验证过，intraday/s6_midday.py、s8_cands.py）；
-# SPY 流仍 15:50，SPY 分钟报价还没下载，13:30 对 SPY 没验证过。SPY 数据到齐、验证后再改。
+# SPY 流仍 15:50：SPY 分钟报价（2025-01 起）下 13:30 不比 15:50 好（intraday/s9_spy.py）。
 ENTRY_TIME = {"IWM": "13:30", "SPY": "15:50"}
 TAIL_SCEN_BY_TIER["A5"] = TAIL_SCEN_BY_TIER["B4L"]
 TAIL_CAP["A5"] = {
