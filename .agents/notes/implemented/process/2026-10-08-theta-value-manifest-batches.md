@@ -11,7 +11,7 @@ Value 订阅期要下的数据按上沿估算约 42 GB（zstd level 19）（[man
 
 - **清单**：`sellput/explore/theta_value/manifest.parquet`，每行是"任务 × 自然年"一批，带优先级、`thetadl.py` 参数、该批全部月块路径、估算请求数 / 行数 / 字节。估算来自 `thetadl.estimate`，按每天合约数上沿，偏多。
 - **执行**：`run.py` 按清单顺序对每批调用一次 `thetadl.main`，下载、续传、缓存判断全部沿用 `download/thetadl.py`，不另写下载代码。盘中任务从近往远排。
-- **同步**：`--sync` 时每批下完在 IB2 目录执行 `uvx hf sync ./data hf://buckets/silverwolf-x/i`。`hf sync` 默认 `--no-delete`，不会因为本地已释放而删掉远端；随后 `hf buckets list -R --json` 逐个核对本批文件（含 `.nodata`、`.gaps.json`）的大小。
+- **同步**：`--sync` 时每批下完，在后台线程里（与下一批下载重叠，同时最多一个）先列远端核对，已一致就跳过，否则在 IB2 目录执行 `uvx hf sync ./data hf://buckets/silverwolf-x/i`。`hf sync` 默认 `--no-delete`，不会因为本地已释放而删掉远端；随后 `hf buckets list -R --json` 逐个核对本批文件（含 `.nodata`、`.gaps.json`）的大小。
 - **压缩**：文件按 zstd level 19 落盘（见[原始存储](../architecture/2026-09-30-thetadata-raw-storage-read-views.md)）；改用之前已下载的文件由同目录的 `recompress.py` 改写，下载进程停着时运行。
 - **释放**：`--free` 只在核对通过后删除本批的盘中文件（分钟报价）；EOD 与持仓量体积小，始终留在本地供研究读取。已同步、已释放的批次记在本目录的 `state.json`，重跑时跳过。
 
@@ -20,7 +20,7 @@ Value 订阅期要下的数据按上沿估算约 42 GB（zstd level 19）（[man
 - 不下 `option-greeks1`：Value 没有权限（issue #4、#9 实测）。
 - EOD、VIX EOD 从 2020-01 下到最近一个完整交易日，而不是只补 2023-05 以前：云端没有用户本机 2023-06 以后的旧文件，研究线程要连续样本。
 - RUTW 尾盘报价下到最新，而不是只到 2024-06。
-- at-time 从 P0 挪到 P1 报价之后：实测每个请求约 6 秒（SPY 一天约 2,300 行，服务端慢），5 个时点约 4 万次请求、两个槽约 40 小时；它包含的时点在全天报价和尾盘报价里都有，先下超集。
+- at-time 从 P0 挪到最后（P4）：实测每个请求约 6 秒，5 个时点约 4 万次请求、两个槽约 40 小时。2026-10-09 比对 SPY 2026-01-02/05/06 的 15:30：dte10 内 7,244 个合约的 bid、ask、size、exchange、condition 与 1 分钟报价 15:30 那行逐值相同；at-time 多出的是服务端不按 max_dte 过滤的远月合约（一天 32–34 个到期日，报价只有 7–9 个）和每个合约最后一次报价变化的时间戳。
 - RUTW "到期日当天取全天" 用 dte1 全天报价（2021-01 → 2024-06）代替：SDK 只在 `max_dte` 为真值时才把它放进请求，`max_dte=0` 等于不过滤；
   dte1 每天都包含当天到期的合约，代价是非到期日也下了次日到期的合约（估算约 0.4 GB）。
 

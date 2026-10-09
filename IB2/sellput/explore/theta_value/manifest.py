@@ -37,16 +37,17 @@ TASKS = [
     ('P0', 'option-oi', ['IWM:50', 'SPY:50', 'RUTW:50', 'SPXW:50', 'QQQ:50'], FIRST, [], False, None),
     ('P1', 'option-quote', ['IWM:10'], date(2021, 6, 1), ['--window', FULL], True, None),
     ('P1', 'option-quote', ['SPY:10'], FIRST, ['--window', FULL], True, None),
-    # at-time 实测每个请求约 6 秒（2026-10-08，SPY 一天约 2,300 行），5 个时点共约 4 万次请求、两个槽约 40 小时；
-    # IWM、SPY 的全天报价和其余标的的尾盘报价都包含这些时点，所以排在 P1 报价之后，先拿到超集。
-    ('P1', 'option-at-time', ['SPY:10', 'SPXW:10'], FIRST, TIMES, True, None),
-    ('P1', 'option-at-time', ['IWM:10', 'RUTW:10', 'QQQ:10'], date(2021, 1, 1), TIMES, True, None),
     ('P2', 'option-quote', ['RUTW:10'], date(2021, 1, 1), ['--window', TAIL], True, None),
     ('P2', 'option-quote', ['RUTW:1'], date(2021, 1, 1), ['--window', FULL], True, date(2024, 6, 30)),
     ('P2', 'option-quote', ['SOXL:30'], FIRST, ['--window', FULL], True, None),
     ('P3', 'option-quote', ['SPXW:10'], FIRST, ['--window', TAIL], True, None),
     ('P3', 'option-quote', ['QQQ:10'], FIRST, ['--window', TAIL], True, None),
     ('P3', 'option-eod', ['VIX:120'], FIRST, [], False, None),
+    # at-time 每个请求约 6 秒，5 个时点共约 4 万次请求、两个槽约 40 小时，排在最后。2026-10-09 实测 SPY 2026-01-02/05/06 的
+    # 15:30：at-time 与 1 分钟报价 15:30 那行在 dte10 内的 7,244 个合约上 bid/ask/size/exchange/condition 逐值相同；
+    # at-time 多出的是服务端不按 max_dte 过滤的远月合约，和每个合约最后一次报价变化的时间戳。
+    ('P4', 'option-at-time', ['SPY:10', 'SPXW:10'], FIRST, TIMES, True, None),
+    ('P4', 'option-at-time', ['IWM:10', 'RUTW:10', 'QQQ:10'], date(2021, 1, 1), TIMES, True, None),
 ]
 
 

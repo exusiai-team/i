@@ -17,7 +17,7 @@ Status: implemented
 - **原始文件放在 `IB2/data/theta/raw/<SYM>/` 与 `raw/earn/`**（`paths.THETA`）。迁移前的 slim 快照留在 `data/theta/<SYM>/`、`data/theta/earn/`（`paths.THETA_LEGACY`），
   只读保留，不作为原始缓存回退。
 - **落盘格式是 Parquet，zstd level 19**（`thetadl.PARQUET`，2026-10-08 用户指定）：`_atomic_parquet` 的整表写和流式写、续传分片都用它。
-  压缩不改变列、类型、值和行序。此前写的文件是 polars 默认的 zstd（level 3），用 `sellput/explore/theta_value/recompress.py` 逐值比对后原地改写。
+  压缩不改变列、类型、值和行序。续传分片 `.parts/` 是临时文件，用 zstd 1（`thetadl.PART`），不占下载子进程的 CPU。此前写的文件是 polars 默认的 zstd（level 3），用 `sellput/explore/theta_value/recompress.py` 逐值比对后原地改写。
 - **研究视图只在读取时生成**：`load_range` / `load_cached` 在内存里把 created 转为 date、转换 expiration/right、按 DTE / right / 区间筛选并选研究列，
   绝不写回原始数据。`load_range(raw=True)` 返回请求范围内的完整供应商行；`download=False` 缺覆盖即报错；`load_cached` 读已有范围，允许历史缺口，不联网。
 - **读取时复用原始超集**（`_parse_name` / `_superset` / `_cover` / `_subset`）：

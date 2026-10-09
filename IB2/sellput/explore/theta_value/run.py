@@ -3,7 +3,7 @@ python -B IB2/sellput/explore/theta_value/run.py [--priority P0 P1] [--sync] [--
 
 - 下载完全复用 download/thetadl.py：已缓存的块不联网，中断后重跑即续传。
 - --sync：每批下完执行用户给定的命令 `uvx hf sync ./data hf://buckets/silverwolf-x/i`（在 IB2 目录，默认不删远端），
-  再列出远端文件逐个核对大小；HF_TOKEN 从环境变量读。
+  再列出远端文件逐个核对大小；HF_TOKEN 从环境变量读。同步在后台线程里做，下一批照常下载；同时最多一个同步在跑。
 - --free：核对通过后删除本批的盘中文件（分钟报价体积大，云端磁盘放不下全部），state.json 记下已同步、已释放，
   以后跳过这些批次。EOD / 持仓量体积小，始终留在本地供研究读取。
 - state.json 只放在本目录，不进 data/。
@@ -11,6 +11,7 @@ python -B IB2/sellput/explore/theta_value/run.py [--priority P0 P1] [--sync] [--
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import shutil
@@ -69,10 +70,17 @@ def remote_sizes(prefixes: set[str]) -> dict[str, int]:
     return sizes
 
 
-def sync_and_verify(files: dict[str, int]):
-    hf(SYNC)
+def mismatched(files: dict[str, int]) -> dict[str, tuple]:
     remote = remote_sizes({str(Path(f).parent) for f in files})
-    bad = {f: (size, remote.get(f)) for f, size in files.items() if remote.get(f) != size}
+    return {f: (size, remote.get(f)) for f, size in files.items() if remote.get(f) != size}
+
+
+def sync_and_verify(files: dict[str, int]):
+    """远端已有且大小一致就不再跑 hf sync（重跑时已上传的批次只列一次目录）。"""
+    if not mismatched(files):
+        return
+    hf(SYNC)
+    bad = mismatched(files)
     if bad:
         raise RuntimeError(f'HF 上缺文件或大小不符（本地, 远端）：{dict(list(bad.items())[:5])}')
 
@@ -92,6 +100,22 @@ def main(argv=None):
     if a.priority:
         rows = rows.filter(pl.col('priority').is_in(a.priority))
     state = load_state()
+    syncer = ThreadPoolExecutor(1)      # 上传与核对在后台，与下一批下载重叠
+    pending = None
+
+    def finish(row, files):
+        """后台线程：同步、核对、按需释放本地，然后记进 state.json。"""
+        sync_and_verify(files)
+        entry = {'synced': True, 'files': files, 'freed': False}
+        if a.free and row['endpoint'] in T.DAILY:
+            for f in files:
+                (IB2 / 'data' / f).unlink()
+            entry['freed'] = True
+        state[row['batch']] = entry
+        save_state(state)
+        print(f'synced {row["batch"]}：{len(files)} 个文件，{sum(files.values()) / 1e9:.2f} GB'
+              f'{"，已释放本地" if entry["freed"] else ""}', flush=True)
+
     for row in rows.iter_rows(named=True):
         done = state.get(row['batch'], {})
         if done.get('synced') and (done.get('freed') or not a.free):
@@ -107,16 +131,12 @@ def main(argv=None):
             continue
         if not a.sync:
             continue
-        files = batch_files(row)
-        sync_and_verify(files)
-        state[row['batch']] = {'synced': True, 'files': files, 'freed': False}
-        if a.free and row['endpoint'] in T.DAILY:
-            for f in files:
-                (IB2 / 'data' / f).unlink()
-            state[row['batch']]['freed'] = True
-        save_state(state)
-        print(f'synced {row["batch"]}：{len(files)} 个文件，{sum(files.values()) / 1e9:.2f} GB'
-              f'{"，已释放本地" if state[row["batch"]]["freed"] else ""}', flush=True)
+        if pending is not None:
+            pending.result()            # 上一批的同步出错就在这里抛出，不再继续
+        pending = syncer.submit(finish, row, batch_files(row))
+    if pending is not None:
+        pending.result()
+    syncer.shutdown()
     return 0
 
 

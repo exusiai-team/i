@@ -445,11 +445,11 @@ for _ in range(3):
                     overlap.append(True)
                 time.sleep(0.04)
                 return super().option_history_eod(*args, **kwargs)
-        def slow_write(df, path):
+        def slow_write(df, path, *args):
             writing.set()
             try:
                 time.sleep(0.04)
-                original_write(df, path)
+                original_write(df, path, *args)
             finally:
                 writing.clear()
         for workers in (1, 2):

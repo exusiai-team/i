@@ -444,17 +444,19 @@ def _is_raw(path: Path) -> bool:
 
 # 落盘一律 zstd level 19（用户 2026-10-08 指定）：比 polars 默认的 zstd 小约 13%，写 100 万行约多 1.5 秒，不改变数据。
 PARQUET = dict(compression='zstd', compression_level=19)
+# 续传分片是临时文件，月文件写成后删除：用 zstd 1，压缩不占下载子进程的 CPU（SDK 解码已经吃满一个核）。
+PART = dict(compression='zstd', compression_level=1)
 
 
-def _atomic_parquet(df: pl.DataFrame | pl.LazyFrame, path: Path):
+def _atomic_parquet(df: pl.DataFrame | pl.LazyFrame, path: Path, compression: dict = PARQUET):
     """LazyFrame 流式写出（盘中月文件由逐日分片拼成，不整月装进内存），保持行序。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix('.tmp')
     try:
         if isinstance(df, pl.LazyFrame):
-            df.sink_parquet(tmp, maintain_order=True, **PARQUET)
+            df.sink_parquet(tmp, maintain_order=True, **compression)
         else:
-            df.write_parquet(tmp, **PARQUET)
+            df.write_parquet(tmp, **compression)
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -964,7 +966,7 @@ class Downloader:
             if df is None:
                 part.with_suffix('.nodata').touch()
             else:
-                _atomic_parquet(df, part)
+                _atomic_parquet(df, part, PART)
         elif gaps:
             raise RuntimeError(f'{job.endpoint} 不分片时不能跳过损坏片段：{gaps[:1]}')
         return df
