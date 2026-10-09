@@ -39,11 +39,12 @@ def build(weights: dict, slip: float, gates, fill: bool):
     return out, sym
 
 
-def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None, cap_scale=None):
+def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None, cap_scale=None, trade_scale=None):
     """GF.portfolio_tail，只把 RUTW 补位单的取整单位换成 lot[sym]（$25k 用 0.1 张 ≈ 1 张 IWM）。
     cash(t_prev, t, eq) → 美元：上一收盘到今天收盘之间的现金利息，记进今天的损益（缺省 None = U，不算利息）。
     size(t, eq, peak) → 当天新单的定仓倍数（peak = 到上一收盘为止的最高权益；缺省 None = 1）。
-    cap_scale(t) → 与 scen 等长的倍数，当天的尾部上限逐情景乘上它（intraday/s25_capvol.py；缺省 None = 不变）。"""
+    cap_scale(t) → 与 scen 等长的倍数，当天的尾部上限逐情景乘上它（intraday/s25_capvol.py；缺省 None = 不变）。
+    trade_scale(tr) → 这一笔的定仓倍数，只用开仓时已知的量（intraday/e1_account.py；缺省 None = 不变）。"""
     import tail
     from common import W
     by_t0 = {}
@@ -80,7 +81,8 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, s
         for tr in todays:
             s = sym_of[tr.info["stream"]]
             q = lot.get(s, 1.0)
-            u = math.floor(mult * 0.1 * tr.info["w"] * eq / tr.risk / q + 1e-9) * q
+            m = mult if trade_scale is None else mult * trade_scale(tr)
+            u = math.floor(m * 0.1 * tr.info["w"] * eq / tr.risk / q + 1e-9) * q
             room = eq - used
             if u * tr.risk > room:
                 u = math.floor(room / tr.risk / q + 1e-9) * q
