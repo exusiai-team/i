@@ -39,14 +39,15 @@ def build(weights: dict, slip: float, gates, fill: bool):
     return out, sym
 
 
-def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None):
+def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None):
     """GF.portfolio_tail，只把 RUTW 补位单的取整单位换成 lot[sym]（$25k 用 0.1 张 ≈ 1 张 IWM）。
-    cash(t_prev, t, eq) → 美元：上一收盘到今天收盘之间的现金利息，记进今天的损益（缺省 None = U，不算利息）。"""
+    cash(t_prev, t, eq) → 美元：上一收盘到今天收盘之间的现金利息，记进今天的损益（缺省 None = U，不算利息）。
+    size(t, eq, peak) → 当天新单的定仓倍数（peak = 到上一收盘为止的最高权益；缺省 None = 1）。"""
     import tail
     by_t0 = {}
     for tr in trades:
         by_t0.setdefault(tr.t0, []).append(tr)
-    eq = float(notional)
+    eq = peak = float(notional)
     open_pos, rows, done = [], [], []
     t_prev = None
     for t in cal:
@@ -65,6 +66,7 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None):
         todays = by_t0.get(t, [])
         sh = book = None
         day_caps = caps.get(t.weekday()) if isinstance(caps, dict) else caps
+        mult = 1.0 if size is None else size(t, eq, peak)
         if day_caps is not None and todays:
             sh = [{"IWM": spot["IWM"][t] * (1 - di), "SPY": spot["SPY"][t] * (1 - ds), "RUTW": spot["RUTW"][t] * (1 - di)}
                   for di, ds in scen]
@@ -73,7 +75,7 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None):
         for tr in todays:
             s = sym_of[tr.info["stream"]]
             q = lot.get(s, 1.0)
-            u = math.floor(0.1 * tr.info["w"] * eq / tr.risk / q + 1e-9) * q
+            u = math.floor(mult * 0.1 * tr.info["w"] * eq / tr.risk / q + 1e-9) * q
             room = eq - used
             if u * tr.risk > room:
                 u = math.floor(room / tr.risk / q + 1e-9) * q
@@ -93,6 +95,7 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None):
             if len(tr.dates) > 1:
                 open_pos.append((tr, u, 1))
         eq += day_pnl
+        peak = max(peak, eq)
         rows.append((t, eq))
     return pl.DataFrame(rows, orient="row", schema=[("date", pl.Date), ("equity", pl.Float64)]), done
 

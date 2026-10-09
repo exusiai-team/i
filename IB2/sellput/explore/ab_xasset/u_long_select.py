@@ -36,10 +36,12 @@ from __future__ import annotations
 
 import json
 import multiprocessing as mp
+import os
 import random
 import sys
 import zlib
 from datetime import date
+from functools import lru_cache
 
 import numpy as np
 import polars as pl
@@ -86,6 +88,30 @@ if sys.argv[1:2] in (["r2"], ["r3"]):
     TAG = "_" + sys.argv[1]
 if sys.argv[1:2] == ["r3"]:
     SEL_CAP = 1_000_000
+# 在第 3 轮上逐项改一处（u_long_refine.py，2026-10-09；环境变量 U_VARIANT，子进程继承），其余与第 3 轮相同：
+#   base 不改（核对）；wide 扩网格（IWM Δ 加 0.05 / 0.07、宽加 16% / 20%，SPY Δ 加 0.05 / 0.07、宽加 12% / 16%，面板 panel_<SYM>_x.pkl）；
+#   top2 每个开仓位取邻域分数前 2 的结构一起进爬山；stop1 / stop2 持有 ≥ 2 天的仓位在到期前某个收盘亏损 ≥ 1 / 2 倍权利金就平仓；
+#   trend 开仓日 ^RUT（IWM、RUTW）/ ^GSPC（SPY）收盘低于 200 日均线时这条流不开；
+#   ddbrake 权益比历史高点低 10% 以上时新单按一半定仓；vix 新单按 clip(当天 VIX / 20, 0.5, 1.5) 定仓。
+VARIANT = os.environ.get("U_VARIANT", "")
+TOPK, STOP, TREND, SIZE = 1, None, False, None
+if VARIANT:
+    assert SEL_CAP == 1_000_000, "U_VARIANT 只配 r3"
+    TAG = f"_r3_{VARIANT}"
+    for part in VARIANT.split("+"):           # 可组合，例 top2+stop2；stopX 的 X 任意（stop1.5、stop3 是 stop2 的邻域核对）
+        if part == "wide":
+            GRID = {"IWM": ((0.05, 0.07, 0.10, 0.15, 0.20, 0.25), (0.02, 0.04, 0.08, 0.12, 0.16, 0.20)),
+                    "SPY": ((0.05, 0.07, 0.10, 0.15, 0.20, 0.30, 0.40), (0.02, 0.04, 0.08, 0.12, 0.16))}
+        elif part == "top2":
+            TOPK = 2
+        elif part.startswith("stop"):
+            STOP = float(part[4:])
+        elif part == "trend":
+            TREND = True
+        elif part in ("ddbrake", "vix"):
+            SIZE = part
+        elif part != "base":
+            raise SystemExit(f"未知 U_VARIANT {VARIANT}")
 
 
 def sname(p, d, w):
@@ -105,6 +131,60 @@ def _register():
 
 
 _register()
+
+
+def _patch_stop():
+    """STOP：lib._trades 换成同一实现、平仓规则加上"亏损 ≥ STOP × 权利金"（止盈照旧）。"""
+    lib = TR._lib()
+    if STOP is None or getattr(lib, "_stop", None) == STOP:
+        return
+    import g_lib
+
+    @lru_cache(maxsize=None)
+    def _trades(sym, wd, H, delta, width, tp, slip, gates):
+        sig = lib._sig()
+        fomc = lib.FOMC_PATCHED if gates.basis == "patched" else lib.FOMC_README
+        rule = lambda st: (tp is not None and st["gain"] >= tp) or st["gain"] <= -STOP  # noqa: E731
+        out = []
+        for t0, p in sorted(g_lib.panel(sym).get((wd, H, delta, width), {}).items()):
+            s = sig.get(t0)
+            if s is None or (s["vix"] or 99) > gates.vix_max:
+                continue
+            if wd == 4 and gates.ts_max is not None and not (s["ts"] is not None and s["ts"] < gates.ts_max):
+                continue
+            if gates.fomc and H >= 2 and any(t0 < d <= p["E"] for d in fomc):
+                continue
+            x = g_lib.to_trade(p, rule, slip)
+            if x is not None:
+                out.append(x)
+        return tuple(out)
+
+    lib._trades, lib._stop = _trades, STOP
+
+
+_patch_stop()
+_ABOVE: dict = {}
+
+
+def _sym_of(name):
+    return "RUTW" if name.endswith("~rutw") else TR._lib().S.STREAMS[name].sym
+
+
+def _keep(x) -> bool:
+    """TREND：开仓日指数收盘 ≥ 200 日均线才开。"""
+    if not _ABOVE:
+        for k, ix in (("RUT", "^RUT"), ("SPX", "^GSPC")):
+            d = C.yf_daily(ix).sort("date").with_columns(ma=pl.col("close").rolling_mean(200))
+            _ABOVE[k] = {r["date"]: r["ma"] is None or r["close"] >= r["ma"] for r in d.iter_rows(named=True)}
+    s = _sym_of(x.info["stream"]) if x.info else None
+    return _ABOVE["SPX" if s == "SPY" else "RUT"].get(x.t0, True)
+
+
+def _size(t, eq, peak):
+    if SIZE == "ddbrake":
+        return 0.5 if eq < 0.9 * peak else 1.0
+    v = TR._lib()._sig().get(t, {}).get("vix")
+    return 1.0 if v is None else min(max(v / 20.0, 0.5), 1.5)
 
 
 def cal_of(a, z):
@@ -129,6 +209,8 @@ def unit_trades(n):
     if n not in _UNIT:
         lib = TR._lib()
         tr, sym = R3.build({n: 0.1}, 0.5, lib.Gates(basis="patched"), True)
+        if TREND:
+            tr = [x for x in tr if _keep(x)]
         _UNIT[n] = ER.adjust(tr, sym, 0.5, U.EXPIRY)
     return _UNIT[n]
 
@@ -146,12 +228,12 @@ def grid_job(a):
 
 
 def pick_struct(g: pl.DataFrame) -> dict:
-    """每个开仓位取 3×3 邻域平均分最高的合格格子。返回 {开仓位: 流名}。"""
+    """每个开仓位取 3×3 邻域平均分最高的合格格子（TOPK = 2 时取前 2）。返回 {开仓位: 流名或流名列表}。"""
     out = {}
     by = {r["stream"]: r for r in g.iter_rows(named=True)}
     for p, sym, *_ in SLOTS:
         ds, ws = GRID[sym]
-        best, bs = None, -np.inf
+        best, bs, cand = None, -np.inf, []
         for i, d in enumerate(ds):
             for j, w in enumerate(ws):
                 r = by[sname(p, d, w)]
@@ -161,11 +243,16 @@ def pick_struct(g: pl.DataFrame) -> dict:
                       for b in range(max(0, j - 1), min(len(ws), j + 2))]
                 nb = [x if np.isfinite(x) else 0.0 for x in nb]
                 s = float(np.mean(nb))
+                cand.append((s, sname(p, d, w)))
                 if s > bs:
                     best, bs = sname(p, d, w), s
         if best is not None:
-            out[p] = best
+            out[p] = best if TOPK == 1 else [n for _, n in sorted(cand, reverse=True)[:TOPK]]
     return out
+
+
+def flat(st: dict, order: dict) -> list:
+    return [n for p in sorted(st, key=order.get) for n in ([st[p]] if isinstance(st[p], str) else st[p])]
 
 
 # ---------------------------------------------------------------- 第 2 步：比例
@@ -177,7 +264,8 @@ def stats_of(eq, a=None, z=None):
 
 def ev(w, mode, cal, slip=0.5, cap=25_000):
     scen, caps = tail_of(mode)
-    eq, done, sym = U.run({n: v for n, v in w.items() if v > 0}, scen, caps, slip, cap, cal=cal)
+    eq, done, sym = U.run({n: v for n, v in w.items() if v > 0}, scen, caps, slip, cap, cal=cal,
+                          trade_filter=_keep if TREND else None, size=_size if SIZE else None)
     return eq, done, sym
 
 
@@ -280,7 +368,7 @@ def main():
         order = {p: i for i, (p, *_) in enumerate(SLOTS)}
         jobs = []
         for f, st in struct.items():
-            nm = [st[p] for p in sorted(st, key=order.get)]
+            nm = flat(st, order)
             for D in ROLES.values():
                 for m in ROLE_MODES[D]:
                     for lab in ("all05", "all10", "f1only"):
@@ -291,9 +379,11 @@ def main():
         pick = {}
         for f in FOLDS:
             for role, D in ROLES.items():
-                g = cl.filter((pl.col("fold") == f) & (pl.col("D") == D)).sort("train_cagr", descending=True)
+                # 训练段年化相同（尾部上限卡住、成交一样）时按 模式 / 起点 / 种子 定序，免得 imap_unordered 的到达顺序决定挑哪组
+                g = cl.filter((pl.col("fold") == f) & (pl.col("D") == D)).sort(
+                    ["train_cagr", "mode", "start", "seed"], descending=[True, False, False, False])
                 b = g.row(0, named=True)
-                st_names = [struct[f][p] for p in sorted(struct[f], key=order.get)]
+                st_names = flat(struct[f], order)
                 w = json.loads(b["w"])
                 pick[f"{f}|{role}"] = dict(fold=f, role=role, D=D, mode=b["mode"], w={n: w[n] for n in st_names if n in w},
                                            train_cagr=b["train_cagr"], train_dd=b["train_dd"])
