@@ -1,0 +1,105 @@
+"""持仓量訊號：每天开盘前已知的做市商 gamma 敞口（GEX）与 put / call 持仓比，给 s10_gex.py 做开仓过滤。
+
+数据：ThetaData Value 的每日持仓量（data/extra/theta/raw/<SYM>/<SYM>_oi_dte50_*.parquet，06:30 发布，反映前一交易日收盘），
+     前一交易日 EOD 链的隐含波动率与平价远期（opt/_enriched_value/<SYM>_dte50.parquet）。所以 t 日的特征在 t 日开盘前就知道。
+口径（SqueezeMetrics 惯例）：做市商持有客户卖出的 call（+γ）、客户买入的 put（−γ）。
+  GEX(S) = Σ 符号 × OI × Γ(S) × 100 × S² × 1%（每 1% 涨跌做市商要对冲的美元），Γ 用 Black-76、各合约前一日的隐含波动率。
+特征（date = 决策日 t）：
+  gex_n    = GEX(F) / Σ OI × Γ(F) × 100 × F² × 1%（净 gamma 占总 gamma 的比例，−1 … 1，不随市值变）
+  gex_n7   = 同上，只算 7 个日历日内到期的
+  flip     = ln(F / 零 gamma 价位)；F 上下 10% 内找不到零点时取 ±0.10（> 0 = 现价在翻转点之上，正 gamma 区）
+  pcr / pcr7 = put OI / call OI（全部 / 7 天内）
+  F        = 前一交易日收盘的平价远期（最近到期）
+用法：THETADATA_TIER=value python -B gex.py SPY IWM   → out/gex_<SYM>.parquet
+"""
+from __future__ import annotations
+
+import sys
+from datetime import date
+
+import numpy as np
+import polars as pl
+from scipy.stats import norm
+
+import iq
+
+OUT = iq.HERE / "out"
+GRID = np.linspace(0.90, 1.10, 81)
+
+
+def chains(sym: str) -> pl.DataFrame:
+    e = pl.read_parquet(iq.data.ENRICHED / f"{sym}_dte50.parquet", columns=["date", "expiration", "strike", "right", "iv", "F", "T"])
+    return e.filter(pl.col("iv").is_finite() & (pl.col("iv") > 0.01) & (pl.col("iv") < 3) & (pl.col("T") > 0))
+
+
+def oi(sym: str) -> pl.DataFrame:
+    q = iq.load_cached("option-oi", sym, {"max_dte": 50}, date(2020, 1, 1), None, cache=iq.data.THETA_EXTRA)
+    return q.filter(pl.col("open_interest") > 0).select("date", "expiration", "strike", "right", pl.col("open_interest").alias("oi"))
+
+
+def gamma(F, K, sig, T):
+    s = sig * np.sqrt(T)
+    d1 = (np.log(F / K) + 0.5 * s * s) / s
+    return norm.pdf(d1) / (F * s)
+
+
+def day_feats(g: pl.DataFrame) -> dict:
+    K, sig, T = g["strike"].to_numpy(), g["iv"].to_numpy(), g["T"].to_numpy()
+    sgn = np.where(g["right"].to_numpy() == "C", 1.0, -1.0)
+    n = g["oi"].to_numpy().astype(float)
+    near = (g["dte"].to_numpy() <= 7)
+    F0 = float(g["F0"][0])
+
+    def gex(S, m=None):
+        G = gamma(S, K, sig, T) * n * 100 * S * S * 0.01
+        if m is not None:
+            G = G[m]
+            s = sgn[m]
+        else:
+            s = sgn
+        return float((s * G).sum()), float(G.sum())
+    net, tot = gex(F0)
+    net7, tot7 = gex(F0, near)
+    curve = np.array([gex(F0 * x)[0] for x in GRID])
+    flip = np.nan
+    sgn_c = np.sign(curve)
+    cross = np.where(sgn_c[:-1] * sgn_c[1:] < 0)[0]
+    if len(cross):
+        j = cross[np.argmin(np.abs(GRID[cross] - 1))]
+        x0, x1, y0, y1 = GRID[j], GRID[j + 1], curve[j], curve[j + 1]
+        flip = -np.log(x0 + (x1 - x0) * (-y0) / (y1 - y0))
+    else:
+        flip = 0.10 * np.sign(net)
+    put, call = n[sgn < 0].sum(), n[sgn > 0].sum()
+    put7, call7 = n[(sgn < 0) & near].sum(), n[(sgn > 0) & near].sum()
+    return dict(gex_n=net / tot if tot else np.nan, gex_n7=net7 / tot7 if tot7 else np.nan, flip=float(flip),
+                pcr=put / call if call else np.nan, pcr7=put7 / call7 if call7 else np.nan, F=F0, gex_usd=net)
+
+
+def build(sym: str) -> pl.DataFrame:
+    c = chains(sym)
+    days = sorted(c["date"].unique().to_list())
+    prev = pl.DataFrame({"date": days[1:], "pdate": days[:-1]})
+    o = oi(sym).join(prev, on="date", how="inner")
+    # 前一交易日的链：隐含波动率、T（再减 1 个交易日的时间可忽略）、最近到期的平价远期
+    F0 = (c.sort("expiration").group_by("date", maintain_order=True).agg(pl.col("F").first().alias("F0"))
+          .rename({"date": "pdate"}))
+    j = (o.join(c.rename({"date": "pdate"}), on=["pdate", "expiration", "strike", "right"], how="inner")
+         .join(F0, on="pdate").with_columns((pl.col("expiration") - pl.col("date")).dt.total_days().alias("dte"))
+         .filter(pl.col("dte") >= 0))
+    rows = []
+    for (t,), g in j.group_by(["date"], maintain_order=True):
+        rows.append(dict(date=t, n=len(g), **day_feats(g)))
+    return pl.DataFrame(rows).sort("date")
+
+
+def main():
+    for sym in sys.argv[1:] or ["SPY", "IWM"]:
+        d = build(sym)
+        d.write_parquet(OUT / f"gex_{sym}.parquet")
+        print(sym, d.shape, d["date"].min(), d["date"].max())
+        print(d.describe())
+
+
+if __name__ == "__main__":
+    main()

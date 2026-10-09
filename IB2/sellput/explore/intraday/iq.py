@@ -1,17 +1,18 @@
 """盘中研究的数据层：ThetaData Value 1 分钟期权 NBBO（data/extra/theta/raw/<SYM>/<SYM>_quote_1m_0930-1600_dte10_*.parquet）。
 
 原始数据经 download/thetadl.load_cached 读（只读、不联网），压成按月的研究缓存 cache/<SYM>_<YYYYMM>.parquet（可重建、不入库）：
-  只留 到期 − 日期 ≤ MAX_CAL 个日历日的合约；put 留行权价 ∈ [PUT_LO, PUT_HI] × 当天收盘价，call 留 |K / 收盘 − 1| ≤ CALL_BAND
+  只留 到期 − 日期 ≤ MAX_CAL[标的] 个日历日的合约；put 留行权价 ∈ [PUT_LO, PUT_HI] × 当天收盘价，call 留 |K / 收盘 − 1| ≤ CALL_BAND
   （平价远期只用平值附近的 call）；bid / ask 为 float32，mi = 自 09:30 起的分钟序号（0 … 390，16:00 = 390）。
   一行 = 该分钟最后一笔 NBBO（供应商每分钟都给一行，没有新报价也给）。
 
 minute_chain(day, mi, E)：某一分钟、某一到期的链 + 平价远期 F 与 Black-76 Δ（与 opt/chain.py 同法：|C − P| 最小的 5 档取中位数，
 T = 到期日 16:00 − 当前时刻（日历日 / 365），r = ^IRX）。这样 15:50 选腿只用当时看得见的报价，不用 EOD 倒填。
-用法：python -B iq.py prep IWM [YYYYMM ...]   （缺省全部月份，3 进程）
+用法：python -B iq.py prep IWM [YYYYMM ...]   （缺省全部月份，3 进程；SPY 一个月要几 GB 内存，用 IQ_PROCS=1）
 """
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 import sys
 import time
 from datetime import date, datetime, timedelta
@@ -31,7 +32,7 @@ from thetadl import load_cached  # noqa: E402
 
 CACHE = HERE / "cache"
 PARAMS = {"interval": "1m", "start": "0930", "end": "1600", "max_dte": 10}
-MAX_CAL = 7               # 周五 → 下周二 = 4 个日历日，再留长周末余量
+MAX_CAL = {"IWM": 7, "SPY": 9}   # IWM 周五 → 下周二 = 4 个日历日，再留长周末余量；SPY 周四 → 下周五 = 8 个日历日
 PUT_LO, PUT_HI, CALL_BAND = 0.70, 1.04, 0.04
 N_MIN = 391               # 09:30 … 16:00
 
@@ -90,7 +91,7 @@ def prep(args) -> str:
     px = pl.DataFrame({"date": list(closes(sym).keys()), "S": list(closes(sym).values())}).with_columns(pl.col("S").cast(pl.Float64))
     m = (pl.col("minute").dt.hour().cast(pl.Int16) - 9) * 60 + pl.col("minute").dt.minute().cast(pl.Int16) - 30
     q = (q.lazy().join(px.lazy(), on="date", how="left")
-         .filter(((pl.col("expiration") - pl.col("date")).dt.total_days() <= MAX_CAL) & (pl.col("expiration") >= pl.col("date")))
+         .filter(((pl.col("expiration") - pl.col("date")).dt.total_days() <= MAX_CAL[sym]) & (pl.col("expiration") >= pl.col("date")))
          .filter(pl.when(pl.col("right") == "P")
                  .then((pl.col("strike") >= PUT_LO * pl.col("S")) & (pl.col("strike") <= PUT_HI * pl.col("S")))
                  .otherwise((pl.col("strike") / pl.col("S") - 1).abs() <= CALL_BAND))
@@ -205,7 +206,7 @@ def main():
         return
     sym = sys.argv[2]
     yms = sys.argv[3:] or months(sym)
-    with mp.get_context("spawn").Pool(3) as pool:
+    with mp.get_context("spawn").Pool(int(os.environ.get("IQ_PROCS", 3))) as pool:
         for r in pool.imap_unordered(prep, [(sym, ym) for ym in yms]):
             print(r, flush=True)
 

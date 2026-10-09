@@ -10,6 +10,7 @@
         r_30 / r_60  近 30 / 60 分钟涨跌             rv      开盘到此刻 1 分钟对数收益的年化波动
         dd_hi   现价 / 当日最高 − 1                  up_lo   现价 / 当日最低 − 1，lo_age 当日最低距今分钟数
         iv_atm  平价附近 put 隐含波动率              iv_s    短腿隐含波动率          cr  权利金 / 风险（slip 0.5）
+        ts_iv   iv_atm / 下一个到期的平价隐含波动（盘中期限结构，> 1 = 近端更贵）
   现价 = 最近到期的平价远期（iq.Day.chain 同法；最近到期常是 0DTE，≈ 现价）。
 另存 out/sig_trades_IWM.pkl：{(流键, 分钟, slip[, "cs2"]): {t0: (bt.Trade, 开仓分钟远期)}}，给逐档回测用（不入库，可重建）；
 "cs2" = 加收盘 2 倍停损（rules.cs_2.0）。流 = ipaths.TIER_STREAMS + CAND_STREAMS（s7_signal 只用前者）。
@@ -137,13 +138,19 @@ def job(idx):
                 j = int(np.nanargmin(np.abs(np.asarray(ks, float) - F0))) if len(ks) else None
                 iv_atm = float(iv[j]) if j is not None else np.nan
                 ivk = dict(zip(map(float, ks), iv))
+                ts_iv = np.nan                       # 期限结构：本笔到期的平价隐含波动 / 下一个到期的
+                nxt = [e for e in d0.exps if e > E]
+                if nxt and np.isfinite(iv_atm):
+                    k2, _, _, F2, _ = d0.chain(nxt[0], mi)
+                    if np.isfinite(F2) and len(k2):
+                        ts_iv = iv_atm / float(d0.iv_last[int(np.nanargmin(np.abs(np.asarray(k2, float) - F2)))])
                 ps, f = P.one(days, cal, i, wd, H, mi, sp)
                 if f is None:
                     continue
                 for p in ps:
                     key = (wd, H, round(p["delta"], 2), round(p["width"], 2))
                     row = dict(wd=wd, H=H, delta=key[2], width=key[3], t0=t0, mi=mi, E=E, Ks=p["Ks"], Kl=p["Kl"], F0=p["F0"],
-                               iv_atm=iv_atm, iv_s=float(ivk.get(p["Ks"], np.nan)), **fx)
+                               iv_atm=iv_atm, iv_s=float(ivk.get(p["Ks"], np.nan)), ts_iv=ts_iv, **fx)
                     for slip in (0.5, 1.0):
                         y = I.to_trade(p, f["F"], slip)
                         if y is None:

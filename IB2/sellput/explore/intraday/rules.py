@@ -10,6 +10,8 @@
   gap_z           到期日（以及中间各日）09:35 若 F ≤ 短腿 × (1 + z) 就平，否则持有
   cs_k            收盘停损（PR #15 的 stop2）：到期前开仓日之后的某个 16:00，按平仓价亏损 ≥ k × 权利金就在那一分钟平；
                   只看收盘、不连续确认，与 EOD 的 g_lib.state / to_trade 同一规则（持有 1 天的仓位不触发）
+  ct_p            收盘止盈：同 cs_k 的那些 16:00，赚到权利金的 p 就平（EOD 的 Stream.tp 口径）
+多个规则取最早触发：make("ct_0.3+cs_2.0")
 """
 from __future__ import annotations
 
@@ -45,6 +47,13 @@ def _start(c):
 def make(name: str):
     if name == "hold":
         return None
+    if "+" in name:
+        fs = [make(n) for n in name.split("+")]
+
+        def first(c):
+            ks = [k for k in (f(c) for f in fs if f is not None) if k is not None]
+            return min(ks) if ks else None
+        return first
     kind, arg = name.split("_", 1)
     if kind == "tE":
         mi = iq.mi_of(f"{arg[:2]}:{arg[2:]}")
@@ -65,13 +74,13 @@ def make(name: str):
             gain = (c["close"] - c["cost0"]) / c["credit"]
             return _first(np.nan_to_num(gain, nan=-9.0) >= x, _start(c))
         return f
-    if kind == "cs":
+    if kind in ("cs", "ct"):
         def f(c):
             off, H = c["p"]["off"], c["p"]["H"]
             for k in range(1, H):
                 i = int(off[k + 1]) - 1
                 g = (c["close"][i] - c["cost0"]) / c["credit"]
-                if np.isfinite(g) and g <= -x:
+                if np.isfinite(g) and (g <= -x if kind == "cs" else g >= x):
                     return i
             return None
         return f
