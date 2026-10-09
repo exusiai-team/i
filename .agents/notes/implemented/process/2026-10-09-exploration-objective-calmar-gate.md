@@ -46,7 +46,7 @@ L 是"用手上全部真实数据、按实盘的下单方式跑一遍"。
 
 ### 排榜与准入
 
-> 本节已被[按杠杆分档准入](2026-10-09-admission-by-leverage-tier.md)取代（分档待选、同档占优替换、Calmar 余量 0.3、尾部与进步标准成为硬门槛）；L 口径的定义仍以本篇为准。
+> 本节已被[评估规范：IS / OOS / FWD 三段与尾部带分档](2026-10-09-evaluation-spec-is-oos-fwd.md)取代（中间一版[按杠杆分档准入](../../archived/process/2026-10-09-admission-by-leverage-tier.md)已归档）；L 口径的执行与成交定义仍以本篇为准，窗口改由 `explore/windows.py` 定义。
 
 - README 结论速览只放一张 L 榜，按 Calmar 从高到低排。前五名是待选，默认档由用户在待选里指定。
 - 新策略的 L Calmar **高于当前第五名**才上榜，原第五名掉到对照。

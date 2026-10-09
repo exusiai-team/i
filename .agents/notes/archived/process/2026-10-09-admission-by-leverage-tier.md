@@ -1,6 +1,7 @@
 # Agent Note: sellput 待选按杠杆分档，同档占优直接替换，回撤更深要过 Calmar 余量与放大对照
 
 Status: implemented
+Archived: 2026-10-09
 
 ## Problem
 
