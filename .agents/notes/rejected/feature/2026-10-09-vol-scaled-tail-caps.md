@@ -2,6 +2,8 @@
 
 Status: rejected — VS15 版 L Calmar 6.02、保留段 13.84 都好过 VS15，逐年 6 年都不低，只差最差一折回撤深 0.4pp（−12.2% 对 −11.8%）；V2 版 L Calmar 5.47、保留段 Calmar 差 0.11；VS1 版最差一折与保留段都不过。按事先定的标准一档也不收，是本系列最接近的一次
 
+按标准的判定不变；用户 2026-10-09 决定仍把 VS15 与 V2 两个版本收为候选档，见 [VSC15 / VC2](../../implemented/feature/2026-10-09-vsc-vc-tiers-vol-scaled-tail-caps.md)。
+
 ## Problem
 
 第 3 轮复盘（[VS 系](../../implemented/feature/2026-10-09-vs-tiers-spy-fri-tue-slot.md)、[V 系](../../implemented/feature/2026-10-09-v-tiers-inverse-vol-sizing.md)）：
@@ -52,7 +54,7 @@ $25k、slip 0.5、完整 L 执行（`out/s25_*.csv`）：
 
 ## Acceptance criteria
 
-- 4 条进步标准在三档都没有同时满足，VS1 / VS15 / V2 不变，`strategy.TIERS` 不加档。
+- 4 条进步标准在三档都没有同时满足，VS1 / VS15 / V2 不变（之后用户决定另加 VSC15 / VC2 两档）。
 - `r3_gapaware.portfolio` / `unified.run` 的 `cap_scale` 钩子保留，缺省 None 时结果逐位不变（none 行复现基准）。
 
 ## Risks
