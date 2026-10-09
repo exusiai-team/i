@@ -7,7 +7,9 @@ SPY 分钟报价只有 2025-01 起（ThetaData Value 由新到旧下载），所
           平仓口径 close = 收盘止盈 30% + 收盘 2 倍停损（EOD 同口径）；rest = 挂单止盈（盘中任一分钟赚到 30% 就平，连续 2 分钟确认）+ 收盘 2 倍停损
   tiers   R1 / R15 / R2：IWM 流 13:30（现行实盘），SPY 流 EOD / 15:50 / 13:30 × close / rest → out/s9_tiers.csv
 门槛：SPY 流开仓日按 union（开仓日或前一交易日收盘 VIX ≤ 30；持有期内有 FOMC 不开），与 IWM 流同口径。
-用法：THETADATA_TIER=value python -B s9_spy.py paths | stream | tiers
+  stops   收盘停损倍数（无 / 1.5 … 4）在盘中成交下的每笔平均 → out/s9_stops.csv
+S14：SPY 分钟数据补到 2022-01 起后，同一脚本加 SPYL / SEL / F1–F3 窗口、stream 的向前滚动与按周重抽。
+用法：THETADATA_TIER=value python -B s9_spy.py paths | stream | tiers [窗口,…] | stops
 """
 from __future__ import annotations
 
@@ -212,6 +214,32 @@ def run(t, spy, slip=0.5, capital=25_000, win="SPYW", iwm="fix_1330", keep=None)
                 n=len(done), ret=float(v[-1] - 1), **I.LS.stats_of(eq), **st)
 
 
+def stops():
+    """SPY 周四流在 15:50 / 13:30 开仓下换收盘停损倍数（ct_0.3 + cs_k，k 无 / 1.5 … 4）的每笔平均（%）→ out/s9_stops.csv。"""
+    idx, fw = panel()
+    eod = eod_trades()
+    rows = []
+    for e in ("15:50", "13:30"):
+        mi = iq.mi_of(e)
+        for rn in ("ct_0.3", "ct_0.3+cs_1.5", "ct_0.3+cs_2.0", "ct_0.3+cs_2.5", "ct_0.3+cs_3.0", "ct_0.3+cs_4.0"):
+            rule = R.make(rn)
+            for t0, p in idx.get(mi, {}).items():
+                if t0 not in eod or not gate(t0, p["E"]) or not (WINS["SPYL"][0] <= t0 <= WINS["SPYL"][1]):
+                    continue
+                y = I.to_trade(p, fw[(p["t0"], p["E"], mi)]["F"], 0.5, rule)
+                if y is not None:
+                    rows.append(dict(t0=t0, entry=e, rule=rn, r=y.total / y.risk))
+    d = pl.DataFrame(rows)
+    m = None
+    for w in ("SEL", "F1", "F2", "F3", "HOLD", "SPYL"):
+        z = d.filter(pl.col("t0").is_between(*WINS[w])).group_by("entry", "rule").agg((pl.col("r").mean() * 100).round(2).alias(w))
+        m = z if m is None else m.join(z, on=["entry", "rule"])
+    m = m.sort("entry", "rule")
+    m.write_csv(I.OUT / "s9_stops.csv")
+    pl.Config.set_tbl_rows(50); pl.Config.set_tbl_cols(-1)
+    print(m)
+
+
 def _tjob(a):
     return run(*a)
 
@@ -230,4 +258,4 @@ def tiers():
 
 
 if __name__ == "__main__":
-    {"paths": build_paths, "stream": stream, "tiers": tiers}[sys.argv[1]]()
+    {"paths": build_paths, "stream": stream, "tiers": tiers, "stops": stops}[sys.argv[1]]()
