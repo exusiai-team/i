@@ -39,10 +39,11 @@ def build(weights: dict, slip: float, gates, fill: bool):
     return out, sym
 
 
-def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None):
+def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None, cap_scale=None):
     """GF.portfolio_tail，只把 RUTW 补位单的取整单位换成 lot[sym]（$25k 用 0.1 张 ≈ 1 张 IWM）。
     cash(t_prev, t, eq) → 美元：上一收盘到今天收盘之间的现金利息，记进今天的损益（缺省 None = U，不算利息）。
-    size(t, eq, peak) → 当天新单的定仓倍数（peak = 到上一收盘为止的最高权益；缺省 None = 1）。"""
+    size(t, eq, peak) → 当天新单的定仓倍数（peak = 到上一收盘为止的最高权益；缺省 None = 1）。
+    cap_scale(t) → 与 scen 等长的倍数，当天的尾部上限逐情景乘上它（intraday/s25_capvol.py；缺省 None = 不变）。"""
     import tail
     by_t0 = {}
     for tr in trades:
@@ -66,6 +67,8 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, s
         todays = by_t0.get(t, [])
         sh = book = None
         day_caps = caps.get(t.weekday()) if isinstance(caps, dict) else caps
+        if cap_scale is not None and day_caps is not None:
+            day_caps = tuple(c * m for c, m in zip(day_caps, cap_scale(t)))
         mult = 1.0 if size is None else size(t, eq, peak)
         if day_caps is not None and todays:
             sh = [{"IWM": spot["IWM"][t] * (1 - di), "SPY": spot["SPY"][t] * (1 - ds), "RUTW": spot["RUTW"][t] * (1 - di)}
