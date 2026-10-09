@@ -7,7 +7,7 @@ import polars as pl
 
 from bt import COLS, Book
 from chain import enrich, rates
-from data import CACHE, ENRICHED, load, yf_daily
+from data import CACHE, ENRICHED, THETA_EXTRA, load, yf_daily
 
 SETTLE_TICKER = {"SPXW": "^GSPC", "SPX": "^GSPC", "NDXP": "^NDX", "RUTW": "^RUT"}
 FEE = {"SPXW": 1.2, "VIX": 1.2}          # 每张每腿：IBKR 佣金 + 交易所/监管费（SPX 类约 $0.6 exchange fee）
@@ -15,7 +15,8 @@ FEE = {"SPXW": 1.2, "VIX": 1.2}          # 每张每腿：IBKR 佣金 + 交易�
 
 def enriched(sym: str, max_dte: int, refresh: bool = False, columns: list[str] | None = None) -> pl.DataFrame:
     p = ENRICHED / f"{sym}_dte{max_dte}.parquet"
-    src = sorted((CACHE / sym).glob(f"{sym}_eod_*.parquet"))
+    # load() 也读 data/extra/theta/raw/<SYM>/（Value 订阅补下的 2020 起 EOD），只有那边有数据时同样能建
+    src = sorted(f for d in (CACHE / sym, THETA_EXTRA / sym) for f in d.glob(f"{sym}_eod_*.parquet"))
     if not src:
         raise FileNotFoundError(f'no raw option cache for {sym}')
     if p.exists() and not refresh and p.stat().st_mtime > max(f.stat().st_mtime for f in src):

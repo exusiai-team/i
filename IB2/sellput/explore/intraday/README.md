@@ -1,0 +1,23 @@
+# intraday：用 1 分钟期权报价检验开平仓时点（IWM）
+
+数据：ThetaData Value 的 IWM 1 分钟 NBBO（2021-06 起，`data/extra/theta/raw/IWM/IWM_quote_1m_0930-1600_dte10_*.parquet`，
+HF bucket `silverwolf-x/i` 的 `extra/`）。SPY 分钟数据到齐前，SPY 流仍是 EOD；IWM 周度到期挂牌前的 RUTW 补位单没有分钟数据，也仍是 EOD。
+口径：唯一口径 U（`ab_xasset/unified.py`），只把 IWM 流的成交换成盘中版；档位定义不改（现行档 `strategy.TIERS`，新档读 `ab_xasset/long/u_long_select_r3.json`）。
+
+运行（本目录，`THETADATA_TIER=value`；先按 `ab_xasset/u_long.py` 的说明建长面板，并跑 `ab_xasset/u2_rebuild_caches.py`）：
+
+| 脚本 | 用途 / 产出 |
+|---|---|
+| `iq.py prep IWM` | 原始分钟报价 → `cache/IWM_<YYYYMM>.parquet`（到期 ≤ 7 天、行权价窄带、float32）；`Day` 给某天某分钟的链、平价远期与 Δ |
+| `ipaths.py grid` / `entry` / `entry2` | 盘中路径面板 → `out/paths_<kind>_IWM.pkl`：开仓分钟按当时的链选腿，逐分钟记两腿 bid / ask 到到期日 16:00 |
+| `isim.py` | 路径 → `bt.Trade`（到期日 15:50 按 IBKR 规则买回短腿）；`swap` 在 U 的成交里换 IWM 单；`run` = 盘中版 U；`gate_days` 门槛按开仓日 / 前一日收盘 |
+| `rules.py` | 平仓规则：到期日定时平、亏损倍数止损、标的触价、止盈、开盘缺口 |
+| `s1_exec.py` | 执行核验：逐笔、逐档 EOD vs 盘中 → `out/s1_{trades,streams,tiers}.csv` |
+| `s2_entry.py` | 开仓时点 09:45 → 15:59 → `out/s2_{stream,tiers}.csv` |
+| `s3_exit.py` | 平仓规则、向前滚动选参 → `out/s3_{stream,pick,summary}.csv` |
+| `s4_expiry.py` | 到期日买回的判断分钟与带宽 → `out/s4_expiry.csv` |
+| `s5_regime.py` | 只在弱势情境（VIX ≥ 20 / IWM < 50 日线）启用止损 → `out/s5_regime.csv` |
+| `s6_midday.py` | 午后开仓的稳健性（门槛未来信息、细网格、slip 1.0、按周重抽、逐档） → `out/s6_{stream,tiers,boot}.csv` |
+
+`cache/` 与 `out/*.pkl` 可重建、不入库；`out/*.csv` 入库。多进程脚本用 spawn。
+结论见 sellput README 二.5"盘中分钟报价检验"与 [笔记](../../../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)。
