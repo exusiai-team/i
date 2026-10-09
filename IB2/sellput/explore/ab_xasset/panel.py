@@ -1,12 +1,12 @@
 """逐笔路径面板：每个标的、每个开仓日、每个 (h, Δ, 宽度) 一笔价差，选腿与 strategy.py / plan.py 相同（opt/g01_paths.one）。
 
 一笔记录开仓到到期前每个收盘的盯市 m、平仓滑点 h、短腿 |Δ| / IV / 远期，到期按结算价内在价值（与 opt/g01 同口径），
-所以任意 slip、止盈规则都能离线重放。输出 out/panel_<SYM>.pkl（THETADATA_TIER=value 时 long/panel_<SYM>.pkl，2020 起）。
-用法：python panel.py SYM [SYM ...]；--extra 只建扩展网格（common.DELTAS_X / WIDTHS_X）→ panel_<SYM>_x.pkl
+所以任意 slip、止盈规则都能离线重放。输出 out/panel_<SYM>.parquet（THETADATA_TIER=value 时 long/，2020 起），
+列式、按格子惰性读，见 panel_io.py（入库的旧 out/panel_<SYM>.pkl 第一次读时就地转成 parquet）。
+用法：python panel.py SYM [SYM ...]；--extra 只建扩展网格（common.DELTAS_X / WIDTHS_X）→ panel_<SYM>_x.parquet
 """
 from __future__ import annotations
 
-import pickle
 import sys
 import time
 import multiprocessing as mp
@@ -14,6 +14,7 @@ import multiprocessing as mp
 import polars as pl
 
 import common as C
+import panel_io
 from books import FEE, Book, COLS, enriched, safe_workers, settle_prices
 from g01_paths import one
 from strategy import normal_gap
@@ -67,7 +68,7 @@ def build(sym: str, extra: bool = False):
         for r in pool.imap_unordered(run_dates, chunks):
             rows += r
     C.PANELS.mkdir(exist_ok=True)
-    (C.PANELS / f"panel_{sym}{'_x' if extra else ''}.pkl").write_bytes(pickle.dumps(rows))
+    panel_io.write(rows, C.PANELS / f"panel_{sym}{'_x' if extra else ''}.parquet")
     print(f"{sym}: {len(dates)} 个开仓日，{len(rows)} 笔，workers={w}，{time.time() - t0:.0f}s", flush=True)
 
 

@@ -1,2 +1,3 @@
 # 2020 起长 EOD 的路径面板（panel.py 在 THETADATA_TIER=value 下写出），可从 data/extra 重建，不入库
 *.pkl
+panel_*.parquet
