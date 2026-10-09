@@ -14,6 +14,7 @@ S14：SPY 分钟数据补到 2022-01 起后，同一脚本加 SPYL / SEL / F1–
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 import pickle
 import sys
 import time
@@ -32,6 +33,8 @@ import rules as R
 SYM, STREAM = "SPY", "spy_thu6_d20_w16"
 KEY = (3, 6, 0.20, 0.16)
 ENTRIES = ("10:00", "11:00", "12:00", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", "15:50")
+if os.environ.get("S9_ENTRIES"):                   # 例 S9_ENTRIES=15:50：只建 L 要用的开仓分钟（paths 工作量 1/10）
+    ENTRIES = tuple(os.environ["S9_ENTRIES"].split(","))
 RULES = {"close": R.make("ct_0.3+cs_2.0"), "rest": R.make("tp_0.3+cs_2.0")}
 OUTP = I.OUT / "paths_spy_SPY.pkl"
 WINS = {"SPYW": (date(2025, 1, 2), date(2026, 9, 23)), "PRE": (date(2025, 1, 2), date(2025, 9, 24)),
