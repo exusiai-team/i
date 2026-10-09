@@ -185,10 +185,16 @@ IWM 网格 4 个开仓位 × 36 格全部在 13:30 开一笔（持有 ≥ 2 天�
 - 这组结果作为对照档收进 `strategy.TIERS["I1" / "I15" / "I2"]`（新流 `spy_fri5_d20_w8`、`iwm_mon2_d10_w8`、`iwm_fri2_d25_w2`，尾部上限同 R 系），默认档仍是 R1。
   不设 `U_VARIANT` 时 U 跑 I1 / I15 / I2：EOD 全段 30.6% / −10.2%、45.9% / −17.1%、61.0% / −20.1%，13:30 执行与上表逐位相同。
 
+**S13 R1 的 IWM 流在 13:30 开仓下的平仓规则**（`s13_exit.py`）：S3 用的是旧档的流、15:50 开仓、基准持有到期，这里换成实盘的 3 条 IWM 流（`isig.CAND_STREAMS`）、13:30 开仓、门槛 union，
+基准 = 现行实盘（持有 ≥ 2 天的加收盘 2 倍停损）。规则 = `rules.FAMILIES` 全部族加收盘止盈 `ct_0.3`–`ct_0.9`，持有 ≥ 2 天的流每条都叠加 `cs_2.0`；评分、切分、向前滚动同 S3。416 笔路径（2021-10 → 2026-09）。
+- 3 条流平均，47 条规则在选参段和保留段都没有一条提高平均每笔收益（slip 0.5 与 1.0 相同）；挂单止盈 `tp_0.8` 保留段年化 / |回撤| 高，但每笔少 0.59%、回撤更深。
+- 向前滚动每折每族挑一条（slip 0.5 共 24 个）：测试段每笔收益变好的 5 个，4 个在 F1（2022-10 → 2023-09 的止损 / 触价），F2 只有 `slE_5.0` +0.02%，F3 一个都没有；测试段平均每笔 −0.40%。
+- 结论：与 S3 相同，平仓维持现行（收盘 2 倍停损、到期日 15:50 按 IBKR 规则）。
+
 ## Alternatives considered
 
-- **平仓规则（止损、触价、止盈、定时平、缺口平；S3、S5）** —— 最强论据：2022 年熊市里止损确实截住了大亏，训练段每个族都挑得出赚钱的参数。
-  否的原因：2023 年起的反弹市里止损都卖在低点、错过回升，向前滚动的 F2、F3 测试段全部变差；只在弱势情境止损也一样。
+- **平仓规则（止损、触价、止盈、定时平、缺口平；S3、S5、S13）** —— 最强论据：2022 年熊市里止损确实截住了大亏，训练段每个族都挑得出赚钱的参数。
+  否的原因：2023 年起的反弹市里止损都卖在低点、错过回升，向前滚动的 F2、F3 测试段几乎全部变差；换成 R1 的流、13:30 开仓、现行收盘停损作基准（S13）结论不变，只在弱势情境止损也一样。
 - **盘中訊號择时开仓 / 跳过、Δ 止损（S7、S11）** —— 最强论据：盘中看得见走势、波动、偏斜、期限结构，理论上能躲开坏日子；"前收跌 ≥ 1.5% 就不开"把旧档 IWMI 回撤从 −48% 降到 −31%。
   否的原因：回撤改善几乎全来自 2022-06-10 → 06-13 一个周末；向前滚动每折挑出的訊號都不同，测试段不比固定 13:30 好，S11 里 3 折全输。
 - **持仓量 gamma / put-call 比跳过（S10）** —— 最强论据：开盘前就可算，不偷看未来，且与收益的 Spearman 有 −0.2 到 −0.27。
@@ -218,7 +224,7 @@ IWM 网格 4 个开仓位 × 36 格全部在 13:30 开一笔（持有 ≥ 2 天�
 ## Verification
 
 - EOD 口径逐位重现：B4G 全段 65.98% / −65.84%、第 3 轮·稳健 23.23% / −12.25%（[长 EOD 重选](2026-10-08-long-eod-reselect.md)）；S8 EOD 列重现改进轮（候选稳健 29.7% / −8.1%，杠杆版 46.4% / −11.5%、59.7% / −15.6%）；S12 包装下 R1 / R15 / R2 的 IWMI 与 S8 相同。
-- 输出：`IB2/sellput/explore/intraday/out/s1_*.csv` … `s11_*.csv`，S12 在 `ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_i1330_*`。
+- 输出：`IB2/sellput/explore/intraday/out/s1_*.csv` … `s13_*.csv`，S12 在 `ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_i1330_*`。
 - 复现（`THETADATA_TIER=value`）：先 `ab_xasset/panel.py IWM SPY RUTW`（S8 起加 `--extra`）、`ab_xasset/u2_rebuild_caches.py`，再 `intraday/iq.py prep IWM`（SPY 同理）、`ipaths.py grid|entry|entry2`、`s1_exec.py` … `s6_midday.py`；
-  S7 先 `isig.py` 再 `s7_signal.py`、`s7_tiers.py`；S8 按 `s8_cands.py` 的说明每个变体跑一次；S9 `s9_spy.py paths|stream|tiers`；S10 `gex.py` 再 `s10_gex.py`；S11 `s11_r1sig.py`；S12 按 `s12_resel.py` 的说明 `build` → `u_long_select.py r3` → `compare`。
+  S7 先 `isig.py` 再 `s7_signal.py`、`s7_tiers.py`；S8 按 `s8_cands.py` 的说明每个变体跑一次；S9 `s9_spy.py paths|stream|tiers`；S10 `gex.py` 再 `s10_gex.py`；S11 `s11_r1sig.py`；S13 `s13_exit.py paths` 再 `run`；S12 按 `s12_resel.py` 的说明 `build` → `u_long_select.py r3` → `compare`。
 - 实测耗时（4 核）：分钟缓存约 10 分钟，路径面板各约 1 分钟，S6 约 15 分钟，S12 选档约 10 分钟。
