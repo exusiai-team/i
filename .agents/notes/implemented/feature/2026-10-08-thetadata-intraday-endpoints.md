@@ -54,7 +54,8 @@ SDK 在 Python 里逐行解码，分钟报价的瓶颈是客户端 CPU（单请�
 4. 单个行权价仍损坏就跳过，记进线程局部的 gaps；`Downloader._call` 把它写成日分片旁的 `.gaps.json`，月文件写成时 `_store_gaps` 汇总成 `<块>.gaps.json`。
 
 `corrupt` 不当瞬时错误重试：同一请求必然再错。实测 RUTW 2021-03-04（15:00–16:00，dte10）的全链请求返回 `INTERNAL: Corrupt FIT data: record has more fields than the established tick width (1)`，
-缩小后只有 2021-03-12 到期、行权价 2110 的 call 一个合约取不到，当天其余 75 万行照常落盘。`.gaps.json` 和 `.nodata` 一样是覆盖说明，研究代码用到这些合约时要先查它。
+缩小后只有 2021-03-12 到期、行权价 2110 的 call 一个合约取不到，当天其余 75 万行照常落盘。
+同类的另一种报法是 `INVALID_ARGUMENT: Wrong number of data fields, expecting 11, got 6`（RUTW 2022-08-01，同样 15:00–16:00、dte10，次日正常），`_kind` 也归为 `corrupt`。`.gaps.json` 和 `.nodata` 一样是覆盖说明，研究代码用到这些合约时要先查它。
 SPY dte10 全天请求没有触发 570，按"太大"拆分只有离线测试覆盖。
 
 ### 读取视图

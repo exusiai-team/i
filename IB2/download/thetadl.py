@@ -232,7 +232,8 @@ def _kind(e: Exception) -> str:
         return "denied"
     if "LARGE_REQUEST" in s or "too much data" in s.lower() or "too large" in s.lower():
         return "large"
-    if "Corrupt FIT data" in s:      # 服务端某段数据损坏，重试同一请求必然再错（实测 RUTW 2021-03-04）
+    # 服务端某段数据损坏，重试同一请求必然再错（实测 RUTW 2021-03-04 的 INTERNAL 和 2022-08-01 的 INVALID_ARGUMENT）
+    if "Corrupt FIT data" in s or "Wrong number of data fields" in s:
         return "corrupt"
     if any(k in s for k in ("UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "OS_LIMIT", "429",
                             "DISCONNECTED", "INTERNAL", "Connection", "timed out", "Timeout")):
