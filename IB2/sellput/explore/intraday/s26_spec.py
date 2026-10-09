@@ -29,6 +29,7 @@ C = LS["C"]
 W = C.W
 OUT = B.iq.HERE / "out"
 BANDS = (0.35, 0.50, 0.65)
+BAND_TOL = 0.005    # 上限按开仓当天权益卡，情景按前一日权益算，正好卡在上限的档可能略超一点
 NB, BLK, SEED = 5000, 4, 0
 LONG = (date(2000, 6, 1), date(2023, 5, 31))
 GAMMA = 0.5772156649
@@ -133,10 +134,10 @@ if __name__ == "__main__":
     for t in B.TIERS:
         eq = full_eq(t)
         wr = weekly(eq)
-        wk[t] = wr
+        wk[t] = weekly(eq.filter(pl.col("date") <= W.IS_END))   # 配对只用 IS：先截日再分周，跨 IS 终点那一周保留 IS 内的几天
         ti = tail_is(t)
         t3, t12 = ti[0.03], ti[0.12]
-        band = next((b for b in BANDS if -t12 <= b + 1e-9), None)
+        band = next((b for b in BANDS if -t12 <= b + BAND_TOL), None)
         row = dict(label=t, band=band, tail3=t3, tail12=t12, tail3_full=tl[(t, 0.03)], tail12_full=tl[(t, 0.12)],
                    full_cagr=base[t]["cagr"], full_dd=base[t]["dd"],
                    full_calmar=base[t]["calmar"], **seg_row(t), **dedrift(wr, base[t]["cagr"], f_long))
@@ -154,7 +155,7 @@ if __name__ == "__main__":
     for b in BANDS:
         mem = df.filter(pl.col("band") == b).sort("rank")["label"].to_list()
         for a, z in combinations(mem, 2):
-            j = wk[a].join(wk[z], on="wk", suffix="_b").filter(pl.col("date") <= W.IS_END)
+            j = wk[a].join(wk[z], on="wk", suffix="_b")
             x = (j["r"] - j["r_b"]).to_numpy()
             if not np.any(x):
                 continue

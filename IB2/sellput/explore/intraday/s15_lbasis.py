@@ -2,7 +2,8 @@
 执行 = 实盘：IWM 流开仓日 13:30 分钟报价成交（s12_resel 的成交表与 swap，门槛 union，挂牌前 RUTW 补位仍 EOD）；
 SPY 周四流 spy_thu6_d20_w16 在有分钟报价的日子（2022-01 起）按 15:50 盘中成交、收盘止盈 30% + 收盘 2 倍停损（s9_spy 的 "15:50|close"），
 尾部预算的 SPY 基准价同日换成 15:50 远期；其余 SPY 流（旧档的 spy_fri1_w / spy_fri5 / spy_thu6 0.30Δ、I 系的 SPY 周五→下周五）没有分钟路径，仍 EOD。
-spy = eod 一列是核对：应逐位等于 ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_i1330_eval.csv 的 FULL 行。
+spy = eod 一列是核对：窗口终点为 2026-09-23 时逐位等于 ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_i1330_eval.csv 的 FULL 行
+（DATA_END 延长后终点不同，不再相等；要核对就临时把 full 换成 (S0, HOLD[1])）。
 单进程顺序跑（补丁挂在模块上，不进 spawn 子进程）。
 用法（先 s12_resel.py build、s9_spy.py paths）：THETADATA_TIER=value python -B s15_lbasis.py → out/s15_lbasis.csv、out/s15_tail.csv
 完整 L（2026-10-09，S16）：U_EXEC=L 时 SPY 三个开仓位的全部流都按 15:50 盘中成交（l_spy1550.patch，SPY 分钟数据 2020-01 起），
@@ -62,7 +63,7 @@ if __name__ == "__main__":
             r = LS["eval_job"]((t, "FULL", t, full, 0.5, 25_000))
             rows.append(dict(spy=spy, **r, calmar=r["cagr"] / -r["dd"]))
             if spy != "eod":
-                tails += [dict(spy=spy, **x) for x in LS["tail_job"]((t, t, 0.5, 25_000))]
+                tails += [dict(spy=spy, **x) for x in LS["tail_job"]((t, t, 0.5, 25_000, full[1]))]
             print(spy, t, f"{r['cagr'] * 100:.1f}% / {r['dd'] * 100:.1f}%  Calmar {r['cagr'] / -r['dd']:.2f}  {r['n']} 笔", flush=True)
     df = pl.DataFrame(rows)
     sfx = "_L" if FULL_L else ""

@@ -45,7 +45,7 @@
 **观察**：暂无。
 
 IWM / SPY 组合的数字来自 `explore/intraday/out/s26_spec.csv`（`THETADATA_TIER=value python -B intraday/s26_spec.py`，先跑 `U_EXEC=L intraday/s15_lbasis.py`），同带两两的配对检验在 `out/s26_pairs.csv`。
-首次重排（2026-10-09）不做配对检验：现有各档是同一批设计。配对结果供参考：VSC15 对 VS15 不打折 98.7%、打折后 0.29；按 464 个变体打折后，同带没有一对 ≥ 95%。
+首次重排（2026-10-09）不做配对检验：现有各档是同一批设计。配对结果供参考：VSC15 对 VS15 不打折 99.0%、打折后 0.33；按 464 个变体打折后，同带没有一对 ≥ 95%。
 去漂移年化 = 全段逐周收益对 IWM 周末、周一→周三涨跌回归后，把两个因子的样本均值换成 2000-06 → 2023-05 的长期均值；各档只少 1–4pp。
 同跌一列是 IS 内周五 / 周一 / 周四开仓后在场仓位的到期内在价值占权益的最坏值（IWM、SPY 同跌，不计已收权利金）；定带只用 IS，不看 OOS / FWD 的仓位，全期值在 `s15_tail_L.csv`。SOXL 两行来自 `explore/spread/l_long_summary.csv`（`l_long.py`，见二.2）。
 

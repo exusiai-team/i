@@ -42,9 +42,13 @@ TUE_ONLY = {(0, 1), (4, 2)}         # U 原来的补位（只补周二到期）�
 ALL_FILL = frozenset(GF.FILL_SLOTS)
 
 
-def cal_long():
-    """S0 → windows.DATA_END 的 ^GSPC 交易日（原来终点取 U 的 B2 日历末日，同为 2026-09-23）。"""
-    return [d for d in C.yf_daily("^GSPC")["date"].to_list() if C.W.S0 <= d <= C.W.DATA_END]
+HIST_END = date(2026, 9, 23)        # 2026-10-09 之前各研究的数据终点（U 的 B2 日历末日）
+
+
+def cal_long(end=HIST_END):
+    """S0 → end 的 ^GSPC 交易日。缺省 end 仍是 HIST_END，旧研究（s2–s13、isim、本文件的 SEGS）重跑结果不变；
+    新代码按 explore/windows.py 显式给终点（u_long_select.cal_of）。"""
+    return [d for d in C.yf_daily("^GSPC")["date"].to_list() if C.W.S0 <= d <= end]
 
 
 def run(t, slip=0.5, cap=25_000, window="long", fill=None):

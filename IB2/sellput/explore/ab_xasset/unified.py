@@ -86,7 +86,6 @@ def run(weights: dict, scen, caps, slip=0.5, capital=25_000, trade_filter=None, 
     返回 (逐日权益 / 本金, [(trade, units)], {stream: sym})。"""
     lib = TR._lib()
     tr, sym = R3.build(weights, slip, lib.Gates(basis="patched", **(gates or {})), True)
-    tr = [x for x in tr if x.t0 <= C.W.LAST_OPEN]     # 之后开的单数据不够结清（explore/windows.py）
     if trade_filter is not None:
         tr = [x for x in tr if trade_filter(x)]
     if expiry:

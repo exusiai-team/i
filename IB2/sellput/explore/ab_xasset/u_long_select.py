@@ -235,7 +235,7 @@ def _ivol(a, z):
 
 
 def cal_of(a, z):
-    return [d for d in L.cal_long() if a <= d <= z]
+    return [d for d in L.cal_long(z) if a <= d <= z]
 
 
 def tail_of(mode):
@@ -406,8 +406,8 @@ def eval_job(a):
 
 def tail_job(a):
     import u_readme as UR
-    label, spec, slip, cap = a
-    cal = cal_of(S0, C.W.DATA_END)
+    label, spec, slip, cap, *end = a        # end 缺省 = 保留段终点（本脚本的 FULL 评估同一终点）；s15_lbasis 传 DATA_END
+    cal = cal_of(S0, end[0] if end else HOLD[1])
     if isinstance(spec, str):
         w, scen, caps, gates = cur_spec(spec)
         eq, done, sym = U.run(w, scen, caps, slip, cap, gates=gates, cal=cal, size=U.vol_size(spec),
