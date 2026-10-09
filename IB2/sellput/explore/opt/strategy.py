@@ -8,7 +8,9 @@
 
 现行档（2026-10-09 起，用户确认替换）：R1 稳健（默认）、R15 进取、R2 放大，13:30 开仓，见文件末尾 TIERS["R1"] 的注释。
   R 系是 2020 起长 EOD 上重选、再用 IWM 1 分钟报价验证过的；下面 C80G / B4G / B4XG 等旧档保留给研究代码对照。
-候选对照：I1 / I15 / I2（同一选法改在 13:30 盘中成交上重选，收益更高、回撤更深，不是默认档），见 TIERS["I1"] 的注释。
+候选对照：I1 / I15 / I2（同一选法改在 13:30 盘中成交上重选，收益更高、回撤更深，不是默认档），见 TIERS["I1"] 的注释；
+  L1 / L15 / L2（同一选法在唯一口径 L 的完整执行上重选，L 上 Calmar 3.0–4.1，不是默认档），见 TIERS["L1"] 的注释；
+  E1（三种选法各折选择的平均，回撤最浅），见 TIERS["E1"] 的注释。
 
 唯一口径 U（2026-10-08 起，ab_xasset/unified.py：IWM 周二到期挂牌前用 RUTW 补位、完整 FOMC 日历、扣到期买回短腿成本；$25k、slip 0.5）：
   C80G 稳健（旧默认）112.4% / −10.0%；B4G 进取（旧默认）214.8% / −18.1%；B4XG 放大 268.1% / −20.8%（2023-06 起的窗口；长 EOD 上回撤 −54% 到 −72%）；
@@ -92,6 +94,17 @@ STREAMS = {
     "spy_fri5_d20_w8": Stream("spy_fri5_d20_w8", "SPY", 4, 5, 0.20, 0.08, 0.3, 2.0),        # L_sf5_d20_w8（止盈 30%）
     "iwm_mon2_d10_w8": Stream("iwm_mon2_d10_w8", "IWM", 0, 2, 0.10, 0.08, None, 2.0),       # L_m2_d10_w8
     "iwm_fri2_d25_w2": Stream("iwm_fri2_d25_w2", "IWM", 4, 2, 0.25, 0.02, None, 2.0),       # L_f2_d25_w2
+    # L 系候选（2026-10-09，intraday/s16_lsel.py：同一选法在唯一口径 L 的完整执行——IWM 13:30 + SPY 15:50——上重选）新出现的流
+    "spy_thu6_d40_w16": Stream("spy_thu6_d40_w16", "SPY", 3, 6, 0.40, 0.16, 0.3, 2.0),      # L_st6_d40_w16（止盈 30%）
+    # E1 候选（同一脚本：三种选法各折稳健选择的平均）另用到的流
+    "iwm_fri1_d5_w2": Stream("iwm_fri1_d5_w2", "IWM", 4, 1, 0.05, 0.02, None, 2.0),             # L_f1_d5_w2
+    "iwm_mon1_d25_w2": Stream("iwm_mon1_d25_w2", "IWM", 0, 1, 0.25, 0.02, None, 2.0),           # L_m1_d25_w2
+    "iwm_mon2_d10_w20": Stream("iwm_mon2_d10_w20", "IWM", 0, 2, 0.10, 0.20, None, 2.0),         # L_m2_d10_w20
+    "iwm_mon2_d5_w20": Stream("iwm_mon2_d5_w20", "IWM", 0, 2, 0.05, 0.20, None, 2.0),           # L_m2_d5_w20
+    "iwm_mon2_d5_w8": Stream("iwm_mon2_d5_w8", "IWM", 0, 2, 0.05, 0.08, None, 2.0),             # L_m2_d5_w8
+    "spy_fri1_d40_w16": Stream("spy_fri1_d40_w16", "SPY", 4, 1, 0.40, 0.16, None, 2.0),         # L_sf1_d40_w16
+    "spy_fri1_d5_w2": Stream("spy_fri1_d5_w2", "SPY", 4, 1, 0.05, 0.02, None, 2.0),             # L_sf1_d5_w2
+    "spy_thu6_d15_w16": Stream("spy_thu6_d15_w16", "SPY", 3, 6, 0.15, 0.16, 0.3, 2.0),          # L_st6_d15_w16（止盈 30%）
 }
 
 # 权重：f15–f17 在 P0+DEV 上选出的原始比例 × 档位倍数（g17：加了 FOMC 规则后回撤变小，按 IS 回撤不超过原档选倍数）
@@ -193,6 +206,25 @@ TIERS["I1"] = dict(_I1)
 TIERS["I15"] = {n: round(min(1.0, rf * 1.5), 4) for n, rf in _I1.items()}
 TIERS["I2"] = {n: round(min(1.0, rf * 2.0), 4) for n, rf in _I1.items()}
 for _t, _r in (("I1", "R1"), ("I15", "R15"), ("I2", "R2")):
+    TAIL_SCEN_BY_TIER[_t] = TAIL_SCEN_BY_TIER[_r]
+    TAIL_CAP[_t] = TAIL_CAP[_r]
+# L 系三档（候选，不是默认档）：同一选法（第 3 轮 + wide+eff+stop2+grade）在唯一口径 L 的完整执行下重选
+# （IWM 流 13:30、SPY 三个开仓位的全部格子 15:50 盘中成交，intraday/l_spy1550.py；ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_L.json
+# 的 FINAL 稳健），L15 / L2 = L1 × 1.5 / 2，尾部上限同 R 系。L 全段（2020-12 → 2026-09，$25k、slip 0.5，intraday/s16_lsel.py）：
+#   L1 39.0% / −12.8%（Calmar 3.04）、L15 60.8% / −15.0%（4.06）、L2 88.4% / −25.1%（3.52）；同一执行下 R1 / R15 / R2 为 2.47 / 2.67 / 3.06。
+#   比例在 2020-12 → 2025-09 上选，L 全段大半是训练期；向前滚动 3 折连乘 ×2.19 / ×3.16 / ×4.70（R 系的选法 ×1.56 / ×1.97 / ×2.14），领先主要在 F3。
+_L1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.20, "iwm_mon2_d10_w8": 0.50, "spy_thu6_d40_w16": 0.24, "iwm_fri2_d25_w2": 0.26}
+TIERS["L1"] = dict(_L1)
+TIERS["L15"] = {n: round(min(1.0, rf * 1.5), 4) for n, rf in _L1.items()}
+TIERS["L2"] = {n: round(min(1.0, rf * 2.0), 4) for n, rf in _L1.items()}
+# E1（候选，低回撤）：M_EOD（R 系的选法）、M_1330（I 系）、M_L（L 系）三种选法在 F1 / F2 / F3 / FINAL 的稳健选择逐流取平均（共 12 组），
+# 不另调比例，尾部上限同 R1。额度顺序 = 评估时的顺序（流名排序）。L 全段 30.1% / −10.2%（Calmar 2.93），最差一天 −10.2%（R1 −12.3%）；
+# 向前滚动（每折只平均该折之前已有的选择）3 折连乘 ×1.79、最差一折回撤 −7.7%，是全部候选里最浅的；× 1.5 / 2 的 Calmar 2.47 / 2.58，不收。
+TIERS["E1"] = {"iwm_fri1_d25_w20": 0.4475, "iwm_fri1_d5_w2": 0.0258, "iwm_fri2_d20_w2": 0.0158, "iwm_fri2_d25_w2": 0.0775,
+               "iwm_mon1_d25_w2": 0.0367, "iwm_mon1_d25_w8": 0.0858, "iwm_mon2_d10_w20": 0.0833, "iwm_mon2_d10_w8": 0.0783,
+               "iwm_mon2_d5_w20": 0.0833, "iwm_mon2_d5_w8": 0.2833, "spy_fri1_d40_w16": 0.0442, "spy_fri1_d5_w2": 0.0892,
+               "spy_fri5_d20_w8": 0.1533, "spy_thu6_d15_w16": 0.1483, "spy_thu6_d20_w16": 0.5042, "spy_thu6_d40_w16": 0.0633}
+for _t, _r in (("L1", "R1"), ("L15", "R15"), ("L2", "R2"), ("E1", "R1")):
     TAIL_SCEN_BY_TIER[_t] = TAIL_SCEN_BY_TIER[_r]
     TAIL_CAP[_t] = TAIL_CAP[_r]
 DEFAULT_TIER = "R1"
