@@ -29,5 +29,9 @@ HF bucket `silverwolf-x/i` 的 `extra/`）；SPY 1 分钟 NBBO 只有 2025-01 �
 | `s13_exit.py paths\|run` | R1 的 3 条 IWM 流 13:30 开仓路径 → `out/paths_r1_1330_IWM.pkl`；全部平仓规则 + 收盘止盈对现行收盘 2 倍停损，向前滚动 → `out/s13_{stream,pick,summary}.csv` |
 | `s12_resel.py build` | IWM 网格（4 个开仓位 × 36 格）13:30 成交表 → `out/i1330_IWM.pkl`；`U_VARIANT=wide+eff+stop2+grade U_EXEC=i1330 python -B ../ab_xasset/u_long_select.py r3` 在 13:30 执行下重跑选档 → `ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_i1330_*` |
 
+| `s15_lbasis.py` | 唯一口径 L 的 IWM / SPY 榜单：`u_long_select`（`U_EXEC=i1330`）引擎 + SPY 周四流 15:50 换单，R / I 系与旧档 → `out/s15_{lbasis,tail}.csv`（先 `s12_resel.py build`、`S9_ENTRIES=15:50 s9_spy.py paths`） |
+
+只为 L 重建时（从分钟原始数据起，本机约 3 分钟）：`iq.py prep IWM` → `IQ_PROCS=1 iq.py prep SPY` → `ISIG_MINS=1330,1550 isig.py 3` → `S9_ENTRIES=15:50 s9_spy.py paths` → `s12_resel.py build 3` → `s15_lbasis.py`；
+`ISIG_MINS` / `S9_ENTRIES` 只建要用的分钟，缺省仍是全量。`iq.prep` 按 `IQ_CHUNK_DAYS`（默认 7）分块惰性读，SPY 一个月约 3.6 s、峰值 1.9 GB。
 `cache/`、`out/*.pkl`、`out/*.parquet` 可重建、不入库；`out/*.csv` 入库。多进程脚本用 spawn。
 结论见 sellput README 二.5"盘中分钟报价检验"与 [笔记](../../../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)。
