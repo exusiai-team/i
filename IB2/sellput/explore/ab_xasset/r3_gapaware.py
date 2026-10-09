@@ -1,6 +1,7 @@
 """U 引擎的成交构建与账户循环（unified.run 用；原 R3 重配研究的公共部分，研究变体已移除，见 2026-10-08 的代码清理笔记）。
 
-  build      各流的真实成交；IWM 周二到期挂牌前的流（gapfill.FILL_SLOTS）用同一指数 RUTW 同参数的成交补位，单独成流、紧跟原流抢额度。
+  build      各流的真实成交；IWM 周一 / 周二 / 周三到期挂牌前的流（gapfill.FILL_SLOTS）在 IWM 当天没有这笔时用同一指数 RUTW 同参数的成交补位，
+             单独成流、紧跟原流抢额度（U 原窗口只补得到周二）。
   portfolio  账户循环：上一日权益定仓、整数张（lot 覆盖取整单位，U 的 RUTW 补位按 0.1 张）、在场最大亏损 ≤ 100% 权益、
              周五 / 周一（及按档位的其他星期）开仓前按尾部情景与上限削减新单；cash 钩子记现金利息（u3_cash.py）。
 """
@@ -29,22 +30,24 @@ def build(weights: dict, slip: float, gates, fill: bool):
             out.append(replace(x, info={"w": rf / 0.1, "stream": n}))
         if fill and d["sym"] == "IWM" and (d["wd"], d["H"]) in GF.FILL_SLOTS:
             t1 = GF.first_iwm(d["wd"], d["H"], d["delta"], d["width"])
+            have = TR.panel("IWM")[(d["wd"], d["H"], d["delta"], d["width"])]
             m = n + "~rutw"
             sym[m] = "RUTW"
             for x in lib._trades("RUTW", d["wd"], d["H"], d["delta"], d["width"], d["tp"], slip, gates):
-                if x.t0 < t1:
+                if x.t0 < t1 and x.t0 not in have:
                     out.append(replace(x, info={"w": rf / 0.1, "stream": m}))
     return out, sym
 
 
-def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None):
+def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None):
     """GF.portfolio_tail，只把 RUTW 补位单的取整单位换成 lot[sym]（$25k 用 0.1 张 ≈ 1 张 IWM）。
-    cash(t_prev, t, eq) → 美元：上一收盘到今天收盘之间的现金利息，记进今天的损益（缺省 None = U，不算利息）。"""
+    cash(t_prev, t, eq) → 美元：上一收盘到今天收盘之间的现金利息，记进今天的损益（缺省 None = U，不算利息）。
+    size(t, eq, peak) → 当天新单的定仓倍数（peak = 到上一收盘为止的最高权益；缺省 None = 1）。"""
     import tail
     by_t0 = {}
     for tr in trades:
         by_t0.setdefault(tr.t0, []).append(tr)
-    eq = float(notional)
+    eq = peak = float(notional)
     open_pos, rows, done = [], [], []
     t_prev = None
     for t in cal:
@@ -63,6 +66,7 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None):
         todays = by_t0.get(t, [])
         sh = book = None
         day_caps = caps.get(t.weekday()) if isinstance(caps, dict) else caps
+        mult = 1.0 if size is None else size(t, eq, peak)
         if day_caps is not None and todays:
             sh = [{"IWM": spot["IWM"][t] * (1 - di), "SPY": spot["SPY"][t] * (1 - ds), "RUTW": spot["RUTW"][t] * (1 - di)}
                   for di, ds in scen]
@@ -71,7 +75,7 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None):
         for tr in todays:
             s = sym_of[tr.info["stream"]]
             q = lot.get(s, 1.0)
-            u = math.floor(0.1 * tr.info["w"] * eq / tr.risk / q + 1e-9) * q
+            u = math.floor(mult * 0.1 * tr.info["w"] * eq / tr.risk / q + 1e-9) * q
             room = eq - used
             if u * tr.risk > room:
                 u = math.floor(room / tr.risk / q + 1e-9) * q
@@ -91,6 +95,7 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None):
             if len(tr.dates) > 1:
                 open_pos.append((tr, u, 1))
         eq += day_pnl
+        peak = max(peak, eq)
         rows.append((t, eq))
     return pl.DataFrame(rows, orient="row", schema=[("date", pl.Date), ("equity", pl.Float64)]), done
 

@@ -1,15 +1,15 @@
 """逐笔路径面板：每个标的、每个开仓日、每个 (h, Δ, 宽度) 一笔价差，选腿与 strategy.py / plan.py 相同（opt/g01_paths.one）。
 
 一笔记录开仓到到期前每个收盘的盯市 m、平仓滑点 h、短腿 |Δ| / IV / 远期，到期按结算价内在价值（与 opt/g01 同口径），
-所以任意 slip、止盈规则都能离线重放。输出 out/panel_<SYM>.pkl。
-用法：python panel.py SYM [SYM ...]
+所以任意 slip、止盈规则都能离线重放。输出 out/panel_<SYM>.pkl（THETADATA_TIER=value 时 long/panel_<SYM>.pkl，2020 起）。
+用法：python panel.py SYM [SYM ...]；--extra 只建扩展网格（common.DELTAS_X / WIDTHS_X）→ panel_<SYM>_x.pkl
 """
 from __future__ import annotations
 
 import pickle
 import sys
 import time
-from multiprocessing import Pool
+import multiprocessing as mp
 
 import polars as pl
 
@@ -34,37 +34,44 @@ def _init(sym):
     _B = book(sym, C.UNIVERSE[sym][0])
 
 
+def grid(extra: bool):
+    """extra = False：基本网格 DELTAS × WIDTHS；True：只建扩展出来的格子（DELTAS_X 或 WIDTHS_X 至少占一个）。"""
+    if not extra:
+        return [(dl, w) for dl in C.DELTAS for w in C.WIDTHS]
+    return [(dl, w) for dl in C.DELTAS + C.DELTAS_X for w in C.WIDTHS + C.WIDTHS_X if dl in C.DELTAS_X or w in C.WIDTHS_X]
+
+
 def run_dates(args):
-    sym, ts = args
+    sym, ts, extra = args
     out = []
     for t in ts:
         wd = t.weekday()
         for H in C.H_BY_WD[wd]:
-            for dl in C.DELTAS:
-                for w in C.WIDTHS:
-                    x = one(_B, t, {"h": H, "max_gap": normal_gap(wd, H), "put": (dl, w)})
-                    if x is not None:
-                        x.update(sym=sym, wd=wd, H=H, delta=dl, width=w)
-                        out.append(x)
+            for dl, w in grid(extra):
+                x = one(_B, t, {"h": H, "max_gap": normal_gap(wd, H), "put": (dl, w)})
+                if x is not None:
+                    x.update(sym=sym, wd=wd, H=H, delta=dl, width=w)
+                    out.append(x)
     return out
 
 
-def build(sym: str):
+def build(sym: str, extra: bool = False):
     max_dte, start = C.UNIVERSE[sym]
     b = book(sym, max_dte)          # 主进程先建好 opt/_enriched/<SYM>_dte<N>.parquet，worker 直接读
     dates = [t for t in b.dates if (start is None or t >= start) and t <= C.END]
     del b
     w = safe_workers(2.0, cap=8)
-    chunks = [(sym, dates[k::w * 4]) for k in range(w * 4)]
+    chunks = [(sym, dates[k::w * 4], extra) for k in range(w * 4)]
     t0, rows = time.time(), []
-    with Pool(w, initializer=_init, initargs=(sym,)) as pool:
+    with mp.get_context("spawn").Pool(w, initializer=_init, initargs=(sym,)) as pool:   # Linux 上 fork 会卡住
         for r in pool.imap_unordered(run_dates, chunks):
             rows += r
-    C.OUT.mkdir(exist_ok=True)
-    (C.OUT / f"panel_{sym}.pkl").write_bytes(pickle.dumps(rows))
+    C.PANELS.mkdir(exist_ok=True)
+    (C.PANELS / f"panel_{sym}{'_x' if extra else ''}.pkl").write_bytes(pickle.dumps(rows))
     print(f"{sym}: {len(dates)} 个开仓日，{len(rows)} 笔，workers={w}，{time.time() - t0:.0f}s", flush=True)
 
 
 if __name__ == "__main__":
-    for s in sys.argv[1:]:
-        build(s)
+    x = "--extra" in sys.argv
+    for s in [a for a in sys.argv[1:] if a != "--extra"]:
+        build(s, x)

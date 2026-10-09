@@ -26,6 +26,10 @@ import data  # noqa: E402  （先导入：设置 download/ 路径）
 import polars as pl  # noqa: E402
 import yfdata  # noqa: E402
 
+# 路径面板：免费档（2023-06 起）在 out/（入库）；THETADATA_TIER=value 读 2020 起的长 EOD，面板放 long/（可从数据重建，不入库）
+LONG = HERE / "long"
+PANELS = OUT if data.TIER == "free" else LONG
+
 _REAL_YF = yfdata.yf_daily
 
 
@@ -64,6 +68,9 @@ STOCKS = tuple(s for s, g in GROUP.items() if g == "stock")
 H_BY_WD = {0: (1, 2), 1: (1, 2), 2: (1, 2), 3: (1, 6), 4: (1, 2, 5)}
 DELTAS = (0.10, 0.15, 0.20, 0.25, 0.30, 0.40)
 WIDTHS = (0.01, 0.02, 0.04, 0.08, 0.12)
+# 扩展网格（只在长面板里另建 panel_<SYM>_x.pkl，u_long_refine 的 wide 变体用）：更远价外、更宽
+DELTAS_X = (0.05, 0.07)
+WIDTHS_X = (0.16, 0.20)
 
 # A5 / B4 的流：(开仓星期几, h, Δ, 宽度, 止盈)。IWM 流的参数原样搬到别的标的。
 AB_STREAMS = {n: (s.weekday, s.h, s.delta, s.width, s.tp) for n, s in S.STREAMS.items()
