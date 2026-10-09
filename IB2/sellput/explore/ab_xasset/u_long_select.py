@@ -93,6 +93,7 @@ if sys.argv[1:2] == ["r3"]:
 #   top2 每个开仓位取邻域分数前 2 的结构一起进爬山；stop1 / stop2 持有 ≥ 2 天的仓位在到期前某个收盘亏损 ≥ 1 / 2 倍权利金就平仓；
 #   trend 开仓日 ^RUT（IWM、RUTW）/ ^GSPC（SPY）收盘低于 200 日均线时这条流不开；
 #   ddbrake 权益比历史高点低 10% 以上时新单按一半定仓；vix 新单按 clip(当天 VIX / 20, 0.5, 1.5) 定仓。
+#   sf2（2026-10-09，intraday/s22_sf2.py）：开仓位加 SPY 周五→周二（持有到期，2022-11 SPY 周二到期挂牌后才有单），额度顺序排最后。
 #   ivol（2026-10-09，intraday/s19_vsel.py）：V 系的定仓（strategy.vol_mult 同式）放进爬山，新单 × clip(τ / rv, 0.5, 1.5)，
 #   rv = unified.rv_prev（前一交易日 IWM、SPY 20 日已实现波动），τ = 窗口之前已知的 rv 中位数（见 _ivol）。
 #   eff（2026-10-09 第二批，修 wide 暴露的缺陷）：结构打分改成资金效率——单笔比例 1 时这条流一年的收益 A1 = ann × cap、
@@ -121,6 +122,8 @@ if VARIANT:
             EFF = True
         elif part == "grade":
             GRADE = True
+        elif part == "sf2":                   # S22：加 SPY 周五→周二（持有到期），排在额度顺序最后
+            SLOTS = SLOTS + (("sf2", "SPY", 4, 2, None),)
         elif part != "base":
             raise SystemExit(f"未知 U_VARIANT {VARIANT}")
 

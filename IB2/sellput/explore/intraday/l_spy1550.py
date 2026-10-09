@@ -6,7 +6,7 @@ S14 表明 SPY 周四流在 15:50 盘中成交下几笔停损翻转（R1 Calmar 
 这里把 SPY 网格的每个格子都在开仓日 15:50 按当时的链选腿开一笔，平仓同 EOD：止盈流收盘止盈 30% + 收盘 2 倍停损（rules ct_0.3+cs_2.0），
 1 天流持有到期；到期日 15:50 按 IBKR 规则（isim.to_trade）。门槛 union（s7_tiers.gate_ok），与 IWM 13:30、s9_spy 同口径。
 
-  build   SPY 3 个开仓位 × wide 网格（Δ 0.05 … 0.40 × 宽 2% … 16%）→ out/i1550_SPY.pkl（不入库，可重建）
+  build   SPY 4 个开仓位（S22 起加周五→周二，持有到期 + 收盘 2 倍停损）× wide 网格（Δ 0.05 … 0.40 × 宽 2% … 16%）→ out/i1550_SPY.pkl（不入库，可重建）
   patch   给 u_long_select 的 U_EXEC=L 用：R3.build 先包 s12_resel 的 IWM 13:30，再包本模块的 SPY 15:50；
           尾部预算的 SPY 基准价在有 15:50 成交的日子换成当时的平价远期（同 s15_lbasis）。
 日历从 2020-01 起（SPY 分钟缓存已到 2020-01；ipaths.calendar 从 2021-06 起是给 IWM 的），没有盘中成交的日子保留 EOD 成交。
@@ -28,7 +28,7 @@ import rules as R
 
 OUTP = I.OUT / "i1550_SPY.pkl"
 MI = iq.mi_of("15:50")
-SLOTS = ((4, 1, None), (4, 5, "ct_0.3+cs_2.0"), (3, 6, "ct_0.3+cs_2.0"))      # sf1、sf5、st6
+SLOTS = ((4, 1, None), (4, 5, "ct_0.3+cs_2.0"), (3, 6, "ct_0.3+cs_2.0"), (4, 2, "cs_2.0"))      # sf1、sf5、st6、sf2（S22 加）
 DS = (0.05, 0.07, 0.10, 0.15, 0.20, 0.30, 0.40)
 WS = (0.02, 0.04, 0.08, 0.12, 0.16)
 
@@ -82,10 +82,10 @@ def table():
 
 @lru_cache(maxsize=None)
 def f0_map() -> dict:
-    """开仓日 → 15:50 的 SPY 平价远期。"""
+    """开仓日 → 15:50 的 SPY 平价远期。只取原来 3 个开仓位（周五→下周五、周五→周一、周四）的，S22 加的周五→周二不改尾部基准价。"""
     out = {}
     for (key, slip), d in table().items():
-        if slip == 0.5:
+        if slip == 0.5 and key[:2] != (4, 2):
             for t0, (_, f0) in d.items():
                 out.setdefault(t0, f0)
     return out
