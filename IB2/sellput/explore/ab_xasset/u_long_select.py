@@ -123,6 +123,14 @@ if VARIANT:
             raise SystemExit(f"未知 U_VARIANT {VARIANT}")
 
 
+# 执行（S12，2026-10-09）：U_EXEC=i1330 时 IWM 流换成开仓日 13:30 的盘中成交（intraday/s12_resel.py，门槛 union），输出另加 _i1330 后缀；
+# 评估另报现行 R1 / R15 / R2（同一执行）。
+EXEC = os.environ.get("U_EXEC", "")
+if EXEC:
+    assert EXEC == "i1330" and VARIANT, "U_EXEC 只配 U_VARIANT"
+    TAG += f"_{EXEC}"
+
+
 def sname(p, d, w):
     return f"L_{p}_d{int(round(d * 100))}_w{int(round(w * 100))}"
 
@@ -172,6 +180,10 @@ def _patch_stop():
 
 
 _patch_stop()
+if EXEC and __name__ in ("__main__", "__mp_main__"):     # 只在主脚本（含 spawn 子进程）里包；intraday/isim 导入本模块时不包，免得循环导入
+    sys.path.insert(0, str(C.OPT.parent / "intraday"))
+    import s12_resel  # noqa: E402
+    s12_resel.patch(R3, U)
 _ABOVE: dict = {}
 
 
@@ -408,7 +420,7 @@ def main():
         (C.LONG / f"u_long_select{TAG}.json").write_text(json.dumps(dict(struct=struct, pick=pick), indent=1, ensure_ascii=False),
                                                    encoding="utf-8")
         # 评估：每折测试段（新档 vs 现行档 / 计划 C），终选在保留段、全段与 6 个条件
-        refs = ("C80G", "B4G", "B4XG", "PlanC")
+        refs = ("C80G", "B4G", "B4XG", "PlanC") + (("R1", "R15", "R2") if EXEC else ())
         ev_jobs = []
         for f, (_, te) in FOLDS.items():
             for role in ROLES:
