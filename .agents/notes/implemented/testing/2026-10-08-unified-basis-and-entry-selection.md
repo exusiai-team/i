@@ -16,6 +16,8 @@ Status: implemented
 
 ### 1. 唯一口径 U（`IB2/sellput/explore/ab_xasset/unified.py`）
 
+> 2026-10-09 起排名口径改为实盘口径 L（2020-12 起整段、IWM 13:30 分钟报价成交、$25k / slip 0.5 一组数），见[实盘口径 L 与准入线](../process/2026-10-09-exploration-objective-calmar-gate.md)。U 的补位、到期、成交规则沿用到 L；U 的窗口和 6 个条件不再用于排名。
+
 - 数据：IWM / SPY 真实 EOD 盘口；IWM 周二到期挂牌前，周一→周二、周五→周二流用同一指数 RUTW 同参数的真实成交补位。补位单单独成流、紧跟原流抢额度，尾部情景与 IWM 同跌，按 **0.1 张取整**（RUTW 一张约等于 10 张 IWM），所以 $25k 也能报，且与 IWM 的取整颗粒度一致。
 - 日历：FOMC 用补上 2023-06-14 的完整版（events.parquet 漏了这一天；旧的 readme / patched 两套日历只留 patched）。
 - 到期：按 `expiry_rule.py` 的 MIN_0.25% 把买回短腿的成本计入净值；RUTW 补位单现金结算，零成本。
