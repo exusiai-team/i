@@ -16,7 +16,7 @@ import pickle
 import sys
 import time
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 
 import numpy as np
@@ -33,7 +33,12 @@ ENTRIES = ("10:00", "11:00", "12:00", "13:00", "13:30", "14:00", "14:30", "15:00
 RULES = {"close": R.make("ct_0.3+cs_2.0"), "rest": R.make("tp_0.3+cs_2.0")}
 OUTP = I.OUT / "paths_spy_SPY.pkl"
 WINS = {"SPYW": (date(2025, 1, 2), date(2026, 9, 23)), "PRE": (date(2025, 1, 2), date(2025, 9, 24)),
-        "HOLD": (date(2025, 9, 25), date(2026, 9, 23))}
+        "HOLD": (date(2025, 9, 25), date(2026, 9, 23)),
+        # SPY 分钟数据补到 2022-01 之后（S14）：与 IWM 相同的选参段 / 3 折 / 保留段
+        "SPYL": (date(2022, 1, 3), date(2026, 9, 23)), "SEL": (date(2022, 1, 3), date(2025, 9, 24)),
+        "F1": (date(2022, 10, 1), date(2023, 9, 30)), "F2": (date(2023, 10, 1), date(2024, 9, 30)),
+        "F3": (date(2024, 10, 1), date(2025, 9, 24))}
+FOLDS = ("F1", "F2", "F3")
 
 
 def _job(idx):
@@ -103,7 +108,7 @@ def stream():
     eod = eod_trades()
     rows = []
     for t0, x in eod.items():
-        if not (WINS["SPYW"][0] <= t0 <= WINS["SPYW"][1]) or not gate(t0, x.legs[0].exp):
+        if not (WINS["SPYL"][0] <= t0 <= WINS["SPYL"][1]) or not gate(t0, x.legs[0].exp):
             continue
         r = dict(t0=t0, eod=x.total / x.risk, eod_exit=x.exit)
         for e in ENTRIES:
@@ -115,10 +120,34 @@ def stream():
     df.write_csv(I.OUT / "s9_stream.csv")
     both = df.drop_nulls().filter(pl.all_horizontal(pl.exclude("t0", "eod_exit").is_not_nan()))
     print(f"{len(df)} 个开仓日，全部分钟都有盘中成交的 {len(both)} 个")
+    cols = [c for c in both.columns if c not in ("t0", "eod_exit")]
     for w, (a, b) in WINS.items():
         z = both.filter(pl.col("t0").is_between(a, b))
-        m = {c: round(float(z[c].mean()) * 100, 2) for c in z.columns if c not in ("t0", "eod_exit")}
+        m = {c: round(float(z[c].mean()) * 100, 2) for c in cols}
         print(w, len(z), m)
+    # 向前滚动：每折只用训练段（2022-01 → 测试段前一天）挑每笔平均最高的 (开仓分钟, 平仓口径)，看测试段相对 15:50 close
+    s0 = WINS["SPYL"][0]
+    for f in FOLDS:
+        a, b = WINS[f]
+        tr = both.filter(pl.col("t0").is_between(s0, a - timedelta(days=1)))
+        te = both.filter(pl.col("t0").is_between(a, b))
+        best = max(cols, key=lambda c: float(tr[c].mean()))
+        ref = "15:50|close"
+        print(f, f"训练段 {len(tr)} 笔挑 {best}（{float(tr[best].mean()) * 100:+.2f}%）",
+              f"测试段 {len(te)} 笔：{best} {float(te[best].mean()) * 100:+.2f}%，13:30|close {float(te['13:30|close'].mean()) * 100:+.2f}%，"
+              f"{ref} {float(te[ref].mean()) * 100:+.2f}%，EOD {float(te['eod'].mean()) * 100:+.2f}%")
+    for w in ("SEL", "HOLD"):
+        z = both.filter(pl.col("t0").is_between(*WINS[w]))
+        for c in ("13:30|close", "13:30|rest", "eod"):
+            print(w, c, "−", ref, boot_week(z, c, ref))
+
+
+def boot_week(z, c, ref, n=2000, seed=0):
+    """每笔差（c − ref）按开仓周重抽的均值与 95% 区间（%）。"""
+    d = (z[c] - z[ref]).to_numpy()
+    rng = np.random.default_rng(seed)
+    b = [d[rng.integers(0, len(d), len(d))].mean() for _ in range(n)]
+    return f"{d.mean() * 100:+.2f}%（{np.quantile(b, 0.025) * 100:+.2f}%, {np.quantile(b, 0.975) * 100:+.2f}%）"
 
 
 def swap_spy(trades, sym, slip, mi0, how):
@@ -189,8 +218,9 @@ def _tjob(a):
 
 def tiers():
     spys = ["eod"] + [(e, h) for e in ("15:50", "13:30") for h in RULES]
-    jobs = [(t, s, 0.5, 25_000, w) for t in ("R1", "R15", "R2") for s in spys for w in WINS]
-    jobs += [(t, s, 1.0, 25_000, w) for t in ("R1",) for s in spys for w in ("SPYW",)]
+    wins = sys.argv[2].split(",") if len(sys.argv) > 2 else list(WINS)
+    jobs = [(t, s, 0.5, 25_000, w) for t in ("R1", "R15", "R2") for s in spys for w in wins]
+    jobs += [(t, s, 1.0, 25_000, w) for t in ("R1",) for s in spys for w in wins[:1]]
     with mp.get_context("spawn").Pool(3) as pool:
         df = pl.DataFrame(pool.map(_tjob, jobs, chunksize=1))
     df.write_csv(I.OUT / "s9_tiers.csv")
