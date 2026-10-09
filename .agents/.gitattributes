@@ -1,0 +1,2 @@
+# 归档笔记按字节封印（manifest 哈希），检出时不能转 CRLF
+notes/archived/** text eol=lf
