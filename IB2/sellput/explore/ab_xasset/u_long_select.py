@@ -40,7 +40,7 @@ import os
 import random
 import sys
 import zlib
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 
 import numpy as np
@@ -93,6 +93,8 @@ if sys.argv[1:2] == ["r3"]:
 #   top2 每个开仓位取邻域分数前 2 的结构一起进爬山；stop1 / stop2 持有 ≥ 2 天的仓位在到期前某个收盘亏损 ≥ 1 / 2 倍权利金就平仓；
 #   trend 开仓日 ^RUT（IWM、RUTW）/ ^GSPC（SPY）收盘低于 200 日均线时这条流不开；
 #   ddbrake 权益比历史高点低 10% 以上时新单按一半定仓；vix 新单按 clip(当天 VIX / 20, 0.5, 1.5) 定仓。
+#   ivol（2026-10-09，intraday/s19_vsel.py）：V 系的定仓（strategy.vol_mult 同式）放进爬山，新单 × clip(τ / rv, 0.5, 1.5)，
+#   rv = unified.rv_prev（前一交易日 IWM、SPY 20 日已实现波动），τ = 窗口之前已知的 rv 中位数（见 _ivol）。
 #   eff（2026-10-09 第二批，修 wide 暴露的缺陷）：结构打分改成资金效率——单笔比例 1 时这条流一年的收益 A1 = ann × cap、
 #   回撤 M1 = mdd × cap（cap = 平均在场风险），在角色回撤预算 D 内能放的杠杆 k = min(1, D / |M1|)，分数 = A1 × k = min(A1, D × ratio)；
 #   每个角色按自己的 D 各选一套结构（原打分 ratio 与杠杆无关，比例上限 1 时极远价外的格子拿不到需要的杠杆）。
@@ -113,7 +115,7 @@ if VARIANT:
             STOP = float(part[4:])
         elif part == "trend":
             TREND = True
-        elif part in ("ddbrake", "vix"):
+        elif part in ("ddbrake", "vix", "ivol"):
             SIZE = part
         elif part == "eff":
             EFF = True
@@ -214,6 +216,16 @@ def _size(t, eq, peak):
     return 1.0 if v is None else min(max(v / 20.0, 0.5), 1.5)
 
 
+@lru_cache(maxsize=None)
+def _ivol(a, z):
+    """窗口 [a, z] 的 ivol 定仓钩子。τ 只用窗口开始前已知的 rv：训练段（从 S0 起）用训练段自己，测试段 / 保留段用 S0 到前一天
+    （正好是该折的训练段），全段用选参段（同 strategy.VOL_SIZE 的 τ）。"""
+    rv = U.rv_prev()
+    hi = min(z, SEL_END) if a <= S0 else a - timedelta(days=1)
+    tau = float(np.median([v for t, v in rv.items() if S0 <= t <= hi]))
+    return lambda t, eq, peak: min(max(tau / rv[t], 0.5), 1.5) if t in rv else 1.0
+
+
 def cal_of(a, z):
     return [d for d in L.cal_long() if a <= d <= z]
 
@@ -300,7 +312,8 @@ def stats_of(eq, a=None, z=None):
 def ev(w, mode, cal, slip=0.5, cap=25_000):
     scen, caps = tail_of(mode)
     eq, done, sym = U.run({n: v for n, v in w.items() if v > 0}, scen, caps, slip, cap, cal=cal,
-                          trade_filter=_keep if TREND else None, size=_size if SIZE else None)
+                          trade_filter=_keep if TREND else None,
+                          size=(_ivol(cal[0], cal[-1]) if SIZE == "ivol" else _size) if SIZE else None)
     return eq, done, sym
 
 
