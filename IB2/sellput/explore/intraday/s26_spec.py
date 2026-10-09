@@ -2,7 +2,8 @@
 
 执行同 s15_lbasis 的完整 L（IWM 13:30 + 全部 SPY 流 15:50），$25k、slip 0.5；窗口全部来自 explore/windows.py。
   段      IS / OOS / FWD 各从 $25k 重新起步跑一遍（eval_job），报年化、最大回撤、Calmar、Sharpe、累计收益。
-  尾部带  读 out/s15_tail_L.csv：同跌 3% / 12% 取周一 / 周四 / 周五开仓后在场亏损的最坏值；同跌 12% 落在 35 / 50 / 65 哪条带，超过 65% 为历史对照。
+  尾部带  同跌 3% / 12% 只取 IS 内周一 / 周四 / 周五开仓后在场亏损的最坏值（tail_is，不看 OOS / FWD 的仓位）；
+          同跌 12% 落在 35 / 50 / 65 哪条带，超过 65% 为历史对照。全期值读 out/s15_tail_L.csv，另列 tail*_full，只报不用。
   分数    IS 年化 ÷ |同跌 12%|；带内按分数排，前两名是待选（首次重排不做配对检验）。
   配对    同带两两：全段曲线的 IS 逐周收益差（a − b），4 周一块循环分块重抽 5000 次（种子 0）→ P(均值 > 0)、
           年化差（逐周均值 × 52）的 5% / 50% / 95% 分位；deflated Sharpe（N = trials.csv 的变体数，不含选档网格；
@@ -43,6 +44,20 @@ def full_eq(t: str) -> pl.DataFrame:
     eq, _, _ = U.run(w, scen, caps, 0.5, 25_000, gates=gates, cal=LS["cal_of"](W.S0, W.DATA_END),
                      size=U.vol_size(t), cap_scale=U.cap_scale(t))
     return eq
+
+
+def tail_is(t: str) -> dict:
+    """只用 IS 的同跌情景亏损：IS 内开仓日（周一 / 周四 / 周五）在场仓位到期内在价值 ÷ 前一日权益的最坏值。
+    定带与比同跌 3% 都用它，不看 OOS / FWD 的仓位；全期值（s15_tail_L.csv）只报不用。"""
+    import u_readme as UR
+    w, scen, caps, gates = LS["cur_spec"](t)
+    cal = LS["cal_of"](W.S0, W.IS_END)
+    eq, done, sym = U.run(w, scen, caps, 0.5, 25_000, gates=gates, cal=cal, size=U.vol_size(t), cap_scale=U.cap_scale(t))
+    v = eq["equity"].to_numpy() * 25_000
+    prev = dict(zip(cal, np.concatenate([[25_000], v[:-1]])))
+    drops = LS["TAIL_DROPS"]
+    per_wd = [UR.book_worst(done, cal, U.spot(), sym, [(x, x) for x in drops], prev, wd) for wd in (0, 3, 4)]
+    return {round(d, 3): min(x[i] for x in per_wd) for i, d in enumerate(drops)}
 
 
 def weekly(eq: pl.DataFrame) -> pl.DataFrame:
@@ -119,9 +134,11 @@ if __name__ == "__main__":
         eq = full_eq(t)
         wr = weekly(eq)
         wk[t] = wr
-        t3, t12 = tl[(t, 0.03)], tl[(t, 0.12)]
+        ti = tail_is(t)
+        t3, t12 = ti[0.03], ti[0.12]
         band = next((b for b in BANDS if -t12 <= b + 1e-9), None)
-        row = dict(label=t, band=band, tail3=t3, tail12=t12, full_cagr=base[t]["cagr"], full_dd=base[t]["dd"],
+        row = dict(label=t, band=band, tail3=t3, tail12=t12, tail3_full=tl[(t, 0.03)], tail12_full=tl[(t, 0.12)],
+                   full_cagr=base[t]["cagr"], full_dd=base[t]["dd"],
                    full_calmar=base[t]["calmar"], **seg_row(t), **dedrift(wr, base[t]["cagr"], f_long))
         row["score"] = row["IS_cagr"] / -t12
         rows.append(row)
