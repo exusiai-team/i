@@ -442,15 +442,21 @@ def _is_raw(path: Path) -> bool:
         return False
 
 
-def _atomic_parquet(df: pl.DataFrame | pl.LazyFrame, path: Path):
+# 落盘一律 zstd level 19（用户 2026-10-08 指定）：比 polars 默认的 zstd 小约 13%，写 100 万行约多 1.5 秒，不改变数据。
+PARQUET = dict(compression='zstd', compression_level=19)
+# 续传分片是临时文件，月文件写成后删除：用 zstd 1，压缩不占下载子进程的 CPU（SDK 解码已经吃满一个核）。
+PART = dict(compression='zstd', compression_level=1)
+
+
+def _atomic_parquet(df: pl.DataFrame | pl.LazyFrame, path: Path, compression: dict = PARQUET):
     """LazyFrame 流式写出（盘中月文件由逐日分片拼成，不整月装进内存），保持行序。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix('.tmp')
     try:
         if isinstance(df, pl.LazyFrame):
-            df.sink_parquet(tmp, maintain_order=True)
+            df.sink_parquet(tmp, maintain_order=True, **compression)
         else:
-            df.write_parquet(tmp)
+            df.write_parquet(tmp, **compression)
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -960,7 +966,7 @@ class Downloader:
             if df is None:
                 part.with_suffix('.nodata').touch()
             else:
-                _atomic_parquet(df, part)
+                _atomic_parquet(df, part, PART)
         elif gaps:
             raise RuntimeError(f'{job.endpoint} 不分片时不能跳过损坏片段：{gaps[:1]}')
         return df
@@ -1227,10 +1233,10 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
 
 
 # --plan 估算：每天的合约数（到期 ≤ 10 天，call+put；TODO.md 一.4，取 2026-08 的上沿）与 Parquet 每行字节
-# （2026-10-08 实测：SPY 1 分钟报价 5.64 B/行；期权 EOD 约 22 B/行）。只用于排期，不影响下载。
+# （2026-10-08 实测，zstd level 19：SPY 1 分钟报价 4.94 B/行；IWM 期权 EOD 16.9 B/行，按 19 留余量）。只用于排期，不影响下载。
 CONTRACTS_PER_DAY = {'IWM': 1461, 'SPY': 2986, 'QQQ': 3132, 'RUTW': 2434, 'SPXW': 4548}
-BYTES_PER_ROW = {'option-quote': 5.64, 'option-at-time': 6.0}
-DEFAULT_BYTES_PER_ROW = 22.0
+BYTES_PER_ROW = {'option-quote': 4.94, 'option-at-time': 5.3}
+DEFAULT_BYTES_PER_ROW = 19.0
 
 
 def _weekdays(a: date, b: date) -> int:
@@ -1331,6 +1337,8 @@ def main(argv=None):
         jobs = []
         for target in a.targets:
             sym, _, dte = target.partition(':')
+            if not sym:
+                ap.error(f'{target!r}：缺标的代码（空代码会写到缓存根目录）')
             for variant in variants:
                 p = dict(variant)
                 if dte:

@@ -68,7 +68,7 @@ SPY dte10 全天请求没有触发 570，按"太大"拆分只有离线测试覆�
 
 - 13 列：symbol、expiration、strike、right、timestamp、bid_size、bid_exchange、bid、bid_condition、ask_size、ask_exchange、ask、ask_condition；timestamp 为 `Datetime(ms, America/New_York)`。
 - 每个合约每天正好 391 行，首行 09:30:00、末行 16:00:00；没有新报价的分钟也给行。09:30:00 那行每个合约的 bid / ask 都是 NaN、size 为 0（开盘前没有可用 NBBO），可用报价从 09:31:00 起。
-- Parquet 5.64 B/行（EOD 约 22 B/行），一天 2,322 个合约约 5.1 MB；单请求 27–28 秒，约 3.2 万行/秒。
+- Parquet 按 zstd level 19 是 4.94 B/行（polars 默认压缩 5.68 B/行；EOD 约 17 B/行），一天 2,322 个合约约 4.5 MB；单请求 27–28 秒，约 3.2 万行/秒。
 
 ## Alternatives considered
 
@@ -83,6 +83,6 @@ SPY dte10 全天请求没有触发 570，按"太大"拆分只有离线测试覆�
 
 ## Consequences
 
-- **收益**：Value 的三类盘中数据都能原样下载、断点续传，研究代码按需读出任意时间窗和 DTE，不往 data/ 写子集。磁盘按 5.64 B/行计，SPY 全天 1 分钟一年约 1.3 GB，比 TODO 按 22 B/行的估算小约 4 倍。
+- **收益**：Value 的三类盘中数据都能原样下载、断点续传，研究代码按需读出任意时间窗和 DTE，不往 data/ 写子集。磁盘按 4.94 B/行计，SPY 全天 1 分钟一年约 1.1 GB，比 TODO 按 22 B/行的估算小约 4 倍。
 - **代价**：逐日请求使 at-time 的请求数是按月方案的 20 多倍；`.parts` 在月文件写成前要多占一份磁盘。按到期日拆分的回退没有真实触发过。
 - **测试**：[test_thetadl_intraday.py](../../../../IB2/test/test_thetadl_intraday.py) 覆盖文件名往返、月文件等于逐日响应原样串接、周末不请求与节假日 `.nodata`、失败后只补缺的日子、`large` 按到期日拆、损坏片段缩小到单个行权价并写进 `.gaps.json`、at-time 与 oi 原样落盘、读取视图与时间窗 / DTE / 单边超集、`--plan` 估算与参数校验、spawn 子进程下载且两个槽同时在用、子进程里 denied 停止队列、Invalid session 重试后停止、`data/extra` 只在默认缓存下作为来源。
