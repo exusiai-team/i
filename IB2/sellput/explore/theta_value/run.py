@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import polars as pl
@@ -36,8 +37,12 @@ def load_state() -> dict:
     return json.loads(STATE.read_text(encoding='utf-8')) if STATE.exists() else {}
 
 
+_STATE_LOCK = threading.Lock()
+
+
 def save_state(state: dict):
-    T._atomic_json(state, STATE)
+    with _STATE_LOCK:                   # 后台同步线程与主线程都会写
+        T._atomic_json(dict(state), STATE)
 
 
 def batch_files(row) -> dict[str, int]:
@@ -49,6 +54,21 @@ def batch_files(row) -> dict[str, int]:
             if p.exists():
                 out[str(p.relative_to(IB2 / 'data'))] = p.stat().st_size
     return out
+
+
+def on_remote(row) -> dict[str, int] | None:
+    """本批每个月块的数据文件或 .nodata 都已在 bucket 上时，返回远端文件（路径 → 字节）；否则 None。
+    state.json 只在本机，容器回收后靠它判断已同步、已释放的批次，不重新下载。"""
+    rels = [str((IB2 / r).relative_to(IB2 / 'data')) for r in json.loads(row['paths'])]
+    remote = remote_sizes({str(Path(r).parent) for r in rels})
+    found = {}
+    for r in rels:
+        hits = {f: remote[f] for f in (r, str(Path(r).with_suffix('.nodata')), str(Path(r).with_suffix('.gaps.json')))
+                if f in remote}
+        if not hits.keys() & {r, str(Path(r).with_suffix('.nodata'))}:
+            return None
+        found.update(hits)
+    return found
 
 
 def hf(args: list[str]) -> str:
@@ -120,6 +140,11 @@ def main(argv=None):
         done = state.get(row['batch'], {})
         if done.get('synced') and (done.get('freed') or not a.free):
             print(f'skip {row["batch"]}：已同步', flush=True)
+            continue
+        if not done and not a.plan and a.free and row['endpoint'] in T.DAILY and (remote := on_remote(row)):
+            state[row['batch']] = {'synced': True, 'files': remote, 'freed': True}
+            save_state(state)
+            print(f'skip {row["batch"]}：bucket 上已有全部 {len(remote)} 个文件', flush=True)
             continue
         if a.plan:
             print(f'{row["batch"]}：{row["blocks"]} 块，估算 {row["est_bytes"] / 1e9:.2f} GB，状态 {done or "未开始"}')
