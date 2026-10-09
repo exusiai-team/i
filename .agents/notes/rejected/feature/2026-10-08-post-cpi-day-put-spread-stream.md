@@ -1,12 +1,12 @@
 # Agent Note: CPI 公布后一天卖 put 价差——逐笔稳定为正，加进三档后年化只多 0.5–3pp，按晋级规则不过
 
-Status: rejected
+Status: rejected — 逐笔为正，但加进三档年化只多 0.5–3.3pp、回撤不变，没过晋级规则三关
 
 ## Problem
 
 头脑风暴的逐笔快筛里，CPI 公布当天收盘开、次日到期的 1 天 put 价差在四个指数上都为正，同期其余平日 1 天单约为 0（[头脑风暴](../../proposed/feature/2026-10-08-brainstorm-beyond-weekday-put-spreads.md)）。它开在周二到周四，持仓不过周末，不进周五 / 周一账本，正好避开以往候选卡住的地方。用户要求把它加进策略，看提升多少。
 
-## Decision
+## Proposal
 
 `explore/ab_xasset/u3_cpi.py`，方案在看账户层结果前写进 docstring：
 
