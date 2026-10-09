@@ -66,6 +66,16 @@ def vol_size(tier: str):
     return lambda t, eq, peak: S.vol_mult(tier, rv[t]) if t in rv else 1.0
 
 
+def cap_scale(tier: str):
+    """VSC15 / VC2 的 cap_scale 钩子（当天尾部上限倍数 = strategy.cap_mult），其余档 None。"""
+    S = TR._lib().S
+    if tier not in getattr(S, "CAP_VOL", {}):
+        return None
+    rv = rv_prev()
+    one = (1.0,) * len(S.tail_scen(tier))
+    return lambda t: S.cap_mult(tier, rv[t]) if t in rv else one
+
+
 def run(weights: dict, scen, caps, slip=0.5, capital=25_000, trade_filter=None, expiry=True, gates: dict | None = None,
         cal=None, cash=None, size=None, cap_scale=None):
     """U 口径的一条权益曲线。trade_filter(trade) → bool 可在定仓前剔除个别开仓（开仓门槛研究用）；
@@ -86,7 +96,7 @@ def run(weights: dict, scen, caps, slip=0.5, capital=25_000, trade_filter=None, 
 
 def run_tier(tier: str, slip=0.5, capital=25_000, **kw):
     S = TR._lib().S
-    return run(dict(S.TIERS[tier]), S.tail_scen(tier), S.TAIL_CAP.get(tier), slip, capital, **{"size": vol_size(tier), **kw})
+    return run(dict(S.TIERS[tier]), S.tail_scen(tier), S.TAIL_CAP.get(tier), slip, capital, **{"size": vol_size(tier), "cap_scale": cap_scale(tier), **kw})
 
 
 def one(args):

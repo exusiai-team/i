@@ -393,7 +393,8 @@ def eval_job(a):
     cal = cal_of(*win)
     if isinstance(spec, str):
         w, scen, caps, gates = cur_spec(spec)
-        eq, done, _ = U.run(w, scen, caps, slip, cap, gates=gates, cal=cal, size=U.vol_size(spec))
+        eq, done, _ = U.run(w, scen, caps, slip, cap, gates=gates, cal=cal, size=U.vol_size(spec),
+                            cap_scale=U.cap_scale(spec))
     else:
         w, mode = spec
         eq, done, _ = ev(w, mode, cal, slip, cap)
@@ -409,7 +410,8 @@ def tail_job(a):
     cal = cal_of(S0, HOLD[1])
     if isinstance(spec, str):
         w, scen, caps, gates = cur_spec(spec)
-        eq, done, sym = U.run(w, scen, caps, slip, cap, gates=gates, cal=cal, size=U.vol_size(spec))
+        eq, done, sym = U.run(w, scen, caps, slip, cap, gates=gates, cal=cal, size=U.vol_size(spec),
+                              cap_scale=U.cap_scale(spec))
     else:
         eq, done, sym = ev(spec[0], spec[1], cal, slip, cap)
     v = eq["equity"].to_numpy() * cap

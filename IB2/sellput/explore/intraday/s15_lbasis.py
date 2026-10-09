@@ -27,7 +27,7 @@ import iq  # noqa: E402
 import s9_spy as S9  # noqa: E402
 
 FULL_L = os.environ["U_EXEC"] == "L"
-TIERS = ("R1", "R15", "R2", "I1", "I15", "I2", "C80G", "B4G", "B4XG", "PlanC") + (("L1", "L15", "L2", "E1", "V1", "V15", "V2", "VS1", "VS15") if FULL_L else ())
+TIERS = ("R1", "R15", "R2", "I1", "I15", "I2", "C80G", "B4G", "B4XG", "PlanC") + (("L1", "L15", "L2", "E1", "V1", "V15", "V2", "VS1", "VS15", "VSC15", "VC2") if FULL_L else ())
 MI = iq.mi_of("15:50")
 R3, U = LS["R3"], LS["U"]
 _orig = R3.build

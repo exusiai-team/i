@@ -27,8 +27,8 @@ import numpy as np
 import polars as pl
 
 from chain import enrich
-from strategy import (DEFAULT_TIER, ENTRY_TIME, EXPIRY_BAND, MAX_UTIL, STREAMS, TAIL_CAP, TIERS, TS_MAX, VIX_MAX, fomc_days, fomc_ok,
-                      normal_gap, rv20, tail_scen, ts_ok, vol_mult)
+from strategy import (DEFAULT_TIER, ENTRY_TIME, EXPIRY_BAND, MAX_UTIL, STREAMS, TAIL_CAP, TIERS, TS_MAX, VIX_MAX, cap_mult, fomc_days,
+                      fomc_ok, normal_gap, rv20, tail_scen, ts_ok, vol_mult)
 from tail import cap_units, shocked, unit_payoff
 
 SLIP = 0.5
@@ -78,7 +78,7 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
     mode："open"（13:30：开 ENTRY_TIME 为 13:30 的流 + 止盈挂单）、"close"（15:50–15:55：到期日处理 + 收盘停损 + 开 ENTRY_TIME
     为 15:50 的流）、"all"（演练，两步一起）。
     rv20：前一交易日收盘为止 IWM 与 SPY 20 日已实现波动的平均（strategy.rv20），只有 V 系（strategy.VOL_SIZE）要，
-    当天新单的单笔比例乘 strategy.vol_mult。"""
+    当天新单的单笔比例乘 strategy.vol_mult；VSC15 / VC2（strategy.CAP_VOL）的尾部上限另乘 strategy.cap_mult。"""
     assert mode in ("open", "close", "all"), mode
     open_positions = open_positions or []
     out = {"open": [], "skip": [], "take_profit": [], "stop_close": [], "close_before_expiry": [], "settle_at_expiry": []}
@@ -131,6 +131,8 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
                 raise ValueError(f"{tier} 的尾部预算需要 {sym} 期权链估现价")
             spots[sym] = float(enrich(q.with_columns(pl.lit(today).alias("date")))["F"].drop_nulls().median())
         shock = shocked(spots, tail_scen(tier))
+        if (cm := cap_mult(tier, rv20)) is not None:
+            caps = tuple(c * m for c, m in zip(caps, cm))
         book = [sum(p["qty"] * unit_payoff([(p["short"], -1), (p["long"], 1)], x[p["sym"]]) for p in live) for x in shock]
     mult = vol_mult(tier, rv20)
     for name, rf in TIERS[tier].items():

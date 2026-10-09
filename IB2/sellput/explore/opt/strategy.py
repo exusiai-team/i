@@ -12,7 +12,8 @@
   L1 / L15 / L2（同一选法在唯一口径 L 的完整执行上重选，L 上 Calmar 3.0–4.1，不是默认档），见 TIERS["L1"] 的注释；
   E1（三种选法各折选择的平均，回撤最浅），见 TIERS["E1"] 的注释；
   V1 / V15 / V2（L 系 + 按波动反向定仓，L 上 Calmar 4.1–4.9，不是默认档），见 VOL_SIZE 的注释；
-  VS1 / VS15（选档加 SPY 周五→周二后重选 + V 系定仓，L 上 Calmar 4.66 / 5.79，不是默认档），见 TIERS["VS1"] 的注释。
+  VS1 / VS15（选档加 SPY 周五→周二后重选 + V 系定仓，L 上 Calmar 4.66 / 5.79，不是默认档），见 TIERS["VS1"] 的注释；
+  VSC15 / VC2（VS15 / V2 + 平静时放宽小跌情景的尾部上限，L 上 Calmar 6.02 / 5.47，不是默认档），见 CAP_VOL 的注释。
 
 唯一口径 U（2026-10-08 起，ab_xasset/unified.py：IWM 周二到期挂牌前用 RUTW 补位、完整 FOMC 日历、扣到期买回短腿成本；$25k、slip 0.5）：
   C80G 稳健（旧默认）112.4% / −10.0%；B4G 进取（旧默认）214.8% / −18.1%；B4XG 放大 268.1% / −20.8%（2023-06 起的窗口；长 EOD 上回撤 −54% 到 −72%）；
@@ -251,8 +252,19 @@ TIERS["VS1"] = dict(_VS1)
 TIERS["VS15"] = {n: round(min(1.0, rf * 1.5), 4) for n, rf in _VS1.items()}
 for _t in ("VS1", "VS15"):
     VOL_SIZE[_t] = VOL_SIZE["V1"]
+# VSC15 / VC2（候选，用户 2026-10-09 在差一条标准的情况下决定收）：VS15 / V2 的比例、定仓、尾部上限不变，
+# 当天情景里 IWM、SPY 跌幅都 ≤ thr 的那几档上限再乘 clip(τ / rv20, 1, hi)（cap_mult；只放宽、不收紧，同跌 8% 以上与真实最坏联合跌幅不动）。
+# VSC15 = (thr 4.7%, hi 1.25)、VC2 = (8%, 1.5)，τ 同 V 系。intraday/s25_capvol.py（每折训练段挑），L 全段（$25k、slip 0.5）：
+#   VSC15 71.3% / −11.8%（Calmar 6.02）、VC2 95.1% / −17.4%（5.47）；同杠杆 VS15 5.79、V2 4.90。
+#   保留段 134.1% / −9.7%（13.84）、242.4% / −13.4%（18.16），VS15 / V2 为 8.88 / 18.27。
+#   没过事先定的标准：VSC15 向前滚动最差一折 −12.2%（VS15 −11.8%），VC2 保留段 Calmar 低 0.11。
+#   代价在尾部：同跌 3% 的最坏情景 VSC15 −31%（VS15 −25%）、VC2 −49%；同跌 12% 不变。
+TIERS["VSC15"] = dict(TIERS["VS15"])
+TIERS["VC2"] = dict(TIERS["V2"])
+VOL_SIZE["VSC15"] = VOL_SIZE["VC2"] = VOL_SIZE["V1"]
+CAP_VOL = {"VSC15": (0.047, 1.25), "VC2": (0.08, 1.5)}   # (thr, hi)
 for _t, _r in (("L1", "R1"), ("L15", "R15"), ("L2", "R2"), ("E1", "R1"), ("V1", "R1"), ("V15", "R15"), ("V2", "R2"),
-               ("VS1", "R1"), ("VS15", "R15")):
+               ("VS1", "R1"), ("VS15", "R15"), ("VSC15", "R15"), ("VC2", "R2")):
     TAIL_SCEN_BY_TIER[_t] = TAIL_SCEN_BY_TIER[_r]
     TAIL_CAP[_t] = TAIL_CAP[_r]
 DEFAULT_TIER = "R1"
@@ -277,6 +289,17 @@ def vol_mult(tier: str, rv: float | None) -> float:
         raise ValueError(f"{tier} 按波动定仓，要传前一交易日的 20 日已实现波动 rv20")
     tau, lo, hi = VOL_SIZE[tier]
     return min(max(tau / rv, lo), hi)
+
+
+def cap_mult(tier: str, rv: float | None) -> tuple | None:
+    """VSC15 / VC2 当天尾部上限逐情景的倍数（与 tail_scen(tier) 等长；其余档 None = 不变）；rv 同 vol_mult。"""
+    if tier not in CAP_VOL:
+        return None
+    if rv is None or not rv > 0:
+        raise ValueError(f"{tier} 的尾部上限按波动放宽，要传前一交易日的 20 日已实现波动 rv20")
+    thr, hi = CAP_VOL[tier]
+    g = min(max(VOL_SIZE[tier][0] / rv, 1.0), hi)
+    return tuple(g if max(a, b) <= thr + 1e-9 else 1.0 for a, b in tail_scen(tier))
 
 
 def rv20(closes: dict) -> float:
