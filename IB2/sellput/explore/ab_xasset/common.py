@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -53,8 +53,8 @@ signals.yf_daily = yf_daily
 import strategy as S  # noqa: E402
 
 P0_END, CUT = date(2023, 12, 31), W.IS_END
-# 面板建到最后开仓日的下一天；免费档的入库 U 面板（out/）锁在原终点，重建不改旧 U 数字
-END = W.LAST_OPEN + timedelta(days=1) if data.TIER != "free" else date(2026, 9, 24)
+# 面板的开仓日建到最后开仓日为止；免费档的入库 U 面板（out/）锁在原终点，重建不改旧 U 数字
+END = W.LAST_OPEN if data.TIER != "free" else date(2026, 9, 24)
 FOMC_PATCH = date(2023, 6, 14)     # events.parquet 漏掉的历史决议日（opt/b2_gate_research/gate_lib.py）
 
 # 标的 → (Book 的 max_dte, 起始日)。max_dte 取能覆盖 h ≤ 6 个交易日的最小值（RUTW 只下了 7 天）。
