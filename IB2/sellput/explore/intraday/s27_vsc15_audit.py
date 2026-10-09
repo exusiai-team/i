@@ -7,6 +7,7 @@ D3  VSC15 − VS15 的增量来源：逐笔贡献（张数 × 每张盈亏 ÷ �
 D4  权利金厚度能不能区分好坏单（VRP 的粗代理）：每条流内按 权利金 / 最大亏损 三分位，看每 1 美元风险的收益。
 D5  slip 敏感性：slip 0.5 / 1.0 下两档的年化、回撤（盘中成交表只有这两档）。
 D6  额度顺序按实盘开仓时点（IWM 13:30 在前、SPY 15:50 在后）重排，对比回测现行顺序（TIERS 列出顺序）。S27_ONLY=d6 只跑这一项。
+注意：之后 l_spy1550.swap 已默认按实盘顺序排（issue #41），本脚本的 D1–D6 输出是改动前（8bd119c）跑的；现在重跑，D6 两行相同。
 用法（intraday 目录）：THETADATA_TIER=value python -B s27_vsc15_audit.py → out/s27_*.csv
 """
 import math
