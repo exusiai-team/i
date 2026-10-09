@@ -37,21 +37,43 @@ def _black(F, K, T, sig, is_call):
     return np.where(is_call, c, p), d1
 
 
+CHUNK = 1 << 18      # implied_vol 超过这么多个元素就分块、多线程（ndtr 等 ufunc 放开 GIL）
+
+
 def implied_vol(price, F, K, T, is_call, lo=1e-3, hi=5.0, iters=60):
-    """未贴现价格 price（= mid/df）下的 Black-76 IV，向量化二分。低于内在价值或无效 → nan。"""
-    price, F, K, T = (np.asarray(x, dtype=float) for x in (price, F, K, T))
+    """未贴现价格 price（= mid/df）下的 Black-76 IV，向量化二分。低于内在价值或无效 → nan。
+    逐元素独立，分块 + 多线程与整块一次算逐位相同；SPY dte50 EOD（约 700 万个）原来单线程 20 多秒。"""
+    price, F, K, T, is_call = np.broadcast_arrays(*(np.asarray(x, dtype=float) for x in (price, F, K, T)), np.asarray(is_call))
     intrinsic = np.where(is_call, np.maximum(F - K, 0), np.maximum(K - F, 0))
     ok = (price > intrinsic + 1e-9) & (T > 0) & (price > 0)
+    args = [x.ravel() for x in (price, F, K, T, is_call)]
+    n = args[0].size
+    if n <= CHUNK:
+        iv = _bisect(*args, lo, hi, iters)
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+        import os
+        cuts = [(i, min(i + CHUNK, n)) for i in range(0, n, CHUNK)]
+        with ThreadPoolExecutor(min(len(cuts), os.cpu_count() or 1)) as ex:
+            iv = np.concatenate(list(ex.map(lambda c: _bisect(*(x[c[0]:c[1]] for x in args), lo, hi, iters), cuts)))
+    iv = iv.reshape(price.shape)
+    iv[~ok | (iv >= hi * 0.999)] = np.nan
+    return iv
+
+
+def _bisect(price, F, K, T, is_call, lo, hi, iters):
+    """二分本体。每一步与 _black(F, K, T, m, is_call) 的运算逐个相同，只把不随 m 变的 √T、ln(F/K)、F − K 提到循环外。"""
+    sq, lnFK, FK = np.sqrt(T), np.log(F / K), F - K
     a, b = np.full(price.shape, lo), np.full(price.shape, hi)
     for _ in range(iters):
         m = 0.5 * (a + b)
-        v, _ = _black(F, K, T, m, is_call)
-        hi_side = v > price
+        s = m * sq
+        d1 = (lnFK + 0.5 * s * s) / s
+        c = F * ndtr(d1) - K * ndtr(d1 - s)
+        hi_side = np.where(is_call, c, c - FK) > price
         b = np.where(hi_side, m, b)
         a = np.where(hi_side, a, m)
-    iv = 0.5 * (a + b)
-    iv[~ok | (iv >= hi * 0.999)] = np.nan
-    return iv
+    return 0.5 * (a + b)
 
 
 def enrich(df: pl.DataFrame) -> pl.DataFrame:

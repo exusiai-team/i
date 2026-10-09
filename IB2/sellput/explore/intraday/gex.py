@@ -19,7 +19,6 @@ from datetime import date
 
 import numpy as np
 import polars as pl
-from scipy.stats import norm
 
 import iq
 
@@ -28,19 +27,27 @@ GRID = np.linspace(0.90, 1.10, 81)
 
 
 def chains(sym: str) -> pl.DataFrame:
-    e = pl.read_parquet(iq.data.ENRICHED / f"{sym}_dte50.parquet", columns=["date", "expiration", "strike", "right", "iv", "F", "T"])
-    return e.filter(pl.col("iv").is_finite() & (pl.col("iv") > 0.01) & (pl.col("iv") < 3) & (pl.col("T") > 0))
+    return (pl.scan_parquet(iq.data.ENRICHED / f"{sym}_dte50.parquet")
+            .filter(pl.col("iv").is_finite() & (pl.col("iv") > 0.01) & (pl.col("iv") < 3) & (pl.col("T") > 0))
+            .select("date", "expiration", "strike", "right", "iv", "F", "T").collect())
 
 
 def oi(sym: str) -> pl.DataFrame:
-    q = iq.load_cached("option-oi", sym, {"max_dte": 50}, date(2020, 1, 1), None, cache=iq.data.THETA_EXTRA)
-    return q.filter(pl.col("open_interest") > 0).select("date", "expiration", "strike", "right", pl.col("open_interest").alias("oi"))
+    # 惰性读、过滤后再按 load_cached 的立即读取顺序排（各日的合约顺序决定 day_feats 求和的顺序）
+    q = iq.load_cached("option-oi", sym, {"max_dte": 50}, date(2020, 1, 1), None, cache=iq.data.THETA_EXTRA, lazy=True)
+    return (q.filter(pl.col("open_interest") > 0).sort("date", "expiration", "right", "strike")
+            .select("date", "expiration", "strike", "right", pl.col("open_interest").alias("oi")).collect())
 
 
 def gamma(F, K, sig, T):
     s = sig * np.sqrt(T)
     d1 = (np.log(F / K) + 0.5 * s * s) / s
-    return norm.pdf(d1) / (F * s)
+    # = norm.pdf(d1)（scipy 1.18 的 _norm_pdf，loc 0 / scale 1 时逐位相同，±inf → 0、nan → nan 也一样），
+    # 省掉每次调用的参数检查：一天 83 次、1,700 天，norm.pdf 的开销原来占 build 的六成
+    return np.exp(-d1**2 / 2.0) / _NORM_C / (F * s)
+
+
+_NORM_C = np.sqrt(2 * np.pi)
 
 
 def day_feats(g: pl.DataFrame) -> dict:
