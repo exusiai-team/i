@@ -114,14 +114,24 @@ class Book:
 
     def chain(self, t: date, exp: date, right: str) -> pl.DataFrame:
         side = self._side(t, exp, right)
-        return side if side is None else side.filter(pl.col("bid") > 0)
+        return side if side is None else self._cached(("chain", t, exp, right), lambda: side.filter(pl.col("bid") > 0))
 
     def by_delta(self, t, exp, right, target):
-        c = self.chain(t, exp, right).filter(pl.col("delta").is_not_nan())
+        c, d = self._cached(("delta", t, exp, right), lambda: (
+            lambda c: (c, c["delta"].to_numpy()))(self.chain(t, exp, right).filter(pl.col("delta").is_not_nan())))
         if c.is_empty():
             return None
-        i = int(np.argmin(np.abs(c["delta"].to_numpy() - target)))
+        i = int(np.argmin(np.abs(d - target)))
         return c.row(i, named=True)
+
+    def row(self, t: date, exp: date, right: str, strike: float) -> dict | None:
+        """t 当天这条腿的盘口行（同 by_date[t] 里按 到期 / 方向 / 行权价 过滤后的第一行），没有挂牌 → None。"""
+        side = self._side(t, exp, right)
+        if side is None:
+            return None
+        pos = self._cached(("pos", t, exp, right), lambda: {k: i for i, k in reversed(list(enumerate(side["strike"].to_list())))})
+        i = pos.get(strike)
+        return None if i is None else side.row(i, named=True)
 
     def by_strike(self, t, exp, right, k, side="out"):
         """最接近 k 的挂牌行权价；side='out' 时只取更虚值一侧（put 更低、call 更高）或正好等于。bid 可以为 0（远端保护腿）。"""
