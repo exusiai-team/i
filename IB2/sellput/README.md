@@ -75,6 +75,7 @@
   | 新·放大 | 64.6% / −31.0% | 65.8% / −34.5% | 72.0% / −34.1% | 91.4% / −6.2% | 102.3% / −6.5% |
 
 - 13:30 开仓对现行档帮助最大（它们重押 IWM 周五→周一），但救不了 2022-06-13 那种周末，回撤仍是 −48% 到 −69%；降回撤只能靠新三档的结构。实盘若改 13:30，`plan.py` 的门槛与尾部预算要改用开仓时刻的实时值（未改）。
+- 按盘中訊號择时（日内涨跌、已实现 / 隐含波动、偏斜、权利金厚薄触发开仓或跳过，岭回归，Δ 止损）在向前滚动里都不比固定 13:30 好，每折挑出的訊號都不同。不采用。
 
 - G 系 = 父档的周一→周二流（iwm_mon1、iwm_mon1_w4）× 0.25，其余流、额度顺序、尾部预算不变。为什么：这条流每单位风险最弱（同一罗素指数 RUTW 全段每 1 美元风险 +0.49%，周末 +2.36%，周一→周三 +4.18%），而 U 口径下各档（含 G 系）最深的一天都是 2024-02-13，旧档那一天主要亏在这条流上：B4 −34.6%、B4G −18.1%。
   B4G 在 6 个条件（slip 0.5 / 1.0 × $25k / $100k / $1M）下同时支配 A、A4、A5、B、C、C80；C80G 支配 A、A4、A5；B4XG 支配 B4。邻域（权重 ±10%、上限 ±5%，40 次配对）：B4XG 对 B4、B4G 对 B4 的 Calmar 100% 更高，B4XG 对 B4 100% 双优。
@@ -482,7 +483,7 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
   - 新三档在 2021–2022 不亏、回撤小，主要因为不再重押 IWM 周五→周一窄价差（现行档里占 48%–68%），换成更远价外、更宽的价差：同样的跌幅亏得少，平静时收的权利金也少，所以在 2023 年起的平静段只赚现行档的 1/7 到 1/3。
   - 仍是 EOD 盘口回测；SPY 周五→下周五的 30% 止盈按收盘价成交，盘中可能更早或更晚。
 
-**盘中分钟报价检验**（`explore/intraday/`，输出 `intraday/out/s{1..6}_*.csv`；[笔记](../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)）：
+**盘中分钟报价检验**（`explore/intraday/`，输出 `intraday/out/s{1..7}_*.csv`；[笔记](../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)）：
 - 数据与口径：IWM 1 分钟 NBBO（ThetaData Value，2021-06 起；IWM 周一到期 2021-10-18 挂牌，所以盘中窗口从 2021-10-18 起）。开仓分钟按当时的链选腿（平价远期 + Black-76 Δ，同 `chain.py`），两腿 mid ∓ slip × 半价差，每天 16:00 盯市；
   到期日 15:50 按当时 0DTE 平价远期判断 IBKR 规则，K_l < F < K_s × 1.0025 就按当分钟盘口买回短腿，其余按收盘价结算。同一组门槛下开的 IWM 单才换，SPY 流与 RUTW 补位单仍是 EOD。EOD 部分逐位重现 PR #15 的数字。
 - 切分沿用长 EOD 重选：选参段 2021-10-18 → 2025-09-24，保留段 2025-09-25 → 2026-09-23，3 折向前滚动。
@@ -492,6 +493,9 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 - 开仓时点（`s2_entry.py`、`s6_midday.py`）：13:30 − 15:50 每笔（10 条流合计）选参段 +0.48%、保留段 +0.33%，F1 / F2 / F3 +1.07% / +0.32% / +0.23%；按周重抽 95% 区间选参段（+0.18%, +0.79%）、保留段（+0.05%, +0.59%）。
   12:00–14:30 每 15 分钟都比 15:50 好，是平台不是尖峰；门槛改成前一交易日收盘或"任一通过就开"、尾部预算基准价改用开仓分钟的远期、slip 1.0，结论都不变。
   向前滚动各折在训练段挑出 12:00–13:45，测试段 F1 +0.46%、F2 +0.33%、F3 −0.32% 到 +0.13%。
+- 盘中訊號择时（`isig.py`、`s7_signal.py`、`s7_tiers.py`）：10:00 → 15:50 每 10 分钟一笔，15 个族约 170 个政策（触发即开 / 到点跳过 / 岭回归）与 Δ 止损。
+  向前滚动挑最好的訊號政策，测试段相对 15:50 为 F1 +0.70%、F2 +0.05%、F3 −0.29%（固定 13:30 是 +1.14% / +0.34% / +0.24%）；保留段对 13:30 没有显著更好的，跳过类显著变差。
+  "前收跌 ≥ 1.5% 就不开"把现行档 IWMI 回撤从 −48% / −60% / −69% 降到 −31% / −45% / −50%，但只靠躲开 2022-06-13 那一个周末，保留段 C80G 年化 164% → 115%。Δ 止损同 S3，只有 2022 年有用。
 - 仍缺：SPY 流的盘中版（含 SPY 周五→下周五 30% 止盈按分钟触发）等 SPY 分钟数据；在 13:30 执行下重跑长 EOD 重选；盘后行权风险。
 
 **实盘执行**（`plan.py`）：每个交易日美东 15:45–15:55，用券商实时盘口和当时的 VIX、VIX3M 调用 `plan.plan()`。
@@ -553,7 +557,7 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 | 闲置现金按 IBKR 规则计息（2026-10-08；K1 利息进权益加仓、K1s 不加仓、K2 全额按 ^IRX、K3 利率 −2pp，另加本金 × 1.01 安慰剂） | K1s 三档都过三关（年化中位 +2.5pp、回撤更浅、账本不深、邻域 Calmar 更高）；K1 年化中位 +8 到 +13pp、邻域 Calmar 三档更高，但个别条件回撤深 0.3–0.4pp、账本深 0.45–0.5pp，与安慰剂的取整噪声同量级（安慰剂回撤 −0.39pp、账本 +0.34pp、双优 0–2/6），按 0.1pp 容差不晋级；U 仍不算利息（`u3_cash.py`） | [闲置现金利息](../../.agents/notes/implemented/testing/2026-10-08-u3-idle-cash-interest.md) |
 | CPI 公布后一天卖 put 价差（2026-10-08；公布当天收盘开、次日到期，0.20Δ / 宽 4%，SPY 或 IWM + RUTW 补位，单笔 2% / 4% / 6% 排最后；另测 FOMC 会后一天） | 维持：逐笔 SPY +1.46%（t 3.4，胜率 91%，最差 −7.6%）、IWM +1.77%（t 2.4），但每年只有约 10 笔，加进三档年化中位只多 0.5–3.3pp、回撤不变，18 个组合双优 1–5/6、账本深 0.1–1.3pp（与取整噪声同量级），没有过三关；FOMC 会后一天 t 0.3（`u3_cpi.py`） | [CPI 后一天（否决）](../../.agents/notes/rejected/feature/2026-10-08-post-cpi-day-put-spread-stream.md) |
 | 周末风险拆两个时点开（2026-10-08；iwm_fri1_w4 的 25% / 50% 挪给周四收盘开、周一到期的 iwm_thu2_w4，同 0.20Δ / 宽 4%，总风险不变） | 维持：周四开的单逐笔 +1.83%（t 1.8），最差 −97.7%（2024-08-01 开，周五非农暴跌；那个周五期限结构门槛没让开仓）；三档年化中位少 16–67pp、回撤深到 −14% 至 −34%，双优 0/6，账本深 7–16pp，邻域 Calmar 全部更低。周五收盘开仓用的是最新的门槛信息，提前一天开就丢了它（`u3_entry.py`） | [周四 / 周五拆开开仓（否决）](../../.agents/notes/rejected/feature/2026-10-08-split-weekend-entry-thu-fri.md) |
-| 1-min 盘口回测（IWM 流） | 已做：15:50 盘中执行与 EOD 差在噪声内；盘中平仓规则全否；午后 13:30 开仓每笔 +0.3%–0.5% / 1 美元风险（保留段成立），见二.5"盘中分钟报价检验"。SPY 流待数据 | [盘中分钟报价检验](../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)、[盘中盘口提案](../../.agents/notes/proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md) |
+| 1-min 盘口回测（IWM 流） | 已做：15:50 盘中执行与 EOD 差在噪声内；盘中平仓规则与訊號择时全否；午后 13:30 开仓每笔 +0.3%–0.5% / 1 美元风险（保留段成立），见二.5"盘中分钟报价检验"。SPY 流待数据 | [盘中分钟报价检验](../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)、[盘中盘口提案](../../.agents/notes/proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md) |
 | 反向罗素配对：卖 RUTW 有限风险 put spread、买配比 IWM put | 维持：6 个条件年化 −38% 到 −72%，回撤 −80% 到 −99%（`u2_i3_b.py n7`） | [同因子保护、反向配对与盘中数据依赖](../../.agents/notes/implemented/testing/2026-09-29-same-index-hedge-and-intraday-data-gate.md) |
 | IWM 卖方搭配同到期 RUTW put（同罗素因子保护，h = 0.5 / 1） | 维持：4 档 × 2 个 h 全部 0/6；B4 半对冲 82.1% / −23.3%（Calmar 3.5，B4 6.9），h = 1 时年化 −12% 到 +19%（`u2_i3_b.py`） | [同因子保护与盘中数据依赖](../../.agents/notes/implemented/testing/2026-09-29-same-index-hedge-and-intraday-data-gate.md) |
 | 新支付结构与信用信息：卖一买二 put 反向价差、原价差加上行 call、HYG/TLT 与 XLF/SPY 残差信号（只用 2023-06 前数据训练） | 维持：卖一买二与加上行 call 在 72 个配对筛选里 0 个通过，账户层 4 档全部 0/6（卖一买二年化转负）；信用信号在 U 样本里 7 天达到 2 × 训练事件率（2024-04-16、2024-08-02 / 05、2024-12-18、2025-04-04 / 07 / 08），这些天 U 各档都没有新单，规则零动作、6 个条件与基线相同（`u2_i3_b.py n4`） | [第二轮研究与费用对齐](../../.agents/notes/implemented/testing/2026-09-29-payoff-shapes-credit-information-round2.md) |
@@ -569,7 +573,7 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 | `explore/opt/`（`strategy.py`、`plan.py`、`tail.py`） | 二.5 的档位定义、实盘出单、尾部预算；其余是回测底层（`final.py`、`bt.py`、`books.py`、`chain.py`、`g_lib.py` 等） |
 | `explore/opt/r1_robust/`、`explore/opt/b2_gate_research/gate_lib.py` | U 引擎底层：流定义、成交与门槛、日历（`lib.py`、`gate_lib.Offline`）与邻域抽样（`robust.draws`） |
 | `explore/ab_xasset/` | 二.5 的唯一口径 U（`unified.py` 与引擎 `r3_gapaware.py`、`gapfill.py`、`expiry_rule.py`；README 全部数字 `u_readme.py`；按 U 重选比例 / 倍数 / 上限 `u_chain.py`、`u_kcheck.py`、`u_select.py`；`unified_g.py`、`unified_nb.py`）、跨标的验证（`panel.py`、`cells.py`、`analyze.py`、`transfer.py`）、按周重抽与尾部次数（`realperf.py`）、开仓择时预筛（`entry_scan.py`）、闲置现金利息（`u3_cash.py`）、2020 起的长 EOD（`u_long.py`，面板在 `long/`）与在长 EOD 上重选（`u_long_select.py`）；新环境先跑 `u2_rebuild_caches.py`。见目录里的 [README](explore/ab_xasset/README.md) |
-| `explore/intraday/` | 二.5"盘中分钟报价检验"：IWM 1 分钟报价的研究缓存（`iq.py`）、盘中路径面板（`ipaths.py`）、盘中版 U（`isim.py`）、平仓规则（`rules.py`）与 S1–S6 实验脚本。见目录里的 [README](explore/intraday/README.md) |
+| `explore/intraday/` | 二.5"盘中分钟报价检验"：IWM 1 分钟报价的研究缓存（`iq.py`）、盘中路径面板（`ipaths.py`）、盘中版 U（`isim.py`）、平仓规则（`rules.py`）与 S1–S7 实验脚本（S7 = 盘中訊號择时）。见目录里的 [README](explore/intraday/README.md) |
 | `explore/spread/` | 二.1 / 二.2 / 二.4 按 U 重跑（`u2_oldk.py`、`u_expiry.py`、`u_expiry_bullets.py`、`u_combo.py`）与 U 上的选参（`u2_final_grid.py`、`u2_cands.py`、`u2_filters_ladder.py`、`u2_neighborhood.py`、`u2_sizing.py`） |
 | `explore/theta_raw_refresh/`、`explore/theta_benchmark/` | 数据下载的重新校验与基准（不属于策略） |
 | `test_sellput.py`、`test_spread.py` | 离线单测 |

@@ -167,6 +167,7 @@ class Day:
             cp.sort(key=lambda x: abs(x[1]))
             F = float(np.median([k + v / df for k, v in cp[:5]]))
         dl = np.full(len(ks), np.nan)
+        self.iv_last = np.full(len(ks), np.nan)       # 同一次调用各行权价的隐含波动率（isig 的特征用）
         if np.isfinite(F) and ks:
             mid = (pb + pa) / 2
             good = (pb > 0) & (pa > pb)
@@ -174,6 +175,7 @@ class Day:
             K = np.array(ks)
             iv[good] = implied_vol(mid[good] / df, np.full(good.sum(), F), K[good], np.full(good.sum(), T),
                                    np.zeros(good.sum(), bool))
+            self.iv_last = iv
             s = iv * np.sqrt(T)
             with np.errstate(divide="ignore", invalid="ignore"):
                 d1 = (np.log(F / K) + 0.5 * s * s) / s

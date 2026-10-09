@@ -18,6 +18,9 @@ HF bucket `silverwolf-x/i` 的 `extra/`）。SPY 分钟数据到齐前，SPY 流
 | `s4_expiry.py` | 到期日买回的判断分钟与带宽 → `out/s4_expiry.csv` |
 | `s5_regime.py` | 只在弱势情境（VIX ≥ 20 / IWM < 50 日线）启用止损 → `out/s5_regime.csv` |
 | `s6_midday.py` | 午后开仓的稳健性（门槛未来信息、细网格、slip 1.0、按周重抽、逐档） → `out/s6_{stream,tiers,boot}.csv` |
+| `isig.py` | 訊號面板：10:00 → 15:50 每 10 分钟各一笔 + 该分钟的盘中特征与 Δ 止损结果 → `out/sig_IWM.parquet`、`out/sig_trades_IWM.pkl` |
+| `s7_signal.py` | 按訊號择时开仓 / 跳过、岭回归、Δ 止损，向前滚动与按周重抽 → `out/s7_{policy,pick,boot,dstop}.csv` |
+| `s7_tiers.py` | 6 档在訊號政策下的 U 回测 → `out/s7_tiers.csv` |
 
-`cache/` 与 `out/*.pkl` 可重建、不入库；`out/*.csv` 入库。多进程脚本用 spawn。
+`cache/`、`out/*.pkl`、`out/*.parquet` 可重建、不入库；`out/*.csv` 入库。多进程脚本用 spawn。
 结论见 sellput README 二.5"盘中分钟报价检验"与 [笔记](../../../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)。
