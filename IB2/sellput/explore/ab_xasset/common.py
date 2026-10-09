@@ -13,14 +13,17 @@
 from __future__ import annotations
 
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OPT = HERE.parent / "opt"
 OUT = HERE / "out"
-if str(OPT) not in sys.path:
-    sys.path.insert(0, str(OPT))
+for _p in (OPT, HERE.parent):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+import windows as W  # noqa: E402
 
 import data  # noqa: E402  （先导入：设置 download/ 路径）
 import polars as pl  # noqa: E402
@@ -49,8 +52,8 @@ signals.yf_daily = yf_daily
 
 import strategy as S  # noqa: E402
 
-P0_END, CUT = date(2023, 12, 31), date(2025, 9, 24)
-END = date(2026, 9, 24)            # 与 README 样本同一终点
+P0_END, CUT = date(2023, 12, 31), W.IS_END
+END = W.DATA_END + timedelta(days=1)   # 面板建到数据终点的下一天
 FOMC_PATCH = date(2023, 6, 14)     # events.parquet 漏掉的历史决议日（opt/b2_gate_research/gate_lib.py）
 
 # 标的 → (Book 的 max_dte, 起始日)。max_dte 取能覆盖 h ≤ 6 个交易日的最小值（RUTW 只下了 7 天）。

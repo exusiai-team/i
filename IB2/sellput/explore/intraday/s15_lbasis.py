@@ -53,7 +53,7 @@ def spy_on(on: bool):
 _SPY0 = dict(U.spot()["SPY"])
 
 if __name__ == "__main__":
-    full = (LS["S0"], LS["HOLD"][1])
+    full = (LS["S0"], LS["C"].W.DATA_END)
     rows, tails = [], []
     for spy in (("L",) if FULL_L else ("eod", "15:50|close")):
         if not FULL_L:

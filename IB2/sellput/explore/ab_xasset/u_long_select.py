@@ -55,8 +55,8 @@ import unified as U
 
 sys.path.insert(0, str(C.OPT / "r1_robust"))
 
-S0, SEL_END = date(2020, 12, 1), date(2025, 9, 24)
-HOLD = (date(2025, 9, 25), date(2026, 9, 23))
+S0, SEL_END = C.W.S0, C.W.IS_END
+HOLD = C.W.OOS                      # 保留段 = 规范里的 OOS；L 全段终点是 C.W.DATA_END
 FOLDS = {"F1": ((S0, date(2022, 9, 30)), (date(2022, 10, 1), date(2023, 9, 30))),
          "F2": ((S0, date(2023, 9, 30)), (date(2023, 10, 1), date(2024, 9, 30))),
          "F3": ((S0, date(2024, 9, 30)), (date(2024, 10, 1), SEL_END)),
@@ -407,7 +407,7 @@ def eval_job(a):
 def tail_job(a):
     import u_readme as UR
     label, spec, slip, cap = a
-    cal = cal_of(S0, HOLD[1])
+    cal = cal_of(S0, C.W.DATA_END)
     if isinstance(spec, str):
         w, scen, caps, gates = cur_spec(spec)
         eq, done, sym = U.run(w, scen, caps, slip, cap, gates=gates, cal=cal, size=U.vol_size(spec),

@@ -43,9 +43,8 @@ ALL_FILL = frozenset(GF.FILL_SLOTS)
 
 
 def cal_long():
-    lib = TR._lib()
-    end = lib.CAL[-1]
-    return [d for d in C.yf_daily("^GSPC")["date"].to_list() if START <= d <= end]
+    """S0 → windows.DATA_END 的 ^GSPC 交易日（原来终点取 U 的 B2 日历末日，同为 2026-09-23）。"""
+    return [d for d in C.yf_daily("^GSPC")["date"].to_list() if C.W.S0 <= d <= C.W.DATA_END]
 
 
 def run(t, slip=0.5, cap=25_000, window="long", fill=None):
