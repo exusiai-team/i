@@ -8,6 +8,8 @@ E4 / E5 发现 SPY 周四流的收盘 2 倍停损三段都是负贡献。这里�
   trades 逐笔：现行（止盈 + 收盘 2 倍停损）对不停损（只留止盈；没有止盈的流持有到期）→ out/e9_trades.csv、out/e9_cell.csv
   acct   账户层：对含这些流的档，逐条去掉停损（one_<流>）、全部去掉（all）、除 spy_fri2 外全部去掉（all_but_sf2），其余不变；base_e9 用本脚本路径按现行规则重算，
          应与 base 逐位相同（核对路径与 s12_resel / l_spy1550 同源）→ out/e9_acct[_1m].csv（E9_CAP=1000000）
+         abs_<模式>：除 spy_fri2 外各流去掉收盘 2 倍停损、换成 VIX 灾难停损（vx_T 当天 16:00 / vxl_T 次日 09:35，T = 25 / 30 / 35，见 vix_rule；记录 13 反问 2）
+         → out/e9_acct[_1m]_vx.csv（E9_ONLY 选变体、E9_SFX=_vx）。账户层回测只覆盖 2020-12 起，2020 年的崩盘只能看逐笔（trades 的 PRE 段）
 没有分钟数据的日子（IWM 2021-10-15 前、RUTW 补位）仍是 EOD 成交、仍带停损。
 用法（intraday 目录）：THETADATA_TIER=value python -B e9_stops.py paths [进程数] | trades | acct
 """
@@ -40,6 +42,7 @@ STREAMS = {
     "spy_thu6_d40_w16": ("SPY", 3, 6, 0.40, 0.16, "15:50", "ct_0.3"),
 }
 IWM_START = date(2021, 10, 15)
+VX_MODES = ("vx_25", "vx_30", "vx_35", "vxl_25", "vxl_30", "vxl_35")
 
 
 def calendar(sym):
@@ -86,10 +89,49 @@ def load():
     return pickle.loads(OUTP.read_bytes())
 
 
-def rule(n, stop: bool):
-    tp = STREAMS[n][6]
-    parts = [x for x in (tp, "cs_2.0" if stop else None) if x]
-    return R.make("+".join(parts)) if parts else None
+@lru_cache(maxsize=1)
+def vix_close():
+    d = iq.data.yf_daily("^VIX")
+    return dict(zip(d["date"].to_list(), d["close"].to_list()))
+
+
+def vix_rule(T: float, lag: bool):
+    """灾难停损（记录 13 反问 2）：VIX 收盘 > T 就平。
+    vx_T  持有期内开仓日之后的某天，当天 VIX 收盘 > T → 当天 16:00 平（与 cs 同一批 16:00；VIX 16:15 才收盘，是轻微未来信息）
+    vxl_T 前一交易日 VIX 收盘 > T（含开仓日当天收盘）→ 下一交易日 09:35 平（实盘可执行；到期日当天也生效）"""
+    vx, mi = vix_close(), iq.mi_of("09:35")
+
+    def f(c):
+        off, H, ds = c["p"]["off"], c["p"]["H"], c["p"]["dates"]
+        if lag:
+            for k in range(1, H + 1):
+                if vx.get(ds[k - 1], 0.0) > T:
+                    return int(off[k]) + mi
+            return None
+        for k in range(1, H):
+            if vx.get(ds[k], 0.0) > T:
+                return int(off[k + 1]) - 1
+        return None
+    return f
+
+
+def rule(n, stop):
+    """stop：True / "cs" = 现行收盘 2 倍停损；False / "none" = 不停损；"vx_T" / "vxl_T" = 只留 VIX 灾难停损（见 vix_rule）。
+    止盈（若有）始终保留，多个规则取最早触发。"""
+    mode = {True: "cs", False: "none"}.get(stop, stop)
+    fs = [R.make(x) for x in (STREAMS[n][6], "cs_2.0" if mode == "cs" else None) if x]
+    if mode.startswith("vx"):
+        kind, T = mode.split("_")
+        fs.append(vix_rule(float(T), kind == "vxl"))
+    if not fs:
+        return None
+    if len(fs) == 1:
+        return fs[0]
+
+    def first(c):
+        ks = [k for k in (f(c) for f in fs) if k is not None]
+        return min(ks) if ks else None
+    return first
 
 
 def seg_of(t):
@@ -99,15 +141,16 @@ def seg_of(t):
 def trades():
     import s7_tiers as T
     rows = []
-    rl = {(n, s): rule(n, s) for n in STREAMS for s in (True, False)}
+    modes = (True, False) + VX_MODES
+    rl = {(n, s): rule(n, s) for n in STREAMS for s in modes}
     for n, p, F in load():
         key = STREAMS[n][1:5]
         if not T.gate_ok(key, p["t0"], p["E"], "union"):
             continue
-        for stop in (True, False):
+        for stop in modes:
             y = I.to_trade(p, F, 0.5, rl[(n, stop)])
             if y is not None:
-                rows.append(dict(stream=n, t0=p["t0"], seg=seg_of(p["t0"]), stop=stop, rr=y.total / y.risk, exit=y.exit,
+                rows.append(dict(stream=n, t0=p["t0"], seg=seg_of(p["t0"]), stop=str(stop), rr=y.total / y.risk, exit=y.exit,
                                  ret=p["S"] / p["F0"] - 1))
     df = pl.DataFrame(rows)
     df.write_csv(I.OUT / "e9_trades.csv")
@@ -150,13 +193,13 @@ def acct():
         return out
     cache = {}
 
-    def install(nostop: set, recompute: bool):
-        """nostop 里的流换成本脚本路径按"不停损"重算的成交；recompute 时其余流也按现行规则重算（核对用）；其余恢复原表。
-        只覆盖本脚本有路径的开仓日，成交表里其余日子保持原样。"""
+    def install(nostop, recompute: bool):
+        """nostop 里的流换成本脚本路径按"不停损"重算的成交（nostop 是 dict 时按 {流: 模式} 换成该模式，见 rule）；
+        recompute 时其余流也按现行规则重算（核对用）；其余恢复原表。只覆盖本脚本有路径的开仓日，成交表里其余日子保持原样。"""
         for n, (s, *_r) in STREAMS.items():
-            stop = n not in nostop
+            stop = nostop.get(n, True) if isinstance(nostop, dict) else n not in nostop
             new = None
-            if not stop or recompute:
+            if stop is not True or recompute:
                 if (n, stop) not in cache:
                     cache[(n, stop)] = rebuilt(n, stop)
                 new = cache[(n, stop)]
@@ -175,6 +218,8 @@ def acct():
                    [(f"one_{n}", {n}, False) for n in names]
         if "spy_fri2_d15_w2" in names:       # 第一遍发现只有这条流去掉停损变差（宽 2%、跨周末），另跑"除它之外全去掉"
             variants.append(("all_but_sf2", set(names) - {"spy_fri2_d15_w2"}, False))
+        x = [n for n in names if n != "spy_fri2_d15_w2"]      # 灾难停损：这些流换成 VIX 停损，spy_fri2 仍是现行停损
+        variants += [(f"abs_{m}", {n: m for n in x}, False) for m in VX_MODES]
         if os.environ.get("E9_ONLY"):
             variants = [v for v in variants if v[0] in os.environ["E9_ONLY"].split(",")]
         for var, nostop, rec in variants:
