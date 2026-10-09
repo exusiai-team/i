@@ -44,12 +44,15 @@
 
 | 触发 | 必须这样做 | 不要这样做 |
 |---|---|---|
+| 动手优化之前、改完之后 | 统一用 pyinstrument 剖析（`Profiler()` 包住要测的调用，或 `pyinstrument 脚本.py`），从调用树里最大的几块下手；改完再剖一遍，确认热点挪了地方 | 凭直觉猜瓶颈；混用 cProfile 等其它剖析器 |
 | 写或优化 polars 代码之前 | 查当前版本（`python -c "import polars; print(polars.__version__)"`）和最新文档 docs.pola.rs，先找有没有现成的惰性 / 流式接口（`scan_*`、`sink_parquet`、`collect(engine="streaming")`、`collect_batches`、`partition_by`、`rle_id`、`replace_strict` 等），用 `LazyFrame.explain()` 看过滤有没有下推 | 凭记忆写旧 API；手写 Python 循环去做 polars 一个表达式能做的事 |
 | 读 Parquet / ThetaData 原始数据后要过滤、选列 | `pl.scan_parquet` 或 `thetadl.load_cached(..., lazy=True)`，先接 `filter` / `select` 再 `collect`；过滤只引用这张表自己的列，外部映射（收盘价等）用 `replace_strict` 变成列，保证条件能下推到读文件；排序放在过滤之后 | `read_parquet` / 先 `collect` 整月再过滤；先 `join` 再按 join 进来的列过滤（挡住下推）；在过滤之前排序（排序挡住下推，整段数据先排一遍） |
 | 一次要处理的数据可能上 GB（如 SPY 1 分钟报价一个月） | 按时间分块读（块大小做成参数，docstring 写实测的时间 / 峰值内存），块内 `collect(engine="streaming")`；块按时间先后拼接，块内排序即全局有序 | 整月一次读进来再全局排序 |
 | 循环里按日期 / 键取子集 | 先 `partition_by(..., as_dict=True)` 或 dict 建索引，循环里 O(1) 取 | 每次循环对整表 `filter`（O(次数 × 行数)） |
 | 按组逐个 Python 循环填数组 | 一次算分组边界，向量化写进二维数组（`arr[gid, col] = ...`），前向填充等也按矩阵做 | 每组 `np.full` + 逐组赋值 |
-| 同一派生结构被反复查询（行权价列表、到期列表） | 构建时预计算一次 | 每次调用重新扫描全部键 |
+| 同一派生结构被反复查询（行权价列表、到期列表、某天某到期的链、逐腿盘口） | 构建时预计算一次，或按键 memo（设上限，如 `opt.bt.Book._cached`），返回值只读 | 每次调用重新扫描全部键 / 重新过滤整天的表 |
+| 逐元素数值迭代作用在上百万元素（IV 二分、Black-76） | 不随迭代变的量提到循环外；超过约 2^18 个元素分块交给 `ThreadPoolExecutor`（numpy / scipy ufunc 放开 GIL）；热循环里直接写公式（`norm.pdf` → `np.exp(-x**2/2.0)/√(2π)`）；逐位核对 | 换收敛更快但数值不同的算法（下游面板、榜单全得重跑）；热循环里调 `scipy.stats` 分布对象；不量就把小数组循环并成大矩阵（会出缓存变慢） |
+| 面板 / 缓存是 dict 套 dict 的大 pickle，消费方只用其中几格 | 存列式 Parquet（一行一条记录，数组用 List 列，按键排序、带原行号列保序），按键惰性读，读过的留在进程里（`ab_xasset/panel_io.py`） | 每个进程 `pickle.loads` 整份 |
 | 研究面板只用到一部分维度（分钟、开仓时点、流） | 用环境变量 / 参数只建要用的部分（如 `ISIG_MINS`、`S9_ENTRIES`），默认仍是全量 | 为一个结论重建全部维度 |
 | 多进程 | 先改算法再加进程；进程数 × 每进程常驻内存（含 `lru_cache` 的大帧，`maxsize` ≤ 2）不超过空闲内存（本机约 6 GB）；用 spawn | 盲目加进程；`lru_cache(maxsize=None)` 缓存月度大帧 |
 | 任何性能改写 | 逐位核对改前改后输出（`DataFrame.equals`、`np.array_equal(..., equal_nan=True)`），并报告改前改后耗时与峰值内存（`psutil` RSS）；核对脚本放 `sellput/explore/` 内，用完删除 | 只看"跑得通"；不核对就替换缓存 |

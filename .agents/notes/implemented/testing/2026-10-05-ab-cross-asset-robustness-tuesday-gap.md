@@ -90,7 +90,7 @@ RUTW 是偏保守的替身：配对日 ror 与 IWM 相关 0.96，但半价差占
 
 在 `IB2/sellput/explore/ab_xasset/` 运行（`PYTHONUTF8=1 ../../../../.venv/Scripts/python.exe -B <脚本>`），只读本地缓存：
 
-- `panel.py SYM ...` → `out/panel_<SYM>.pkl`（每个标的约 30–60 秒）；`cells.py` → `out/trades.parquet`；`analyze.py` → `out/report.md`（T1–T7）。
+- `panel.py SYM ...` → `out/panel_<SYM>.parquet`（每个标的约 30–60 秒；入库的是改格式前的 `out/panel_<SYM>.pkl`，第一次读时就地转成 parquet）；`cells.py` → `out/trades.parquet`；`analyze.py` → `out/report.md`（T1–T7）。
 - `transfer.py` → `out/transfer.csv`（A / B2 换标的、Δ × 宽度扫描）。
 - `gapfill.py` → `out/gapfill.csv`（6 个档位 × 补 / 不补 × 8 个条件）；不补时复现 README：A5 $1M 136.1% / −11.2%、B4 271.7% / −16.8%。
 - `feedback.py` → `out/feedback.csv`、`out/feedback_tail.csv`（F1、C × k、B4X、C80 两个口径；账本尾部）。

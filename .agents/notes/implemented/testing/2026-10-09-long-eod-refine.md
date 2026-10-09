@@ -14,7 +14,7 @@ Status: implemented
 
 | 瑕疵 | 变体 |
 |---|---|
-| 选到的结构都在网格边上（IWM Δ 0.10 / 宽 12%、SPY Δ 0.40） | `wide`：IWM Δ 加 0.05 / 0.07、宽加 16% / 20%，SPY Δ 加 0.05 / 0.07、宽加 12% / 16%（另建 `long/panel_<SYM>_x.pkl`，`panel.py --extra`） |
+| 选到的结构都在网格边上（IWM Δ 0.10 / 宽 12%、SPY Δ 0.40） | `wide`：IWM Δ 加 0.05 / 0.07、宽加 16% / 20%，SPY Δ 加 0.05 / 0.07、宽加 12% / 16%（另建 `long/panel_<SYM>_x.parquet`，`panel.py --extra`） |
 | 结构逐个开仓位单独选，不看流之间的相关 | `top2`：每个开仓位邻域分数前 2 的结构一起进爬山 |
 | 持有 ≥ 2 天的仓位只能拿到到期 | `stop1` / `stop2`：到期前某个收盘亏损 ≥ 1 / 2 倍权利金就平仓（`g_lib.to_trade` 的平仓规则，止盈照旧） |
 | 现行档在 2021–22 熊市重伤 | `trend`：开仓日 ^RUT（IWM、RUTW）/ ^GSPC（SPY）收盘低于 200 日均线不开 |
@@ -103,7 +103,7 @@ wide 暴露的缺陷：结构分数 ratio = 年化 / |回撤| 与杠杆无关，
 - README 结论速览与二.5 新增"在长 EOD 上继续改进"。新三档：稳健 = wide+eff+stop2+grade，进取 / 放大 = 同一组 × 1.5 / × 2（`lev`），都已过盘中验证；只加 stop2 的版本在盘中成交下不比 r3 好，已撤下。
   用户 2026-10-09 批准用它们（13:30 开仓）取代现行三档，`strategy.TIERS`（R1 / R15 / R2）与 `plan.py` 已改，见 [现行档换成 R 系](../feature/2026-10-09-r-tiers-replace-current-1330-entry.md)。
 - 19 个变体里按滚动分数挑每个角色最好的，这个分数对被挑中的变体偏乐观；保留段对稳健候选仍然更好（47.3% / −3.5% 对 30.4% / −2.2%）。
-- 代码：`R3.portfolio` / `U.run` 加 `size(t, eq, peak)` 钩子（缺省倍数 1，`base` 变体与 r3 逐位相同）；`transfer.panel` 有 `panel_<SYM>_x.pkl` 时一并读入（格子不重叠）；`u_long_select` 的终选在训练段年化相同时按 模式 / 起点 / 种子 定序（之前 imap_unordered 的到达顺序会在完全等价的几组之间随机挑，评估结果不变）。
+- 代码：`R3.portfolio` / `U.run` 加 `size(t, eq, peak)` 钩子（缺省倍数 1，`base` 变体与 r3 逐位相同）；`transfer.panel` 有 `panel_<SYM>_x` 时一并读入（格子不重叠；按格子惰性读，见[高负载代码规范](../process/2026-10-09-high-performance-code-rules.md)）；`u_long_select` 的终选在训练段年化相同时按 模式 / 起点 / 种子 定序（之前 imap_unordered 的到达顺序会在完全等价的几组之间随机挑，评估结果不变）。
 - **重访信号**：盘中线若在候选上检验收盘 / 盘中停损，再决定 stop2；IWM 周五→周二流的样本到 2027 年后再看；拿到 2016 起的数据后整套重跑。
 
 ## Verification
