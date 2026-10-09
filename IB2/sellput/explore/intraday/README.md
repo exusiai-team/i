@@ -37,6 +37,7 @@ HF bucket `silverwolf-x/i` 的 `extra/`）；SPY 1 分钟 NBBO 只有 2025-01 �
 | `s20_volest.py` | V 系换波动估计（rv10 / rv20 / rv60、max(rv5, rv20)、EWMA，另加每折训练段挑）→ `out/s20_{wf,full,pick}.csv` |
 | `s21_tsover.py` | V 系再叠前一交易日 VIX / VIX3M 倒挂减仓 / 不开 → `out/s21_{wf,full,pick}.csv` |
 | `s22_sf2.py` | 选档加 SPY 周五→周二开仓位（`U_VARIANT=wide+eff+stop2+grade+sf2 U_EXEC=L u_long_select.py r3`）后重选，不定仓 / V 系定仓 × 1 / 1.5 / 2 对现行比例 → `out/s22_{wf,full,tail}.csv`；VS 系的来源 |
+| `s23_condor.py [build]` | 持有到期的流同到期加卖 call 价差（铁鹰）：`build` 在 IWM 13:30 / SPY 15:50 按当时的链选 call 翼（Δc 0.10–0.25、宽 1%）→ `out/i_callwing.pkl`；评估对 VS1 / VS15 / V2 → `out/s23_{wf,full,pick,tail}.csv`（否决） |
 
 只为 L 重建时（从分钟原始数据起，本机约 3 分钟）：`iq.py prep IWM` → `IQ_PROCS=1 iq.py prep SPY` → `ISIG_MINS=1330,1550 isig.py 3` → `S9_ENTRIES=15:50 s9_spy.py paths` → `s12_resel.py build 3` → `s15_lbasis.py`（完整 L 再加 `l_spy1550.py build 3` → L 选档 → `U_EXEC=L s15_lbasis.py`）；
 `ISIG_MINS` / `S9_ENTRIES` 只建要用的分钟，缺省仍是全量。`iq.prep` 按 `IQ_CHUNK_DAYS`（默认 7）分块惰性读，SPY 一个月约 3.6 s、峰值 1.9 GB。
