@@ -26,9 +26,12 @@ TIERS = ("A", "B2")
 
 @lru_cache(maxsize=None)
 def panel(sym: str) -> dict:
+    """面板 (wd, H, Δ, 宽度) → {t0: 路径}；有 panel_<SYM>_x.pkl（扩展网格，格子与基本面板不重叠）时一并读入。"""
     out: dict = {}
-    for p in pickle.loads((C.PANELS / f"panel_{sym}.pkl").read_bytes()):
-        out.setdefault((p["wd"], p["H"], p["delta"], p["width"]), {})[p["t0"]] = p
+    x = C.PANELS / f"panel_{sym}_x.pkl"
+    for f in [C.PANELS / f"panel_{sym}.pkl"] + ([x] if x.exists() else []):
+        for p in pickle.loads(f.read_bytes()):
+            out.setdefault((p["wd"], p["H"], p["delta"], p["width"]), {})[p["t0"]] = p
     return out
 
 
