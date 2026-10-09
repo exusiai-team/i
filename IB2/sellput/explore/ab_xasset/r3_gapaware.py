@@ -26,14 +26,14 @@ def build(weights: dict, slip: float, gates, fill: bool):
             continue
         d = lib.stream_def(n)
         sym[n] = d["sym"]
-        for x in lib._trades(d["sym"], d["wd"], d["H"], d["delta"], d["width"], d["tp"], slip, gates):
+        for x in lib.trades_of(d, slip, gates):
             out.append(replace(x, info={"w": rf / 0.1, "stream": n}))
         if fill and d["sym"] == "IWM" and (d["wd"], d["H"]) in GF.FILL_SLOTS:
             t1 = GF.first_iwm(d["wd"], d["H"], d["delta"], d["width"])
             have = TR.panel("IWM")[(d["wd"], d["H"], d["delta"], d["width"])]
             m = n + "~rutw"
             sym[m] = "RUTW"
-            for x in lib._trades("RUTW", d["wd"], d["H"], d["delta"], d["width"], d["tp"], slip, gates):
+            for x in lib.trades_of(d, slip, gates, "RUTW"):
                 if x.t0 < t1 and x.t0 not in have:
                     out.append(replace(x, info={"w": rf / 0.1, "stream": m}))
     return out, sym
