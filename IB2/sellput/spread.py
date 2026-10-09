@@ -141,10 +141,17 @@ class Chains:
     COLS = ("strike", "bid", "ask", "mid", "volume", "rel_spread", "delta", "iv")
 
     def __init__(self, q: pl.DataFrame):
-        self.by, self.exps = {}, {}
-        for (d, e), g in q.partition_by("date", "expiration", as_dict=True).items():
-            g = g.sort("strike")
-            self.by[(d, e)] = {c: g[c].to_numpy() for c in self.COLS}
+        # 整表排一次序、整列转 numpy，每条链是一段连续切片（视图）；原来逐组 partition_by + sort + to_numpy，
+        # SOXL 2020-10..2026-09（36 万行、5,661 条链）1.1 s。q 本身不动（features 的 iv_atm 平局取决于 q 的行序）。
+        s = q.select("date", "expiration", *self.COLS).sort("date", "expiration", "strike", maintain_order=True)
+        cols = {c: s[c].to_numpy() for c in self.COLS}
+        g = (s.select("date", "expiration").with_row_index("i")
+             .group_by("date", "expiration", maintain_order=True).agg(pl.col("i").first(), pl.len()))
+        self.by = {(d, e): {c: v[i:i + n] for c, v in cols.items()}
+                   for d, e, i, n in zip(g["date"].to_list(), g["expiration"].to_list(), g["i"].to_list(), g["len"].to_list())}
+        self.exps = {}
+        first = q.select("date", "expiration").unique(maintain_order=True)    # 同原来：按 q 里首次出现的顺序
+        for d, e in zip(first["date"].to_list(), first["expiration"].to_list()):
             self.exps.setdefault(d, []).append(((e - d).days, e))
 
     def quote(self, d: date, e: date, k: float):

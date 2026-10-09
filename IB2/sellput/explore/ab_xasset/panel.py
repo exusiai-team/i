@@ -1,12 +1,12 @@
 """逐笔路径面板：每个标的、每个开仓日、每个 (h, Δ, 宽度) 一笔价差，选腿与 strategy.py / plan.py 相同（opt/g01_paths.one）。
 
 一笔记录开仓到到期前每个收盘的盯市 m、平仓滑点 h、短腿 |Δ| / IV / 远期，到期按结算价内在价值（与 opt/g01 同口径），
-所以任意 slip、止盈规则都能离线重放。输出 out/panel_<SYM>.pkl（THETADATA_TIER=value 时 long/panel_<SYM>.pkl，2020 起）。
-用法：python panel.py SYM [SYM ...]；--extra 只建扩展网格（common.DELTAS_X / WIDTHS_X）→ panel_<SYM>_x.pkl
+所以任意 slip、止盈规则都能离线重放。输出 out/panel_<SYM>.parquet（THETADATA_TIER=value 时 long/，2020 起），
+列式、按格子惰性读，见 panel_io.py（入库的旧 out/panel_<SYM>.pkl 第一次读时就地转成 parquet）。
+用法：python panel.py SYM [SYM ...]；--extra 只建扩展网格（common.DELTAS_X / WIDTHS_X）→ panel_<SYM>_x.parquet
 """
 from __future__ import annotations
 
-import pickle
 import sys
 import time
 import multiprocessing as mp
@@ -14,6 +14,7 @@ import multiprocessing as mp
 import polars as pl
 
 import common as C
+import panel_io
 from books import FEE, Book, COLS, enriched, safe_workers, settle_prices
 from g01_paths import one
 from strategy import normal_gap
@@ -24,9 +25,18 @@ _B = None
 def book(sym: str, max_dte: int) -> Book:
     """books.book，但只留 NYSE 交易日（^GSPC 有收盘的日子）：SPXW 等原始 EOD 在休市日也有一行陈旧盘口，
     会把"之后第 h 个交易日"算错（例：周五 → 休市的周一算 h = 1）。"""
-    days = C.yf_daily("^GSPC")["date"]
-    q = enriched(sym, max_dte, columns=COLS).filter(pl.col("date").is_in(days.implode()))
+    q = enriched(sym, max_dte, columns=COLS).filter(_nyse())
     return Book(q, settle_prices(sym), fee=FEE.get(sym, 0.65), slip=0.5)
+
+
+def _nyse() -> pl.Expr:
+    return pl.col("date").is_in(C.yf_daily("^GSPC")["date"].implode())
+
+
+def book_dates(sym: str, max_dte: int) -> list:
+    """= book(sym, max_dte).dates，只读两列（不建 Book：IWM / SPY 一份约 0.6 GB）。"""
+    q = enriched(sym, max_dte, columns=["date", "ask"]).filter(_nyse() & (pl.col("ask") > 0))   # Book 的 lean 只留 ask > 0
+    return sorted(q["date"].unique().to_list())
 
 
 def _init(sym):
@@ -57,9 +67,8 @@ def run_dates(args):
 
 def build(sym: str, extra: bool = False):
     max_dte, start = C.UNIVERSE[sym]
-    b = book(sym, max_dte)          # 主进程先建好 opt/_enriched/<SYM>_dte<N>.parquet，worker 直接读
-    dates = [t for t in b.dates if (start is None or t >= start) and t <= C.END]
-    del b
+    # 主进程先建好 opt/_enriched/<SYM>_dte<N>.parquet，worker 直接读
+    dates = [t for t in book_dates(sym, max_dte) if (start is None or t >= start) and t <= C.END]
     w = safe_workers(2.0, cap=8)
     chunks = [(sym, dates[k::w * 4], extra) for k in range(w * 4)]
     t0, rows = time.time(), []
@@ -67,7 +76,7 @@ def build(sym: str, extra: bool = False):
         for r in pool.imap_unordered(run_dates, chunks):
             rows += r
     C.PANELS.mkdir(exist_ok=True)
-    (C.PANELS / f"panel_{sym}{'_x' if extra else ''}.pkl").write_bytes(pickle.dumps(rows))
+    panel_io.write(rows, C.PANELS / f"panel_{sym}{'_x' if extra else ''}.parquet")
     print(f"{sym}: {len(dates)} 个开仓日，{len(rows)} 笔，workers={w}，{time.time() - t0:.0f}s", flush=True)
 
 

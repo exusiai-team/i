@@ -116,14 +116,13 @@ def prep(args) -> str:
     return f"{ym} {len(q):,} 行 {time.time() - t0:.0f}s"
 
 
-@lru_cache(maxsize=2)
-def month(sym: str, ym: str) -> dict:
-    """一个月的缓存按日期分好区：{date: DataFrame}。Day 直接取当天，不再每天过滤整月（原来 O(天数 × 行数)）。
-    只留 2 个月（SPY 一个月约 8M 行、~250 MB），多进程时内存 ≈ 进程数 × 2 个月。"""
-    p = CACHE / f"{sym}_{ym}.parquet"
+def day_frame(sym: str, t: date) -> pl.DataFrame | None:
+    """缓存里某一天的行（行序同文件）。缓存按 date 排好序、SPY 一个月约 100 个行组，按日期过滤时读文件只解码当天的
+    几个行组：SPY 每天约 50 万行、几十 MB，常驻内存不再是整月（原 lru_cache 2 个整月，一进程约 1.9 GB）。"""
+    p = CACHE / f"{sym}_{t:%Y%m}.parquet"
     if not p.exists():
-        return {}
-    return {k[0]: v for k, v in pl.read_parquet(p).partition_by("date", as_dict=True, maintain_order=True).items()}
+        return None
+    return pl.scan_parquet(p).filter(pl.col("date") == t).collect()
 
 
 class Day:
@@ -131,7 +130,7 @@ class Day:
 
     def __init__(self, sym: str, t: date):
         self.sym, self.t = sym, t
-        d = month(sym, f"{t:%Y%m}").get(t)
+        d = day_frame(sym, t)
         self.ok = d is not None and not d.is_empty()
         self.q: dict = {}
         self.exps, self._ks = [], {}

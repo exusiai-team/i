@@ -107,16 +107,18 @@ def child_client():
 
 
 class SlowClient(Client):
-    """每次请求在 THETADL_TEST_TRACE 文件里记 start / end，用来量跨进程的在途峰值。"""
+    """每次请求记 (时刻, start / end)，用来量跨进程的在途峰值。每个进程写自己的 <THETADL_TEST_TRACE>.<pid>：
+    Windows 上多个进程追加同一个文件不是原子的，会丢行（丢一个 end，峰值就多算 1，main 上 20 次挂 12 次）。"""
 
     def option_history_quote(self, **kwargs):
         import os
         import time as clock
-        with open(os.environ['THETADL_TEST_TRACE'], 'a') as f:
-            f.write('start\n')
+        path = f"{os.environ['THETADL_TEST_TRACE']}.{os.getpid()}"
+        with open(path, 'a') as f:
+            f.write(f'{clock.perf_counter_ns()} start\n')
         clock.sleep(0.15)
-        with open(os.environ['THETADL_TEST_TRACE'], 'a') as f:
-            f.write('end\n')
+        with open(path, 'a') as f:
+            f.write(f'{clock.perf_counter_ns()} end\n')
         return super().option_history_quote(**kwargs)
 
 
@@ -243,9 +245,11 @@ class IntradayTests(unittest.TestCase):
         with patch.dict('os.environ', {'THETADL_TEST_TRACE': str(trace)}):
             stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=slow_client).run(jobs)
         self.assertEqual(stats['fail'], [])
+        events = sorted((int(ns), kind == 'start') for f in self.root.glob('trace.txt.*')
+                        for ns, kind in (line.split() for line in f.read_text().splitlines()))
         active = peak = 0
-        for event in trace.read_text().split():
-            active += 1 if event == 'start' else -1
+        for _, start in events:                                       # 同一时刻先算 end（False 排在前）
+            active += 1 if start else -1
             peak = max(peak, active)
         self.assertEqual(peak, 2)
 

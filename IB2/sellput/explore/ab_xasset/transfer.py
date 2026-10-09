@@ -8,12 +8,12 @@ SPY 流保持 SPY 不变；只读本地缓存。SPXW、RUTW 一张合约名义�
 """
 from __future__ import annotations
 
-import pickle
 import sys
 from functools import lru_cache
 from multiprocessing import Pool
 
 import common as C
+import panel_io
 
 sys.path.insert(0, str(C.OPT / "r1_robust"))
 
@@ -25,14 +25,10 @@ TIERS = ("A", "B2")
 
 
 @lru_cache(maxsize=None)
-def panel(sym: str) -> dict:
-    """面板 (wd, H, Δ, 宽度) → {t0: 路径}；有 panel_<SYM>_x.pkl（扩展网格，格子与基本面板不重叠）时一并读入。"""
-    out: dict = {}
-    x = C.PANELS / f"panel_{sym}_x.pkl"
-    for f in [C.PANELS / f"panel_{sym}.pkl"] + ([x] if x.exists() else []):
-        for p in pickle.loads(f.read_bytes()):
-            out.setdefault((p["wd"], p["H"], p["delta"], p["width"]), {})[p["t0"]] = p
-    return out
+def panel(sym: str) -> panel_io.Panel:
+    """面板 (wd, H, Δ, 宽度) → {t0: 路径}；有 panel_<SYM>_x（扩展网格，格子与基本面板不重叠）时一并读入。
+    按格子惰性读（panel_io），一个进程只装用到的格子。"""
+    return panel_io.Panel([C.PANELS / f"panel_{sym}.pkl", C.PANELS / f"panel_{sym}_x.pkl"])
 
 
 def _lib():

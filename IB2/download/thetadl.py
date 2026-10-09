@@ -430,6 +430,20 @@ def _day(endpoint: str) -> pl.Expr:
     return pl.col('created').dt.date()
 
 
+def _day_between(endpoint: str, lo: date, hi: date, schema) -> pl.Expr:
+    """与 _day(endpoint).is_between(lo, hi) 逐行等价，但写成时间列对零点的上下界：先取 .dt.date() 再比较时读文件用不上
+    行组的 min / max 统计（SPY 1 分钟报价一个月 149 个行组，单日全列扫描 0.015 s → 0.008 s，2026-10-09 polars 1.44.2）。
+    零点按 _day 的口径取（盘中端点美东，EOD 用列自己的时区），再换成列的时区，比较不会因时区不同报错；
+    原始文件都是 Datetime(ms, America/New_York)（2026-10-09 查遍 2,065 个），不带时区的列（单测构造的）退回 _day。"""
+    name = 'timestamp' if endpoint in INTRADAY else 'created'
+    tz = getattr(schema.get(name), 'time_zone', None)
+    if tz is None:
+        return _day(endpoint).is_between(lo, hi)
+    ref, own = ZoneInfo('America/New_York' if endpoint in INTRADAY else tz), ZoneInfo(tz)
+    a, b = (datetime.combine(d, datetime.min.time(), ref).astimezone(own) for d in (lo, hi + timedelta(days=1)))
+    return (pl.col(name) >= a) & (pl.col(name) < b)
+
+
 def read_eod(path: Path, endpoint='option-eod') -> pl.DataFrame:
     return research_view(pl.read_parquet(path), endpoint)
 
@@ -438,10 +452,23 @@ def scan_eod(path, endpoint='option-eod') -> pl.LazyFrame:
     return research_view(pl.scan_parquet(path), endpoint)
 
 
+_SCHEMAS: dict[tuple, dict] = {}     # (路径, mtime_ns, 大小) → parquet schema；文件被原子替换后 mtime 变，自然失效
+
+
+def _schema(path: Path) -> dict:
+    """memo 的 read_parquet_schema：load_range 每个月块都把同目录文件过一遍（_sources → _is_raw），
+    不 memo 时 SOXL put 2020-10..2026-09 一次加载 1.69 s，memo 后 0.50 s（2026-10-09）。"""
+    st = path.stat()
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    if key not in _SCHEMAS:
+        _SCHEMAS[key] = dict(pl.read_parquet_schema(path))
+    return _SCHEMAS[key]
+
+
 def _is_raw(path: Path) -> bool:
     """SDK 原始响应：EOD 带 created，盘中端点带 timestamp；旧 slim 快照两者都没有。"""
     try:
-        schema = pl.read_parquet_schema(path)
+        schema = _schema(path)
         return 'created' in schema or 'timestamp' in schema
     except (OSError, pl.exceptions.PolarsError):
         return False
@@ -773,7 +800,7 @@ def _subset(job: Job, used, raw: bool = False, lazy: bool = False):
     for lo, hi, path in used:
         if path is None:
             continue
-        df = pl.scan_parquet(path).filter(day.is_between(lo, hi))
+        df = pl.scan_parquet(path).filter(_day_between(job.endpoint, lo, hi, _schema(path)))
         if job.endpoint != 'stock-eod':
             if job.params.get('max_dte') is not None:
                 df = df.filter((pl.col('expiration').str.to_date() - day).dt.total_days() <= job.params['max_dte'])

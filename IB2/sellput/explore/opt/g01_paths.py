@@ -48,13 +48,12 @@ def one(b, t, spec):
     legs = build(b, t, spec)
     if not legs:
         return None
-    day = b.by_date[t]
     rows = []
     for lg in legs:
-        r = day.filter((day["expiration"] == lg.exp) & (day["right"] == lg.right) & (day["strike"] == lg.strike))
-        if r.is_empty():
+        r = b.row(t, lg.exp, lg.right, lg.strike)
+        if r is None:
             return None
-        rows.append(r.row(0, named=True))
+        rows.append(r)
     q = np.array([lg.qty for lg in legs], float)
     E = legs[0].exp
     ser = [b.series(lg) for lg in legs]

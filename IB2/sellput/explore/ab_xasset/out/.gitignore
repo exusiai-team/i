@@ -1,0 +1,2 @@
+# 免费档面板入库的是 panel_<SYM>.pkl；panel_io 第一次读时就地转出的列式副本可重建，不入库
+panel_*.parquet

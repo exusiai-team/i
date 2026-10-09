@@ -12,12 +12,11 @@ ror = 这一笔的损益 / 每组最大亏损（宽度 − 净权利金）。
 """
 from __future__ import annotations
 
-import pickle
-
 import numpy as np
 import polars as pl
 
 import common as C
+import panel_io
 from g_lib import to_trade, tp_rule
 
 TPS = (0.3, 0.5)
@@ -25,7 +24,7 @@ TPS = (0.3, 0.5)
 
 def rows(sym: str):
     sg, fomc, earn = C.sig(), C.fomc_days(), C.earnings().get(sym, [])
-    for p in pickle.loads((C.OUT / f"panel_{sym}.pkl").read_bytes()):
+    for p in panel_io.rows(C.OUT / f"panel_{sym}.pkl"):
         t0, E = p["t0"], p["E"]
         if t0 > C.END:
             continue
@@ -69,4 +68,4 @@ def main(syms):
 
 if __name__ == "__main__":
     import sys
-    main(sys.argv[1:] or [s for s in C.UNIVERSE if (C.OUT / f"panel_{s}.pkl").exists()])
+    main(sys.argv[1:] or [s for s in C.UNIVERSE if any((C.OUT / f"panel_{s}{x}").exists() for x in (".pkl", ".parquet"))])

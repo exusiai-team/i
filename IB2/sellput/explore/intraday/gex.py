@@ -19,7 +19,6 @@ from datetime import date
 
 import numpy as np
 import polars as pl
-from scipy.stats import norm
 
 import iq
 
@@ -28,19 +27,29 @@ GRID = np.linspace(0.90, 1.10, 81)
 
 
 def chains(sym: str) -> pl.DataFrame:
-    e = pl.read_parquet(iq.data.ENRICHED / f"{sym}_dte50.parquet", columns=["date", "expiration", "strike", "right", "iv", "F", "T"])
-    return e.filter(pl.col("iv").is_finite() & (pl.col("iv") > 0.01) & (pl.col("iv") < 3) & (pl.col("T") > 0))
+    return (pl.scan_parquet(iq.data.ENRICHED / f"{sym}_dte50.parquet")
+            .filter(pl.col("iv").is_finite() & (pl.col("iv") > 0.01) & (pl.col("iv") < 3) & (pl.col("T") > 0))
+            .select("date", "expiration", "strike", "right", "iv", "F", "T").collect())
 
 
 def oi(sym: str) -> pl.DataFrame:
-    q = iq.load_cached("option-oi", sym, {"max_dte": 50}, date(2020, 1, 1), None, cache=iq.data.THETA_EXTRA)
-    return q.filter(pl.col("open_interest") > 0).select("date", "expiration", "strike", "right", pl.col("open_interest").alias("oi"))
+    # 惰性读、过滤后再按 load_cached 的立即读取顺序排（各日的合约顺序决定 day_feats 求和的顺序）
+    q = iq.load_cached("option-oi", sym, {"max_dte": 50}, date(2020, 1, 1), None, cache=iq.data.THETA_EXTRA, lazy=True)
+    return (q.filter(pl.col("open_interest") > 0).sort("date", "expiration", "right", "strike")
+            .select("date", "expiration", "strike", "right", pl.col("open_interest").alias("oi")).collect())
 
 
-def gamma(F, K, sig, T):
-    s = sig * np.sqrt(T)
-    d1 = (np.log(F / K) + 0.5 * s * s) / s
-    return norm.pdf(d1) / (F * s)
+def gamma(F, K, sig, T, s=None, h=None):
+    """s = σ√T、h = 0.5·s·s 不随 F 变，同一天反复算时由调用方先算好传进来（逐位相同）。"""
+    s = sig * np.sqrt(T) if s is None else s
+    h = 0.5 * s * s if h is None else h
+    d1 = (np.log(F / K) + h) / s
+    # = norm.pdf(d1)（scipy 1.18 的 _norm_pdf，loc 0 / scale 1 时逐位相同，±inf → 0、nan → nan 也一样），
+    # 省掉每次调用的参数检查：一天 83 次、1,700 天，norm.pdf 的开销原来占 build 的六成
+    return np.exp(-d1**2 / 2.0) / _NORM_C / (F * s)
+
+
+_NORM_C = np.sqrt(2 * np.pi)
 
 
 def day_feats(g: pl.DataFrame) -> dict:
@@ -50,17 +59,16 @@ def day_feats(g: pl.DataFrame) -> dict:
     near = (g["dte"].to_numpy() <= 7)
     F0 = float(g["F0"][0])
 
-    def gex(S, m=None):
-        G = gamma(S, K, sig, T) * n * 100 * S * S * 0.01
-        if m is not None:
-            G = G[m]
-            s = sgn[m]
-        else:
-            s = sgn
-        return float((s * G).sum()), float(G.sum())
-    net, tot = gex(F0)
-    net7, tot7 = gex(F0, near)
-    curve = np.array([gex(F0 * x)[0] for x in GRID])
+    s0 = sig * np.sqrt(T)
+    h0 = 0.5 * s0 * s0
+
+    def dollar_gamma(S):
+        return gamma(S, K, sig, T, s0, h0) * n * 100 * S * S * 0.01
+    # 81 个价位逐个算一维数组：试过一次算 (81, 合约数) 矩阵，逐位相同但 SPY 反而 9.6 s → 16.3 s（临时数组出了缓存，pyinstrument）
+    G0 = dollar_gamma(F0)
+    net, tot = float((sgn * G0).sum()), float(G0.sum())
+    net7, tot7 = float((sgn[near] * G0[near]).sum()), float(G0[near].sum())
+    curve = np.array([float((sgn * dollar_gamma(F0 * x)).sum()) for x in GRID])
     flip = np.nan
     sgn_c = np.sign(curve)
     cross = np.where(sgn_c[:-1] * sgn_c[1:] < 0)[0]

@@ -79,6 +79,26 @@ class Book:
         self.by_exp = _Slices(q, "expiration", ["right", "strike", "date"])
         self.settle = settle
         self.fee, self.slip, self.mult = fee, slip, mult
+        self._memo: dict = {}
+
+    MEMO = 4096      # 选腿 / 逐腿盘口的 memo 上限：panel 一个开仓日的 (H, Δ, 宽度) 组合反复用同一到期、同一短腿
+
+    def _cached(self, key, make):
+        """结果只读（DataFrame / 行 dict），满了整个清掉：调用方按开仓日顺序扫，旧日子的不会再用。"""
+        v = self._memo.get(key)
+        if v is None:
+            if len(self._memo) >= self.MEMO:
+                self._memo.clear()
+            v = self._memo[key] = make()
+        return v
+
+    def _side(self, t: date, exp: date, right: str) -> pl.DataFrame | None:
+        """t 当天、某到期、某方向的全部行权价（含 bid = 0），按行权价升序。"""
+        day = self.by_date.get(t)
+        if day is None:
+            return None
+        return self._cached(("side", t, exp, right), lambda: day.filter(
+            (pl.col("expiration") == exp) & (pl.col("right") == right)).sort("strike"))
 
     # ------------------------------------------------------------ 选腿
     def expiry(self, t: date, dte: int, lo: int | None = None, hi: int | None = None, weekday: int | None = None):
@@ -93,22 +113,29 @@ class Book:
         return min(c, key=lambda e: (abs((e - t).days - dte), e)) if c else None
 
     def chain(self, t: date, exp: date, right: str) -> pl.DataFrame:
-        day = self.by_date.get(t)
-        if day is None:
-            return day
-        return day.filter((pl.col("expiration") == exp) & (pl.col("right") == right) & (pl.col("bid") > 0)).sort("strike")
+        side = self._side(t, exp, right)
+        return side if side is None else self._cached(("chain", t, exp, right), lambda: side.filter(pl.col("bid") > 0))
 
     def by_delta(self, t, exp, right, target):
-        c = self.chain(t, exp, right).filter(pl.col("delta").is_not_nan())
+        c, d = self._cached(("delta", t, exp, right), lambda: (
+            lambda c: (c, c["delta"].to_numpy()))(self.chain(t, exp, right).filter(pl.col("delta").is_not_nan())))
         if c.is_empty():
             return None
-        i = int(np.argmin(np.abs(c["delta"].to_numpy() - target)))
+        i = int(np.argmin(np.abs(d - target)))
         return c.row(i, named=True)
+
+    def row(self, t: date, exp: date, right: str, strike: float) -> dict | None:
+        """t 当天这条腿的盘口行（同 by_date[t] 里按 到期 / 方向 / 行权价 过滤后的第一行），没有挂牌 → None。"""
+        side = self._side(t, exp, right)
+        if side is None:
+            return None
+        pos = self._cached(("pos", t, exp, right), lambda: {k: i for i, k in reversed(list(enumerate(side["strike"].to_list())))})
+        i = pos.get(strike)
+        return None if i is None else side.row(i, named=True)
 
     def by_strike(self, t, exp, right, k, side="out"):
         """最接近 k 的挂牌行权价；side='out' 时只取更虚值一侧（put 更低、call 更高）或正好等于。bid 可以为 0（远端保护腿）。"""
-        day = self.by_date.get(t)
-        c = day.filter((pl.col("expiration") == exp) & (pl.col("right") == right)).sort("strike")
+        c = self._side(t, exp, right)
         if c.is_empty():
             return None
         s = c["strike"].to_numpy()
@@ -129,9 +156,11 @@ class Book:
         return qty * (mid + np.sign(qty) * self.slip * hs) if opening else qty * (mid - np.sign(qty) * self.slip * hs)
 
     def series(self, lg: Leg) -> dict:
-        """该腿全部日期的盘口：date -> row dict。"""
-        s = self.by_exp[lg.exp].filter((pl.col("right") == lg.right) & (pl.col("strike") == lg.strike))
-        return {r["date"]: r for r in s.iter_rows(named=True)}
+        """该腿全部日期的盘口：date -> row dict（只读，按 (到期, 方向, 行权价) memo）。"""
+        def make():
+            s = self.by_exp[lg.exp].filter((pl.col("right") == lg.right) & (pl.col("strike") == lg.strike))
+            return {r["date"]: r for r in s.iter_rows(named=True)}
+        return self._cached(("series", lg.exp, lg.right, lg.strike), make)
 
     def open(self, t0: date, legs: list[Leg], risk: float | str | None = None) -> Trade | None:
         rows = []
