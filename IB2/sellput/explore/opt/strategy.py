@@ -267,7 +267,7 @@ for _t, _r in (("L1", "R1"), ("L15", "R15"), ("L2", "R2"), ("E1", "R1"), ("V1", 
                ("VS1", "R1"), ("VS15", "R15"), ("VSC15", "R15"), ("VC2", "R2")):
     TAIL_SCEN_BY_TIER[_t] = TAIL_SCEN_BY_TIER[_r]
     TAIL_CAP[_t] = TAIL_CAP[_r]
-DEFAULT_TIER = "R1"
+DEFAULT_TIER = "VS15"
 # 开仓时刻（美东，plan.py 的 mode）：IWM 流 13:30（分钟报价验证过，intraday/s6_midday.py、s8_cands.py）；
 # SPY 流仍 15:50：SPY 分钟报价（2025-01 起）下 13:30 不比 15:50 好（intraday/s9_spy.py）。
 ENTRY_TIME = {"IWM": "13:30", "SPY": "15:50"}

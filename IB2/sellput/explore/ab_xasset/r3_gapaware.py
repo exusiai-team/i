@@ -45,9 +45,11 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, s
     size(t, eq, peak) → 当天新单的定仓倍数（peak = 到上一收盘为止的最高权益；缺省 None = 1）。
     cap_scale(t) → 与 scen 等长的倍数，当天的尾部上限逐情景乘上它（intraday/s25_capvol.py；缺省 None = 不变）。"""
     import tail
+    from common import W
     by_t0 = {}
     for tr in trades:
-        by_t0.setdefault(tr.t0, []).append(tr)
+        if tr.t0 <= W.LAST_OPEN:          # 之后开的单数据不够结清（explore/windows.py）；unified.run、isim.run 都经过这里
+            by_t0.setdefault(tr.t0, []).append(tr)
     eq = peak = float(notional)
     open_pos, rows, done = [], [], []
     t_prev = None
