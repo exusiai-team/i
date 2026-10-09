@@ -224,6 +224,9 @@ class IntradayTests(unittest.TestCase):
                          [('2024-01-02', '2024-01-04', 'call', 500.0)])
         self.assertFalse(job.partdir.exists())
         assert_frame_equal(out, pl.concat(client.responses), check_exact=True)
+        # 服务端另一种损坏报法（实测 RUTW 2022-08-01）也按损坏处理
+        self.assertEqual(T._kind(RuntimeError('StatusCode.INVALID_ARGUMENT Wrong number of data fields, expecting 11, got 6')),
+                         'corrupt')
 
     def test_daily_months_download_in_spawned_processes(self):
         jobs = self.plan('option-quote', QUOTE, b=date(2024, 2, 29))
