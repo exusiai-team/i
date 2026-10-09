@@ -519,7 +519,7 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
   - 新三档在 2021–2022 不亏、回撤小，主要因为不再重押 IWM 周五→周一窄价差（现行档里占 48%–68%），换成更远价外、更宽的价差：同样的跌幅亏得少，平静时收的权利金也少，所以在 2023 年起的平静段只赚现行档的 1/7 到 1/3。
   - 仍是 EOD 盘口回测；SPY 周五→下周五的 30% 止盈按收盘价成交，盘中可能更早或更晚。
 
-**盘中分钟报价检验**（`explore/intraday/`，输出 `intraday/out/s{1..7}_*.csv`；[笔记](../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)）：
+**盘中分钟报价检验**（`explore/intraday/`，输出 `intraday/out/s{1..11}_*.csv`；[笔记](../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)）：
 - 数据与口径：IWM 1 分钟 NBBO（ThetaData Value，2021-06 起；IWM 周一到期 2021-10-18 挂牌，所以盘中窗口从 2021-10-18 起）。开仓分钟按当时的链选腿（平价远期 + Black-76 Δ，同 `chain.py`），两腿 mid ∓ slip × 半价差，每天 16:00 盯市；
   到期日 15:50 按当时 0DTE 平价远期判断 IBKR 规则，K_l < F < K_s × 1.0025 就按当分钟盘口买回短腿，其余按收盘价结算。同一组门槛下开的 IWM 单才换，SPY 流与 RUTW 补位单仍是 EOD。EOD 部分逐位重现 PR #15 的数字。
 - 切分沿用长 EOD 重选：选参段 2021-10-18 → 2025-09-24，保留段 2025-09-25 → 2026-09-23，3 折向前滚动。
@@ -536,7 +536,12 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
   候选·稳健 32.5% / −7.8%、34.2% / −7.7%、37.8% / −7.6%，57.2% / −5.8%；候选·进取 42.8% / −22.3%、45.2% / −22.3%、47.1% / −22.3%，59.9% / −5.1%；
   候选·放大 60.6% / −35.8%、63.9% / −35.8%、67.4% / −35.8%，93.5% / −6.8%（第 3 轮与现行档见上表）。稳健候选在 IWMI、F2、F3、保留段年化都更好，F1 年化 17.3% 对 23.4%；进取、放大不比第 3 轮好。
   进取 / 放大 = 稳健候选 × 1.5 / 2（`S8_SRC=lev`）：IWMI EOD / 15:50 / 13:30 为 48.8% / −11.6%、51.5% / −11.4%、58.7% / −11.1% 与 64.7% / −14.9%、68.5% / −14.6%、78.2% / −15.2%，保留段 13:30 94.7% / −8.3%、127.1% / −12.2%。
-- 仍缺：SPY 流的盘中版（含 SPY 周五→下周五 30% 止盈按分钟触发）等 SPY 分钟数据；在 13:30 执行下重跑长 EOD 重选；盘后行权风险。
+- SPY 周四流的盘中开仓（`s9_spy.py`，SPY 1 分钟报价只有 2025-01 起，51 笔，不挑参数）：13:30 开不比 15:50 好（2025-01 → 2025-09 明显更差），维持 15:50。
+  R1 在 2025-01 → 2026-09：EOD 62.4% / −5.7%，SPY 流换成 15:50 盘中成交 51.8% / −11.6%，保留段两者相同（57.2% / −5.8%、57.8% / −6.7%）。
+  差距来自两笔：开仓次日 16:00 的平仓亏损是权利金的 2.13 / 2.08 倍，触发 2 倍停损；EOD 盘口只有 1.95 / 1.85 倍，没触发，之后回到止盈。实盘按 15:50 实时报价判断，更接近盘中版。
+- 持仓量訊號（`gex.py`、`s10_gex.py`；做市商净 gamma、零 gamma 翻转点、put / call 持仓比，开盘前已知，2020-12 起）：当跳过条件全部变差，"SPY 净 gamma < 0 就不开"选参段按周重抽 95% 区间上沿是每笔 −0.23%。不采用。
+- 在 R1 的 3 条 IWM 流上、以 13:30 为基准重找訊號（`s11_r1sig.py`，S7 的约 170 个政策 + 盘中期限结构 + 持仓量）：15:50 每折都比 13:30 差；向前滚动挑出的訊號 3 折测试段都比 13:30 差。现行固定 13:30 不变。
+- 仍缺：在 13:30 执行下重跑长 EOD 重选；SPY 2021–2024 的分钟数据；盘后行权风险。
 
 **在长 EOD 上继续改进**（`ab_xasset/u_long_refine.py`，变体由 `u_long_select.py r3` 加环境变量 `U_VARIANT` 跑，输出 `long/u_long_select_r3_<变体>_*.csv`、`long/u_long_refine_{summary,blend}.csv`；[笔记](../../.agents/notes/implemented/testing/2026-10-09-long-eod-refine.md)）：
 - 设定：在第 3 轮上一次只改一处，其余（切分、结构打分、$1M 爬山、D、尾部上限）不变。前 8 个变体先定好再跑；看过结果后只加了停损门槛的邻域（1.5 倍、3 倍）和"2 个结构 + 2 倍停损"的组合。`base` 变体与第 3 轮逐位相同。
@@ -678,7 +683,7 @@ B4X = B4 × 1.1、用 B4XG 的上限；B4L = B4 的 iwm_fri1_w4、iwm_mon2 各�
 | `explore/opt/`（`strategy.py`、`plan.py`、`tail.py`） | 二.5 的档位定义、实盘出单、尾部预算；其余是回测底层（`final.py`、`bt.py`、`books.py`、`chain.py`、`g_lib.py` 等） |
 | `explore/opt/r1_robust/`、`explore/opt/b2_gate_research/gate_lib.py` | U 引擎底层：流定义、成交与门槛、日历（`lib.py`、`gate_lib.Offline`）与邻域抽样（`robust.draws`） |
 | `explore/ab_xasset/` | 二.5 的唯一口径 U（`unified.py` 与引擎 `r3_gapaware.py`、`gapfill.py`、`expiry_rule.py`；README 全部数字 `u_readme.py`；按 U 重选比例 / 倍数 / 上限 `u_chain.py`、`u_kcheck.py`、`u_select.py`；`unified_g.py`、`unified_nb.py`）、跨标的验证（`panel.py`、`cells.py`、`analyze.py`、`transfer.py`）、按周重抽与尾部次数（`realperf.py`）、开仓择时预筛（`entry_scan.py`）、闲置现金利息（`u3_cash.py`）、2020 起的长 EOD（`u_long.py`，面板在 `long/`）与在长 EOD 上重选（`u_long_select.py`）；新环境先跑 `u2_rebuild_caches.py`。见目录里的 [README](explore/ab_xasset/README.md) |
-| `explore/intraday/` | 二.5"盘中分钟报价检验"：IWM 1 分钟报价的研究缓存（`iq.py`）、盘中路径面板（`ipaths.py`）、盘中版 U（`isim.py`）、平仓规则（`rules.py`）与 S1–S7 实验脚本（S7 = 盘中訊號择时）。见目录里的 [README](explore/intraday/README.md) |
+| `explore/intraday/` | 二.5"盘中分钟报价检验"：IWM 1 分钟报价的研究缓存（`iq.py`）、盘中路径面板（`ipaths.py`）、盘中版 U（`isim.py`）、平仓规则（`rules.py`）与 S1–S11 实验脚本（S7 / S11 = 盘中訊號择时，S9 = SPY 周四流，S10 = 持仓量訊號）。见目录里的 [README](explore/intraday/README.md) |
 
 | `explore/ab_xasset/` | 二.5 的唯一口径 U（`unified.py` 与引擎 `r3_gapaware.py`、`gapfill.py`、`expiry_rule.py`；README 全部数字 `u_readme.py`；按 U 重选比例 / 倍数 / 上限 `u_chain.py`、`u_kcheck.py`、`u_select.py`；`unified_g.py`、`unified_nb.py`）、跨标的验证（`panel.py`、`cells.py`、`analyze.py`、`transfer.py`）、按周重抽与尾部次数（`realperf.py`）、开仓择时预筛（`entry_scan.py`）、闲置现金利息（`u3_cash.py`）、2020 起的长 EOD（`u_long.py`，面板在 `long/`）与在长 EOD 上重选（`u_long_select.py`）、继续改进（`u_long_refine.py`）；新环境先跑 `u2_rebuild_caches.py`。见目录里的 [README](explore/ab_xasset/README.md) |
 | `explore/spread/` | 二.1 / 二.2 / 二.4 按 U 重跑（`u2_oldk.py`、`u_expiry.py`、`u_expiry_bullets.py`、`u_combo.py`）与 U 上的选参（`u2_final_grid.py`、`u2_cands.py`、`u2_filters_ladder.py`、`u2_neighborhood.py`、`u2_sizing.py`） |

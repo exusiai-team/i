@@ -1,14 +1,14 @@
-# intraday：用 1 分钟期权报价检验开平仓时点（IWM）
+# intraday：用 1 分钟期权报价检验开平仓时点（IWM，SPY 2025 起）
 
 数据：ThetaData Value 的 IWM 1 分钟 NBBO（2021-06 起，`data/extra/theta/raw/IWM/IWM_quote_1m_0930-1600_dte10_*.parquet`，
-HF bucket `silverwolf-x/i` 的 `extra/`）。SPY 分钟数据到齐前，SPY 流仍是 EOD；IWM 周度到期挂牌前的 RUTW 补位单没有分钟数据，也仍是 EOD。
+HF bucket `silverwolf-x/i` 的 `extra/`）；SPY 1 分钟 NBBO 只有 2025-01 起（S9 用），其余实验里 SPY 流仍是 EOD；IWM 周度到期挂牌前的 RUTW 补位单没有分钟数据，也仍是 EOD。
 口径：唯一口径 U（`ab_xasset/unified.py`），只把 IWM 流的成交换成盘中版；档位定义不改（现行档 `strategy.TIERS`，新档读 `ab_xasset/long/u_long_select_r3.json`）。
 
 运行（本目录，`THETADATA_TIER=value`；先按 `ab_xasset/u_long.py` 的说明建长面板，并跑 `ab_xasset/u2_rebuild_caches.py`）：
 
 | 脚本 | 用途 / 产出 |
 |---|---|
-| `iq.py prep IWM` | 原始分钟报价 → `cache/IWM_<YYYYMM>.parquet`（到期 ≤ 7 天、行权价窄带、float32）；`Day` 给某天某分钟的链、平价远期与 Δ |
+| `iq.py prep IWM`（SPY 用 `IQ_PROCS=1`） | 原始分钟报价 → `cache/IWM_<YYYYMM>.parquet`（到期 ≤ 7 天、行权价窄带、float32）；`Day` 给某天某分钟的链、平价远期与 Δ |
 | `ipaths.py grid` / `entry` / `entry2` | 盘中路径面板 → `out/paths_<kind>_IWM.pkl`：开仓分钟按当时的链选腿，逐分钟记两腿 bid / ask 到到期日 16:00 |
 | `isim.py` | 路径 → `bt.Trade`（到期日 15:50 按 IBKR 规则买回短腿）；`swap` 在 U 的成交里换 IWM 单；`run` = 盘中版 U；`gate_days` 门槛按开仓日 / 前一日收盘 |
 | `rules.py` | 平仓规则：到期日定时平、亏损倍数止损、标的触价、止盈、开盘缺口 |
@@ -22,6 +22,10 @@ HF bucket `silverwolf-x/i` 的 `extra/`）。SPY 分钟数据到齐前，SPY 流
 | `s7_signal.py` | 按訊號择时开仓 / 跳过、岭回归、Δ 止损，向前滚动与按周重抽 → `out/s7_{policy,pick,boot,dstop}.csv` |
 | `s7_tiers.py` | 6 档在訊號政策下的 U 回测（门槛逐笔判断 `gate_ok`）→ `out/s7_tiers.csv` |
 | `s8_cands.py` | PR #15 改进轮候选（`U_VARIANT=wide+eff+stop2+grade` 稳健、`U_VARIANT=stop2` 进取 放大；加 `S8_SRC=lev` 跑稳健候选 × 1.5 / 2）在 EOD / 15:50 / 13:30 下 → `out/s8_<变体>.csv`（先跑 `ab_xasset/panel.py IWM SPY RUTW --extra`） |
+| `s9_spy.py paths` / `stream` / `tiers` | SPY 周四流在 10:00 → 15:50 各分钟开仓（2025-01 起），收盘止盈 / 挂单止盈 × 收盘 2 倍停损；逐笔对 EOD 与 R1 / R15 / R2 的 U 回测 → `out/s9_{stream,tiers}.csv` |
+| `gex.py SPY IWM` | 开盘前已知的持仓量特征（做市商净 gamma、零 gamma 翻转点、put / call 持仓比）→ `out/gex_<SYM>.parquet`（要 `opt/_enriched_value/<SYM>_dte50.parquet`） |
+| `s10_gex.py quint` / `wf` | 持仓量特征对 R1 的 4 条流（EOD，2020-12 起）分组收益、向前滚动跳过规则 → `out/s10_{quint,wf}.csv`（`tiers` 把选中的规则放进 U 回测，没有规则通过所以没跑） |
+| `s11_r1sig.py` | R1 的 3 条 IWM 流、基准 13:30：S7 政策 + 盘中期限结构 `ts_iv` + 持仓量跳过，向前滚动与按周重抽 → `out/s11_{policy,pick,boot}.csv` |
 
 `cache/`、`out/*.pkl`、`out/*.parquet` 可重建、不入库；`out/*.csv` 入库。多进程脚本用 spawn。
 结论见 sellput README 二.5"盘中分钟报价检验"与 [笔记](../../../../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)。
