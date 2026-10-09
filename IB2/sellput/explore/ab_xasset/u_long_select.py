@@ -94,6 +94,8 @@ if sys.argv[1:2] == ["r3"]:
 #   trend 开仓日 ^RUT（IWM、RUTW）/ ^GSPC（SPY）收盘低于 200 日均线时这条流不开；
 #   ddbrake 权益比历史高点低 10% 以上时新单按一半定仓；vix 新单按 clip(当天 VIX / 20, 0.5, 1.5) 定仓。
 #   sf2（2026-10-09，intraday/s22_sf2.py）：开仓位加 SPY 周五→周二（持有到期，2022-11 SPY 周二到期挂牌后才有单），额度顺序排最后。
+#   trim（2026-10-09，intraday/s24_trim.py）：爬山目标从训练段年化改成"去掉收益最好的一个自然年后的累计收益"，
+#   约束（训练段回撤 ≥ −D）与结构不变；针对 VS15 的领先集中在 2023 一年。
 #   ivol（2026-10-09，intraday/s19_vsel.py）：V 系的定仓（strategy.vol_mult 同式）放进爬山，新单 × clip(τ / rv, 0.5, 1.5)，
 #   rv = unified.rv_prev（前一交易日 IWM、SPY 20 日已实现波动），τ = 窗口之前已知的 rv 中位数（见 _ivol）。
 #   eff（2026-10-09 第二批，修 wide 暴露的缺陷）：结构打分改成资金效率——单笔比例 1 时这条流一年的收益 A1 = ann × cap、
@@ -103,6 +105,7 @@ if sys.argv[1:2] == ["r3"]:
 #   同跌 3% / 4.7% / 8% / 12% 分别 ≤ 0.50 / 0.63 / 0.82 / 1.00 × c（第 3 轮自己的账本大致就是这个形状）。
 VARIANT = os.environ.get("U_VARIANT", "")
 TOPK, STOP, TREND, SIZE, EFF, GRADE = 1, None, False, None, False, False
+TRIM = False
 if VARIANT:
     assert SEL_CAP == 1_000_000, "U_VARIANT 只配 r3"
     TAG = f"_r3_{VARIANT}"
@@ -124,6 +127,8 @@ if VARIANT:
             GRADE = True
         elif part == "sf2":                   # S22：加 SPY 周五→周二（持有到期），排在额度顺序最后
             SLOTS = SLOTS + (("sf2", "SPY", 4, 2, None),)
+        elif part == "trim":                  # S24：爬山目标改成去掉最好一个自然年后的训练段累计收益（见 _obj）
+            TRIM = True
         elif part != "base":
             raise SystemExit(f"未知 U_VARIANT {VARIANT}")
 
@@ -320,6 +325,15 @@ def ev(w, mode, cal, slip=0.5, cap=25_000):
     return eq, done, sym
 
 
+def _obj(eq, r):
+    """爬山目标：缺省训练段年化；TRIM 时 = 各自然年收益连乘、再除掉最好一年的 (1 + 收益)。"""
+    if not TRIM:
+        return r["cagr"]
+    v = eq.with_columns(y=pl.col("date").dt.year()).group_by("y", maintain_order=True).agg(pl.col("equity").last())["equity"].to_list()
+    g = [b / a for a, b in zip([float(eq["equity"][0])] + v[:-1], v)]
+    return float(np.prod(g) / max(g)) - 1
+
+
 def climb(a):
     fold, D, mode, start_lab, seed, names = a
     (ta, tz), _ = FOLDS[fold]
@@ -327,7 +341,11 @@ def climb(a):
     rnd = random.Random(zlib.crc32(f"{fold}|{D}|{mode}|{start_lab}|{seed}".encode()))
     init = {"all05": 0.05, "all10": 0.10}
     w = {n: (init[start_lab] if start_lab in init else (0.30 if n.startswith("L_f1_") else 0.0)) for n in names}
-    f = lambda t: stats_of(ev(t, mode, cal, cap=SEL_CAP)[0])  # noqa: E731
+    def f(t):
+        eq = ev(t, mode, cal, cap=SEL_CAP)[0]
+        r = stats_of(eq)
+        r["obj"] = _obj(eq, r)
+        return r
     best = f(w)
     feas = lambda r: r["dd"] >= -D and np.isfinite(r["cagr"])  # noqa: E731
     if not feas(best):            # 起点不可行：整体按比例缩到可行
@@ -353,12 +371,12 @@ def climb(a):
         tried.add(key)
         r = f(t)
         n_ev += 1
-        if feas(r) and r["cagr"] > best["cagr"] + 1e-4:
+        if feas(r) and r["obj"] > best["obj"] + 1e-4:
             w, best, stall = t, r, 0
         else:
             stall += 1
     return dict(fold=fold, D=D, mode=mode, start=start_lab, seed=seed, n_ev=n_ev, w=json.dumps({n: v for n, v in w.items() if v > 0}),
-                train_cagr=best["cagr"], train_dd=best["dd"])
+                train_cagr=best["cagr"], train_dd=best["dd"], train_obj=best["obj"])
 
 
 # ---------------------------------------------------------------- 评估
@@ -433,7 +451,7 @@ def main():
             for role, D in ROLES.items():
                 # 训练段年化相同（尾部上限卡住、成交一样）时按 模式 / 起点 / 种子 定序，免得 imap_unordered 的到达顺序决定挑哪组
                 g = cl.filter((pl.col("fold") == f) & (pl.col("D") == D)).sort(
-                    ["train_cagr", "mode", "start", "seed"], descending=[True, False, False, False])
+                    ["train_obj", "mode", "start", "seed"], descending=[True, False, False, False])
                 b = g.row(0, named=True)
                 st_names = flat(struct[f][role] if EFF else struct[f], order)
                 w = json.loads(b["w"])
