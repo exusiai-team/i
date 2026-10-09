@@ -8,7 +8,8 @@ E4 / E5 发现 SPY 周四流的收盘 2 倍停损三段都是负贡献。这里�
   trades 逐笔：现行（止盈 + 收盘 2 倍停损）对不停损（只留止盈；没有止盈的流持有到期）→ out/e9_trades.csv、out/e9_cell.csv
   acct   账户层：对含这些流的档，逐条去掉停损（one_<流>）、全部去掉（all）、除 spy_fri2 外全部去掉（all_but_sf2），其余不变；base_e9 用本脚本路径按现行规则重算，
          应与 base 逐位相同（核对路径与 s12_resel / l_spy1550 同源）→ out/e9_acct[_1m].csv（E9_CAP=1000000）
-         abs_<模式>：除 spy_fri2 外各流去掉收盘 2 倍停损、换成 VIX 灾难停损（vx_T 当天 16:00 / vxl_T 次日 09:35，T = 25 / 30 / 35，见 vix_rule；记录 13 反问 2）
+         abs_<模式>：除 spy_fri2 外各流去掉收盘 2 倍停损、换成 VIX 灾难停损（vx_T 当天 16:00 / vxl_T 次日 09:35，T = 25 / 30 / 35，见 vix_rule；记录 13 反问 2）；
+         abs_vr_k：同上但用相对阈值 VIX / 前 20 日均值 > k（k = 1.3 / 1.5 / 1.8，记录 14 反问 2）
          → out/e9_acct[_1m]_vx.csv（E9_ONLY 选变体、E9_SFX=_vx）。账户层回测只覆盖 2020-12 起，2020 年的崩盘只能看逐笔（trades 的 PRE 段）
 没有分钟数据的日子（IWM 2021-10-15 前、RUTW 补位）仍是 EOD 成交、仍带停损。
 用法（intraday 目录）：THETADATA_TIER=value python -B e9_stops.py paths [进程数] | trades | acct
@@ -42,7 +43,7 @@ STREAMS = {
     "spy_thu6_d40_w16": ("SPY", 3, 6, 0.40, 0.16, "15:50", "ct_0.3"),
 }
 IWM_START = date(2021, 10, 15)
-VX_MODES = ("vx_25", "vx_30", "vx_35", "vxl_25", "vxl_30", "vxl_35")
+VX_MODES = ("vx_25", "vx_30", "vx_35", "vxl_25", "vxl_30", "vxl_35", "vr_1.3", "vr_1.5", "vr_1.8")
 
 
 def calendar(sym):
@@ -95,6 +96,27 @@ def vix_close():
     return dict(zip(d["date"].to_list(), d["close"].to_list()))
 
 
+@lru_cache(maxsize=1)
+def vix_rel():
+    """VIX 收盘 / 前 20 个交易日 VIX 收盘均值（不含当天）。"""
+    d = iq.data.yf_daily("^VIX").sort("date")
+    r = d["close"] / d["close"].shift(1).rolling_mean(20)
+    return dict(zip(d["date"].to_list(), r.fill_null(0.0).to_list()))
+
+
+def vix_rel_rule(k: float):
+    """vr_k：持有期内开仓日之后的某天，VIX 收盘 / 前 20 日均值 > k → 当天 16:00 平（同 vx_T 的口径，记录 14 反问 2）。"""
+    vr = vix_rel()
+
+    def f(c):
+        off, H, ds = c["p"]["off"], c["p"]["H"], c["p"]["dates"]
+        for k_ in range(1, H):
+            if vr.get(ds[k_], 0.0) > k:
+                return int(off[k_ + 1]) - 1
+        return None
+    return f
+
+
 def vix_rule(T: float, lag: bool):
     """灾难停损（记录 13 反问 2）：VIX 收盘 > T 就平。
     vx_T  持有期内开仓日之后的某天，当天 VIX 收盘 > T → 当天 16:00 平（与 cs 同一批 16:00；VIX 16:15 才收盘，是轻微未来信息）
@@ -116,13 +138,15 @@ def vix_rule(T: float, lag: bool):
 
 
 def rule(n, stop):
-    """stop：True / "cs" = 现行收盘 2 倍停损；False / "none" = 不停损；"vx_T" / "vxl_T" = 只留 VIX 灾难停损（见 vix_rule）。
+    """stop：True / "cs" = 现行收盘 2 倍停损；False / "none" = 不停损；"vx_T" / "vxl_T" / "vr_k" = 只留 VIX 灾难停损（见 vix_rule、vix_rel_rule）。
     止盈（若有）始终保留，多个规则取最早触发。"""
     mode = {True: "cs", False: "none"}.get(stop, stop)
     fs = [R.make(x) for x in (STREAMS[n][6], "cs_2.0" if mode == "cs" else None) if x]
     if mode.startswith("vx"):
         kind, T = mode.split("_")
         fs.append(vix_rule(float(T), kind == "vxl"))
+    elif mode.startswith("vr"):
+        fs.append(vix_rel_rule(float(mode.split("_")[1])))
     if not fs:
         return None
     if len(fs) == 1:
