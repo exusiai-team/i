@@ -184,9 +184,35 @@ def d6():
     pl.DataFrame(rows).write_csv(OUT / "s27_d6.csv")
 
 
+def readme():
+    """README 正文引用的数（按实盘顺序重排后）：逐年收益、VS15 的 OOS 12 个月收益与 IS 滚动 12 个月分位、全段回撤 ÷ |同跌 12%|。"""
+    spec = pl.read_csv(OUT / "s26_spec.csv")
+    rows = []
+    for t in ("VS15", "VSC15", "V2", "VC2", "V15", "L15", "V1", "VS1", "L1", "L2"):
+        eq, _ = run(t)
+        yr = eq.group_by(pl.col("date").dt.year().alias("y"), maintain_order=True).agg(pl.col("equity").last())
+        yv = [1.0] + yr["equity"].to_list()
+        r = spec.filter(pl.col("label") == t).row(0, named=True)
+        rows.append(dict(tier=t, **{f"y{y}": yv[i + 1] / yv[i] - 1 for i, y in enumerate(yr["y"])},
+                         dd_over_tail12=stats(eq)["dd"] / r["tail12"]))
+        if t == "VS15":
+            oos = run(t, win=W.SEGMENTS["OOS"])[0]["equity"]
+            is_eq = run(t, win=W.SEGMENTS["IS"])[0]
+            d = is_eq["date"].to_list()
+            e = is_eq["equity"].to_numpy()
+            j = np.searchsorted(np.array(d), [x.replace(year=x.year + 1) if not (x.month == 2 and x.day == 29) else x.replace(year=x.year + 1, day=28) for x in d])
+            roll = np.array([e[k] / e[i] - 1 for i, k in enumerate(j) if k < len(e)])
+            rows[-1] |= dict(oos_ret=float(oos[-1] - 1), is_roll12_share_above=float((roll > oos[-1] - 1).mean()), is_roll12_max=float(roll.max()))
+    df = pl.DataFrame(rows, infer_schema_length=None)
+    print(df, flush=True)
+    df.write_csv(OUT / "s27_readme.csv")
+
+
 def main():
     if os.environ.get("S27_ONLY") == "d6":
         return d6()
+    if os.environ.get("S27_ONLY") == "readme":
+        return readme()
     d1()
     # D2 / D3 / D4：逐位核对 + 逐笔日志
     logs = {}
