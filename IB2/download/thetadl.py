@@ -242,32 +242,37 @@ def _kind(e: Exception) -> str:
 
 # ------------------------------------------------------------------ 端点
 
-def _slim_option(raw: pl.DataFrame) -> pl.DataFrame:
-    return raw.select(
+# 视图函数的 sort=False 给惰性读用：排序挡住调用方过滤的下推，整段数据都得先排一遍，由调用方在过滤后自己排。
+def _slim_option(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+    v = raw.select(
         pl.col("created").dt.date().alias("date"), pl.col("expiration").str.to_date(), "strike",
         pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "close", "volume", "bid_size", "ask_size",
-    ).sort("date", "expiration", "right", "strike")
+    )
+    return v.sort("date", "expiration", "right", "strike") if sort else v
 
 
-def _slim_stock(raw: pl.DataFrame) -> pl.DataFrame:
-    return raw.select(pl.col("created").dt.date().alias("date"), "open", "high", "low", "close", "volume").sort("date")
+def _slim_stock(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+    v = raw.select(pl.col("created").dt.date().alias("date"), "open", "high", "low", "close", "volume")
+    return v.sort("date") if sort else v
 
 
-def _slim_quote(raw: pl.DataFrame) -> pl.DataFrame:
+def _slim_quote(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
     """盘中报价视图：timestamp 已是 America/New_York，minute 为该行的美东钟点（每行 = 该时刻最后一笔 NBBO）。"""
     ts = pl.col("timestamp").dt.convert_time_zone("America/New_York")
-    return raw.select(
+    v = raw.select(
         ts.dt.date().alias("date"), ts.dt.time().alias("minute"), pl.col("expiration").str.to_date(), "strike",
         pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "bid_size", "ask_size",
-    ).sort("date", "minute", "expiration", "right", "strike")
+    )
+    return v.sort("date", "minute", "expiration", "right", "strike") if sort else v
 
 
-def _slim_oi(raw: pl.DataFrame) -> pl.DataFrame:
+def _slim_oi(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
     """持仓量视图：每天 06:30 ET 前后发布，反映前一交易日收盘的持仓；date 取发布日。"""
-    return raw.select(
+    v = raw.select(
         pl.col("timestamp").dt.convert_time_zone("America/New_York").dt.date().alias("date"),
         pl.col("expiration").str.to_date(), "strike", pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
-    ).sort("date", "expiration", "right", "strike")
+    )
+    return v.sort("date", "expiration", "right", "strike") if sort else v
 
 
 def fetch_option_eod(client, sym, a, b, p):
@@ -397,7 +402,7 @@ DEFAULT_CHUNK = {"stock-eod": "year"}
 # ------------------------------------------------------------------ 任务
 
 # 研究视图只在读取时投影，绝不用于写入原始缓存。
-TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw: _slim_option(raw).drop('right'),
+TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True: _slim_option(raw, sort).drop('right'),
               'stock-eod': _slim_stock, 'events': _slim_option, 'option-oi': _slim_oi,
               'option-at-time': _slim_quote, 'option-quote': _slim_quote}
 _OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
@@ -412,9 +417,9 @@ SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SC
            'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA}
 
 
-def research_view(raw, endpoint='option-eod'):
-    """按需生成研究列；支持 DataFrame/LazyFrame，不修改文件或输入。"""
-    view = TRANSFORMS[endpoint](raw)
+def research_view(raw, endpoint='option-eod', sort: bool = True):
+    """按需生成研究列；支持 DataFrame/LazyFrame，不修改文件或输入。sort=False 不排序（惰性读，调用方过滤后自己排）。"""
+    view = TRANSFORMS[endpoint](raw, sort)
     return view.cast(SCHEMAS['option-eod' if endpoint == 'events' else endpoint])
 
 
@@ -759,8 +764,10 @@ def _weekend_only(a: date, b: date) -> bool:
     return a <= b and (b - a).days < 7 and all((a + timedelta(days=i)).weekday() >= 5 for i in range((b - a).days + 1))
 
 
-def _subset(job: Job, used, raw: bool = False) -> pl.DataFrame | None:
-    """原始响应只读；所有过滤/投影仅用于本次返回值。"""
+def _subset(job: Job, used, raw: bool = False, lazy: bool = False):
+    """原始响应只读；所有过滤/投影仅用于本次返回值。
+    研究视图在 collect 之前接上，只读视图要的列（原始文件的供应商列不再整列读进内存）；
+    lazy=True 返回 LazyFrame，调用方再接自己的过滤后 collect，过滤条件下推到读文件这一步，内存只随结果行数增长。"""
     frames = []
     day = _day(job.endpoint)
     for lo, hi, path in used:
@@ -775,11 +782,12 @@ def _subset(job: Job, used, raw: bool = False) -> pl.DataFrame | None:
             clock = pl.col('timestamp').dt.convert_time_zone('America/New_York').dt.time()
             df = df.filter(clock.is_between(datetime.strptime(job.params['start'], '%H%M').time(),
                                             datetime.strptime(job.params['end'], '%H%M').time()))
-        df = df.collect()
-        frames.append(df if raw else research_view(df, job.endpoint))
+        frames.append(df if raw else research_view(df, job.endpoint, sort=not lazy))
     if not frames:
         return None
-    df = pl.concat(frames)
+    if lazy:
+        return pl.concat(frames)                            # 不排序：调用方过滤后按自己的键排
+    df = pl.concat([f.collect() for f in frames])          # 逐段 collect，峰值只有一段
     return df if raw else df.sort(_SORT[job.endpoint])
 
 
@@ -1214,8 +1222,9 @@ def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | N
     return pl.concat(frames) if frames else empty()
 
 
-def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cache: Path = CACHE):
-    """探索用只读入口：读取已有覆盖（允许历史缺口），不联网、不写原始子集。"""
+def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cache: Path = CACHE, lazy: bool = False):
+    """探索用只读入口：读取已有覆盖（允许历史缺口），不联网、不写原始子集。
+    lazy=True 返回研究视图的 LazyFrame（不排序，行序同原始文件），调用方接过滤 / 投影、按自己的键排序后再 collect / sink。"""
     job = Job(endpoint, sym, start or FIRST, end or last_complete_day(), cache / sym / '_read.parquet', params or {})
     sources = _sources(job)
     if not sources:
@@ -1228,8 +1237,11 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
         through, segment = _cover(sources, max(cursor, a), min(job.b, b))
         used.extend(segment)
         cursor = through + timedelta(days=1)
-    df = _subset(job, used)
-    return df if df is not None else pl.DataFrame(schema=SCHEMAS[endpoint])
+    df = _subset(job, used, lazy=lazy)
+    if df is None:
+        df = pl.DataFrame(schema=SCHEMAS[endpoint])
+        return df.lazy() if lazy else df
+    return df
 
 
 # --plan 估算：每天的合约数（到期 ≤ 10 天，call+put；TODO.md 一.4，取 2026-08 的上沿）与 Parquet 每行字节

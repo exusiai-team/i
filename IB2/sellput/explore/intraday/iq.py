@@ -35,6 +35,7 @@ PARAMS = {"interval": "1m", "start": "0930", "end": "1600", "max_dte": 10}
 MAX_CAL = {"IWM": 7, "SPY": 9}   # IWM 周五 → 下周二 = 4 个日历日，再留长周末余量；SPY 周四 → 下周五 = 8 个日历日
 PUT_LO, PUT_HI, CALL_BAND = 0.70, 1.04, 0.04
 N_MIN = 391               # 09:30 … 16:00
+CHUNK_DAYS = int(os.environ.get("IQ_CHUNK_DAYS", 7))   # prep 每次读几个日历日：越小峰值内存越低、重扫越多（SPY 1 天 ≈ 1 GB / 9s，整月 ≈ 3.2 GB / 2s）
 
 
 def hhmm(mi: int) -> str:
@@ -85,20 +86,29 @@ def prep(args) -> str:
     t0 = time.time()
     a = date(int(ym[:4]), int(ym[4:]), 1)
     b = (a.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-    q = load_cached("option-quote", sym, PARAMS, a, b, cache=data.THETA_EXTRA)
-    if q.is_empty():
-        return f"{ym} 无数据"
-    px = pl.DataFrame({"date": list(closes(sym).keys()), "S": list(closes(sym).values())}).with_columns(pl.col("S").cast(pl.Float64))
+    # 惰性、逐日读：到期 / 行权价带过滤下推到读原始文件，原始文件按日写入，按日期过滤时 row group 统计直接跳过别的日子；
+    # 整月原始报价（SPY 约 4 GB）不再整块进内存，峰值约为一天。各日结果已按 date 先后拼接，日内排序即全局有序。
+    # 收盘价用 replace_strict 映射成列而不是 join，过滤只依赖左表列，才能整体下推。
+    cl = closes(sym)
+    S = pl.col("date").replace_strict(list(cl), [float(v) for v in cl.values()], default=None, return_dtype=pl.Float64)
     m = (pl.col("minute").dt.hour().cast(pl.Int16) - 9) * 60 + pl.col("minute").dt.minute().cast(pl.Int16) - 30
-    q = (q.lazy().join(px.lazy(), on="date", how="left")
-         .filter(((pl.col("expiration") - pl.col("date")).dt.total_days() <= MAX_CAL[sym]) & (pl.col("expiration") >= pl.col("date")))
-         .filter(pl.when(pl.col("right") == "P")
-                 .then((pl.col("strike") >= PUT_LO * pl.col("S")) & (pl.col("strike") <= PUT_HI * pl.col("S")))
-                 .otherwise((pl.col("strike") / pl.col("S") - 1).abs() <= CALL_BAND))
-         .select("date", m.alias("mi"), "expiration", pl.col("right").cast(pl.Categorical), "strike",
-                 pl.col("bid").cast(pl.Float32), pl.col("ask").cast(pl.Float32))
-         .sort("date", "expiration", "right", "strike", "mi")
-         .collect())
+    parts = []
+    days = [a + timedelta(days=i) for i in range((b - a).days + 1)]
+    for lo, hi in ((days[i], days[min(i + CHUNK_DAYS, len(days)) - 1]) for i in range(0, len(days), CHUNK_DAYS)):
+        q = (load_cached("option-quote", sym, PARAMS, lo, hi, cache=data.THETA_EXTRA, lazy=True)
+             .filter(((pl.col("expiration") - pl.col("date")).dt.total_days() <= MAX_CAL[sym]) & (pl.col("expiration") >= pl.col("date")))
+             .filter(pl.when(pl.col("right") == "P")
+                     .then((pl.col("strike") >= PUT_LO * S) & (pl.col("strike") <= PUT_HI * S))
+                     .otherwise((pl.col("strike") / S - 1).abs() <= CALL_BAND))
+             .select("date", m.alias("mi"), "expiration", pl.col("right").cast(pl.Categorical), "strike",
+                     pl.col("bid").cast(pl.Float32), pl.col("ask").cast(pl.Float32))
+             .sort("date", "expiration", "right", "strike", "mi")
+             .collect(engine="streaming"))
+        if not q.is_empty():
+            parts.append(q)
+    if not parts:
+        return f"{ym} 无数据"
+    q = pl.concat(parts)
     CACHE.mkdir(exist_ok=True)
     tmp = out.with_suffix(".tmp")
     q.write_parquet(tmp)
@@ -106,10 +116,14 @@ def prep(args) -> str:
     return f"{ym} {len(q):,} 行 {time.time() - t0:.0f}s"
 
 
-@lru_cache(maxsize=8)
-def month(sym: str, ym: str) -> pl.DataFrame:
+@lru_cache(maxsize=2)
+def month(sym: str, ym: str) -> dict:
+    """一个月的缓存按日期分好区：{date: DataFrame}。Day 直接取当天，不再每天过滤整月（原来 O(天数 × 行数)）。
+    只留 2 个月（SPY 一个月约 8M 行、~250 MB），多进程时内存 ≈ 进程数 × 2 个月。"""
     p = CACHE / f"{sym}_{ym}.parquet"
-    return pl.read_parquet(p) if p.exists() else pl.DataFrame()
+    if not p.exists():
+        return {}
+    return {k[0]: v for k, v in pl.read_parquet(p).partition_by("date", as_dict=True, maintain_order=True).items()}
 
 
 class Day:
@@ -117,23 +131,37 @@ class Day:
 
     def __init__(self, sym: str, t: date):
         self.sym, self.t = sym, t
-        m = month(sym, f"{t:%Y%m}")
-        d = m.filter(pl.col("date") == t) if not m.is_empty() else m
-        self.ok = not d.is_empty()
+        d = month(sym, f"{t:%Y%m}").get(t)
+        self.ok = d is not None and not d.is_empty()
         self.q: dict = {}
+        self.exps, self._ks = [], {}
         if not self.ok:
             return
-        for (e, r, k), g in d.group_by(["expiration", "right", "strike"], maintain_order=True):
-            bid = np.full(N_MIN, np.nan, np.float32)
-            ask = np.full(N_MIN, np.nan, np.float32)
-            mi = g["mi"].to_numpy()
-            ok = (mi >= 0) & (mi < N_MIN)
-            bid[mi[ok]] = g["bid"].to_numpy()[ok]
-            ask[mi[ok]] = g["ask"].to_numpy()[ok]
-            bad = ~(ask > 0) | ~(ask >= bid)
-            bid[bad], ask[bad] = np.nan, np.nan
-            self.q[(e, str(r), float(k))] = (_ffill(bid), _ffill(ask))
-        self.exps = sorted({k[0] for k in self.q})
+        # 缓存已按 (date, expiration, right, strike, mi) 排好序：一次算出合约分组，向量化写进 (合约数, 391) 的矩阵
+        d = d.sort("expiration", "right", "strike", "mi")
+        e = d["expiration"].to_physical().to_numpy()
+        r = d["right"].cast(pl.Utf8).to_numpy()
+        k = d["strike"].to_numpy()
+        new = np.ones(len(d), bool)
+        new[1:] = (e[1:] != e[:-1]) | (r[1:] != r[:-1]) | (k[1:] != k[:-1])
+        gid = np.cumsum(new) - 1
+        mi = d["mi"].to_numpy()
+        ok = (mi >= 0) & (mi < N_MIN)
+        bid = np.full((int(gid[-1]) + 1, N_MIN), np.nan, np.float32)
+        ask = np.full_like(bid, np.nan)
+        bid[gid[ok], mi[ok]] = d["bid"].to_numpy()[ok]
+        ask[gid[ok], mi[ok]] = d["ask"].to_numpy()[ok]
+        bad = ~(ask > 0) | ~(ask >= bid)
+        bid[bad], ask[bad] = np.nan, np.nan
+        bid, ask = _ffill2(bid), _ffill2(ask)
+        first = np.flatnonzero(new)
+        exp_d = d["expiration"].gather(first).to_list()          # 键用 datetime.date，与调用方一致
+        for g, i in enumerate(first):
+            key = (exp_d[g], str(r[i]), float(k[i]))
+            self.q[key] = (bid[g], ask[g])
+            self._ks.setdefault((key[0], key[1]), []).append(key[2])
+        self.exps = sorted({x[0] for x in self.q})
+        self._ks = {x: sorted(v) for x, v in self._ks.items()}
 
     def quote(self, E, right, K, mi):
         x = self.q.get((E, right, float(K)))
@@ -143,7 +171,7 @@ class Day:
         return None if not (a > 0 and np.isfinite(b)) else (b, a)
 
     def strikes(self, E, right):
-        return sorted(k for e, r, k in self.q if e == E and r == right)
+        return list(self._ks.get((E, right), ()))
 
     def chain(self, E, mi: int):
         """该分钟、该到期的 put 链：(strikes, bid, ask, F, Δ)。F 由平价得到（缺 call 时 nan）。"""
@@ -197,6 +225,18 @@ def _ffill(x: np.ndarray) -> np.ndarray:
     np.maximum.accumulate(idx, out=idx)
     y = x[idx]
     y[: np.argmax(ok)] = np.nan
+    return y
+
+
+def _ffill2(x: np.ndarray) -> np.ndarray:
+    """_ffill 的逐行矩阵版：每行向前填，第一个有效值之前保持 nan。"""
+    ok = np.isfinite(x)
+    idx = np.where(ok, np.arange(x.shape[1]), 0)
+    np.maximum.accumulate(idx, axis=1, out=idx)
+    y = np.take_along_axis(x, idx, axis=1)
+    has = ok.any(axis=1)
+    lead = np.arange(x.shape[1]) < np.where(has, ok.argmax(axis=1), x.shape[1])[:, None]
+    y[lead] = np.nan
     return y
 
 

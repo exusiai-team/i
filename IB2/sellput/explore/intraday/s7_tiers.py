@@ -11,6 +11,7 @@ from functools import lru_cache
 
 import polars as pl
 
+import iq
 import isim as I
 import s1_exec as S1
 import s6_midday as S6
@@ -28,10 +29,12 @@ def store():
 @lru_cache(maxsize=None)
 def choices():
     d = S7.load(streams=None)
-    P = S7.policies(d)
+    # 面板只建了部分分钟（isig 的 ISIG_MINS）时，只给得出 fix_<分钟> 政策，不跑全套訊號政策
+    P = S7.policies(d) if S7.M1000 in set(d["mi"].unique().to_list()) else {
+        f"fix_{iq.hhmm(m).replace(':', '')}": d.filter(pl.col("mi") == m).select(S7.KD + ["mi"]) for m in sorted(d["mi"].unique())}
     uni = {(r[:4], r[4]): r[5] for r in d.filter(d["mi"] == S7.M1550).select(S7.KD + ["E"]).iter_rows()}
     out = {}
-    for n in POLICIES:
+    for n in (x for x in POLICIES if x in P):
         out[n] = {((r[0], r[1], r[2], r[3]), r[4]): r[5] for r in P[n].select(S7.KD + ["mi"]).iter_rows()}
     return uni, out
 

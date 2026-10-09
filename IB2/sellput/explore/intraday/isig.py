@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 import pickle
 import sys
 import time
@@ -34,6 +35,9 @@ import isim as I
 import rules as R
 
 MINS = tuple(iq.mi_of(f"{h:02d}:{m:02d}") for h in range(10, 16) for m in range(0, 60, 10) if (h, m) <= (15, 50))
+# ISIG_MINS=1330,1550：只建这几个分钟（L 的成交只要 13:30，s7_tiers.choices 的开仓日全集要 15:50），工作量约为全量的 1/18
+if os.environ.get("ISIG_MINS"):
+    MINS = tuple(iq.mi_of(f"{s[:2]}:{s[2:]}") for s in os.environ["ISIG_MINS"].split(","))
 DSTOP = (0.35, 0.50, 0.65)
 # PR #15 改进轮的候选里新出现的 IWM 流（稳健 = wide+eff+stop2+grade 的 f1 Δ0.25 宽 20%、m1 Δ0.25 宽 8%、f2 Δ0.20 宽 2%）
 CAND_STREAMS = ((4, 1, 0.25, 0.20), (0, 1, 0.25, 0.08), (4, 2, 0.20, 0.02))
