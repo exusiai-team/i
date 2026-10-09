@@ -867,14 +867,20 @@ def _store_gaps(job: Job):
 
 # ------------------------------------------------------------------ 执行
 
-def _fetch_days_in_child(job, start, factory, rpm, retries, request_lock, slots):
-    """子进程里逐日下载一个盘中月块的分片，只回传计数：分片已在磁盘上，不经进程间传 DataFrame。
-    子进程只有一个线程，但要按父进程的槽数抢锁，否则所有子进程都挤在 0 号槽上串行。"""
-    global REQUEST_LOCK
+_CHILD_CLIENT = None
+
+
+def _fetch_days_in_child(job, start, end, factory, rpm, retries, request_lock, slots):
+    """子进程里逐日下载一个盘中月块 start..end 的分片，只回传计数：分片已在磁盘上，不经进程间传 DataFrame。
+    子进程只有一个线程，但要按父进程的槽数抢锁，否则所有子进程都挤在 0 号槽上串行。
+    同一子进程复用一个沿用父进程会话的 client；进程池随每次 Downloader.run 结束，重新登录后不会用到旧会话。"""
+    global REQUEST_LOCK, _CHILD_CLIENT
     REQUEST_LOCK = request_lock
-    dl = Downloader(factory(), rpm=rpm, retries=retries, log=lambda s: print(s, flush=True), slots=slots)
+    if _CHILD_CLIENT is None:
+        _CHILD_CLIENT = factory()
+    dl = Downloader(_CHILD_CLIENT, rpm=rpm, retries=retries, log=lambda s: print(s, flush=True), slots=slots)
     try:
-        dl._fetch_days(job, start)
+        dl._fetch_days(job, start, end)
     except Exception as error:  # noqa: BLE001
         # gRPC 异常不一定能 pickle 回父进程；保留类型名与正文，父进程的 _kind 照样能分类。
         code = getattr(error, 'code', None)
@@ -1007,10 +1013,10 @@ class Downloader:
             raise RuntimeError(f'{job.endpoint} 不分片时不能跳过损坏片段：{gaps[:1]}')
         return df
 
-    def _fetch_days(self, job, start):
+    def _fetch_days(self, job, start, end=None):
         """盘中端点逐日请求，每天落一个 .parts 分片（已有的分片跳过）。"""
         d = start
-        while d <= job.b:
+        while d <= (end or job.b):
             part = job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet'
             if (part.exists() and _is_raw(part)) or part.with_suffix('.nodata').exists():
                 self._add('resumed_parts')
@@ -1023,13 +1029,27 @@ class Downloader:
         if self._processes is None:
             self._fetch_days(job, start)
         else:
-            counts, timings = self._processes.submit(_fetch_days_in_child, job, start, self.client_factory,
-                                                     self.rpm, self.retries, REQUEST_LOCK, self.slots).result()
-            with self._lock:
-                for name, n in counts.items():
-                    setattr(self, name, getattr(self, name) + n)
-                for stage, seconds in timings.items():
-                    self.timings[stage] += seconds
+            # 每天一个子进程任务：进程池按提交顺序领取，最后一个月块的日子也会分到两个进程，批尾不空一个槽。
+            # 实测按月块分给子进程时，SDK 请求时间只有墙钟 × 槽数的 92–93%，空的就是批尾只剩一个月块的时候。
+            futures = [self._processes.submit(_fetch_days_in_child, job, d, d, self.client_factory, self.rpm,
+                                              self.retries, REQUEST_LOCK, self.slots)
+                       for d in (start + timedelta(days=i) for i in range((job.b - start).days + 1))]
+            error = None
+            for future in futures:
+                try:
+                    counts, timings = future.result()
+                except Exception as e:  # noqa: BLE001  取消还没开始的日子（会话失效时它们必然再错），抛第一个错误
+                    error = error or e
+                    for rest in futures:
+                        rest.cancel()
+                    continue
+                with self._lock:
+                    for name, n in counts.items():
+                        setattr(self, name, getattr(self, name) + n)
+                    for stage, seconds in timings.items():
+                        self.timings[stage] += seconds
+            if error is not None:
+                raise error
         days, d = [], start
         while d <= job.b:
             part = job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet'
