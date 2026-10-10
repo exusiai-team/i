@@ -72,6 +72,15 @@ class Variants(unittest.TestCase):
             self.assertEqual(a.stop, 3.0)
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
 
+    def test_stop_basis_variants(self):
+        # #41 记录 46：停损按最大亏损的 50% / 75%，或 2 倍权利金但用中间价判断
+        b = vs15.VS15("VS15M5").tier
+        for new, stop, basis, mid in (("VS15M5W50", 0.5, "maxloss", False), ("VS15M5W75", 0.75, "maxloss", False),
+                                      ("VS15M5MID", W.STREAM_STOP, "credit", True)):
+            a = vs15.VS15(new).tier
+            self.assertEqual((a.stop, a.stop_basis, a.stop_mid), (stop, basis, mid))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
+
 
 if __name__ == "__main__":
     unittest.main()

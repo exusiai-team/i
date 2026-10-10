@@ -87,6 +87,16 @@ class Exits(unittest.TestCase):
         self.assertIsNone(W.stream_stop(s, W.Tier({}, stop=None)))      # 不设停损
         self.assertEqual(W.stream_stop(s, W.Tier({}, stop=3.0)), 3.0)
 
+    def test_stop_hit_basis(self):
+        # 收 0.33、宽 4.5：2 倍权利金 → 成本 ≥ 0.99 触发；50% 最大亏损 → 亏 ≥ 0.5 × 4.17 = 2.085，成本 ≥ 2.415 触发
+        self.assertTrue(W.stop_hit(0.33, 1.15, 4.5, 2.0, "credit"))
+        self.assertFalse(W.stop_hit(0.33, 0.98, 4.5, 2.0, "credit"))
+        self.assertFalse(W.stop_hit(0.33, 1.15, 4.5, 0.5, "maxloss"))
+        self.assertTrue(W.stop_hit(0.33, 2.42, 4.5, 0.5, "maxloss"))
+        self.assertFalse(W.stop_hit(0.33, 9.0, 4.5, None, "credit"))
+        self.assertEqual(W.Tier({}).stop_basis, "credit")
+        self.assertFalse(W.Tier({}).stop_mid)
+
     def test_entry_limit_price(self):
         # 卖 200P（1.00 / 1.10）买 196P（0.40 / 0.46）：对手价 −1.00 + 0.46 = −0.54，中间价 −1.05 + 0.43 = −0.62
         b, a = np.array([1.00, 0.40]), np.array([1.10, 0.46])

@@ -97,6 +97,8 @@ class Tier:
     caps: dict | None = None              # 星期几 → 各情景上限；给了就不用 cap_c，没列的星期不查。两个都没给 = 不设尾部预算
     ts: bool = True                       # 周五开的流要 VIX / VIX3M < 1
     stop: float | None | str = "stream"   # 收盘停损倍数：STREAM_STOP = 用各流自己的，None = 不设
+    stop_basis: str = "credit"            # 停损倍数乘在什么上："credit" = 权利金，"maxloss" = 最大亏损（宽度 − 权利金）
+    stop_mid: bool = False                # True = 用中间价的平仓成本判断是否触发停损（成交仍按对手价）
     entry: tuple | None = None            # (k, chase)：盘中开仓改限价单（entry_limit），挂到 LIMIT_TILL；chase = 没成交在 CHASE_AT 市价补单。None = 市价
 
 
@@ -277,6 +279,15 @@ def exit_signal(credit: float, cost: float, tp: float | None, stop: float | None
     if stop is not None and gain <= -stop:
         return "stop"
     return None
+
+
+def stop_hit(credit: float, cost: float, width: float, stop: float | None, basis: str) -> bool:
+    """收盘停损：credit = 亏损 ≥ stop × 权利金；maxloss = 亏损 ≥ stop × (宽度 − 权利金)。"""
+    if stop is None:
+        return False
+    if basis == "credit":
+        return (credit - cost) / credit <= -stop
+    return cost - credit >= stop * (width - credit)
 
 
 def entry_limit(legs, bid, ask, k: float) -> float | None:
@@ -530,7 +541,15 @@ class WeekdaySpreads(Strategy):
             cost = float(executable_net(tuple(Leg(x.contract, -x.ratio) for x in p.legs), bid, ask))
             if not np.isfinite(cost):
                 continue
-            why = exit_signal(-p.open_net, cost, s.tp, stream_stop(s, self.tier))
+            credit = -p.open_net
+            why = exit_signal(credit, cost, s.tp, None)
+            if why is None:
+                c = cost
+                if self.tier.stop_mid:
+                    c = sum(-x.ratio * (float(b) + float(a)) / 2 for x, b, a in zip(p.legs, bid, ask))
+                width = abs(p.legs[0].contract.strike - p.legs[1].contract.strike)
+                if np.isfinite(c) and stop_hit(credit, c, width, stream_stop(s, self.tier), self.tier.stop_basis):
+                    why = "stop"
             if why:
                 bt.close(pid, kind=why)
 

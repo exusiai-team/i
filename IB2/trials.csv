@@ -65,3 +65,4 @@ T063,2026-10-10,限价开仓（k = 0.5、不追）套到 VS1 / V15 / V1 / V2 的
 T064,2026-10-10,新框架下删 SPY 周四流 spy_thu6_d40_w16：VS15X / VS15XR（额度按比例补回）/ VS15M5X / VS15M5XR（#41 记录 40 事先登记；市价版两个不算进步，限价版两个算进步、进榜，但 IS 段不成立）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
 T065,2026-10-10,新框架下收盘停损：不设（NS）/ 3 倍（S3）× VS15 / VS15M5（VS15NS / VS15S3 / VS15M5NS / VS15M5S3；#41 记录 42 事先登记；S3 两个算进步、进榜，NS 两个不算）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
 T066,2026-10-10,停损 3 倍叠加删周四流 VS15M5XS3 / VS15M5XRS3（对两个母档都要进步）；套到 VS1M5S3 / V15M5S3（#41 记录 44 事先登记；4 个都算进步、进榜）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T067,2026-10-10,停损改成与权利金厚薄无关：按最大亏损 50% / 75%（VS15M5W50 / W75）、2 倍权利金但中间价触发（VS15M5MID）（#41 记录 46 事先登记）,3,yes,pending,https://github.com/silverwolfxai/i/issues/41
