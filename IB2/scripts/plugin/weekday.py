@@ -4,11 +4,12 @@
 一条流 = 标的 × 开仓星期几 × 到期（开仓后第 h 个交易日）× 短腿 |Δ| × 宽度（长腿 = 短腿行权价 − 宽度 × 远期）× 出场，见 STREAMS。
   开仓    IWM 流 13:30、SPY 流 15:50，用该分钟的链（截至该分钟的最后有效报价）选腿、市价成交；那天没有分钟报价就改到收盘用 EOD 盘口开。
           IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌，此前 (wd, h) ∈ FILL_SLOTS 的流改开同参数的 RUTW（收盘、EOD）。
-  门槛    VIX ≤ 30；周五开的流另要 VIX / VIX3M < 1；持有 ≥ 2 天的流持有期 (开仓日, 到期日] 内没有 FOMC 决议日；
+  门槛    VIX ≤ 30；周五开的流另要 VIX / VIX3M < 1（Tier.ts）；持有 ≥ 2 天的流持有期 (开仓日, 到期日] 内没有 FOMC 决议日；
           中间夹休市的长间隔不做（到期日跨度 > normal_gap）。盘中开仓用前一交易日收盘值，收盘开仓用当天收盘值。
   定仓    张数 = floor(比例 × 波动倍数 × 上一交易日收盘权益 / 每组最大亏损)；波动倍数 = τ / (IWM、SPY 前一日 20 日已实现波动的平均)，
-          夹在 [下限, 上限]（Tier.vol；不设为 1）。再受两道上限：在场亏损（框架的 MAX_INPLAY）与尾部预算（周一、周四、周五开仓时，
-          TAIL_SCEN 每个同跌情景下 在场仓位 + 今天已开 + 本单的到期内在价值 ≥ −上限 × 权益；不计当天到期的仓位）。
+          夹在 [下限, 上限]（Tier.vol；不设为 1）。再受两道上限：在场亏损（框架的 MAX_INPLAY）与尾部预算（设了上限的星期开仓时，
+          Tier.scen 每个同跌情景下 在场仓位 + 今天已开 + 本单的到期内在价值 ≥ −上限 × 权益；不计当天到期的仓位）。
+          上限：Tier.cap_c 分级（周一、周四、周五查），或 Tier.caps 按星期直接给；都没给就不设尾部预算。
           Tier.cap_vol = (thr, hi)：跌幅 ≤ thr 的情景上限再 × clip(τ / 波动, 1, hi)（平静时放宽小跌情景）。
           同一天的额度顺序 = 开仓时刻先后，同一时刻按 Tier.weights 列出的顺序。
   出场    持有 ≥ 2 天的流：开仓日之后、到期日之前的收盘，平仓成本 ≥ (1 + stop) × 权利金就整组平；有 tp 的流赚到 tp 比例就平。
@@ -60,27 +61,36 @@ STREAMS = dict([
     _s("iwm_mon1_d25_w2", "IWM", 0, 1, 0.25, 0.02), _s("iwm_mon2_d10_w20", "IWM", 0, 2, 0.10, 0.20),
     _s("iwm_mon2_d5_w20", "IWM", 0, 2, 0.05, 0.20), _s("iwm_mon2_d5_w8", "IWM", 0, 2, 0.05, 0.08),
     _s("spy_fri1_d40_w16", "SPY", 4, 1, 0.40, 0.16), _s("spy_fri1_d5_w2", "SPY", 4, 1, 0.05, 0.02),
-    _s("spy_thu6_d15_w16", "SPY", 3, 6, 0.15, 0.16, 0.3)])
+    _s("spy_thu6_d15_w16", "SPY", 3, 6, 0.15, 0.16, 0.3),
+    # 旧档（C80G / B4G / B4XG / 计划 C）的流：名字不带 Δ，IWM 流 Δ 0.20；停损同上（持有 ≥ 2 天才用得上，L 口径给全部流加的 2 倍）
+    _s("iwm_fri1", "IWM", 4, 1, 0.20, 0.08), _s("iwm_mon1", "IWM", 0, 1, 0.20, 0.08),
+    _s("iwm_mon2", "IWM", 0, 2, 0.20, 0.02), _s("iwm_fri1_w4", "IWM", 4, 1, 0.20, 0.04),
+    _s("iwm_mon1_w4", "IWM", 0, 1, 0.20, 0.04), _s("iwm_fri2", "IWM", 4, 2, 0.20, 0.04),
+    _s("spy_fri1_w", "SPY", 4, 1, 0.40, 0.08), _s("spy_fri5", "SPY", 4, 5, 0.40, 0.02, 0.3),
+    _s("spy_thu6", "SPY", 3, 6, 0.30, 0.02, 0.3)])
+
+# 尾部情景 (IWM 跌幅, SPY 跌幅)：同跌 2%–12%、IWM / SPY 分开跌（前 11 个，B3 / B4 用），
+# 加 1990 年以来会开仓的窗口里最坏的 5 组真实联合跌幅
+TAIL_SCEN = ((0.02, 0.02), (0.03, 0.03), (0.047, 0.047), (0.06, 0.06), (0.08, 0.08), (0.10, 0.10), (0.12, 0.12),
+             (0.02, 0.01), (0.04, 0.02), (0.06, 0.03), (0.01, 0.03),
+             (0.0612, 0.0687), (0.0476, 0.0388), (0.0636, 0.0628), (0.0644, 0.0422), (0.0666, 0.0376))
+TAIL_WEEKDAYS = (0, 3, 4)
 
 
 @dataclass(frozen=True)
 class Tier:
     weights: dict                         # 流名 → 单笔比例（额度顺序 = 列出顺序）
-    cap_c: float                          # 尾部上限 c（分级，见 cap_table）
+    cap_c: float | None = None            # 尾部上限 c（分级，见 cap_table；TAIL_WEEKDAYS 开仓时查）
     vol: tuple | None = None              # (τ, 下限, 上限)：按 IWM / SPY 20 日已实现波动反向定仓
     cap_vol: tuple | None = None          # (thr, hi)：平静时放宽跌幅 ≤ thr 的情景上限
+    scen: tuple = TAIL_SCEN               # 尾部情景
+    caps: dict | None = None              # 星期几 → 各情景上限；给了就不用 cap_c，没列的星期不查。两个都没给 = 不设尾部预算
+    ts: bool = True                       # 周五开的流要 VIX / VIX3M < 1
 
 
 def scale(w: dict, k: float) -> dict:
     """× k 档：比例 = round(min(1, rf × k), 4)。"""
     return {n: round(min(1.0, rf * k), 4) for n, rf in w.items()}
-
-
-# 尾部情景 (IWM 跌幅, SPY 跌幅)：同跌 2%–12%、IWM / SPY 分开跌，加 1990 年以来会开仓的窗口里最坏的 5 组真实联合跌幅
-TAIL_SCEN = ((0.02, 0.02), (0.03, 0.03), (0.047, 0.047), (0.06, 0.06), (0.08, 0.08), (0.10, 0.10), (0.12, 0.12),
-             (0.02, 0.01), (0.04, 0.02), (0.06, 0.03), (0.01, 0.03),
-             (0.0612, 0.0687), (0.0476, 0.0388), (0.0636, 0.0628), (0.0644, 0.0422), (0.0666, 0.0376))
-TAIL_WEEKDAYS = (0, 3, 4)
 VOL = (0.1763, 0.5, 1.5)
 ENTRY = {"IWM": time(13, 30), "SPY": time(15, 50)}
 EXPIRY_CHECK = time(15, 50)
@@ -120,10 +130,10 @@ def normal_gap(weekday: int, h: int) -> int:
     return h + 2 * ((weekday + h) // 5)
 
 
-def gate_ok(s: Stream, t0: date, E: date, vix: float | None, vix3m: float | None) -> bool:
+def gate_ok(s: Stream, t0: date, E: date, vix: float | None, vix3m: float | None, ts: bool = True) -> bool:
     if vix is None or vix > VIX_MAX:
         return False
-    if s.weekday == 4 and not (vix3m is not None and vix3m > 0 and vix / vix3m < TS_MAX):
+    if ts and s.weekday == 4 and not (vix3m is not None and vix3m > 0 and vix / vix3m < TS_MAX):
         return False
     if s.h >= 2 and any(t0 < d <= E for d in FOMC):
         return False
@@ -203,7 +213,13 @@ class WeekdaySpreads(Strategy):
         self.name, self.params = variant, {"variant": variant}
         self.tier = self.VARIANTS[variant]
         self.streams = [STREAMS[n] for n in self.tier.weights]
-        self.caps = cap_table(self.tier.cap_c)
+        t = self.tier
+        if t.caps is not None:
+            self.caps = dict(t.caps)                             # 星期几 → 各情景上限
+        elif t.cap_c is not None:
+            self.caps = dict.fromkeys(TAIL_WEEKDAYS, cap_table(t.cap_c, t.scen))
+        else:
+            self.caps = {}
         self.reset()
 
     def reset(self):
@@ -234,7 +250,8 @@ class WeekdaySpreads(Strategy):
         self._prev = cal[self._i - 1] if self._i > 0 else None
         rv = v.cached(("weekday.rv",), lambda: self._realized_vol(v, t)) if self.tier.vol is not None else None
         self._mult = vol_mult(self.tier.vol, rv)
-        self._caps = calm_caps(self.caps, self.tier, rv)
+        caps = self.caps.get(t.weekday())
+        self._caps = None if caps is None else calm_caps(caps, self.tier, rv, self.tier.scen)    # None = 今天不查尾部预算
 
     @staticmethod
     def _realized_vol(v, t: date) -> float:
@@ -320,7 +337,7 @@ class WeekdaySpreads(Strategy):
                 self.deferred.append((s, sym))
                 return
         gday = self._prev if at is not None else t
-        if gday is None or not gate_ok(s, t, E, v.close("^VIX", gday), v.close("^VIX3M", gday)):
+        if gday is None or not gate_ok(s, t, E, v.close("^VIX", gday), v.close("^VIX3M", gday), self.tier.ts):
             return
         # 选腿只依赖此刻的行情与流的参数（不依赖权益、持仓），按 (标的, 到期, Δ, 宽度) 跨回测、跨策略复用
         pick = v.cached(("weekday.pick", sym, E, s.delta, s.width, gday),
@@ -335,11 +352,11 @@ class WeekdaySpreads(Strategy):
         qty = math.floor(self.tier.weights[s.name] * self._mult * bt.prev_equity / risk + 1e-9)
         book = bt.book
         qty = min(qty, math.floor((spec.MAX_INPLAY * book.equity() - book.inplay()) / risk + 1e-9))
-        if t.weekday() in TAIL_WEEKDAYS:
+        if self._caps is not None:
             spots = self._spots(bt, at)
             if any(spots.get(u) is None for u in ("IWM", "SPY")) or (sym == "RUTW" and "RUTW" not in spots):
                 return
-            cap = tail_qty(legs, spots, self._book(t), TAIL_SCEN, self._caps, bt.prev_equity)
+            cap = tail_qty(legs, spots, self._book(t), self.tier.scen, self._caps, bt.prev_equity)
             if cap is not None:
                 qty = min(qty, cap)
         if qty < 1:

@@ -97,6 +97,7 @@ class Gates(unittest.TestCase):
         self.assertFalse(W.gate_ok(fri, date(2025, 3, 14), date(2025, 3, 19), vix=15, vix3m=20))  # 持有期含 FOMC 03-19
         mon1 = W.STREAMS["iwm_mon1_d25_w8"]
         self.assertTrue(W.gate_ok(mon1, date(2025, 3, 17), date(2025, 3, 18), vix=15, vix3m=None))  # 1 天流不查 FOMC / 期限结构
+        self.assertTrue(W.gate_ok(fri, date(2025, 3, 7), date(2025, 3, 11), vix=22, vix3m=21, ts=False))  # 不查期限结构的档
 
     def test_normal_gap(self):
         self.assertEqual(W.normal_gap(4, 1), 3)
@@ -122,8 +123,31 @@ class Tiers(unittest.TestCase):
             n += 1
             self.assertEqual(st.name, name.split(":")[1])
             self.assertTrue(set(st.tier.weights) <= set(W.STREAMS), name)
-            self.assertEqual(len(st.caps), len(W.TAIL_SCEN))
-        self.assertGreaterEqual(n, 17)
+            for c in st.caps.values():
+                self.assertEqual(len(c), len(st.tier.scen), name)
+        self.assertGreaterEqual(n, 21)
+
+    def test_tail_budget_by_weekday(self):
+        # 分级上限：周一、周四、周五都查；B4G：只给了周一、周五（周四不查）；C80G / 计划 C：不设
+        self.assertEqual(sorted(registry.get("VS15").caps), [0, 3, 4])
+        b4g = registry.get("B4G")
+        self.assertEqual(sorted(b4g.caps), [0, 4])
+        self.assertEqual(len(b4g.tier.scen), 11)
+        self.assertEqual(registry.get("B4XG").caps[3], (0.95,) * 16)
+        self.assertEqual(registry.get("C80G").caps, {})
+        self.assertEqual(registry.get("PlanC").caps, {})
+        self.assertFalse(registry.get("PlanC").tier.ts)
+
+    def test_legacy_weights(self):
+        # 旧链 opt/strategy.py 的连乘顺序：C × 0.8、周一→周二 × 0.25；B4 = round(B2 × 1.05, 4) × 1.14 + iwm_fri2
+        w = registry.get("C80G").tier.weights
+        self.assertAlmostEqual(w["iwm_fri1_w4"], 0.48)
+        self.assertAlmostEqual(w["iwm_mon1_w4"], 0.06)
+        b = registry.get("B4G").tier.weights
+        self.assertEqual(list(b)[-1], "iwm_fri2")
+        self.assertAlmostEqual(b["iwm_fri1_w4"], 0.62244)
+        self.assertAlmostEqual(b["iwm_mon1"], 0.017955)
+        self.assertAlmostEqual(registry.get("B4XG").tier.weights["iwm_fri2"], 0.11)
 
 
 if __name__ == "__main__":

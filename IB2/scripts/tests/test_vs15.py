@@ -12,8 +12,8 @@ class Variants(unittest.TestCase):
                                                  "spy_thu6_d40_w16", "iwm_fri2_d25_w2", "spy_fri2_d15_w2"])
         self.assertAlmostEqual(st.tier.weights["iwm_fri2_d25_w2"], 0.39)
         self.assertAlmostEqual(vs15.VS15("VS1").tier.weights["iwm_fri2_d25_w2"], 0.26)
-        self.assertEqual(st.caps, W.cap_table(0.50))
-        self.assertEqual(vs15.VS15("VS1").caps, W.cap_table(0.35))
+        self.assertEqual(st.caps, dict.fromkeys((0, 3, 4), W.cap_table(0.50)))      # 周一、周四、周五查
+        self.assertEqual(vs15.VS15("VS1").caps[4], W.cap_table(0.35))
         self.assertEqual(st.tier.vol, (0.1763, 0.5, 1.5))
         self.assertEqual(vs15.VS15().name, "VS15")           # 第一个是默认
 
