@@ -16,6 +16,18 @@ class Variants(unittest.TestCase):
         self.assertEqual(vs15.VS15("VS1").caps[4], W.cap_table(0.35))
         self.assertEqual(st.tier.vol, (0.1763, 0.5, 1.5))
         self.assertEqual(vs15.VS15().name, "VS15")           # 第一个是默认
+        self.assertIsNone(st.tier.entry)                     # 现行档市价开仓
+
+    def test_limit_entry_variants(self):
+        # #41 记录 36：VS15 换成限价开仓，k = 0 / 0.5 × 追 / 不追，其余参数与 VS15 相同
+        base = vs15.VS15("VS15").tier
+        for name, entry in (("VS15M0", (0.0, False)), ("VS15M0C", (0.0, True)), ("VS15M5", (0.5, False)),
+                            ("VS15M5C", (0.5, True))):
+            t = vs15.VS15(name).tier
+            self.assertEqual(t.entry, entry)
+            self.assertEqual((t.weights, t.cap_c, t.vol), (base.weights, base.cap_c, base.vol))
+        self.assertIn(W.CHASE_AT["IWM"], vs15.VS15("VS15M0C").times(None))
+        self.assertNotIn(W.CHASE_AT["IWM"], vs15.VS15("VS15").times(None))
 
 
 if __name__ == "__main__":
