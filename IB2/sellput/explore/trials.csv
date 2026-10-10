@@ -46,3 +46,4 @@ T044,2026-10-09,VS 系：选档加 SPY 周五→周二（× 1/1.5/2）,3,design,
 T045,2026-10-09,持有到期流加卖 call 价差（铁鹰）,4,yes,rejected,.agents/notes/rejected/feature/2026-10-09-iron-condor-call-wing.md
 T046,2026-10-09,选档爬山目标去掉最好一年,3,yes,rejected,.agents/notes/rejected/feature/2026-10-09-selection-trim-best-year.md
 T047,2026-10-09,VSC15/VC2 平静时放宽尾部上限,3,design,adopted,.agents/notes/rejected/feature/2026-10-09-vol-scaled-tail-caps.md
+T048,2026-10-10,VS15 多天流收盘停损换成 VIX > 30 灾难停损（除 spy_fri2）,12,yes,adopted,.agents/notes/implemented/feature/2026-10-10-vs15-vix-disaster-stop.md

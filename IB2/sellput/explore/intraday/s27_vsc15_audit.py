@@ -32,7 +32,8 @@ LIVE_ORDER = {"on": False}
 _ORIG = R3.portfolio
 
 
-def portfolio_logged(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None, cap_scale=None, trade_scale=None):
+def portfolio_logged(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None, cap_scale=None, trade_scale=None,
+                     priority=None):
     """R3.portfolio 原样复刻，只多记 LOG；改动 R3.portfolio 时这里要同步（main 里逐位核对）。"""
     import tail
     by_t0 = {}
@@ -71,6 +72,9 @@ def portfolio_logged(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=
                   for di, ds in scen]
             book = [sum(u * tail.unit_payoff([(l.strike, l.qty) for l in tr.legs], x[sym_of[tr.info["stream"]]])
                         for tr, u, _ in open_pos) for x in sh]
+        if priority is not None and sh is not None:
+            todays = sorted(todays, key=lambda x: -priority(
+                x, [tail.unit_payoff([(l.strike, l.qty) for l in x.legs], y[sym_of[x.info["stream"]]]) for y in sh], day_caps))
         for tr in todays:
             s = sym_of[tr.info["stream"]]
             q = lot.get(s, 1.0)

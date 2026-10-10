@@ -4,7 +4,8 @@
   美东 13:30  mode="open"：开 IWM 流的新仓（strategy.ENTRY_TIME；盘中报价研究 intraday/s6_midday.py、s8_cands.py：13:30 开仓同 Δ 多收 5%–11% 权利金，
               每 1 美元风险多赚约 0.3%–0.5%，保留段成立）。开仓门槛（VIX ≤ 30、周五流 VIX / VIX3M < 1）用"此刻实时值或前一交易日收盘值
               任一通过"（与回测的 union 门槛同义：回测里是开仓日收盘或前一日收盘任一通过，13:30 时收盘未知，用实时值代替）。
-  美东 15:50–15:55  mode="close"：到期日处理、收盘停损（带 stop 的流：开仓日之后、到期前，平仓成本 ≥ (1 + stop) × 权利金就平），
+  美东 15:50–15:55  mode="close"：到期日处理、收盘停损（带 stop 的流：开仓日之后、到期前，平仓成本 ≥ (1 + stop) × 权利金就平；
+              带 vix_stop 的流（strategy.STOP_BY_TIER，如 VS15）：开仓日之后、到期前，此刻 VIX > vix_stop 就平），
               以及 SPY 流的新仓（SPY 分钟报价还没有，13:30 没验证过，仍按收盘前开）。
 
 选腿与回测完全相同（delta 反解自真实盘口、长腿 = 短腿 − 宽度×F、限价 = 中间价 − 0.5×半价差）。
@@ -28,7 +29,7 @@ import polars as pl
 
 from chain import enrich
 from strategy import (DEFAULT_TIER, ENTRY_TIME, EXPIRY_BAND, MAX_UTIL, STREAMS, TAIL_CAP, TIERS, TS_MAX, VIX_MAX, cap_mult, fomc_days,
-                      fomc_ok, normal_gap, rv20, tail_scen, ts_ok, vol_mult)
+                      fomc_ok, normal_gap, rv20, stream_of, tail_scen, ts_ok, vol_mult)
 from tail import cap_units, shocked, unit_payoff
 
 SLIP = 0.5
@@ -83,7 +84,7 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
     open_positions = open_positions or []
     out = {"open": [], "skip": [], "take_profit": [], "stop_close": [], "close_before_expiry": [], "settle_at_expiry": []}
     for p in open_positions:                         # 止盈挂单（GTC）、收盘停损与到期日处理
-        s = STREAMS[p["stream"]]
+        s = stream_of(tier, p["stream"])
         if s.tp is not None and mode != "close":
             out["take_profit"].append({**p, "limit_debit_per_share": round(p["credit"] / 100 * (1 - s.tp), 2)})
         if mode == "open":
@@ -99,6 +100,12 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
                 elif debit >= limit:
                     out["stop_close"].append({**p, "close_debit_per_share": round(debit, 2), "stop_at": round(limit, 2),
                                               "reason": f"收盘停损：买回成本 ≥ (1 + {s.stop:g}) × 权利金，整组平掉"})
+        if s.vix_stop is not None and p["expiration"] > today:
+            if "opened" not in p:
+                out["skip"].append(f"{p['stream']} {p['expiration']}: 持仓缺 opened（开仓日），查不了 VIX 停损")
+            elif p["opened"] < today and vix == vix and vix > s.vix_stop:
+                out["stop_close"].append({**p, "vix": vix, "stop_at": s.vix_stop,
+                                          "reason": f"VIX 灾难停损：此刻 VIX {vix:.1f} > {s.vix_stop:g}，整组平掉"})
         if p["expiration"] == today:
             q = chains.get(p["sym"])
             spot = float(enrich(q.with_columns(pl.lit(today).alias("date")))["F"].drop_nulls().median()) if q is not None else float("nan")
@@ -137,7 +144,7 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
     mult = vol_mult(tier, rv20)
     for name, rf in TIERS[tier].items():
         rf *= mult
-        s = STREAMS[name]
+        s = stream_of(tier, name)
         if name not in todays:
             continue
         if not (_gate(s, vix, vix3m) or _gate(s, vix_prev, vix3m_prev)):
@@ -198,7 +205,8 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
                             "take_profit_debit_per_share": None if s.tp is None else round(limit * (1 - s.tp), 2),
                             "exit": (f"持有到期（到期日现价在两行权价之间或离短腿 <{EXPIRY_BAND:.2%} 则收盘前买回短腿）" if s.tp is None
                                      else f"止盈 {s.tp:.0%}，否则持有到期")
-                                    + ("" if s.stop is None or s.h < 2 else f"；开仓日之后的 15:50 买回成本 ≥ {1 + s.stop:g} × 权利金就平")})
+                                    + ("" if s.stop is None or s.h < 2 else f"；开仓日之后的 15:50 买回成本 ≥ {1 + s.stop:g} × 权利金就平")
+                                    + ("" if s.vix_stop is None else f"；开仓日之后、到期前的 15:50–15:55 VIX > {s.vix_stop:g} 就平")})
     return out
 
 

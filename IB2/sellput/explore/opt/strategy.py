@@ -13,6 +13,7 @@
   E1（三种选法各折选择的平均，回撤最浅），见 TIERS["E1"] 的注释；
   V1 / V15 / V2（L 系 + 按波动反向定仓，L 上 Calmar 4.1–4.9，不是默认档），见 VOL_SIZE 的注释；
   VS1 / VS15（选档加 SPY 周五→周二后重选 + V 系定仓，L 上 Calmar 4.66 / 5.79，不是默认档），见 TIERS["VS1"] 的注释；
+  VS15 的出场 2026-10-10 起改为 VIX 灾难停损（spy_fri2 除外），见 STOP_BY_TIER 的注释；
   VSC15 / VC2（VS15 / V2 + 平静时放宽小跌情景的尾部上限；2026-10-09 退回观察，issue #41），见 CAP_VOL 的注释。
 
 唯一口径 U（2026-10-08 起，ab_xasset/unified.py：IWM 周二到期挂牌前用 RUTW 补位、完整 FOMC 日历、扣到期买回短腿成本；$25k、slip 0.5）：
@@ -45,7 +46,7 @@ VIX ≤ 30 时 IWM 2000 年以来最差一跳 −4.7%（sellput/README.md 二.3�
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class Stream:
     width: float          # 长腿 = 短腿行权价 − width × F
     tp: float | None      # 止盈（赚到权利金的比例）；None = 持有到期
     stop: float | None = None   # 收盘停损：开仓日之后、到期前的某次收盘（15:50 那一轮）平仓成本 ≥ (1 + stop) × 权利金就平；None = 不停损
+    vix_stop: float | None = None   # VIX 灾难停损：开仓日之后、到期前的某个 15:50–15:55，VIX 此刻 > vix_stop 就整组平；None = 不用（见 STOP_BY_TIER）
 
     @property
     def ts_gate(self) -> bool:
@@ -269,6 +271,22 @@ for _t, _r in (("L1", "R1"), ("L15", "R15"), ("L2", "R2"), ("E1", "R1"), ("V1", 
     TAIL_SCEN_BY_TIER[_t] = TAIL_SCEN_BY_TIER[_r]
     TAIL_CAP[_t] = TAIL_CAP[_r]
 DEFAULT_TIER = "VS15"
+# 按档改出场（2026-10-10，用户在 issue #41 的决策卡选"先改 VS15"）：VS15 除 spy_fri2 外的多天流去掉收盘 2 倍停损，
+# 换成 VIX 灾难停损（开仓日之后、到期前某天 15:50–15:55 VIX > 30 就平；回测用当天 VIX 收盘，intraday/e9_stops.py 的 abs_vx_30）。
+# spy_fri2（宽 2%、持有 2 天）保留收盘停损：它最坏的一笔在 VIX 19–22 的磨跌里，VIX 停损接不住（#41 记录 14 补）。
+# 只改 VS15：同一条流在其它档仍是原出场；流名、几何、比例、定仓、尾部上限都不变。
+# L 口径（IWM 13:30、SPY 15:50，slip 0.5）：
+#   $1M 全段 Calmar 4.09 → 5.19、IS 63.9% / −17.6% → 65.1% / −14.4%、OOS 118.4% → 131.2%、同跌 3% −25.4%（不变）、同跌 12% −50%（不变）；
+#   $25k 全段 Calmar 5.25 → 5.63、IS 60.0% / −12.5% → 60.6% / −12.6%、OOS 113.8% → 127.0%、同跌 3% −25.5% → −29.1%。
+#   样本内 VIX 停损只在 2024-08-05 触发过一次（误报）；2020-02-21 开仓的 spy_fri5 不停损满亏、VIX 停损 −18%（同现行停损）。trials.csv T048。
+STOP_BY_TIER = {"VS15": {n: dict(stop=None, vix_stop=30.0) for n in TIERS["VS15"]
+                         if STREAMS[n].h >= 2 and n != "spy_fri2_d15_w2"}}   # 持有 1 天的流（iwm_mon1）本来就不触发停损，不改
+
+
+def stream_of(tier: str, name: str) -> Stream:
+    """某档实际用的流定义（STREAMS 加上 STOP_BY_TIER 的出场改动）。"""
+    s = STREAMS[name]
+    return replace(s, **STOP_BY_TIER[tier][name]) if name in STOP_BY_TIER.get(tier, {}) else s
 # 开仓时刻（美东，plan.py 的 mode）：IWM 流 13:30（分钟报价验证过，intraday/s6_midday.py、s8_cands.py）；
 # SPY 流仍 15:50：SPY 分钟报价（2025-01 起）下 13:30 不比 15:50 好（intraday/s9_spy.py）。
 ENTRY_TIME = {"IWM": "13:30", "SPY": "15:50"}
