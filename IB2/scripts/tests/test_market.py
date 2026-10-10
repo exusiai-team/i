@@ -65,6 +65,21 @@ class Chains(unittest.TestCase):
         self.assertEqual(set(c.columns) >= {"expiration", "strike", "right", "bid", "ask"}, True)
         self.assertTrue(frames().eod_chain("IWM", D3).is_empty())
 
+    def test_chain_arrays_match_frames(self):
+        m = frames()
+        K, call, b = m.chain_arrays("IWM", D1, None, ("strike", "right", "bid"))
+        self.assertEqual(K.tolist(), m.eod_chain("IWM", D1)["strike"].to_list())
+        self.assertEqual(call.tolist(), [False, False])
+        self.assertEqual(b.tolist(), [1.5, 0.4])
+        self.assertIsNone(m.chain_arrays("IWM", D3, None))
+        exp = m.chain_arrays("IWM", D2, time(13, 30))[0]
+        self.assertEqual(len(exp), 2)
+        v = MarketView(m, datetime.combine(D2, time(13, 0)))
+        with self.assertRaises(FutureDataError):
+            v.chain_arrays("IWM", time(13, 30))
+        with self.assertRaises(FutureDataError):
+            v.chain_arrays("IWM")
+
     def test_extra_columns_kept(self):
         # Need(extra=("volume",)) 的列跟在链的标准列后面，切片照样带上
         m = frames()

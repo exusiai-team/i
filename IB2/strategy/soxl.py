@@ -27,7 +27,7 @@ import polars as pl
 from scripts import spec
 from scripts.engine.contract import Leg, OptionContract, Order, max_loss
 from scripts.engine.fill import executable_net
-from scripts.engine.market import SPLITS, Need
+from scripts.engine.market import SPLITS, Need, day_number, from_day_number
 from scripts.plugin.base import Strategy
 from scripts.plugin.greeks import implied_vol, put_delta
 
@@ -80,8 +80,13 @@ def pick_expiry(t: date, exps, weekly: bool) -> date | None:
 
 def select_legs(ch: pl.DataFrame, S: float, T: float, tol: float):
     """ch：某一到期的 put（strike / bid / ask / volume）。返回 (短腿行权价, 长腿行权价) 或 None。"""
-    c = ch.sort("strike")
-    K, b, a, vol = (c[x].to_numpy().astype(float) for x in ("strike", "bid", "ask", "volume"))
+    return select_legs_cols(*(ch[x].to_numpy() for x in ("strike", "bid", "ask", "volume")), S, T, tol)
+
+
+def select_legs_cols(K, b, a, vol, S: float, T: float, tol: float):
+    """select_legs 的 numpy 版（回测里用，省掉小表上的 polars 调用）；按行权价稳定排序后选。"""
+    o = np.argsort(K, kind="stable")
+    K, b, a, vol = (np.asarray(x, float)[o] for x in (K, b, a, vol))
     mid = (b + a) / 2
     dl = put_deltas(S, K, T, bs_iv(mid, S, K, T))
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -114,14 +119,19 @@ def realized_vol(closes: np.ndarray) -> float:
 
 
 def iv_atm(chain: pl.DataFrame, t: date, S: float) -> float:
-    p = chain.filter(pl.col("right") == "P").with_columns((pl.col("expiration") - pl.lit(t)).dt.total_days().alias("dte"))
-    p = p.filter(pl.col("dte") > 0)
-    if p.is_empty():
+    return iv_atm_cols(chain["expiration"].to_physical().to_numpy(), chain["strike"].to_numpy(), (chain["right"] == "C").to_numpy(),
+                       chain["bid"].to_numpy(), chain["ask"].to_numpy(), t, S)
+
+
+def iv_atm_cols(exp, K, call, b, a, t: date, S: float) -> float:
+    """iv_atm 的 numpy 版：put、到期 > 0 天里按 (|dte − 7|, |K/S − 1|, dte, K) 取第一个，用它中间价的 IV。"""
+    dte = exp.astype(np.int64) - day_number(t)
+    m = ~call & (dte > 0)
+    if not m.any():
         return float("nan")
-    dte, K = p["dte"].to_numpy(), p["strike"].to_numpy()
+    dte, K, b, a = dte[m], K[m], b[m], a[m]
     j = np.lexsort((K, dte, np.abs(K / S - 1), np.abs(dte - ATM_DTE)))[0]
-    mid = (p["bid"][int(j)] + p["ask"][int(j)]) / 2
-    return float(bs_iv(np.array([mid]), S, np.array([K[j]]), dte[j] / 365)[0])
+    return float(bs_iv(np.array([(b[j] + a[j]) / 2]), S, np.array([K[j]]), dte[j] / 365)[0])
 
 
 def near_split(t: date, n: int, splits) -> bool:
@@ -163,7 +173,8 @@ class SoxlSpread(Strategy):
     def _vrp(v, t: date, S: float) -> float:
         h = v.history(SYM, upto=t).tail(21)
         rv = realized_vol(split_adjusted(h["date"].to_list(), h["close"].to_numpy(), SPLITS.get(SYM, ())))
-        return iv_atm(v.eod_chain(SYM), t, S) - rv
+        arr = v.chain_arrays(SYM)
+        return float("nan") if arr is None else iv_atm_cols(*arr, t, S) - rv
 
     def _open(self, bt, s: Sleeve, S: float):
         v = bt.view
@@ -183,14 +194,15 @@ class SoxlSpread(Strategy):
     def _pick(v, S: float, s: Sleeve):
         """此刻按档选到期与两腿，按对手价算净价。返回 (腿, 净价) 或 None。只依赖行情，跨回测复用。"""
         t = v.today
-        p = v.eod_chain(SYM)
-        if p.is_empty():
+        arr = v.chain_arrays(SYM, cols=("expiration", "strike", "right", "bid", "ask", "volume"))
+        if arr is None:
             return None
-        p = p.filter(pl.col("right") == "P")
-        E = pick_expiry(t, p["expiration"].unique().to_list(), s.weekly)
+        exp, K, call, b, a, vol = arr
+        E = pick_expiry(t, [from_day_number(x) for x in np.unique(exp[~call])], s.weekly)
         if E is None:
             return None
-        r = select_legs(p.filter(pl.col("expiration") == E), S, (E - t).days / 365, s.tol)
+        m = ~call & (exp == day_number(E))
+        r = select_legs_cols(K[m], b[m], a[m], vol[m], S, (E - t).days / 365, s.tol)
         if r is None:
             return None
         legs = (Leg(OptionContract(SYM, E, r[0], "P"), -1), Leg(OptionContract(SYM, E, r[1], "P"), +1))
