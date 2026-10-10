@@ -74,4 +74,4 @@ def evaluate(new_strategy, base_strategy, market, n_trials: int | None = None) -
     hl.append(("不靠单条流", None if c["top_share"] is None else c["top_share"] < 0.5,
                f"最大一条流 {c['top']} 占已了结盈利 {c['top_share']:.0%}" if c["top_share"] is not None else "无成交"))
     return Verdict(new_strategy.name, base_strategy.name, ok, why, hl,
-                   dict(new=sa, base=sb, tail_new=ta, tail_base=tb, pair=p))
+                   dict(new=sa, base=sb, tail_new=ta, tail_base=tb, pair=p, runs_new=a, runs_base=b))
