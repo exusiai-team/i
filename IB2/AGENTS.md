@@ -98,7 +98,7 @@ RESULT.md 的总览按全段 Calmar 排。评估方法与公式见[评估规范]
 
 ### 3. 记录要求
 
-- 每个试过的变体都登记进 `sellput/explore/trials.csv`，零结果也登记，变体数用于 DSR 打折。
+- 每个试过的变体都登记进 `IB2/trials.csv`，零结果也登记，变体数用于 DSR 打折；`python -m scripts evaluate` 自动登记。
 - 看过 OOS 的事实照记。
 
 ## 六、禁止事项

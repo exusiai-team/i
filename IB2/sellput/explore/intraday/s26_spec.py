@@ -37,7 +37,7 @@ OBSERVE = {"VSC15", "VC2"}   # 用户 2026-10-09 退回观察（issue #41：按�
 
 
 def n_trials() -> int:
-    t = pl.read_csv(C.HERE.parent / "trials.csv")
+    t = pl.read_csv(C.HERE.parents[2] / "trials.csv")   # IB2/trials.csv
     return int(t.filter(pl.col("outcome") != "grid")["n_variants"].sum())
 
 

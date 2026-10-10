@@ -34,7 +34,7 @@
 - **同跌 3% / 12%**：IWM、SPY 同跌 3% / 12% 时，IS 内在场仓位到期亏掉权益的最坏比例。样本错过了 2020-03，回撤远浅于这一列，真实尾部看这一列。
 - **状态**：默认 = 实盘在跑；可选 = 用户可换的候选；对照 = 留作比较；观察 = 用户退回、只报；历史 = 旧档或旧口径，只作参照。SOXL 两行不分 IS / OOS。
 - **数据来源**：`sellput/explore/intraday/out/s26_spec.csv` 与 `out/e6_cap1m.csv` 逐格搬来（[#58](https://github.com/silverwolfxai/i/issues/58) 从零重建），不手改。
-- **读榜要知道**：选法变体看过 OOS 那一年，已试 600 多个变体（`sellput/explore/trials.csv`）；OOS 那一年是样本里偏好的年份；VS15 的收益约 3/4 来自 IWM 周五→周二一条流（[#58](https://github.com/silverwolfxai/i/issues/58)）。
+- **读榜要知道**：选法变体看过 OOS 那一年，已试 600 多个变体（[`trials.csv`](trials.csv)）；OOS 那一年是样本里偏好的年份；VS15 的收益约 3/4 来自 IWM 周五→周二一条流（[#58](https://github.com/silverwolfxai/i/issues/58)）。
 - 各档的流、比例、停损、尾部上限见 `sellput/explore/opt/strategy.py`；本文改版前的详细说明见 [2848d97 的 sellput/README.md](https://github.com/silverwolfxai/i/blob/2848d97/IB2/sellput/README.md)。
 
 ## 各档是什么

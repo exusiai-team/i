@@ -45,7 +45,7 @@ RESULT.md 的榜单由 `s26_spec.csv` 与 `e6_cap1m.csv` 逐格生成，不手�
 | `explore/opt/r1_robust/`、`explore/opt/b2_gate_research/gate_lib.py` | 回测引擎底层：流定义、成交与门槛、日历（`lib.py`、`gate_lib.Offline`）与邻域抽样（`robust.draws`） |
 | `explore/ab_xasset/` | L 与 U 的引擎（`unified.py`、`r3_gapaware.py`、`gapfill.py`、`expiry_rule.py`）；2020 起的长 EOD（`u_long.py`，面板在 `long/`）、在长 EOD 上重选与继续改进（`u_long_select.py`、`u_long_refine.py`；`U_EXEC=i1330` 即 L 的 IWM 13:30 执行）；U 下的 README 旧数字与重选（`u_readme.py`、`u_chain.py`、`u_kcheck.py`、`u_select.py`、`unified_g.py`、`unified_nb.py`）、跨标的验证（`panel.py`、`cells.py`、`analyze.py`、`transfer.py`）、按周重抽与尾部次数（`realperf.py`）、开仓择时预筛（`entry_scan.py`）、闲置现金利息（`u3_cash.py`）；新环境先跑 `u2_rebuild_caches.py`。见目录里的 [README](explore/ab_xasset/README.md) |
 | `explore/intraday/` | IWM 1 分钟报价的研究缓存（`iq.py`）、盘中路径面板（`ipaths.py`）、盘中版回测（`isim.py`）、平仓规则（`rules.py`）、IWM 13:30 成交表（`s12_resel.py build`）、SPY 15:50 成交表（`l_spy1550.py build`，完整 L 执行）、L 榜（`s15_lbasis.py`）、评估规范的分段表与配对检验（`s26_spec.py`，RESULT.md 榜单的来源）与 S1–S25 实验脚本。见目录里的 [README](explore/intraday/README.md) |
-| `explore/windows.py`、`explore/trials.csv` | IS / OOS 窗口与 `DATA_END` / `LAST_OPEN` 的唯一定义处；试验登记表（新方案看 OOS 前先登记，变体数用于配对检验打折） |
+| `explore/windows.py` | 旧链的 IS / OOS 窗口（新框架的口径常量在 `IB2/scripts/spec.py`）；试验登记表已移到 `IB2/trials.csv` |
 | `explore/theta_raw_refresh/`、`explore/theta_benchmark/` | 数据下载的重新校验与基准（不属于策略） |
 | `test_sellput.py`、`test_spread.py` | 离线单测 |
 
