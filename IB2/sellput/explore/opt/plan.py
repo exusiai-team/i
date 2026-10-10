@@ -9,6 +9,7 @@
               以及 SPY 流的新仓（SPY 分钟报价还没有，13:30 没验证过，仍按收盘前开）。
 
 选腿与回测完全相同（delta 反解自真实盘口、长腿 = 短腿 − 宽度×F、限价 = 中间价 − 0.5×半价差）。
+没成交时最多改价到 floor_credit_per_share（strategy.CHASE_SLIP：iwm_mon1 / iwm_mon2 不追价，其余让到 mid − 1.0×半价差），再不成交当天不开。
 交易日历：用 SPY 挂牌的每日到期日当“未来交易日”（SPY 每个交易日都有到期）。
 到期日（IBKR 规则，strategy.EXPIRY_BAND）：15:50–15:55 再跑一次。长腿 < 现价 < 短腿 × (1 + 0.25%) 的价差只买回短腿，
 长腿任其作废；两腿都价外任其作废；两腿都价内（现价 ≤ 长腿）任其行权对冲，IBKR 行权 / 被行权不收佣金，不用平。
@@ -28,8 +29,8 @@ import numpy as np
 import polars as pl
 
 from chain import enrich
-from strategy import (DEFAULT_TIER, ENTRY_TIME, EXPIRY_BAND, MAX_UTIL, STREAMS, TAIL_CAP, TIERS, TS_MAX, VIX_MAX, cap_mult, fomc_days,
-                      fomc_ok, normal_gap, rv20, stream_of, tail_scen, ts_ok, vol_mult)
+from strategy import (CHASE_SLIP, CHASE_SLIP_DEFAULT, DEFAULT_TIER, ENTRY_TIME, EXPIRY_BAND, MAX_UTIL, STREAMS, TAIL_CAP, TIERS,
+                      TS_MAX, VIX_MAX, cap_mult, fomc_days, fomc_ok, normal_gap, rv20, stream_of, tail_scen, ts_ok, vol_mult)
 from tail import cap_units, shocked, unit_payoff
 
 SLIP = 0.5
@@ -204,6 +205,8 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
         out["open"].append({"stream": name, "sym": s.sym, "action": "SELL put spread (limit)", "expiration": E,
                             "short": sh["strike"], "long": lg["strike"], "short_delta": round(float(sh["delta"]), 3), "qty": qty,
                             "limit_credit_per_share": round(limit, 2), "mid": round(mid, 2), "max_loss_total": round(qty * ml),
+                            "floor_credit_per_share": round(mid - CHASE_SLIP.get(name, CHASE_SLIP_DEFAULT)
+                                                            * ((sh["ask"] - sh["bid"]) + (lg["ask"] - lg["bid"])) / 2, 2),
                             "take_profit_debit_per_share": None if s.tp is None else round(limit * (1 - s.tp), 2),
                             "exit": (f"持有到期（到期日现价在两行权价之间或离短腿 <{EXPIRY_BAND:.2%} 则收盘前买回短腿）" if s.tp is None
                                      else f"止盈 {s.tp:.0%}，否则持有到期")
