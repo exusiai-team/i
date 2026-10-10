@@ -61,3 +61,4 @@ T059,2026-10-10,修正 iq 缓存缺口后复查：VIX 停损 7 档撤回（变�
 T060,2026-10-10,E21：修正数据后原样重跑 VS 选档（FINAL|稳健，spy_thu6 Δ0.40→0.15、比例重配；记录 30 事先登记；$25k 全段 Calmar 更低，维持现行）,1,yes,rejected,https://github.com/silverwolfxai/i/issues/41
 T061,2026-10-10,E22（旧链，原 #61 关闭后并入）：现行档周集中度自检（VS1 / VS15 / L2 / V2 × $25k / $1M，去掉最好 1 / 3 / 5 周；#41 记录 32 / 35，只报不判）,1,yes,report,https://github.com/silverwolfxai/i/issues/41
 T062,2026-10-10,"VS15 盘中开仓改限价单：k ∈ {0, 0.5} × 追 / 不追（VS15M0 / M0C / M5 / M5C；#41 记录 36 事先登记；M5 进榜，M0C / M5C 算进步未进榜，M0 不算）",4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T063,2026-10-10,限价开仓（k = 0.5、不追）套到 VS1 / V15 / V1 / V2 的稳健性检验（VS1M5 / V15M5 / V1M5 / V2M5；#41 记录 38 事先登记；4 个都算进步、都进榜，但都跳过同一笔 2026-08-28；IS 段 4 / 5）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41

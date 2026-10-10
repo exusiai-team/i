@@ -16,7 +16,8 @@ VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.22, "iwm_mon2_d10_w8": 0.13
 VARIANTS = {"VS15": Tier(scale(VS1, 1.5), 0.50, VOL), "VS1": Tier(VS1, 0.35, VOL),
             # #41 记录 36：盘中开仓改限价单（限价 = 中间价 + k × 半个对手价差，挂到 IWM 13:59 / SPY 15:59；C = 没成交时市价补单）
             **{f"VS15M{n}{'C' if c else ''}": Tier(scale(VS1, 1.5), 0.50, VOL, entry=(k, c))
-               for n, k in (("0", 0.0), ("5", 0.5)) for c in (False, True)}}
+               for n, k in (("0", 0.0), ("5", 0.5)) for c in (False, True)},
+            "VS1M5": Tier(VS1, 0.35, VOL, entry=(0.5, False))}     # #41 记录 38：限价开仓套到 VS1
 
 
 class VS15(WeekdaySpreads):

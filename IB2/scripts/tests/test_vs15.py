@@ -29,6 +29,15 @@ class Variants(unittest.TestCase):
         self.assertIn(W.CHASE_AT["IWM"], vs15.VS15("VS15M0C").times(None))
         self.assertNotIn(W.CHASE_AT["IWM"], vs15.VS15("VS15").times(None))
 
+    def test_limit_entry_robustness_variants(self):
+        # #41 记录 38：同样的限价开仓（k = 0.5、不追）套到 VS1 与 V 系，其余参数同原档
+        from strategy import v
+        for new, base, mod in (("VS1M5", "VS1", vs15.VS15), ("V15M5", "V15", v.V), ("V1M5", "V1", v.V), ("V2M5", "V2", v.V)):
+            a, b = mod(new).tier, mod(base).tier
+            self.assertEqual(a.entry, (0.5, False))
+            self.assertIsNone(b.entry)
+            self.assertEqual((a.weights, a.cap_c, a.vol), (b.weights, b.cap_c, b.vol))
+
 
 if __name__ == "__main__":
     unittest.main()
