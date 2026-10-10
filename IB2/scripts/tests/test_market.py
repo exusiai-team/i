@@ -1,0 +1,134 @@
+"""数据层：交易日、日线、EOD 链、分钟链与路径；MarketView 不许看未来。用手写小表喂 Market.from_frames 检验规则；
+真实数据只做冒烟（缺数据就跳过）。"""
+import unittest
+from datetime import date, datetime, time
+from pathlib import Path
+
+import polars as pl
+
+from scripts import spec
+from scripts.engine.contract import OptionContract
+from scripts.engine.market import FutureDataError, Market, MarketView, asof_snapshot
+
+D1, D2, D3 = date(2026, 10, 12), date(2026, 10, 13), date(2026, 10, 14)
+E = date(2026, 10, 16)
+
+
+def frames():
+    daily = {"IWM": pl.DataFrame({"date": [D1, D2, D3], "open": [1.0] * 3, "high": [1.0] * 3, "low": [1.0] * 3,
+                                  "close": [200.0, 201.0, 199.0]}),
+             "^GSPC": pl.DataFrame({"date": [D1, D2, D3], "open": [1.0] * 3, "high": [1.0] * 3, "low": [1.0] * 3,
+                                    "close": [1.0] * 3})}
+    eod = {"IWM": pl.DataFrame({"date": [D1, D1, D2], "expiration": [E] * 3, "strike": [200.0, 196.0, 200.0],
+                                "right": ["P"] * 3, "bid": [1.5, 0.4, 1.2], "ask": [1.6, 0.45, 1.3]})}
+    mins = [time(13, 30), time(13, 31), time(15, 50)]
+    minute = {"IWM": pl.DataFrame({"date": [D2] * 6, "minute": mins * 2, "expiration": [E] * 6,
+                                   "strike": [200.0] * 3 + [196.0] * 3, "right": ["P"] * 6,
+                                   "bid": [1.4, 1.5, 1.3, 0.40, 0.41, 0.35], "ask": [1.5, 1.6, 1.4, 0.45, 0.46, 0.40]})}
+    return Market.from_frames(daily, eod, minute)
+
+
+class Calendar(unittest.TestCase):
+    def test_days_from_gspc_within(self):
+        m = frames()
+        self.assertEqual(m.days(D2, D3), [D2, D3])
+        self.assertEqual(m.days(), [D1, D2, D3])
+
+
+class Daily(unittest.TestCase):
+    def test_close_and_missing(self):
+        m = frames()
+        self.assertEqual(m.close("IWM", D2), 201.0)
+        self.assertIsNone(m.close("IWM", date(2026, 10, 15)))
+
+    def test_settle_ticker_mapping(self):
+        self.assertEqual(Market.settle_ticker("RUTW"), "^RUT")
+        self.assertEqual(Market.settle_ticker("SPXW"), "^GSPC")
+        self.assertEqual(Market.settle_ticker("IWM"), "IWM")
+
+
+class Chains(unittest.TestCase):
+    def test_eod_chain(self):
+        c = frames().eod_chain("IWM", D1)
+        self.assertEqual(c.height, 2)
+        self.assertEqual(set(c.columns) >= {"expiration", "strike", "right", "bid", "ask"}, True)
+        self.assertTrue(frames().eod_chain("IWM", D3).is_empty())
+
+    def test_minute_chain(self):
+        c = frames().minute_chain("IWM", D2, time(13, 30))
+        self.assertEqual(sorted(c["strike"].to_list()), [196.0, 200.0])
+        self.assertIsNone(frames().minute_chain("IWM", D1, time(13, 30)))     # 那天没有分钟数据
+
+    def test_quotes_for_legs(self):
+        m = frames()
+        s, l = OptionContract("IWM", E, 200.0, "P"), OptionContract("IWM", E, 196.0, "P")
+        bid, ask = m.quotes([s, l], D2, time(15, 50))
+        self.assertEqual(list(bid), [1.3, 0.35])
+        bid, ask = m.quotes([s, l], D1, None)                                # None = EOD
+        self.assertEqual(list(ask), [1.6, 0.45])
+        bid, ask = m.quotes([s, l], D2, None)                                # 196P 当天 EOD 缺 → NaN
+        self.assertTrue(bid[1] != bid[1])
+
+    def test_minute_path(self):
+        s = OptionContract("IWM", E, 200.0, "P")
+        times, bid, ask = frames().minute_path([s], D2, time(13, 31), time(16, 0))
+        self.assertEqual(times, [datetime(2026, 10, 13, 13, 31), datetime(2026, 10, 13, 15, 50)])
+        self.assertEqual(bid.shape, (1, 2))
+
+
+class View(unittest.TestCase):
+    def test_blocks_future_minutes_and_eod(self):
+        v = MarketView(frames(), datetime(2026, 10, 13, 13, 30))
+        v.minute_chain("IWM", time(13, 30))
+        with self.assertRaises(FutureDataError):
+            v.minute_chain("IWM", time(15, 50))
+        with self.assertRaises(FutureDataError):
+            v.eod_chain("IWM")                                               # 当天 EOD 要收盘后才可见
+        self.assertEqual(v.eod_chain("IWM", D1).height, 2)                  # 前一天的可见
+
+    def test_daily_close_visibility(self):
+        v = MarketView(frames(), datetime(2026, 10, 13, 13, 30))
+        self.assertEqual(v.close("IWM", D1), 200.0)
+        with self.assertRaises(FutureDataError):
+            v.close("IWM", D2)
+        v2 = MarketView(frames(), datetime.combine(D2, spec.MARKET_CLOSE))
+        self.assertEqual(v2.close("IWM", D2), 201.0)
+        self.assertEqual(v2.history("IWM").height, 2)                       # 只到今天
+
+    def test_today(self):
+        v = MarketView(frames(), datetime(2026, 10, 13, 13, 30))
+        self.assertEqual((v.today, v.now.time()), (D2, time(13, 30)))
+
+
+class Asof(unittest.TestCase):
+    def test_last_valid_quote_at_or_before_minute(self):
+        raw = pl.DataFrame({"date": [D2] * 4, "minute": [time(13, 28), time(13, 29), time(13, 30), time(13, 31)],
+                            "expiration": [E] * 4, "strike": [200.0] * 4, "right": ["P"] * 4,
+                            "bid": [1.40, 1.45, 0.0, 1.60], "ask": [1.50, 1.55, 0.0, 1.70]})   # 13:30 那一笔无效（0 / 0）
+        snap = asof_snapshot(raw.lazy(), (time(13, 30), time(13, 31))).sort("minute")
+        self.assertEqual(snap["minute"].to_list(), [time(13, 30), time(13, 31)])
+        self.assertEqual(snap["bid"].to_list(), [1.45, 1.60])                # 13:30 取 13:29 的有效报价
+
+    def test_bid_zero_is_valid_ask_zero_is_not(self):
+        raw = pl.DataFrame({"date": [D2] * 2, "minute": [time(13, 29), time(13, 30)], "expiration": [E] * 2,
+                            "strike": [150.0] * 2, "right": ["P"] * 2, "bid": [0.0, 0.0], "ask": [0.05, 0.0]})
+        snap = asof_snapshot(raw.lazy(), (time(13, 30),))
+        self.assertEqual((snap["bid"][0], snap["ask"][0]), (0.0, 0.05))
+
+
+IB2 = Path(__file__).resolve().parents[2]
+
+
+@unittest.skipUnless((IB2 / "data" / "yf" / "IWM.parquet").exists(), "no local data")
+class RealSmoke(unittest.TestCase):
+    def test_loads_real_slice(self):
+        m = Market.load({"IWM": dict(eod_max_dte=14, minutes=(time(13, 30),))}, start=date(2025, 3, 3), end=date(2025, 3, 7))
+        self.assertEqual(len(m.days()), 5)
+        c = m.minute_chain("IWM", date(2025, 3, 3), time(13, 30))
+        self.assertGreater(c.height, 50)
+        self.assertGreater(m.eod_chain("IWM", date(2025, 3, 3)).height, 50)
+        self.assertGreater(m.close("IWM", date(2025, 3, 3)), 100)
+
+
+if __name__ == "__main__":
+    unittest.main()
