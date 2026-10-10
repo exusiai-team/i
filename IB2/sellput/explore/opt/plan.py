@@ -18,6 +18,7 @@
 实盘：把券商实时盘口整理成 {sym: DataFrame(expiration, right[C/P], strike, bid, ask)} 传给 plan()，
       连同当时的 VIX 与 VIX3M、前一交易日收盘的 VIX 与 VIX3M（门槛要用）。多天流另查 strategy.fomc_days()（持有期内有 FOMC 决议日不开）。
       持仓要带 "opened"（开仓日），收盘停损只在开仓日之后才查。
+单测：python -m unittest -v test_plan.py（opt 目录，离线，手搭小链核对按档出场、VIX 停损、改价底线）。
 """
 from __future__ import annotations
 
