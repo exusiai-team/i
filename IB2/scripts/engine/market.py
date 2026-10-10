@@ -40,6 +40,12 @@ class FutureDataError(LookupError):
 class Need:
     eod_max_dte: int = 14
     minutes: tuple[time, ...] = ()
+    raw_dte: int = 50                     # 读哪组原始 option-eod 文件（文件名里的 dte；文件覆盖 ≥ 这个 dte 的也算）
+    extra: tuple[str, ...] = ()           # EOD 链另要的原始列（如 "volume"），跟在标准列后面
+
+
+# 标的拆股：(生效日, 比例)。yfinance 日线的收盘已按拆股调整，生效日以前 × 比例还原成当时的真实成交价（与期权行权价一致）。
+SPLITS = {"SOXL": ((date(2021, 3, 2), 15),)}
 
 
 def _month_end(a: date) -> date:
@@ -53,7 +59,8 @@ class _Chains:
     每条链内部的行序与 partition_by(maintain_order=True) 相同。"""
 
     def __init__(self, df: pl.DataFrame, keys: list[str]):
-        df = df.select(*keys, *_CHAIN_COLS)
+        cols = _CHAIN_COLS + [c for c in df.columns if c not in keys and c not in _CHAIN_COLS]     # 标准列 + Need.extra
+        df = df.select(*keys, *cols)
         runs = self._runs(df, keys)
         if runs["value"].is_duplicated().any():                  # 同一键分成了几段：按键稳定排序
             df = df.sort(keys, maintain_order=True)
@@ -62,7 +69,7 @@ class _Chains:
         ks = v[keys[0]].to_list() if len(keys) == 1 else list(zip(*(v[k].to_list() for k in keys)))
         n = runs["len"]
         self.at = dict(zip(ks, zip((n.cum_sum() - n).to_list(), n.to_list())))
-        self.df = df.select(_CHAIN_COLS)
+        self.df = df.select(cols)
 
     @staticmethod
     def _runs(df: pl.DataFrame, keys: list[str]) -> pl.DataFrame:
@@ -98,13 +105,13 @@ class Market:
         import thetadl
         needs = {s: n if isinstance(n, Need) else Need(**n) for s, n in needs.items()}
         names = {CAL_TICKER, *tickers, *(cls.settle_ticker(s) for s in needs)}
-        daily = {t: _read_yf(t) for t in names}
+        daily = {t: _read_daily(t) for t in names}
         eod = {}
         for s, n in needs.items():
-            q = (thetadl.load_cached("option-eod", s, {"max_dte": 50}, start, end, lazy=True)
+            q = (thetadl.load_cached("option-eod", s, {"max_dte": n.raw_dte}, start, end, lazy=True)
                  .filter((pl.col("date") >= start) & (pl.col("date") <= end)
                          & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= n.eod_max_dte))
-                 .select("date", *_CHAIN_COLS))
+                 .select("date", *_CHAIN_COLS, *n.extra))
             eod[s] = q.collect()
         snap = {s: _minute_snapshots(s, n.minutes, start, end) for s, n in needs.items() if n.minutes}
         m = cls(daily, eod, snap, minute_raw=_raw_minutes)
@@ -257,9 +264,17 @@ class MarketView:
 
 
 # ---- 真实数据读取 ----
-def _read_yf(ticker: str) -> pl.DataFrame:
-    p = YF / f"{ticker.replace('^', '_')}.parquet"
-    return pl.read_parquet(p).select("date", "open", "high", "low", "close")
+def _read_daily(ticker: str, yf: Path = YF, splits: dict = SPLITS) -> pl.DataFrame:
+    """yfinance 日线（download/yfdata.py 的 yf_daily）；没有时读不复权日线 raw_<T>（yfraw，没有 high 列），
+    拆股生效日以前的价格 × 比例。SOXL 2023-06 起与 ThetaData 股票 EOD 逐日一致（ThetaData 更早的股票历史要 STANDARD 订阅）。"""
+    p = yf / f"{ticker.replace('^', '_')}.parquet"
+    if p.exists():
+        return pl.read_parquet(p).select("date", "open", "high", "low", "close")
+    df = pl.read_parquet(yf / f"raw_{ticker}.parquet").with_columns(pl.lit(None, pl.Float64).alias("high"))
+    k = pl.lit(1.0)
+    for d, r in splits.get(ticker, ()):
+        k = pl.when(pl.col("date") < d).then(k * r).otherwise(k)
+    return df.select("date", *(pl.col(c) * k for c in ("open", "high", "low", "close")))
 
 
 def _quote_params(sym: str, minutes) -> dict:

@@ -1,5 +1,6 @@
 """数据层：交易日、日线、EOD 链、分钟链与路径；MarketView 不许看未来。用手写小表喂 Market.from_frames 检验规则；
 真实数据只做冒烟（缺数据就跳过）。"""
+import tempfile
 import unittest
 from datetime import date, datetime, time
 from pathlib import Path
@@ -8,7 +9,7 @@ import polars as pl
 
 from scripts import spec
 from scripts.engine.contract import OptionContract
-from scripts.engine.market import FutureDataError, Market, MarketView, asof_snapshot
+from scripts.engine.market import FutureDataError, Market, MarketView, Need, _read_daily, asof_snapshot
 
 D1, D2, D3 = date(2026, 10, 12), date(2026, 10, 13), date(2026, 10, 14)
 E = date(2026, 10, 16)
@@ -41,6 +42,16 @@ class Daily(unittest.TestCase):
         self.assertEqual(m.close("IWM", D2), 201.0)
         self.assertIsNone(m.close("IWM", date(2026, 10, 15)))
 
+    def test_raw_daily_undoes_splits(self):
+        # 没有 yf_daily 文件时读 yfraw（收盘已按拆股调整），拆股日以前乘回比例 = 当时真实成交价，与期权行权价一致
+        with tempfile.TemporaryDirectory() as d:
+            pl.DataFrame({"date": [date(2021, 3, 1), date(2021, 3, 2)], "close": [42.0, 38.5], "adj": [41.0, 37.4],
+                          "low": [40.0, 38.0], "open": [41.0, 43.0]}).write_parquet(Path(d) / "raw_SOXL.parquet")
+            df = _read_daily("SOXL", Path(d), {"SOXL": ((date(2021, 3, 2), 15),)})
+        self.assertEqual(df.columns, ["date", "open", "high", "low", "close"])
+        self.assertEqual(df["close"].to_list(), [630.0, 38.5])
+        self.assertEqual(df["open"].to_list(), [615.0, 43.0])
+
     def test_settle_ticker_mapping(self):
         self.assertEqual(Market.settle_ticker("RUTW"), "^RUT")
         self.assertEqual(Market.settle_ticker("SPXW"), "^GSPC")
@@ -53,6 +64,16 @@ class Chains(unittest.TestCase):
         self.assertEqual(c.height, 2)
         self.assertEqual(set(c.columns) >= {"expiration", "strike", "right", "bid", "ask"}, True)
         self.assertTrue(frames().eod_chain("IWM", D3).is_empty())
+
+    def test_extra_columns_kept(self):
+        # Need(extra=("volume",)) 的列跟在链的标准列后面，切片照样带上
+        m = frames()
+        eod = {"IWM": pl.DataFrame({"date": [D1, D1], "expiration": [E] * 2, "strike": [200.0, 196.0], "right": ["P"] * 2,
+                                    "bid": [1.5, 0.4], "ask": [1.6, 0.45], "volume": [300, 20]})}
+        m = Market.from_frames({k: m._daily[k] for k in m._daily}, eod, {})
+        c = m.eod_chain("IWM", D1)
+        self.assertEqual(c.columns, ["expiration", "strike", "right", "bid", "ask", "volume"])
+        self.assertEqual(c["volume"].to_list(), [300, 20])
 
     def test_minute_chain(self):
         c = frames().minute_chain("IWM", D2, time(13, 30))
