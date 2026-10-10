@@ -85,6 +85,13 @@ def apply(tier: str | None):
         m._union.cache_clear()
 
 
+def original(LS):
+    """没挂 hook 的 cur_spec（旧出场对照用：先 apply(None) 再调它）。s15_lbasis 导入时已经挂过 hook，
+    所以 e1_account.LS["cur_spec"] 本身可能已是包装后的版本，不能直接当原版用。"""
+    f = LS["cur_spec"]
+    return getattr(f, "_orig", f)
+
+
 def hook(LS):
     """包住 LS["cur_spec"] 与 u_long_select 模块全局里的 cur_spec，之后 cur_spec(tier) 会先 apply(tier)。可重复调用。"""
     f = LS["cur_spec"]
@@ -97,6 +104,7 @@ def hook(LS):
         apply(tier if isinstance(tier, str) else None)
         return f(tier, *a, **k)
     cur_spec._exits_hooked = True
+    cur_spec._orig = f
     LS["cur_spec"] = cur_spec
     # runpy.run_path 返回的是模块全局的副本：eval_job / tail_job 查的是它们自己的 __globals__，那里也要换
     for g in {id(v.__globals__): v.__globals__ for k in ("eval_job", "tail_job") if callable(v := LS.get(k))}.values():
