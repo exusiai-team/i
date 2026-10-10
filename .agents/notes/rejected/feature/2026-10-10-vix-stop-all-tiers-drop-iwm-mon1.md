@@ -1,13 +1,13 @@
 # Agent Note: VIX 灾难停损推到 7 个现行档，VS 系去掉 iwm_mon1
 
-Status: implemented
+Status: rejected — 修正 iq 分钟缓存的数据缺口后，VIX 停损在 $1M 下 7 档 Calmar 都更低、去掉 iwm_mon1 让 VS1 两种本金都变差，两项都撤回，见 [数据缺口](../../implemented/bug-fix/2026-10-10-intraday-cache-deep-itm-put-band.md)
 
 ## Problem
 
 [VS15 的 VIX 灾难停损](2026-10-10-vs15-vix-disaster-stop.md)起初只改了默认档，其余档要等 FWD 验证。去掉 iwm_mon1_d25_w8 也留给 FWD 判（issue #41 记录 21）。
-用户在 2026-10-10 说明："不补 FWD 数据，策略考量与 FWD 无关"。等 FWD 这条路因此关闭，两件事都要用已有的 IS / OOS 证据和经济理由当场定下来（[不等 FWD 做决定](../process/2026-10-10-strategy-decisions-without-fwd.md)）。
+用户在 2026-10-10 说明："不补 FWD 数据，策略考量与 FWD 无关"。等 FWD 这条路因此关闭，两件事都要用已有的 IS / OOS 证据和经济理由当场定下来（[不等 FWD 做决定](../../implemented/process/2026-10-10-strategy-decisions-without-fwd.md)）。
 
-## Decision
+## Proposal
 
 - **VIX 停损推到 L1 / L2 / V1 / V15 / V2 / VS1**，与 VS15 相同：除 spy_fri2 外的多天流去掉收盘 2 倍停损，开仓日之后、到期前某天 15:50–15:55 VIX > 30 就整组平。
   - 实现：`strategy.VIX_STOP_TIERS` 列出这 7 档，`STOP_BY_TIER` 由它生成。
