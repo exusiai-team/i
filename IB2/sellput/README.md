@@ -62,8 +62,8 @@
 | ≤50% | VSC15（二.5，观察） | 55.0% / −13.1% | 1.10 | 127.5% / −13.2% | +1.0% | 65.5% / −13.4% | 4.87 | 68.4% / −18.6%（3.68） | 62.6% | −31% / −50% |
 | ≤65% | VC2（二.5，观察） | 69.0% / −19.4% | 1.06 | 224.5% / −18.9% | +2.4% | 87.7% / −19.4% | 4.53 | 92.7% / −24.1%（3.84） | 83.6% | −49% / −65% |
 
-VS1 / L1 / V1 / VS15 / V15 / L2 / V2 七行（2026-10-10 改出场与 VS 系去 iwm_mon1 之后）来自云端重建数据上的重跑 `out/e19_s26_spec.csv`，$1M 列来自 `out/e19_decide_1m.csv`（[#41](https://github.com/silverwolfxai/i/issues/41) 记录 24）；其余行仍是 IWM / SPY 组合的数字来自 `explore/intraday/out/s26_spec.csv`（`THETADATA_TIER=value python -B intraday/s26_spec.py`，先跑 `U_EXEC=L intraday/s15_lbasis.py`），同带两两的配对检验在 `out/s26_pairs.csv`。
-$1M 一列来自 `out/e6_cap1m.csv`，是在云端从 HF bucket 与 release `data.zip` 重建的数据上跑的：该次重建的 $25k 数字与本表 OOS / FWD 逐位一致，IS 与全段有小幅偏离（VS15 / VSC15 一致到 4 位小数，偏离最大的 L2 全段 Calmar 3.90 → 3.54，见 `out/e0_repro.csv`），所以 $1M 列的个别档在本机重跑时可能小幅移动。
+本表（2026-10-10 修正分钟缓存的数据缺口之后，[#41](https://github.com/silverwolfxai/i/issues/41) 记录 29）全部来自 `explore/intraday/out/s26_spec.csv`（`THETADATA_TIER=value python -B intraday/s26_spec.py`，先跑 `U_EXEC=L intraday/s15_lbasis.py`）；$1M 列：VS1 / L1 / V1 / VS15 / V15 / L2 / V2 来自 `out/e19_decide_1m.csv`（VS 系取 `old_exit_with_mon1` 行，其余取 `old_exit` 行），VSC15 / VC2 / C80G 用 `e1_account.run` 在同一份数据上算；同带两两的配对检验在 `out/s26_pairs.csv`。
+其余档的 $1M 一列来自 `out/e6_cap1m.csv`，是在云端从 HF bucket 与 release `data.zip` 重建的数据上跑的：该次重建的 $25k 数字与本表 OOS / FWD 逐位一致，IS 与全段有小幅偏离（VS15 / VSC15 一致到 4 位小数，偏离最大的 L2 全段 Calmar 3.90 → 3.54，见 `out/e0_repro.csv`），所以 $1M 列的个别档在本机重跑时可能小幅移动。
 首次重排（2026-10-09）不做配对检验：现有各档是同一批设计。配对结果供参考：VSC15 对 VS15 不打折 98.7%、打折后 0.35；按 464 个变体打折后，同带没有一对 ≥ 95%。
 2026-10-09 起同一天按实盘开仓时点抢额度（#41）：此前回测按档位列出的顺序，周五 SPY 流排在 IWM 前，是实盘做不到的顺序；改后带内名次与状态都不变（之后用户把 VSC15 / VC2 退回观察，见观察表），
 但周五 SPY、IWM 同日开仓的档全段 Calmar 多数降 0.3–0.7（VSC15 6.02 → 5.30、VS15 5.78 → 5.25、V1 4.47 → 4.14，L / V 的 × 1.5 / × 2 持平或略升），OOS 回撤最多深 5.5pp（VC2 −13.4% → −18.9%、VSC15 −9.7% → −13.2%）；R 系周五只有 IWM，不变。各档的比例仍是旧顺序下选的，没有重选。
