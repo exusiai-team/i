@@ -30,7 +30,8 @@ IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──�
 | `plugin/base.py` | 策略插件协议 |
 | `plugin/registry.py` | 按名字取策略：自动发现 `IB2/strategy/*.py`，不用登记 |
 | `plugin/greeks.py` | Black-76、IV、Δ、平价远期、在链上算远期（策略共用的工具） |
-| `../strategy/<名字>.py` | 策略本身，一个策略一个文件（如 `vs15.py` = VS15 / VS1） |
+| `plugin/weekday.py` | 按星期几的 put 价差（IWM / SPY 周度期权）的机制：流的目录、`Tier`（比例、尾部上限、波动定仓、门槛）、`WeekdaySpreads` 插件 |
+| `../strategy/<名字>.py` | 策略本身，一个策略一个文件。按星期几价差各系只给 `Tier` 参数：`vs15.py`（VS15 / VS1）、`vsc15.py`、`vc2.py`、`v.py`（V15 / V1 / V2）、`l.py`、`i.py`、`r.py`、`e1.py`、旧档 `c80g.py`、`b4g.py`（B4G / B4XG）、`planc.py`；另有 `soxl.py`（SOXLF / SOXLCW1，SOXL 21 天价差 + 周五快轮） |
 | `evaluate/` | `metrics`（标准约定）、`stress`（同跌情景）、`robust`（去最好一笔 / 一周、逐年、集中度、向前滚动）、`stats`（配对抽样、DSR）、`gate`（硬规矩 + 亮点）、`trials`、`report` |
 | `pipeline.py` | 通用步骤执行器（过期才重建） |
 | `live.py` | `plan(strategy, market, day, equity, positions)`：按历史数据演练某天会下的单 |
@@ -52,8 +53,8 @@ class MyStrategy(Strategy):
         self.name = variant
         self.reset()
 
-    def needs(self):                          # 要的数据：EOD 链最长到期天数、要预先缓存的分钟时刻
-        return {"SPY": Need(eod_max_dte=14, minutes=(time(15, 50),))}
+    def needs(self):                          # 要的数据：EOD 链最长到期天数、要预先缓存的分钟时刻；
+        return {"SPY": Need(eod_max_dte=14, minutes=(time(15, 50),))}   # 另可给 raw_dte（原始文件的 dte）、extra=("volume",)
 
     def tickers(self):                        # 另要的日线
         return ("^VIX",)
@@ -69,6 +70,7 @@ class MyStrategy(Strategy):
 
 到期一律按标的到期日收盘价的内在价值现金交割；到期前要不要平、平哪条腿是策略的事（`bt.close(pid, legs=...)` 可只平部分腿）。
 存成 `IB2/strategy/my.py`，文件末尾写 `STRATEGY = MyStrategy` 与 `VARIANTS = {"MY1": ..., "MY2": ...}`（同一策略的不同档，构造参数是变体名，第一个是默认），
-框架自动发现，就能用 `python -m scripts run MY1`（或 `my`、`my:MY2`）、`evaluate MY1 --vs VS15`。完整的例子见 `strategy/vs15.py`。
+框架自动发现，就能用 `python -m scripts run MY1`（或 `my`、`my:MY2`）、`evaluate MY1 --vs VS15`。完整的例子见 `strategy/soxl.py`；
+按星期几价差再加一档只要写参数（`VARIANTS = {"X1": Tier(...)}`、继承 `WeekdaySpreads`），见 `strategy/vs15.py`。
 
 策略代码怎么写才快（回调里不要在小表上反复 filter、当天不变的量 memo 等）见 [IB2/PERFORMANCE.md](../PERFORMANCE.md) 二。

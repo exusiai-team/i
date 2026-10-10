@@ -146,7 +146,7 @@ IB2/
   PERFORMANCE.md       高负载代码规范（剖析、惰性读、memo、策略插件怎么写才快）
   trials.csv           试验登记表（DSR 打折用的变体数）
   scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）
-  strategy/            策略，一个策略一个 py 文件（vs15.py = VS15 / VS1），框架自动发现
+  strategy/            策略，一个策略一个 py 文件（vs15.py = VS15 / VS1；按星期几价差各系共用 scripts/plugin/weekday.py），框架自动发现
   download/            全部下载代码（脚本可直接运行，也被研究库导入）
     paths.py           数据根：IB2、DATA、THETA、THETA_EXTRA、THETA_LEGACY、IB_DATA、YF、ENV（唯一定义处）
     thetadl.py         ThetaData 原始下载；研究代码用 load_range()/load_cached() 内存投影 → data/theta/raw/
