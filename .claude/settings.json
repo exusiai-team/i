@@ -5,5 +5,9 @@
       "Bash(uvx hf buckets list:*)",
       "Bash(python3 -B sellput/explore/theta_value/run.py:*)"
     ]
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
   }
 }
