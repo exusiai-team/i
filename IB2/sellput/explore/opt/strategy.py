@@ -248,8 +248,10 @@ for _t, _r in (("V1", "L1"), ("V15", "L15"), ("V2", "L2")):
 #   × 2 的 L Calmar 4.56 低于 V2 4.90，不收。额度顺序 = 下面列出的顺序（spy_fri2 排最后，同选档）。
 #   注意：spy_fri2 在 L 全段只开 55 笔，40 笔在 2023（IWM 周二到期挂牌前）；2024 起尾部预算多半先被 iwm_fri2 用完，每年只开 2–5 笔。
 #   相对 V 系的领先主要是 2023 年和 iwm_mon2 比例 0.50 → 0.13；VS15 保留段回撤比 V15 深 3.7pp。
-_VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.22, "iwm_mon2_d10_w8": 0.13, "spy_thu6_d40_w16": 0.21, "iwm_fri2_d25_w2": 0.26,
-       "spy_fri2_d15_w2": 0.19}
+# 2026-10-10 去掉 iwm_mon1_d25_w8（原比例 0.22；#41 记录 24，intraday/e19_decide.py）：开平都按买卖价成交时它每 1 美元风险只剩 0.17%
+# （e18_slip.py，收支平衡滑点约 1.5 个半价差），去掉后其余比例不变，VS15 $25k 全段 Calmar 5.63 → 5.95、$1M 5.19 → 5.35，
+# VS1 4.74 → 5.12 / 4.96 → 5.09；IS、全段都升，回撤不更深，同跌 12% 不变。VSC15 跟着 VS15。
+_VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon2_d10_w8": 0.13, "spy_thu6_d40_w16": 0.21, "iwm_fri2_d25_w2": 0.26, "spy_fri2_d15_w2": 0.19}
 TIERS["VS1"] = dict(_VS1)
 TIERS["VS15"] = {n: round(min(1.0, rf * 1.5), 4) for n, rf in _VS1.items()}
 for _t in ("VS1", "VS15"):
@@ -279,8 +281,12 @@ DEFAULT_TIER = "VS15"
 #   $1M 全段 Calmar 4.09 → 5.19、IS 63.9% / −17.6% → 65.1% / −14.4%、OOS 118.4% → 131.2%、同跌 3% −25.4%（不变）、同跌 12% −50%（不变）；
 #   $25k 全段 Calmar 5.25 → 5.63、IS 60.0% / −12.5% → 60.6% / −12.6%、OOS 113.8% → 127.0%、同跌 3% −25.5% → −29.1%。
 #   样本内 VIX 停损只在 2024-08-05 触发过一次（误报）；2020-02-21 开仓的 spy_fri5 不停损满亏、VIX 停损 −18%（同现行停损）。trials.csv T048。
-STOP_BY_TIER = {"VS15": {n: dict(stop=None, vix_stop=30.0) for n in TIERS["VS15"]
-                         if STREAMS[n].h >= 2 and n != "spy_fri2_d15_w2"}}   # 持有 1 天的流（iwm_mon1）本来就不触发停损，不改
+# 2026-10-10 推到 L1 / L2 / V1 / V15 / V2 / VS1（#41 记录 24，用户："策略考量与 FWD 无关"，不再等 FWD）：
+#   e9_acct_1m_vx.csv 的 abs_vx_30 在 7 档上 IS 年化都升、IS 回撤都浅（−2.2 到 −10.3pp）、OOS 都升，$1M 全段 Calmar +1.1 到 +2.6；
+#   代价是 VS1 的同跌 3% −17.8% → −20.6%（其余档不变）。intraday/e19_decide.py 核对经 hook 的结果与 abs_vx_30 逐位相同。
+VIX_STOP_TIERS = ("L1", "L2", "V1", "V15", "V2", "VS1", "VS15")
+STOP_BY_TIER = {t: {n: dict(stop=None, vix_stop=30.0) for n in TIERS[t] if STREAMS[n].h >= 2 and n != "spy_fri2_d15_w2"}
+                for t in VIX_STOP_TIERS}   # 持有 1 天的流（iwm_mon1）本来就不触发停损，不改
 
 
 def stream_of(tier: str, name: str) -> Stream:

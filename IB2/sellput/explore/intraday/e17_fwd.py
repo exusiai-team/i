@@ -1,6 +1,6 @@
 """E17：FWD 并排周报——现行档与登记的候选在 FWD 段同一条起跑线上逐周对比（issue #41 记录 20–21 第九轮，只报不判）。
 
-FWD（windows.FWD_START 起）是 OOS 之后唯一干净的检验段：每次补数据（windows.DATA_END 往后延）重跑本脚本，整表重写。
+FWD（windows.FWD_START 起）是 OOS 之后唯一干净的段，停在当前 windows.DATA_END。
 并排的变体（L 口径、slip 0.5、FWD_START 从本金起步）：
   VS15            现行默认档（exits.hook：多天流 VIX > 30 停损，spy_fri2 收盘 2 倍停损）
   VS15_old        同档、旧出场（全部多天流收盘 2 倍停损）——检验 2026-10-10 的出场改动
@@ -10,15 +10,9 @@ FWD（windows.FWD_START 起）是 OOS 之后唯一干净的检验段：每次补
 输出 out/e17_fwd_week[_1m].csv（每周五收盘权益、周收益、累计、回撤）、out/e17_fwd_trades[_1m].csv（FWD 每笔：流、开仓、到期 / 平仓、
 张数、盈亏、出场方式）、out/e17_fwd_sum[_1m].csv（每个变体：周数、累计、年化、回撤、与 VS15 的逐周差均值与 t 值）。
 
-事先登记的判定（2026-10-10 写下，FWD 结果出来之前；README 同步）：
-  1. 不到 26 周（或 iwm_fri2 不到 20 笔）不下任何结论，只报。
-  2. VS15 对 VS15_old：两者只在开仓日之后 VIX 收盘 > 30 时不同。FWD 里没有这样的日子，就不判、维持 VS15；
-     有的话，看那几笔的盈亏差，VIX 停损那几笔合计不劣于收盘停损，才把同一改动推到其它档。
-  3. 去一条流（T054）：26 周时逐周差（变体 − VS15）均值 > 0 且 t > 2，同时 FWD 回撤不深于 VS15，才进 s26 准入；否则维持 VS15。
-  4. monitor（opt/monitor.py）的提醒只并列显示，不参与判定（记录 19：样本内提醒之后反而更好）。
+2026-10-10 一度在这里事先登记"满 26 周才判"的规则，当天撤回：策略决定不等 FWD（.agents/notes/implemented/process/
+  2026-10-10-strategy-decisions-without-fwd.md），FWD 不再补数据，本表只报。
 用法（intraday 目录）：THETADATA_TIER=value [E17_CAP=1000000] python -B e17_fwd.py
-补数据（每月一次，手动）：按 .agents/notes/implemented/process/2026-10-09-evaluation-spec-is-oos-fwd.md 的顺序下 IWM / SPY 期权 EOD 与
-  1 分钟报价、重建缓存，改 windows.DATA_END / LAST_OPEN，再重跑本脚本（$25k 与 $1M 各一次）与 opt/monitor.py。
 """
 import os
 
@@ -65,7 +59,7 @@ def weekly(eq, var):
 
 
 def main():
-    orig = LS["cur_spec"]
+    orig = exits.original(LS)
     exits.hook(LS)
     hooked = LS["cur_spec"]
     weeks, trades, sums = [], [], []
