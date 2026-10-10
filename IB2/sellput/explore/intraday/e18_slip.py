@@ -2,7 +2,7 @@
 
 L 口径的成交表（s12_resel IWM 13:30、l_spy1550 SPY 15:50，VS15 的 VIX 停损版经 exits 重建）对 slip 0.5 / 1.0 各建了一份；
 成交价 = mid ∓ slip × 半价差，佣金每腿 $0.65（isim）。slip 0.5 是"挂中间价往不利方向让半个半价差"，实盘挂单拿不到时往 1.0 靠。
-  账户层  每档、每个 slip、IS / OOS / FWD / 全段，各段从本金起步；同跌 3% / 12%（IS）。
+  账户层  每档、每个 slip、IS / OOS / 全段，各段从本金起步；同跌 3% / 12%（IS）。
   逐笔    每条流每 1 美元风险的平均收益 rr（全段已平仓），两个 slip 线性外推到 rr = 0 的 slip（收支平衡滑点，越大越经得起成交变差）。
 输出 out/e18_slip[_1m].csv、out/e18_slip_streams[_1m].csv。
 用法（intraday 目录）：THETADATA_TIER=value [E18_CAP=1000000] python -B e18_slip.py
@@ -21,7 +21,7 @@ CAP = float(os.environ.get("E18_CAP", 25_000))
 A.CAP = CAP
 TIERS = ("VS15", "VS1")
 SLIPS = (0.5, 1.0)
-SEGS = (("IS", W.SEGMENTS["IS"]), ("OOS", W.SEGMENTS["OOS"]), ("FWD", W.SEGMENTS["FWD"]), ("FULL", (W.S0, W.DATA_END)))
+SEGS = (("IS", W.SEGMENTS["IS"]), ("OOS", W.SEGMENTS["OOS"]), ("FULL", (W.S0, W.DATA_END)))
 
 
 def run(tier, slip, win):

@@ -29,7 +29,7 @@ def main():
             if not T.gate_ok(key, t0, tr.legs[0].exp, "union"):
                 continue
             rows.append(dict(delta=d, width=w, t0=t0, half=f"{t0.year}H{1 if t0.month <= 6 else 2}",
-                             seg="IS" if t0 <= W.IS_END else "OOS+FWD", listed=t0 >= LIST,
+                             seg="IS" if t0 <= W.IS_END else "OOS", listed=t0 >= LIST,
                              rutw="rutw" in str(tr.info.get("stream", "")), rr=tr.total / tr.risk))
     df = pl.DataFrame(rows)
     agg = dict(n=pl.len(), rr=pl.col("rr").mean(), sr=pl.col("rr").mean() / pl.col("rr").std(), loss=(pl.col("rr") < 0).mean(),

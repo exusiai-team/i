@@ -5,7 +5,7 @@ E14：VS15 盈亏 75%–90% 来自 iwm_fri2_d25_w2；E15 / monitor：Δ0.10 宽 
   base     VS15 现行（exits.hook：多天流 VIX 停损，spy_fri2 收盘停损）
   ctl_old  同 base，但 iwm_fri2_d25_w2 恢复原表出场（收盘 2 倍停损）——换格变体用的是原表出场，对照要同口径
   b_k      iwm_fri2_d10_w4 替换，比例 = min(1, 0.39 × k)，k ∈ K；成交用 s12_resel 原表（13:30、收盘 2 倍停损，2 天流只在周一收盘查）
-各段从本金重新起步（同 s26 / e5）；同跌 3% / 12% 用 IS 内在场仓位（e1_account.tail_is）。OOS 已看过，结论以 FWD 为准。
+各段从本金重新起步（同 s26 / e5）；同跌 3% / 12% 用 IS 内在场仓位（e1_account.tail_is）。OOS 已看过。
 输出 out/e16_vs15b[_1m].csv。
 用法（intraday 目录）：THETADATA_TIER=value [E16_CAP=1000000] python -B e16_vs15b.py
 """
@@ -25,7 +25,7 @@ A.CAP = CAP
 TIER = "VS15"
 CUR, NEW = "iwm_fri2_d25_w2", "iwm_fri2_d10_w4"
 K = (1.0, 1.5, 2.0, 2.5, 3.0)
-SEGS = (("IS", W.SEGMENTS["IS"]), ("OOS", W.SEGMENTS["OOS"]), ("FWD", W.SEGMENTS["FWD"]), ("FULL", (W.S0, W.DATA_END)))
+SEGS = (("IS", W.SEGMENTS["IS"]), ("OOS", W.SEGMENTS["OOS"]), ("FULL", (W.S0, W.DATA_END)))
 
 
 def _streams():

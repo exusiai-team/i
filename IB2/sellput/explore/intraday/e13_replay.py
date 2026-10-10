@@ -1,4 +1,4 @@
-"""E13：实盘计划（opt/plan.py）与回测（L 口径）逐笔一致性——OOS + FWD 段的 VS15（issue #41 记录 16 第五轮）。
+"""E13：实盘计划（opt/plan.py）与回测（L 口径）逐笔一致性——OOS 段的 VS15（issue #41 记录 16 第五轮）。
 
 回测 L：IWM 流 13:30 分钟盘口成交、SPY 流 15:50 分钟盘口成交（门槛 union）；VS15 的出场经 exits.hook 换成 VIX 停损。
 plan.py 回放：同一天用 EOD 收盘链（data.load）、当天收盘 / 前一日收盘的 VIX 与 VIX3M、前一日为止的 rv20，
@@ -32,7 +32,7 @@ import strategy as S  # noqa: E402
 W, LS, U = I.C.W, A.LS, A.U
 CAP = 25_000.0
 TIER = os.environ.get("E13_TIER", "VS15")
-WIN = (W.OOS[0], W.DATA_END)
+WIN = W.OOS
 
 
 def backtest():

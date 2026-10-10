@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 同日后续：FWD 段整体删除、全段终点截到 OOS 终点，见 [删除 FWD 段](2026-10-10-drop-fwd-segment.md)。下面"FWD 停在 `DATA_END`、只报"的部分由那篇取代；"只用 IS / OOS 证据加经济理由当场决定"的底线不变。
+
 ## Problem
 
 [评估规范](2026-10-09-evaluation-spec-is-oos-fwd.md)规定 FWD 每月补数据、往后延长，只报不判。issue #41 第九轮又事先登记了一套"FWD 满 26 周才判"的规则，覆盖两个问题：VIX 停损是否推广到其它档，以及是否去掉 iwm_mon1 / spy_fri5。之后还设了每月补数据的例程。

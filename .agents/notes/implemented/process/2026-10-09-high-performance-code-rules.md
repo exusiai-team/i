@@ -14,7 +14,7 @@ Status: implemented
 
 ## Decision
 
-规则写在 `IB2/AGENTS.md` 的"高负载代码规范"一节（触发 → 必须 → 不要），这里只记来由和实测。要点：
+规则现写在 `IB2/PERFORMANCE.md`（2026-10-10 从 `IB2/AGENTS.md` 拆出；触发 → 必须 → 不要），这里只记来由和旧链上的实测；`IB2/scripts` 框架的两轮实测见 PERFORMANCE.md 三与[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。要点：
 
 - **先剖析**：统一用 pyinstrument（本机 5.1.3，已在 `requirements.txt`），按调用树里最大的几块下手，改完再剖一遍（用户 2026-10-09 指定）。
 - **先查文档**：写或改 polars 代码前，先确认当前版本（本机 1.44.2）、查 docs.pola.rs，优先用现成的惰性 / 流式接口，再用 `explain()` 确认过滤确实下推了。

@@ -63,6 +63,7 @@ SPY 周四 Δ0.40 宽 16% 的流 6 笔共亏 $3.4k，IWM 周一→周三 2022-09
 - 定仓对单笔比例小的流（SPY 周五→下周五 0.05）在 $25k 下多半仍开不出，V 系的笔数（465 / 582 / 626）与 L 系相近。
 - [VS 系](2026-10-09-vs-tiers-spy-fri-tue-slot.md)在选档里加 SPY 周五→周二开仓位后重选，沿用本篇的定仓（同 τ、同上限）。
 - `unified.run` 的 size 钩子从此不只给研究变体用，V 系的榜单数字依赖它；改 `R3.portfolio` 的定仓顺序时要同时看 V 系。
+- 2026-10-10 起 V 系在新框架下的实现是 `IB2/strategy/v.py`，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。
 
 ## Verification
 
