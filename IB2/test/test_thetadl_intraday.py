@@ -256,6 +256,18 @@ class IntradayTests(unittest.TestCase):
             peak = max(peak, active)
         self.assertEqual(peak, 2)
 
+    def test_single_month_days_fill_both_slots(self):
+        """批尾只剩一个月块时，它的日子也分给两个子进程，不空一个槽。"""
+        trace = self.root / 'trace.txt'
+        job = T.plan_series('option-quote', ['SPY'], date(2024, 1, 1), date(2024, 1, 5), 'month', QUOTE, self.root,
+                            date(2020, 1, 1))[0]
+        with patch.dict('os.environ', {'THETADL_TEST_TRACE': str(trace)}):
+            stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=slow_client).run([job])
+        self.assertEqual(stats['fail'], [])
+        self.assertEqual(len(list(self.root.glob('trace.txt.*'))), 2)              # 两个子进程都发过请求
+        self.assertEqual(pl.read_parquet(job.out)['timestamp'].dt.date().unique().sort().to_list(),
+                         [date(2024, 1, d) for d in range(1, 6)])
+
     def test_invalid_session_is_retried_then_stops_queue(self):
         client = Client()
         client.option_history_quote = lambda **_: (_ for _ in ()).throw(
