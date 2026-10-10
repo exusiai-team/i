@@ -12,7 +12,7 @@
 | 探索过程 | issue | 每轮的思考、反问、事先登记的判定规则、数字、试错、否决 | 定论的唯一出处（定论要进本文件或 RESULT.md） |
 | 单次改动 | PR + 阶段 commit | 改了什么、结果怎么变、怎么验证，链回 issue 记录编号 | 长篇推导 |
 | 归档 | `.agents/notes/` | issue 收尾时用 write-notes-like-deepseek 写的复盘：结论、被否方案、规则变化 | 进行中的探索 |
-| 代码用法 | 各目录 README（如 [sellput/README.md](sellput/README.md)） | 代码在哪、怎么跑、怎么复现榜单 | 结果数字 |
+| 代码用法 | 各目录 README（如 [scripts/README.md](scripts/README.md)、[sellput/README.md](sellput/README.md)） | 代码在哪、怎么跑、怎么复现榜单 | 结果数字 |
 
 Claude 本机 memory 只放个人偏好，不放项目规则；项目规则一律写在本文件。
 
@@ -54,7 +54,7 @@ Git 约定：
 | 项 | 规定 |
 |---|---|
 | 数据 | 只用真实报价：期权用 ThetaData 盘口，标的和指数用 IB、ThetaData、yfinance 的真实行情。数据覆盖会随下载增加，以 `data/` 里实际有的为准。一个策略要的数据在窗口起点还没有，就从有数据的那天起算，并在 RESULT.md 写明 |
-| 窗口 | 以 `sellput/explore/windows.py` 为唯一定义：IS 用来选参，OOS 是固定的样本外，全段 = IS 起点 → `DATA_END`。代码一律从它取，不手写日期。各段都从 $25k 重新起步 |
+| 窗口 | 以 `scripts/spec.py` 为唯一定义：IS 用来选参，OOS 是固定的样本外，全段 = IS 起点 → `DATA_END`。代码一律从它取，不手写日期。各段都从 $25k 重新起步 |
 | 可执行 | 只用决策时刻已经知道的信息 |
 | 成交 | 往实盘靠拢，由框架统一执行，策略只决定下什么单：市价单按下单时刻的真实报价对手价成交（卖按 bid、买按 ask）；限价单只有真实报价触及限价时才按限价成交，没触及就不成交。没有下单时刻的报价时，策略可以声明退回当天 EOD 盘口按同样规则成交，框架给这些成交打标记、在报告里列出占比；没声明就拒单 |
 | 费用与到期 | 佣金 $0.65/张/腿/次；到期结算按 IBKR 的实际规则，不能假设账户承接不了的行权会自动消失 |
@@ -79,7 +79,7 @@ Git 约定：
 - **年化更高，回撤不更深**；
 - **年化更高，回撤更深，但 Calmar 更高**。
 
-靠降低收益换来的 Calmar 提高不算进步。比较用全段 $25k 的年化、最大回撤、Calmar，数字由 `sellput/explore/intraday/s26_spec.py` 产出。
+靠降低收益换来的 Calmar 提高不算进步。比较用全段 $25k 的年化、最大回撤、Calmar，数字由 `python -m scripts evaluate` 产出（旧链的 `sellput/explore/intraday/s26_spec.py` 只作历史对照）。
 算进步的方案进榜，由用户决定要不要换默认档；不算进步的方案记在 issue 里，并在 RESULT.md 已否方向加一行。
 
 ### 2. 亮点：有就点名
@@ -90,7 +90,7 @@ Git 约定：
 - 同跌 12% / 同跌 3% 的在场亏损不更深；
 - 有与样本无关的理由（成本、尾部机制、执行可行性、税务等）；
 - 不靠单笔：去掉最好的一笔或最好的一周后仍然更好；
-- 向前滚动也成立：比例、参数如果是在数据上挑出来的，按向前滚动（只用过去的数据选、在下一段检验，如 `u_long_select.py` 的 F1 / F2 / F3）报的成绩也优于对照；
+- 向前滚动也成立：比例、参数如果是在数据上挑出来的，按向前滚动（只用过去的数据选、在下一段检验，折定义在 `scripts/spec.py` 的 `FOLDS`，策略实现 `select(train)` 后由评估自动跑）报的成绩也优于对照；
 - 统计上站得住：IS 逐周收益差的配对置信度高，按试验次数打折（DSR）后仍高；
 - 逐年稳定：多数年份不差于对照。
 
@@ -104,12 +104,20 @@ RESULT.md 的总览按全段 Calmar 排。评估方法与公式见[评估规范]
 ## 六、禁止事项
 
 - 用合成期权数据，跑长历史压力测试。
-- 用 `windows.py` 窗口以外的数据做评估。
+- 用 `scripts/spec.py` 窗口以外的数据做评估；在策略或评估代码里手写日期、费用等口径字面量。
+- 新策略、新评估绕开 `IB2/scripts` 框架另写回测引擎。
 - 在别的窗口、条件下报主结论，同时维护多个口径。
 - 把项目规则写进 Claude memory 或临时目录。
 - 产生 merge commit；未经用户确认就合进 `main`，或批量删除、移动 `data/`。
 
-## 七、高负载代码规范（降复杂度、控内存、提速度）
+## 七、代码规范
+
+### 1. 回测与评估一律走 `IB2/scripts`
+
+框架（`engine/`）只管日期、数据、成交、到期、账户和产出格式，策略是 `strategies/` 下的插件，评估流水线在 `evaluate/`；用法见 [scripts/README.md](scripts/README.md)。
+口径常量只从 `scripts/spec.py` 取。新代码按 TDD：先写测试、跑红，再写实现、跑绿，每层完成就 commit。`sellput/explore/` 是旧链，只读参考。
+
+### 2. 高负载代码（降复杂度、控内存、提速度）
 
 适用于 IB2 里所有读大数据、建缓存 / 面板、跑回测网格的代码，新写的和改动的都按这里做。
 理由与实测见[高负载代码规范笔记](../.agents/notes/implemented/process/2026-10-09-high-performance-code-rules.md)。
@@ -148,6 +156,8 @@ IB2/
   .env                 THETADATA_API_KEY 等（不入库）
   AGENTS.md CLAUDE.md  推进规范（本文件；CLAUDE.md 只引用它）
   RESULT.md            策略结果汇总
+  trials.csv           试验登记表（DSR 打折用的变体数）
+  scripts/             统一回测框架与评估流水线（engine/ strategies/ evaluate/ tests/，见 scripts/README.md）
   download/            全部下载代码（脚本可直接运行，也被研究库导入）
     paths.py           数据根：IB2、DATA、THETA、THETA_EXTRA、THETA_LEGACY、IB_DATA、YF、ENV（唯一定义处）
     thetadl.py         ThetaData 原始下载；研究代码用 load_range()/load_cached() 内存投影 → data/theta/raw/

@@ -37,6 +37,14 @@
 - **读榜要知道**：选法变体看过 OOS 那一年，已试 600 多个变体（[`trials.csv`](trials.csv)）；OOS 那一年是样本里偏好的年份；VS15 的收益约 3/4 来自 IWM 周五→周二一条流（[#58](https://github.com/silverwolfxai/i/issues/58)）。
 - 各档的流、比例、停损、尾部上限见 `sellput/explore/opt/strategy.py`；本文改版前的详细说明见 [2848d97 的 sellput/README.md](https://github.com/silverwolfxai/i/blob/2848d97/IB2/sellput/README.md)。
 
+## scripts 框架总览
+
+用 `IB2/scripts` 框架重跑的结果（真实报价成交、标准指标约定），由 `python -m scripts evaluate` 写入 `scripts/results.csv` 后生成；上面的总览是旧链（slip 0.5）的数字，迁移核对完成前两者并存。
+
+<!-- overview:start -->
+（尚未生成）
+<!-- overview:end -->
+
 ## 各档是什么
 
 | 档 | 是什么 | 笔记 |
