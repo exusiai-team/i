@@ -103,7 +103,7 @@ def hm(off, ix):
 
 
 def seg_of(t):
-    return "IS" if W.S0 <= t <= W.IS_END else "OOS" if W.OOS[0] <= t <= W.OOS[1] else "FWD" if W.FWD_START <= t <= W.LAST_OPEN else "PRE"
+    return "IS" if W.S0 <= t <= W.IS_END else "OOS" if W.OOS[0] <= t <= W.OOS[1] else "PRE" if t < W.S0 else "POST"
 
 
 def run():

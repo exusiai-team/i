@@ -31,8 +31,7 @@ def trades(tier=TIER, slip=0.5):
     rows = [dict(t0=x.t0, stream=x.info["stream"].replace("~rutw", ""), rutw="~rutw" in x.info["stream"], cr=-x.cost0 / x.risk,
                  rr=x.total / x.risk, rv=rv.get(x.t0), exit=x.exit) for x in tr if x.t0 <= W.LAST_OPEN]
     df = pl.DataFrame(rows).with_columns(
-        seg=pl.when(pl.col("t0") <= W.IS_END).then(pl.lit("IS")).when(pl.col("t0") <= W.SEGMENTS["OOS"][1]).then(pl.lit("OOS"))
-        .otherwise(pl.lit("FWD")))
+        seg=pl.when(pl.col("t0") <= W.IS_END).then(pl.lit("IS")).otherwise(pl.lit("OOS")))
     return df
 
 
@@ -41,7 +40,7 @@ def terciles(df):
     d = df.join(q, on="stream").with_columns(
         bin=pl.when(pl.col("cr") <= pl.col("q1")).then(pl.lit("1薄")).when(pl.col("cr") <= pl.col("q2")).then(pl.lit("2中"))
         .otherwise(pl.lit("3厚")))
-    return (d.filter(pl.col("seg") != "FWD").group_by("stream", "seg", "bin")
+    return (d.group_by("stream", "seg", "bin")
             .agg(n=pl.len(), cr=pl.col("cr").mean(), rr=pl.col("rr").mean(), se=pl.col("rr").std() / pl.len().sqrt(),
                  p05=pl.col("rr").quantile(0.05), win=(pl.col("rr") > 0).mean())
             .sort("stream", "seg", "bin"))
@@ -49,7 +48,7 @@ def terciles(df):
 
 def reg(df):
     out = []
-    for (s, seg), g in df.filter(pl.col("rv").is_not_null() & (pl.col("seg") != "FWD")).group_by("stream", "seg"):
+    for (s, seg), g in df.filter(pl.col("rv").is_not_null()).group_by("stream", "seg"):
         if g.height < 20:
             continue
         isg = df.filter((pl.col("stream") == s) & (pl.col("seg") == "IS") & pl.col("rv").is_not_null())

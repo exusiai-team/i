@@ -84,7 +84,7 @@ def cluster_t(g: pd.DataFrame, cols: list[str]) -> dict:
 
 def main():
     df = pd.read_csv(OUT / "e1_trades.csv", parse_dates=["t0"])
-    df = flags(df[df.seg != "FWD"].copy())
+    df = flags(df.copy())
     st = df[df.seg == "IS"].groupby("stream").rr.agg(["mean", "std"])
     df["rr_z"] = (df.rr - df.stream.map(st["mean"])) / df.stream.map(st["std"])
 
