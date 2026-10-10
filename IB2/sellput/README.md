@@ -12,7 +12,7 @@
 
 **排榜与准入**（[评估规范](../../.agents/notes/implemented/process/2026-10-09-evaluation-spec-is-oos-fwd.md)）：按同跌 12% 在场亏损分三条带（≤35% / ≤50% / ≤65%，超过 65% 只作历史对照），带内按**分数 = IS 年化 ÷ |同跌 12%|** 排，前两名是待选。默认档由用户在待选里指定，现为 **VS15**。
 新方案对同带第二名有三种结局：
-- **待选**：IS 逐周收益差按试验次数（`explore/trials.csv`，现 633 个变体；2026-10-10 补登 #41 第三轮 E4–E9 否掉的 102 个、第六轮 E14–E15 的 42 个、第八轮 E16 的 5 个、第十二轮 E19 的 1 个）打折后的配对置信度 ≥ 95%，OOS 年化不低、回撤不深，同跌 3% 不更深（Claude 只在同跌 12% 不更深、IS 回撤不更深、同跌 3% 加深的百分点 ≤ 年化增加的百分点时放宽）。
+- **待选**：IS 逐周收益差按试验次数（`explore/trials.csv`，现 634 个变体；2026-10-10 补登 #41 第三轮 E4–E9 否掉的 102 个、第六轮 E14–E15 的 42 个、第八轮 E16 的 5 个、第十二轮 E19 的 1 个）打折后的配对置信度 ≥ 95%，OOS 年化不低、回撤不深，同跌 3% 不更深（Claude 只在同跌 12% 不更深、IS 回撤不更深、同跌 3% 加深的百分点 ≤ 年化增加的百分点时放宽）。
 - **观察**：不打折的配对置信度 ≥ 90% 或 OOS 年化更高，且 OOS 年化 > 0；README 观察表留一行。
 - **否决**：其余；写 rejected 笔记。
 
@@ -246,6 +246,7 @@ VS1 = FINAL 稳健 spy_fri5_d20_w8 0.05、iwm_mon1_d25_w8 0.22、iwm_mon2_d10_w8
 - **VIX 灾难停损撤回、iwm_mon1 恢复（2026-10-10，[#41](https://github.com/silverwolfxai/i/issues/41) 记录 29）**：两项决定都是在有缺口的数据上做的。修正后按记录 28 的底线复查（`explore/intraday/e19_decide.py`）：
   VIX > 30 停损对收盘 2 倍停损，$1M 下 7 档全段 Calmar 都更低（VS15 3.49 → 2.67、L2 2.78 → 2.71、V1 3.05 → 2.48），$25k 下 VS15 4.78 → 3.40——原先看到的改善来自停损按陈旧报价没触发。7 档全部退回收盘 2 倍停损（[否决笔记](../../.agents/notes/rejected/feature/2026-10-10-vix-stop-all-tiers-drop-iwm-mon1.md)）。
   收盘停损下去掉 iwm_mon1：VS1 两种本金年化与 Calmar 都降（$25k 4.33 → 4.20），VS15 $1M 也降（3.51 → 3.49），不满足底线，恢复原比例。
+- **修正数据后原样重跑 VS 选档（2026-10-10，否决，[笔记](../../.agents/notes/rejected/feature/2026-10-10-reselect-vs-on-fixed-data.md)）**：同一选法选出 spy_thu6 Δ0.15、spy_fri5 0.48 等新比例；$1M 下全段 Calmar VS15 3.51 → 4.74，但 $25k 下全段回撤更深、Calmar 4.76 → 4.63，事先登记的底线没过，维持现行（`explore/intraday/e21_reselect.py`）。
 - **spy_fri2 在大账户改开 SPXW（2026-10-10，[笔记](../../.agents/notes/implemented/feature/2026-10-10-spxw-for-spy-fri2-section-1256.md)）**：SPX 指数期权按 Section 1256 计税（60% 长期 + 40% 短期，美国最高税档约 26.8% 对 37%），现金结算、到期不用买回短腿。
   `explore/intraday/e20_index.py` 在两边都有分钟报价的日子（SPXW 2023-01 起）15:50 同 Δ、同宽度比例配对开仓：spy_fri2 每笔 rr 比 SPXW / SPY 为 IS 1.02、OOS 1.05（去掉最好一笔 0.99 / 1.03），税前持平、税后约多 16%。
   一张 SPXW 名义约 SPY 的 10 倍，`plan.py` 在 SPXW 开得出 ≥ 10 张时才换，$25k 永远开 SPY；回测仍按 SPY。spy_fri5 税前 IS 比 0.94 / 0.89、RUTW 换 iwm_fri2 OOS 比 0.73、iwm_mon2 IS 比 0.64、spy_thu6 OOS 两边都亏，都不换。
