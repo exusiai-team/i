@@ -39,12 +39,15 @@ def build(weights: dict, slip: float, gates, fill: bool):
     return out, sym
 
 
-def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None, cap_scale=None, trade_scale=None):
+def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None, cap_scale=None, trade_scale=None,
+              priority=None):
     """GF.portfolio_tail，只把 RUTW 补位单的取整单位换成 lot[sym]（$25k 用 0.1 张 ≈ 1 张 IWM）。
     cash(t_prev, t, eq) → 美元：上一收盘到今天收盘之间的现金利息，记进今天的损益（缺省 None = U，不算利息）。
     size(t, eq, peak) → 当天新单的定仓倍数（peak = 到上一收盘为止的最高权益；缺省 None = 1）。
     cap_scale(t) → 与 scen 等长的倍数，当天的尾部上限逐情景乘上它（intraday/s25_capvol.py；缺省 None = 不变）。
-    trade_scale(tr) → 这一笔的定仓倍数，只用开仓时已知的量（intraday/e1_account.py；缺省 None = 不变）。"""
+    trade_scale(tr) → 这一笔的定仓倍数，只用开仓时已知的量（intraday/e1_account.py；缺省 None = 不变）。
+    priority(tr, pay, caps) → 当天有尾部上限时新单抢额度的优先级（大的先抢；pay = 每张在各情景下的到期盈亏，caps = 当天上限；
+                              intraday/e7_alloc.py；缺省 None = 按开仓时点 / 列出顺序）。"""
     import tail
     from common import W
     by_t0 = {}
@@ -78,6 +81,9 @@ def portfolio(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, s
                   for di, ds in scen]
             book = [sum(u * tail.unit_payoff([(l.strike, l.qty) for l in tr.legs], x[sym_of[tr.info["stream"]]])
                         for tr, u, _ in open_pos) for x in sh]
+        if priority is not None and sh is not None:
+            todays = sorted(todays, key=lambda x: -priority(
+                x, [tail.unit_payoff([(l.strike, l.qty) for l in x.legs], y[sym_of[x.info["stream"]]]) for y in sh], day_caps))
         for tr in todays:
             s = sym_of[tr.info["stream"]]
             q = lot.get(s, 1.0)

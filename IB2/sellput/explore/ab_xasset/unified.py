@@ -77,13 +77,14 @@ def cap_scale(tier: str):
 
 
 def run(weights: dict, scen, caps, slip=0.5, capital=25_000, trade_filter=None, expiry=True, gates: dict | None = None,
-        cal=None, cash=None, size=None, cap_scale=None, trade_scale=None):
+        cal=None, cash=None, size=None, cap_scale=None, trade_scale=None, priority=None):
     """U 口径的一条权益曲线。trade_filter(trade) → bool 可在定仓前剔除个别开仓（开仓门槛研究用）；
     gates 覆盖 r1_robust.lib.Gates 的字段（如 {"ts_max": None}）；cal 换起止日（默认 lib.CAL 全段）；
     cash(t_prev, t, eq) → 现金利息（美元，记进当日损益；u3_cash.py，缺省不算利息）；
     size(t, eq, peak) → 当天新单的定仓倍数（u_long_select 的 ddbrake / vix 变体，缺省 1）。
     cap_scale(t) → 当天尾部上限逐情景的倍数（R3.portfolio，缺省不变）。
     trade_scale(tr) → 逐笔定仓倍数（R3.portfolio，缺省不变）。
+    priority(tr, pay, caps) → 当天新单抢尾部额度的优先级（R3.portfolio，缺省按开仓时点）。
     返回 (逐日权益 / 本金, [(trade, units)], {stream: sym})。"""
     lib = TR._lib()
     tr, sym = R3.build(weights, slip, lib.Gates(basis="patched", **(gates or {})), True)
@@ -91,7 +92,7 @@ def run(weights: dict, scen, caps, slip=0.5, capital=25_000, trade_filter=None, 
         tr = [x for x in tr if trade_filter(x)]
     if expiry:
         tr = ER.adjust(tr, sym, slip, EXPIRY)
-    eq, done = R3.portfolio(tr, cal or lib.CAL, capital, spot(), sym, scen, caps, LOT, cash, size, cap_scale, trade_scale)
+    eq, done = R3.portfolio(tr, cal or lib.CAL, capital, spot(), sym, scen, caps, LOT, cash, size, cap_scale, trade_scale, priority)
     return eq.with_columns(pl.col("equity") / capital), done, sym
 
 
