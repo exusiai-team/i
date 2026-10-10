@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-用户订阅了一个月 Options Value（见 [IB2/TODO.md](../../../../IB2/TODO.md)、issue #5），要在 30 天内下完 2020 起的 EOD 和 1 分钟报价。
+用户订阅了一个月 Options Value（见 [IB2/TODO.md](https://github.com/silverwolfxai/i/blob/d2c6e57/IB2/TODO.md)、issue #5），要在 30 天内下完 2020 起的 EOD 和 1 分钟报价。
 [FREE 单请求流水线](2026-09-29-thetadata-free-serial-pipeline.md) 有两处写死的免费档假设：
 
 - `FIRST = date(2023, 6, 1)`：`plan_series` 和 `load_range` 把起点截到 2023-06，Value 能拿的 2020-01 → 2023-05 根本不会被请求。

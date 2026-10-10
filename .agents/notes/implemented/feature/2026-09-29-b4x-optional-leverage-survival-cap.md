@@ -69,6 +69,7 @@ B4 仍是默认进取档；新增可选档 **B4X**，只在明确接受更深尾
   - 与 B4 相同，没有 IWM/SPY 盘中 NBBO。
 - **重访信号**：出现新的、比情景集更深的门槛内联合跌幅时，把它加进 `TAIL_SCEN_BY_TIER["B4X"]`；实盘账户规模或风险承受力变化时，重新决定是否用 B4X。
 - 2026-10-08 起部分取代：可选放大档已换成 B4XG（B4X 的周一→周二 × 0.25，同一尾部上限）；唯一口径 U 下 B4X 300.2% / −39.3%，B4XG 268.1% / −20.8%（[唯一口径与开仓精选](../testing/2026-10-08-unified-basis-and-entry-selection.md)）。
+- 2026-10-10 起 B4XG 在新框架下的实现是 `IB2/strategy/b4g.py`，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。
 
 ## Verification
 

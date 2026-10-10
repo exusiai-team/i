@@ -29,7 +29,9 @@ Status: implemented
 |---|---|---|
 | IS | 2020-12-01 → 2025-09-24 | 选参数、选变体只用这一段 |
 | OOS | 2025-09-25 → 2026-09-23（1 年） | **永久固定，不滚动、不改日期**（用户 2026-10-09 定）。每个新方案只在准入时看一次；看之前先在 `explore/trials.csv` 登记 |
-| FWD | 2026-09-24 → `DATA_END` | 每月补数据后把 `DATA_END`、`LAST_OPEN` 往后推；只报告，不参与判定 |
+| FWD | 2026-09-24 → `DATA_END` | 只报告，不参与判定；2026-10-10 起不再补数据、不再往后推（[不等 FWD 做决定](2026-10-10-strategy-decisions-without-fwd.md)） |
+
+> 2026-10-10 起 FWD 段整体删除，`DATA_END` = `LAST_OPEN` = OOS 终点，全段曲线不再用 OOS 之后的数据。本节关于 FWD、`DATA_END` / `LAST_OPEN` 的定义和延长步骤，由 [删除 FWD 段](2026-10-10-drop-fwd-segment.md) 取代；IS / OOS、尾部带、配对检验的规则不变。
 
 - `DATA_END` 是 IWM、SPY 期权 EOD 与 1 分钟报价共同的最后一天，回放日历跑到这一天。
 - `LAST_OPEN` 是最后一个开仓日 = `DATA_END` 往前数 7 个交易日。`unified.run` 剔除之后开的单，所以在场的单（最长持有 6 个交易日，SPY 周四→第 6 个交易日）都能用真实数据结清。
@@ -122,7 +124,7 @@ Status: implemented
   - 1 年 OOS 只要求不更差，挡不住"IS 显著、OOS 碰巧不差"的过拟合。真正的检验要等 FWD 攒够。
   - N 取账本里的变体数，各变体之间并不独立，打折偏严。
   - 同跌情景只算到期内在价值，不含跳空时波动率暴涨的盯市亏损和停损单的滑价，仍然偏乐观。
-  - 每月推 `DATA_END` 要重建缓存，约 15 分钟。
+  - 推 `DATA_END` 要重建缓存，约 15 分钟（2026-10-10 起不再推）。
   - 重建 SPY 15:50 成交表（原文件已不在）之后，L 数字有小幅移动，例如 I1 34.0% → 34.6%、VC2 95.1% → 95.6%。已核实：同一份数据下，窗口重构前后的代码输出逐位相同，所以变动来自输入。同一时段 VIX / VIX3M 日线被重新下载，推断是原因，但旧文件已覆盖，没法逐项核实。2026-10-09 的结论速览按当前数据重算。
   - 分段的定义：IS / OOS / FWD 各从 $25k 重新起步，模拟"这一段新开一个 $25k 账户"。
     - 段末在场的单按当天盯市计入；段起点之前开的单不计入。
@@ -147,3 +149,4 @@ Status: implemented
     - [唯一口径 U](../testing/2026-10-08-unified-basis-and-entry-selection.md) 只指向 L，不涉及准入，不改。
 
 [历史快照：sellput 待选按杠杆分档，同档占优直接替换，回撤更深要过 Calmar 余量与放大对照](../../archived/process/2026-10-09-admission-by-leverage-tier.md)
+- 2026-10-10 起本规范在 `IB2/scripts/evaluate`（`python -m scripts evaluate`）里实现，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。

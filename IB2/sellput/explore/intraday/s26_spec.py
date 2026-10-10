@@ -1,8 +1,8 @@
 """S26：评估规范下的各档表（.agents/notes/implemented/process/2026-10-09-evaluation-spec-is-oos-fwd.md）。
 
 执行同 s15_lbasis 的完整 L（IWM 13:30 + 全部 SPY 流 15:50），$25k、slip 0.5；窗口全部来自 explore/windows.py。
-  段      IS / OOS / FWD 各从 $25k 重新起步跑一遍（eval_job），报年化、最大回撤、Calmar、Sharpe、累计收益。
-  尾部带  同跌 3% / 12% 只取 IS 内周一 / 周四 / 周五开仓后在场亏损的最坏值（tail_is，不看 OOS / FWD 的仓位）；
+  段      IS / OOS 各从 $25k 重新起步跑一遍（eval_job），报年化、最大回撤、Calmar、Sharpe、累计收益。
+  尾部带  同跌 3% / 12% 只取 IS 内周一 / 周四 / 周五开仓后在场亏损的最坏值（tail_is，不看 OOS 的仓位）；
           同跌 12% 落在 35 / 50 / 65 哪条带，超过 65% 为历史对照。全期值读 out/s15_tail_L.csv，另列 tail*_full，只报不用。
   分数    IS 年化 ÷ |同跌 12%|；带内按分数排，前两名是待选（首次重排不做配对检验）。
   配对    同带两两：全段曲线的 IS 逐周收益差（a − b），4 周一块循环分块重抽 5000 次（种子 0）→ P(均值 > 0)、
@@ -33,10 +33,11 @@ BAND_TOL = 0.005    # 上限按开仓当天权益卡，情景按前一日权益�
 NB, BLK, SEED = 5000, 4, 0
 LONG = (date(2000, 6, 1), date(2023, 5, 31))
 GAMMA = 0.5772156649
+OBSERVE = {"VSC15", "VC2"}   # 用户 2026-10-09 退回观察（issue #41：按实盘额度顺序重排后领先基本消失），不参与带内排名
 
 
 def n_trials() -> int:
-    t = pl.read_csv(C.HERE.parent / "trials.csv")
+    t = pl.read_csv(C.HERE.parents[2] / "trials.csv")   # IB2/trials.csv
     return int(t.filter(pl.col("outcome") != "grid")["n_variants"].sum())
 
 
@@ -49,7 +50,7 @@ def full_eq(t: str) -> pl.DataFrame:
 
 def tail_is(t: str) -> dict:
     """只用 IS 的同跌情景亏损：IS 内开仓日（周一 / 周四 / 周五）在场仓位到期内在价值 ÷ 前一日权益的最坏值。
-    定带与比同跌 3% 都用它，不看 OOS / FWD 的仓位；全期值（s15_tail_L.csv）只报不用。"""
+    定带与比同跌 3% 都用它，不看 OOS 的仓位；全期值（s15_tail_L.csv）只报不用。"""
     import u_readme as UR
     w, scen, caps, gates = LS["cur_spec"](t)
     cal = LS["cal_of"](W.S0, W.IS_END)
@@ -113,14 +114,9 @@ def block_boot(x: np.ndarray) -> np.ndarray:
 def seg_row(t: str) -> dict:
     out = {}
     for s, win in W.SEGMENTS.items():
-        try:
-            r = LS["eval_job"]((t, s, t, win, 0.5, 25_000))
-        except Exception as e:  # FWD 只有几天时部分指标算不出
-            print(t, s, "跳过：", e, flush=True)
-            continue
-        out |= {f"{s}_ret": r["ret"], f"{s}_n": r["n"]}
-        if s != "FWD":
-            out |= {f"{s}_cagr": r["cagr"], f"{s}_dd": r["dd"], f"{s}_calmar": r["cagr"] / -r["dd"], f"{s}_sharpe": r["sharpe"]}
+        r = LS["eval_job"]((t, s, t, win, 0.5, 25_000))
+        out |= {f"{s}_ret": r["ret"], f"{s}_n": r["n"], f"{s}_cagr": r["cagr"], f"{s}_dd": r["dd"],
+                f"{s}_calmar": r["cagr"] / -r["dd"], f"{s}_sharpe": r["sharpe"]}
     return out
 
 
@@ -145,9 +141,11 @@ if __name__ == "__main__":
         rows.append(row)
         print(t, f"带 {band}  IS {row['IS_cagr']:.1%} / {row['IS_dd']:.1%}  OOS {row.get('OOS_cagr', float('nan')):.1%}"
                  f"  分数 {row['score']:.2f}  去漂移 {row['dedrift_cagr']:.1%}", flush=True)
-    df = pl.DataFrame(rows).with_columns(
-        rank=pl.when(pl.col("band").is_not_null()).then(pl.col("score").rank("ordinal", descending=True).over("band")))
+    df = pl.DataFrame(rows)
+    ranked = pl.col("band").is_not_null() & ~pl.col("label").is_in(list(OBSERVE))
+    df = df.with_columns(rank=pl.when(ranked).then(pl.col("score").rank("ordinal", descending=True).over("band", ranked)))
     df = df.with_columns(status=pl.when(pl.col("band").is_null()).then(pl.lit("历史对照"))
+                         .when(pl.col("label").is_in(list(OBSERVE))).then(pl.lit("观察"))
                          .when(pl.col("rank") <= 2).then(pl.lit("待选")).otherwise(pl.lit("对照")))
     df.sort("band", "rank", nulls_last=True).write_csv(OUT / "s26_spec.csv")
 
@@ -166,5 +164,5 @@ if __name__ == "__main__":
     pl.DataFrame(pairs).write_csv(OUT / "s26_pairs.csv")
     pl.Config.set_tbl_rows(60); pl.Config.set_tbl_cols(-1); pl.Config.set_tbl_width_chars(250)
     print(df.select("band", "rank", "status", "label", "tail3", "tail12", "score", "IS_cagr", "IS_dd", "OOS_cagr", "OOS_dd",
-                    "FWD_ret", "full_calmar", "dedrift_cagr").sort("band", "rank", nulls_last=True))
+                    "full_calmar", "dedrift_cagr").sort("band", "rank", nulls_last=True))
     print(pl.DataFrame(pairs))

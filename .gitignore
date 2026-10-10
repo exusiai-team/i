@@ -4,3 +4,4 @@
 /IB2/data/
 __pycache__/
 *.pyc
+/IB2/scripts/_cache/

@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-Value 订阅（issue #6、[IB2/TODO.md](../../../../IB2/TODO.md) 二.2）要下 2020 起的每日持仓量、开仓时点的全链快照和 1 分钟 NBBO，用来验证 15:45–15:55 入场、到期日买回短腿和 SPY 多日流止盈。
+Value 订阅（issue #6、[IB2/TODO.md](https://github.com/silverwolfxai/i/blob/d2c6e57/IB2/TODO.md) 二.2）要下 2020 起的每日持仓量、开仓时点的全链快照和 1 分钟 NBBO，用来验证 15:45–15:55 入场、到期日买回短腿和 SPY 多日流止盈。
 `thetadl.py` 只认 EOD：时间列假设是 `created`，一个请求覆盖一整个月，结果整块进内存再写盘。盘中数据有三处不合：
 
 - 时间列叫 `timestamp`（带 America/New_York 时区），没有 `created`；`_is_raw`、`_subset`、`Job.coverage` 都会把它当成残文件。

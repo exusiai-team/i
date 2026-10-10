@@ -1,0 +1,23 @@
+"""VS15：IWM / SPY 按星期几的 put 价差，波动反向定仓（RESULT.md 默认档）。VS1 是同一策略、比例与尾部上限按 × 1 档。
+机制（开仓时点、门槛、定仓、尾部预算、出场、到期买回）在 scripts/plugin/weekday.py，这里只给参数。从 sellput/explore/opt/strategy.py 的 VS 档迁来。
+
+六条流（额度顺序 = 列出顺序）：
+  spy_fri5_d20_w8   SPY 周五 → 第 5 个交易日，Δ 0.20，宽 8%，止盈 30%
+  iwm_mon1_d25_w8   IWM 周一 → 周二，Δ 0.25，宽 8%
+  iwm_mon2_d10_w8   IWM 周一 → 周三，Δ 0.10，宽 8%
+  spy_thu6_d40_w16  SPY 周四 → 第 6 个交易日，Δ 0.40，宽 16%，止盈 30%
+  iwm_fri2_d25_w2   IWM 周五 → 周二，Δ 0.25，宽 2%
+  spy_fri2_d15_w2   SPY 周五 → 周二，Δ 0.15，宽 2%
+定仓 × 波动倍数 0.1763 / (IWM、SPY 前一日 20 日已实现波动的平均)，夹在 [0.5, 1.5]；尾部上限 c = 0.35（VS1）/ 0.50（VS15）。"""
+from scripts.plugin.weekday import VOL, Tier, WeekdaySpreads, scale
+
+VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.22, "iwm_mon2_d10_w8": 0.13, "spy_thu6_d40_w16": 0.21,
+       "iwm_fri2_d25_w2": 0.26, "spy_fri2_d15_w2": 0.19}
+VARIANTS = {"VS15": Tier(scale(VS1, 1.5), 0.50, VOL), "VS1": Tier(VS1, 0.35, VOL)}
+
+
+class VS15(WeekdaySpreads):
+    VARIANTS = VARIANTS
+
+
+STRATEGY = VS15

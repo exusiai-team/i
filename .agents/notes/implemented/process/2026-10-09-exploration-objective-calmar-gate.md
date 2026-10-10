@@ -31,7 +31,7 @@ L 是"用手上全部真实数据、按实盘的下单方式跑一遍"。
 |---|---|
 | 窗口 | 2020-12-01 → 数据最后一天（当前 2026-09-23），整段一次跑完，不分段 |
 | 数据 | 只用 ThetaData 真实盘口；期权 EOD 2020 起（Value），IWM 1 分钟 NBBO 2021-06 起，SPY 1 分钟 NBBO 2020-01 起 |
-| 开仓时点 | 按策略的实盘时点，有分钟报价的日子与流就用分钟报价成交：IWM 流美东 13:30，全部 SPY 流 15:50（止盈流收盘止盈 30% + 收盘 2 倍停损）；其余（RUTW 补位、SOXL）用 EOD 收盘盘口 |
+| 开仓时点 | 按策略的实盘时点，有分钟报价的日子与流就用分钟报价成交：IWM 流美东 13:30，全部 SPY 流 15:50（止盈流收盘止盈 30% + 收盘 2 倍停损）；其余（RUTW 补位、SOXL）用 EOD 收盘盘口。同一天先开的单先占额度与尾部预算：IWM（含 RUTW 补位）在前、SPY 在后，同一时点内按档位列出的顺序（[额度顺序对齐实盘](../../implemented/bug-fix/2026-10-09-l-basis-quota-order-follows-entry-time.md)） |
 | 挂牌缺口 | IWM 周一 / 周二 / 周三到期挂牌前，用同一指数 RUTW 的真实 EOD 成交补位（按 0.1 张取整），补不上就不开 |
 | 门槛 | 用开仓时刻已知的值（13:30 开仓时，此刻或前一交易日收盘的 VIX、VIX3M 任一通过）；FOMC 用完整日历 |
 | 成交 | 限价 = 中间价往对手方让半个价差的一半（slip 0.5）；佣金 $0.65 / 张 / 腿 / 次 |
@@ -116,3 +116,4 @@ SOXL 两行由 `IB2/sellput/explore/spread/l_long.py` 按 L 跑出（Value EOD�
 - **落地**：
   - README 的"结论速览"换成 L 榜，"共同设定"改写为 L。
   - [唯一口径 U](../testing/2026-10-08-unified-basis-and-entry-selection.md) 与[开放方向清单](../../proposed/feature/2026-10-08-brainstorm-beyond-weekday-put-spreads.md)加指向本篇的链接。
+- 2026-10-10 起硬规矩在 `IB2/scripts/evaluate/gate.py` 的 `hard_rule` 里实现，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。

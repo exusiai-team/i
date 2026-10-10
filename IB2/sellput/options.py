@@ -5,9 +5,9 @@
 """
 from __future__ import annotations
 
-import sys
+import math
 from datetime import date
-from pathlib import Path
+from statistics import NormalDist
 
 import numpy as np
 import plotly.graph_objects as go
@@ -15,8 +15,44 @@ import polars as pl
 
 from margin import AQUA, BLUE, CACHE, ORANGE, _layout, expiry_calendar, load_range
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "IB"))
-from option_pricing import implied_vol  # noqa: E402
+_N = NormalDist().cdf
+
+
+def _bs_price(spot: float, strike: float, T: float, r: float, sigma: float, q: float = 0.0, right: str = "C") -> float:
+    """欧式 BS 价（连续股息率 q）；T ≤ 0 或 sigma ≤ 0 给内在价值。逐位同仓库外 IB/option_pricing.bs_price 的价格。"""
+    right = right.upper()[:1]
+    if T <= 0 or sigma <= 0:
+        return max(spot - strike, 0.0) if right == "C" else max(strike - spot, 0.0)
+    sq = sigma * math.sqrt(T)
+    d1 = (math.log(spot / strike) + (r - q + 0.5 * sigma * sigma) * T) / sq
+    d2 = d1 - sq
+    dfr, dfq = math.exp(-r * T), math.exp(-q * T)
+    if right == "C":
+        return spot * dfq * _N(d1) - strike * dfr * _N(d2)
+    return strike * dfr * _N(-d2) - spot * dfq * _N(-d1)
+
+
+def implied_vol(price: float, spot: float, strike: float, T: float, r: float, q: float = 0.0, right: str = "C",
+                lo: float = 1e-4, hi: float = 5.0, tol: float = 1e-10) -> float:
+    """对价格二分反解 IV（逐位同 IB/option_pricing.implied_vol，搬进 IB2 去掉仓库外依赖，issue #58）。
+    nan = [lo, hi] 里没有根：价格 ≤ 折现内在价值，或 price ≥ BS(hi) / ≤ BS(lo)。"""
+    if T <= 0 or price != price:
+        return float("nan")
+    discounted_intrinsic = (max(spot * math.exp(-q * T) - strike * math.exp(-r * T), 0.0) if right.upper()[:1] == "C"
+                            else max(strike * math.exp(-r * T) - spot * math.exp(-q * T), 0.0))
+    if price <= discounted_intrinsic + 1e-12:
+        return float("nan")
+    if price >= _bs_price(spot, strike, T, r, hi, q, right) or price <= _bs_price(spot, strike, T, r, lo, q, right):
+        return float("nan")
+    for _ in range(300):
+        mid = 0.5 * (lo + hi)
+        if _bs_price(spot, strike, T, r, mid, q, right) > price:
+            hi = mid
+        else:
+            lo = mid
+        if hi - lo < tol:
+            break
+    return 0.5 * (lo + hi)
 
 
 def load_put_eod(ticker: str, start: date, end: date, max_dte: int = 16, *, download=True) -> pl.DataFrame:

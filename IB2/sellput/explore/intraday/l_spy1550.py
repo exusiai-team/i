@@ -9,6 +9,8 @@ S14 表明 SPY 周四流在 15:50 盘中成交下几笔停损翻转（R1 Calmar 
   build   SPY 4 个开仓位（S22 起加周五→周二，持有到期 + 收盘 2 倍停损）× wide 网格（Δ 0.05 … 0.40 × 宽 2% … 16%）→ out/i1550_SPY.pkl（不入库，可重建）
   patch   给 u_long_select 的 U_EXEC=L 用：R3.build 先包 s12_resel 的 IWM 13:30，再包本模块的 SPY 15:50；
           尾部预算的 SPY 基准价在有 15:50 成交的日子换成当时的平价远期（同 s15_lbasis）。
+          同一天的单按实盘开仓时点抢额度（IWM / RUTW 13:30 在前、SPY 15:50 在后，同 plan.py；2026-10-09 起，issue #41），
+          此前按档位列出的顺序，周五 SPY 流排在 IWM 前面，是实盘做不到的顺序。
 日历从 2020-01 起（SPY 分钟缓存已到 2020-01；ipaths.calendar 从 2021-06 起是给 IWM 的），没有盘中成交的日子保留 EOD 成交。
 用法（intraday 目录，先 IQ_PROCS=1 iq.py prep SPY）：THETADATA_TIER=value python -B l_spy1550.py build [进程数]
 """
@@ -31,6 +33,7 @@ MI = iq.mi_of("15:50")
 SLOTS = ((4, 1, None), (4, 5, "ct_0.3+cs_2.0"), (3, 6, "ct_0.3+cs_2.0"), (4, 2, "cs_2.0"))      # sf1、sf5、st6、sf2（S22 加）
 DS = (0.05, 0.07, 0.10, 0.15, 0.20, 0.30, 0.40)
 WS = (0.02, 0.04, 0.08, 0.12, 0.16)
+SLIPS = (0.5, 1.0)     # 成交表只建这两档；swap 收到其他 slip 直接报错
 
 
 def calendar() -> list:
@@ -52,7 +55,7 @@ def _job(idx):
             rl = R.make(rule) if rule else None
             for p in ps:
                 key = (wd, H, round(p["delta"], 2), round(p["width"], 2))
-                for slip in (0.5, 1.0):
+                for slip in SLIPS:
                     y = I.to_trade(p, f["F"], slip, rl)
                     if y is not None:
                         out.setdefault((key, slip), {})[p["t0"]] = (y, p["F0"])
@@ -100,6 +103,8 @@ def _union(key, slip) -> tuple:
 def swap(trades, sym, slip):
     """SPY 流（不含 RUTW 补位）有 15:50 成交的开仓日换成盘中成交；union 门槛多出来的日子直接用盘中成交开（同 s12_resel.swap）。"""
     import s7_tiers as T
+    if slip not in SLIPS:
+        raise ValueError(f"15:50 成交表只建了 slip {SLIPS}，slip={slip} 会静默退回 EOD 成交")
     tb = table()
     first, have = {}, {}
     for x in trades:
@@ -127,7 +132,8 @@ def swap(trades, sym, slip):
     order = {}
     for x in trades:
         order.setdefault(x.info["stream"], len(order))
-    return sorted(out, key=lambda x: order[x.info["stream"]])
+    # 同一天按实盘开仓时点抢额度：IWM（含 RUTW 补位）13:30 在前，SPY 15:50 在后，同一时点内保持列出顺序（issue #41 的 D6）
+    return sorted(out, key=lambda x: (sym[x.info["stream"]] == "SPY", order[x.info["stream"]]))
 
 
 def patch(R3, U):
