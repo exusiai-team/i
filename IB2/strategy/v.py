@@ -3,7 +3,10 @@
 from scripts.plugin.weekday import VOL, Tier, WeekdaySpreads, scale
 from strategy.l import L1
 
-VARIANTS = {"V15": Tier(scale(L1, 1.5), 0.50, VOL), "V1": Tier(L1, 0.35, VOL), "V2": Tier(scale(L1, 2.0), 0.65, VOL)}
+VARIANTS = {"V15": Tier(scale(L1, 1.5), 0.50, VOL), "V1": Tier(L1, 0.35, VOL), "V2": Tier(scale(L1, 2.0), 0.65, VOL),
+            # #41 记录 38：盘中开仓改限价单（中间价 + 0.5 × 半个对手价差，挂到 IWM 13:59 / SPY 15:59，没成交不追）
+            "V15M5": Tier(scale(L1, 1.5), 0.50, VOL, entry=(0.5, False)), "V1M5": Tier(L1, 0.35, VOL, entry=(0.5, False)),
+            "V2M5": Tier(scale(L1, 2.0), 0.65, VOL, entry=(0.5, False))}
 
 
 class V(WeekdaySpreads):
