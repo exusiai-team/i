@@ -54,6 +54,15 @@ class Variants(unittest.TestCase):
             else:
                 self.assertEqual(a.weights, rest)
 
+    def test_stop_variants(self):
+        # #41 记录 42：收盘停损 NS = 不设、S3 = 3 倍权利金；其余同原档
+        for new, base, stop in (("VS15NS", "VS15", None), ("VS15S3", "VS15", 3.0),
+                                ("VS15M5NS", "VS15M5", None), ("VS15M5S3", "VS15M5", 3.0)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual(a.stop, stop)
+            self.assertEqual(b.stop, W.STREAM_STOP)
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
+
 
 if __name__ == "__main__":
     unittest.main()

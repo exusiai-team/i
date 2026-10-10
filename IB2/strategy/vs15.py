@@ -30,6 +30,8 @@ def _drop_thu(t: Tier, refill: bool) -> Tier:
     return replace(t, weights=rest)
 
 
+# #41 记录 42：收盘停损 NS = 不设、S3 = 3 倍权利金
+VARIANTS |= {f"{b}{n}": replace(VARIANTS[b], stop=x) for b in ("VS15", "VS15M5") for n, x in (("NS", None), ("S3", 3.0))}
 VARIANTS |= {f"{b}X{'R' if r else ''}": _drop_thu(VARIANTS[b], r) for b in ("VS15", "VS15M5") for r in (False, True)}
 
 
