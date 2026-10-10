@@ -54,3 +54,4 @@ T052,2026-10-09,开仓 IV / 偏斜 / VRP 信号（E8）,7,yes,rejected,https://g
 T053,2026-10-09,单条多天流去掉停损（E9 one_<流>）,5,yes,rejected,https://github.com/silverwolfxai/i/issues/41
 T054,2026-10-10,VS15 去掉一条流（E14 drop_<流>；去 iwm_mon1 / spy_fri5 进 FWD 并排跟踪）,6,yes,fwd-tracking,https://github.com/silverwolfxai/i/issues/41
 T055,2026-10-10,IWM 周五→周二 Δ × 宽 36 格按半年稳定性（E15；Δ0.10 宽 4% 进 FWD 并排跟踪）,36,yes,fwd-tracking,https://github.com/silverwolfxai/i/issues/41
+T056,2026-10-10,VS15b：iwm_fri2 换 Δ0.10 宽 4%、比例 ×1–3（E16）,5,yes,rejected,https://github.com/silverwolfxai/i/issues/41
