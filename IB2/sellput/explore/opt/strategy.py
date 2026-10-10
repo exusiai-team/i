@@ -279,7 +279,8 @@ DEFAULT_TIER = "VS15"
 #   $1M 全段 Calmar 4.09 → 5.19、IS 63.9% / −17.6% → 65.1% / −14.4%、OOS 118.4% → 131.2%、同跌 3% −25.4%（不变）、同跌 12% −50%（不变）；
 #   $25k 全段 Calmar 5.25 → 5.63、IS 60.0% / −12.5% → 60.6% / −12.6%、OOS 113.8% → 127.0%、同跌 3% −25.5% → −29.1%。
 #   样本内 VIX 停损只在 2024-08-05 触发过一次（误报）；2020-02-21 开仓的 spy_fri5 不停损满亏、VIX 停损 −18%（同现行停损）。trials.csv T048。
-STOP_BY_TIER = {"VS15": {n: dict(stop=None, vix_stop=30.0) for n in TIERS["VS15"] if n != "spy_fri2_d15_w2"}}
+STOP_BY_TIER = {"VS15": {n: dict(stop=None, vix_stop=30.0) for n in TIERS["VS15"]
+                         if STREAMS[n].h >= 2 and n != "spy_fri2_d15_w2"}}   # 持有 1 天的流（iwm_mon1）本来就不触发停损，不改
 
 
 def stream_of(tier: str, name: str) -> Stream:

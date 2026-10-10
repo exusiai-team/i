@@ -8,6 +8,7 @@ spy = eod 一列是核对：窗口终点为 2026-09-23 时逐位等于 ab_xasset
 用法（先 s12_resel.py build、s9_spy.py paths）：THETADATA_TIER=value python -B s15_lbasis.py → out/s15_lbasis.csv、out/s15_tail.csv
 完整 L（2026-10-09，S16）：U_EXEC=L 时 SPY 三个开仓位的全部流都按 15:50 盘中成交（l_spy1550.patch，SPY 分钟数据 2020-01 起），
 不再另包 s9 的周四流换单；只跑一种执行，输出 out/s15_lbasis_L.csv、out/s15_tail_L.csv（先 l_spy1550.py build）。榜单按这一版。
+按档出场（strategy.STOP_BY_TIER）经 exits.hook 接入，要先 `e9_stops.py paths`。
 """
 import os
 import runpy
@@ -31,6 +32,9 @@ FULL_L = os.environ["U_EXEC"] == "L"
 TIERS = ("R1", "R15", "R2", "I1", "I15", "I2", "C80G", "B4G", "B4XG", "PlanC") + (("L1", "L15", "L2", "E1", "V1", "V15", "V2", "VS1", "VS15", "VSC15", "VC2") if FULL_L else ())
 MI = iq.mi_of("15:50")
 R3, U = LS["R3"], LS["U"]
+if FULL_L:     # 按档出场（strategy.STOP_BY_TIER，2026-10-10 起 VS15）：cur_spec(tier) 时换成该档出场的成交（exits.py）
+    import exits  # noqa: E402
+    exits.hook(LS)
 _orig = R3.build
 _spy_f0 = {t0: v[1] for t0, v in S9.itrades(MI, "close", 0.5).items()}
 
