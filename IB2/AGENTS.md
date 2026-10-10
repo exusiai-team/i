@@ -53,12 +53,12 @@ Git 约定：
 
 | 项 | 规定 |
 |---|---|
-| 数据 | 只用真实报价：期权用 ThetaData 盘口，标的和指数用 IB、ThetaData、yfinance 的真实行情。数据覆盖会随下载增加，以 `data/` 里实际有的为准。一个策略要的数据在窗口起点还没有，就从有数据的那天起算，并在 RESULT.md 写明 |
+| 数据 | 只用真实报价：期权用 ThetaData 盘口，标的和指数用 IB、ThetaData、yfinance 的真实行情；有拆股的标的按 `scripts/engine/market.py` 的 `SPLITS` 还原成当时的真实成交价（与期权行权价一致）。数据覆盖会随下载增加，以 `data/` 里实际有的为准。一个策略要的数据在窗口起点还没有，就从有数据的那天起算，并在 RESULT.md 写明 |
 | 窗口 | 以 `scripts/spec.py` 为唯一定义：IS 用来选参，OOS 是固定的样本外，全段 = IS 起点 → `DATA_END`。代码一律从它取，不手写日期。各段都从 $25k 重新起步 |
 | 可执行 | 只用决策时刻已经知道的信息 |
 | 成交 | 往实盘靠拢，由框架统一执行，策略只决定下什么单：市价单按下单时刻的真实报价对手价成交（卖按 bid、买按 ask）；限价单只有真实报价触及限价时才按限价成交，没触及就不成交。没有下单时刻的报价时，策略可以声明退回当天 EOD 盘口按同样规则成交，框架给这些成交打标记、在报告里列出占比；没声明就拒单 |
-| 费用与到期 | 佣金 $0.65/张/腿/次；到期结算按 IBKR 的实际规则，不能假设账户承接不了的行权会自动消失 |
-| 账户 | $25,000 起，整数张，不算闲置现金利息；另报 $1M 一列，作参考 |
+| 费用与到期 | 佣金 $0.65/张/腿/次；到期一律按标的到期日收盘价的内在价值现金交割（接近 IBKR、不做实物交割与行权后的股票，用户 2026-10-10）。到期前要不要买回短腿、避开实物交割，是策略的事 |
+| 账户 | $25,000 起，整数张，不算闲置现金利息；在场最大亏损合计 ≤ 权益（`spec.MAX_INPLAY`），超了框架拒单；另报 $1M 一列，作参考 |
 | 指标 | 年化、最大回撤（逐日净值）、Calmar、Sharpe（逐日净值，rf = 0、一年 252 天，没有持仓的日子记 0 收益）、最差一天、最差月；尾部情景报同跌 3% / 12% 的在场亏损 |
 
 数据纪律：
@@ -98,7 +98,7 @@ RESULT.md 的总览按全段 Calmar 排。评估方法与公式见[评估规范]
 
 ### 3. 记录要求
 
-- 每个试过的变体都登记进 `IB2/trials.csv`，零结果也登记，变体数用于 DSR 打折；`python -m scripts evaluate` 自动登记。
+- 每个试过的变体都登记进 `IB2/trials.csv`，零结果也登记，变体数用于 DSR 打折；`python -m scripts evaluate ... --register` 登记。已登记的变体只是换框架重跑，不重复登记。
 - 看过 OOS 的事实照记。
 
 ## 六、禁止事项
@@ -115,10 +115,14 @@ RESULT.md 的总览按全段 Calmar 排。评估方法与公式见[评估规范]
 ### 1. 回测与评估一律走 `IB2/scripts`
 
 框架（`engine/`）只管日期、数据、成交、到期、账户和产出格式，评估流水线在 `evaluate/`；用法见 [scripts/README.md](scripts/README.md)。
-策略一律放在 `IB2/strategy/`，**一个策略只有一个 py 文件**：开什么、几点开、开多少、何时平都写在这个文件里，同一策略的不同档（如 VS15 / VS1）用文件里的 `VARIANTS` 表示，不另开文件；
-文件末尾给出 `STRATEGY`（插件类）与 `VARIANTS`，框架按文件自动发现，`python -m scripts run / evaluate <变体名>` 就能跑。
-几个策略共用的工具（定价、在链上算远期）放 `scripts/plugin/`，不放进策略文件夹；策略的单测放 `scripts/tests/test_<文件名>.py`。
-口径常量只从 `scripts/spec.py` 取。新代码按 TDD：先写测试、跑红，再写实现、跑绿，每层完成就 commit。`sellput/explore/` 是旧链，只读参考。
+- **策略文件**：策略一律放在 `IB2/strategy/`，**一个策略只有一个 py 文件**：开什么、几点开、开多少、何时平都写在这个文件里，同一策略的不同档（如 VS15 / VS1）用文件里的 `VARIANTS` 表示，不另开文件。
+  文件末尾给出 `STRATEGY`（插件类）与 `VARIANTS`，框架按文件自动发现，`python -m scripts run / evaluate <变体名>` 就能跑；变体名在所有文件间不能重复。
+- **共用机制**：几个策略共用的工具与机制放 `scripts/plugin/`，不放进策略文件夹：`greeks.py`（定价、在链上算远期）、`weekday.py`（按星期几的 put 价差：流的目录、`Tier`、`WeekdaySpreads`）。
+  同一机制再加一档只写参数（`Tier`）；机制本身要变，改 plugin 并说明对哪些档有影响。
+- **数据需求**：策略在 `needs()` 里用 `Need(eod_max_dte, minutes, raw_dte, extra)` 声明要的链、分钟时刻、原始文件的 dte 与附加列（如 `volume`），在 `tickers()` 里声明另要的日线；回调里只经 `bt.view` 取数。
+- **单测**：策略的单测放 `scripts/tests/test_<文件名>.py`，plugin 的放 `test_<模块名>.py`。新代码按 TDD：先写测试、跑红，再写实现、跑绿，每层完成就 commit。
+- **改框架或 plugin 后逐位核对全部策略**：全部变体 × (FULL, OOS, $1M) 的 equity / trades / events 与改前用 `DataFrame.equals` 比；有变化要能逐条说明原因，写进 PR 与 issue 记录。
+- 口径常量只从 `scripts/spec.py` 取。`sellput/explore/` 是旧链，只读参考。
 
 ### 2. 高负载代码（降复杂度、控内存、提速度）
 
@@ -145,8 +149,10 @@ IB2/
   RESULT.md            策略结果汇总
   PERFORMANCE.md       高负载代码规范（剖析、惰性读、memo、策略插件怎么写才快）
   trials.csv           试验登记表（DSR 打折用的变体数）
-  scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）
-  strategy/            策略，一个策略一个 py 文件（vs15.py = VS15 / VS1；按星期几价差各系共用 scripts/plugin/weekday.py），框架自动发现
+  scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）；
+                       results.csv 是 RESULT.md 总览的来源；_cache/（分钟快照、回测结果）不入库
+  strategy/            策略，一个策略一个 py 文件，框架自动发现：按星期几价差各系 vs15.py vsc15.py vc2.py v.py l.py i.py r.py e1.py
+                       c80g.py b4g.py planc.py（只给参数，机制在 scripts/plugin/weekday.py）；soxl.py（SOXLF / SOXLCW1）
   download/            全部下载代码（脚本可直接运行，也被研究库导入）
     paths.py           数据根：IB2、DATA、THETA、THETA_EXTRA、THETA_LEGACY、IB_DATA、YF、ENV（唯一定义处）
     thetadl.py         ThetaData 原始下载；研究代码用 load_range()/load_cached() 内存投影 → data/theta/raw/
