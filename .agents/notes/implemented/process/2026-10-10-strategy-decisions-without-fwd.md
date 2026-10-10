@@ -16,7 +16,7 @@ Status: implemented
   - 改动背后要有一个与样本无关的理由，比如成本、尾部机制或执行可行性。
   
   看过 OOS 的事实照记，变体数照样登记进 `trials.csv`。
-- 撤回第九轮事先登记的 26 周规则。按上面的办法当场决定的两项见 [VIX 停损推到 7 档、VS 系去掉 iwm_mon1](../feature/2026-10-10-vix-stop-all-tiers-drop-iwm-mon1.md)。
+- 撤回第九轮事先登记的 26 周规则。按上面的办法当场决定的两项见 [VIX 停损推到 7 档、VS 系去掉 iwm_mon1](../../rejected/feature/2026-10-10-vix-stop-all-tiers-drop-iwm-mon1.md)（修正数据缺口后两项都撤回，见 [数据缺口](../bug-fix/2026-10-10-intraday-cache-deep-itm-put-band.md)）。
 
 ## Alternatives considered
 
