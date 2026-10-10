@@ -32,7 +32,7 @@ LIVE_ORDER = {"on": False}
 _ORIG = R3.portfolio
 
 
-def portfolio_logged(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None, cap_scale=None):
+def portfolio_logged(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=None, size=None, cap_scale=None, trade_scale=None):
     """R3.portfolio 原样复刻，只多记 LOG；改动 R3.portfolio 时这里要同步（main 里逐位核对）。"""
     import tail
     by_t0 = {}
@@ -74,7 +74,8 @@ def portfolio_logged(trades, cal, notional, spot, sym_of, scen, caps, lot, cash=
         for tr in todays:
             s = sym_of[tr.info["stream"]]
             q = lot.get(s, 1.0)
-            u = math.floor(mult * 0.1 * tr.info["w"] * eq / tr.risk / q + 1e-9) * q
+            m = mult if trade_scale is None else mult * trade_scale(tr)
+            u = math.floor(m * 0.1 * tr.info["w"] * eq / tr.risk / q + 1e-9) * q
             u_size = u
             room = eq - used
             if u * tr.risk > room:
