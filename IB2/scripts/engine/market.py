@@ -62,7 +62,7 @@ class Market:
         """needs：标的 → Need（或同字段的 dict）。tickers：另要的日线（如 ^VIX）。"""
         import thetadl
         needs = {s: n if isinstance(n, Need) else Need(**n) for s, n in needs.items()}
-        names = {CAL_TICKER, *tickers, *needs, *(cls.settle_ticker(s) for s in needs)}
+        names = {CAL_TICKER, *tickers, *(cls.settle_ticker(s) for s in needs)}
         daily = {t: _read_yf(t) for t in names}
         eod = {}
         for s, n in needs.items():
@@ -175,6 +175,18 @@ class MarketView:
 
     def days(self, a=None, b=None) -> list[date]:
         return self.market.days(a, min(b or self.today, self.today))
+
+    def calendar(self) -> list[date]:
+        """交易日历（休市安排事先公布，可以看全）。"""
+        return self.market.days()
+
+    def quotes(self, contracts, minute: time | None = None):
+        """各合约在 minute（None = 今天 EOD）的 bid / ask。"""
+        if minute is None:
+            self._guard_day(self.today)
+        elif datetime.combine(self.today, minute) > self.now:
+            raise FutureDataError(f"{minute} not visible at {self.now}")
+        return self.market.quotes(contracts, self.today, minute)
 
 
 # ---- 真实数据读取 ----

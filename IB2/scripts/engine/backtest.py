@@ -73,10 +73,14 @@ class Broker:
         return f
 
     def close(self, pid: int, qty: int | None = None, kind: str = "close", order_kind: str = "market",
-              limit: float | None = None, good_till: time | None = None) -> Fill | None:
+              limit: float | None = None, good_till: time | None = None, legs=None) -> Fill | None:
+        """legs 不给 = 整组反向；给了 = 只平这几条腿（必须是持仓腿的反向，组数取全部）。"""
         p = self.book.positions[pid]
-        legs = tuple(Leg(x.contract, -x.ratio) for x in p.legs)
-        f = self._execute(Order(legs, qty or p.qty, order_kind, limit, p.tag), good_till)
+        if legs is None:
+            legs = tuple(Leg(x.contract, -x.ratio) for x in p.legs)
+        else:
+            qty = p.qty
+        f = self._execute(Order(tuple(legs), qty or p.qty, order_kind, limit, p.tag), good_till)
         if f is not None:
             self.book.close(pid, f, kind)
         return f
