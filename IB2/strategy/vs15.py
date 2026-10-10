@@ -39,6 +39,9 @@ VARIANTS |= {f"{b}S3": replace(VARIANTS[b], stop=3.0) for b in ("VS15M5X", "VS15
 VARIANTS |= {"VS15M5W50": replace(VARIANTS["VS15M5"], stop=0.5, stop_basis="maxloss"),
              "VS15M5W75": replace(VARIANTS["VS15M5"], stop=0.75, stop_basis="maxloss"),
              "VS15M5MID": replace(VARIANTS["VS15M5"], stop_mid=True)}
+# #41 记录 48：中间价触发 × 3 倍；中间价触发套到 VS1M5 / VS15
+VARIANTS |= {"VS15M5MIDS3": replace(VARIANTS["VS15M5"], stop=3.0, stop_mid=True),
+             "VS1M5MID": replace(VARIANTS["VS1M5"], stop_mid=True), "VS15MID": replace(VARIANTS["VS15"], stop_mid=True)}
 
 
 class VS15(WeekdaySpreads):

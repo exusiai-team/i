@@ -81,6 +81,13 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.stop, a.stop_basis, a.stop_mid), (stop, basis, mid))
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
 
+    def test_mid_stop_robustness(self):
+        # #41 记录 48：中间价触发 × 3 倍；中间价触发套到 VS1M5 / VS15
+        for new, base, stop in (("VS15M5MIDS3", "VS15M5", 3.0), ("VS1M5MID", "VS1M5", W.STREAM_STOP), ("VS15MID", "VS15", W.STREAM_STOP)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.stop, a.stop_basis, a.stop_mid), (stop, "credit", True))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
+
 
 if __name__ == "__main__":
     unittest.main()
