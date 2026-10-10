@@ -9,6 +9,8 @@
   iwm_fri2_d25_w2   IWM 周五 → 周二，Δ 0.25，宽 2%
   spy_fri2_d15_w2   SPY 周五 → 周二，Δ 0.15，宽 2%
 定仓 × 波动倍数 0.1763 / (IWM、SPY 前一日 20 日已实现波动的平均)，夹在 [0.5, 1.5]；尾部上限 c = 0.35（VS1）/ 0.50（VS15）。"""
+from dataclasses import replace
+
 from scripts.plugin.weekday import VOL, Tier, WeekdaySpreads, scale
 
 VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.22, "iwm_mon2_d10_w8": 0.13, "spy_thu6_d40_w16": 0.21,
@@ -18,6 +20,17 @@ VARIANTS = {"VS15": Tier(scale(VS1, 1.5), 0.50, VOL), "VS1": Tier(VS1, 0.35, VOL
             **{f"VS15M{n}{'C' if c else ''}": Tier(scale(VS1, 1.5), 0.50, VOL, entry=(k, c))
                for n, k in (("0", 0.0), ("5", 0.5)) for c in (False, True)},
             "VS1M5": Tier(VS1, 0.35, VOL, entry=(0.5, False))}     # #41 记录 38：限价开仓套到 VS1
+
+
+def _drop_thu(t: Tier, refill: bool) -> Tier:
+    """#41 记录 40：删 spy_thu6_d40_w16；refill = 它的额度按比例分给其余五条流（总额度不变）。"""
+    rest = {n: w for n, w in t.weights.items() if n != "spy_thu6_d40_w16"}
+    if refill:
+        rest = scale(rest, sum(t.weights.values()) / sum(rest.values()))
+    return replace(t, weights=rest)
+
+
+VARIANTS |= {f"{b}X{'R' if r else ''}": _drop_thu(VARIANTS[b], r) for b in ("VS15", "VS15M5") for r in (False, True)}
 
 
 class VS15(WeekdaySpreads):
