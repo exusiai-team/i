@@ -63,6 +63,15 @@ class Variants(unittest.TestCase):
             self.assertEqual(b.stop, W.STREAM_STOP)
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
 
+    def test_stop3_combo_and_robustness(self):
+        # #41 记录 44：M5X / M5XR 叠加停损 3 倍；停损 3 倍套到 VS1M5 / V15M5
+        from strategy import v
+        for new, base, mod in (("VS15M5XS3", "VS15M5X", vs15.VS15), ("VS15M5XRS3", "VS15M5XR", vs15.VS15),
+                               ("VS1M5S3", "VS1M5", vs15.VS15), ("V15M5S3", "V15M5", v.V)):
+            a, b = mod(new).tier, mod(base).tier
+            self.assertEqual(a.stop, 3.0)
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
+
 
 if __name__ == "__main__":
     unittest.main()
