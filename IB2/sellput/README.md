@@ -236,7 +236,7 @@ VS1 = FINAL 稳健 spy_fri5_d20_w8 0.05、iwm_mon1_d25_w8 0.22、iwm_mon2_d10_w8
 - **出场（2026-10-10 起，只改 VS15，用户在 [#41](https://github.com/silverwolfxai/i/issues/41) 选定）**：除 spy_fri2 外的多天流去掉收盘 2 倍停损，改为开仓日之后、到期前某天 15:50–15:55 VIX > 30 就整组平（`strategy.STOP_BY_TIER`、`stream_of`）；spy_fri2 保留收盘停损。
   `explore/intraday/e9_stops.py` 的 `abs_vx_30`（回测用当天 VIX 收盘），$25k：全段 Calmar 5.25 → 5.63、OOS 113.8% → 127.0%、同跌 3% −25% → −29%；$1M：全段 Calmar 4.09 → 5.19、全段回撤 −17.6% → −14.4%、同跌 3% 不变。
   纯不停损的 Calmar 更高（$1M 5.42），但样本没有 2020-03 型崩盘；2020-02-21 开仓的 spy_fri5 不停损满亏、VIX 停损 −18%。样本内 VIX 停损只在 2024-08-05 触发（误报，VS15 2024 年 +130% → +111%）。
-  上表 VS15 行是 `s15_lbasis` / `s26_spec` 经 `explore/intraday/exits.py` 换成新出场后的输出（FWD 期间 VIX 没有超过 30，FWD 收益与旧出场相同）；云端重建数据上其余档的数字与本表有小幅偏离（见下方说明），所以只更新了 VS15 行。VS1 与其它档出场不变（[笔记](../../.agents/notes/implemented/feature/2026-10-10-vs15-vix-disaster-stop.md)）。
+  上表 VS15 行是 `s15_lbasis` / `s26_spec` 经 `explore/intraday/exits.py` 换成新出场后的输出（`out/e11_s26_spec.csv`）（FWD 期间 VIX 没有超过 30，FWD 收益与旧出场相同）；云端重建数据上其余档的数字与本表有小幅偏离（见下方说明），所以只更新了 VS15 行。VS1 与其它档出场不变（[笔记](../../.agents/notes/implemented/feature/2026-10-10-vs15-vix-disaster-stop.md)）。
 
 **VSC15 / VC2（观察，`plan.py --tier VSC15|VC2`）**：VS15 / V2 的比例、停损、定仓、尾部上限都不变，当天情景里 IWM、SPY 跌幅都 ≤ thr 的那几档上限再乘
 `strategy.cap_mult` = clip(τ / X, 1, hi)（X、τ 同 V 系；只放宽、不收紧；同跌 8% 以上与真实最坏联合跌幅不动）。VSC15 = (thr 4.7%, hi 1.25)、VC2 = (8%, 1.5)，
