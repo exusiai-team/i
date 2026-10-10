@@ -35,6 +35,10 @@ VARIANTS |= {f"{b}{n}": replace(VARIANTS[b], stop=x) for b in ("VS15", "VS15M5")
 VARIANTS |= {f"{b}X{'R' if r else ''}": _drop_thu(VARIANTS[b], r) for b in ("VS15", "VS15M5") for r in (False, True)}
 # #41 记录 44：停损 3 倍叠加删周四流、套到 VS1M5
 VARIANTS |= {f"{b}S3": replace(VARIANTS[b], stop=3.0) for b in ("VS15M5X", "VS15M5XR", "VS1M5")}
+# #41 记录 46：停损按最大亏损的 50% / 75%；或 2 倍权利金但用中间价判断
+VARIANTS |= {"VS15M5W50": replace(VARIANTS["VS15M5"], stop=0.5, stop_basis="maxloss"),
+             "VS15M5W75": replace(VARIANTS["VS15M5"], stop=0.75, stop_basis="maxloss"),
+             "VS15M5MID": replace(VARIANTS["VS15M5"], stop_mid=True)}
 
 
 class VS15(WeekdaySpreads):
