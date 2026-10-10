@@ -39,8 +39,10 @@ class Verdict:
 
 
 def run_set(strategy, market) -> dict:
-    """一个策略的全部运行：FULL / IS / OOS 各 $25k，FULL $1M。"""
-    out = {w: backtest(strategy, market, spec.CAPITAL, w) for w in ("FULL", "IS", "OOS")}
+    """一个策略的全部运行：FULL / IS / OOS 各 $25k，FULL $1M。IS 与 FULL 同起点同本金，直接从 FULL 截出来（Result.until），少跑一遍。"""
+    out = {w: backtest(strategy, market, spec.CAPITAL, w) for w in ("FULL", "OOS")}
+    (s_full, _), (s_is, e_is) = spec.WINDOWS["FULL"], spec.WINDOWS["IS"]
+    out["IS"] = out["FULL"].until(e_is) if s_is == s_full else backtest(strategy, market, spec.CAPITAL, "IS")
     out["FULL_1M"] = backtest(strategy, market, spec.CAPITAL_BIG, "FULL")
     return out
 

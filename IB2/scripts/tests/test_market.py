@@ -100,6 +100,17 @@ class View(unittest.TestCase):
         self.assertEqual((v.today, v.now.time()), (D2, time(13, 30)))
 
 
+class Cached(unittest.TestCase):
+    def test_key_carries_now(self):
+        m, calls = frames(), []
+        f = lambda: calls.append(1) or len(calls)  # noqa: E731
+        a = MarketView(m, datetime.combine(D2, time(13, 30)))
+        self.assertEqual(a.cached(("t.x",), f), 1)
+        self.assertEqual(MarketView(m, a.now).cached(("t.x",), f), 1)            # 同一时刻：复用，不再算
+        self.assertEqual(MarketView(m, datetime.combine(D2, time(15, 50))).cached(("t.x",), f), 2)   # 换时刻：重算
+        self.assertEqual(len(calls), 2)
+
+
 class Asof(unittest.TestCase):
     def test_last_valid_quote_at_or_before_minute(self):
         raw = pl.DataFrame({"date": [D2] * 4, "minute": [time(13, 28), time(13, 29), time(13, 30), time(13, 31)],

@@ -25,6 +25,14 @@ class Result:
     def capital(self) -> float:
         return self.meta["capital"]
 
+    def until(self, end) -> "Result":
+        """截到 end（含）：同起点、同本金的较短窗口的结果。回测只看过去、窗口末不强平，所以与直接跑那段逐位相同
+        （test_backtest 有核对）；成交明细按了结时刻截，期末仍持有的仓位不出现。"""
+        eq = self.equity.filter(pl.col("date") <= end)
+        cut = pl.datetime(end.year, end.month, end.day) + pl.duration(days=1)
+        meta = {**self.meta, "window": [self.meta["window"][0], str(end)]}
+        return Result(eq, self.trades.filter(pl.col("closed") < cut), self.events.filter(pl.col("at") < cut), meta)
+
     def save(self, path: Path) -> None:
         path = Path(path)
         path.mkdir(parents=True, exist_ok=True)

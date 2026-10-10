@@ -115,6 +115,17 @@ class Loop(unittest.TestCase):
         self.assertAlmostEqual(t["pnl"], (1.05 - 1.0) * 100 * 2 - 0.65 * 8)
 
 
+class Until(unittest.TestCase):
+    def test_prefix_equals_shorter_run(self):
+        full = backtest(SellOnce(), market(), capital=25_000, window=(D1, E))
+        short = backtest(SellOnce(), market(), capital=25_000, window=(D1, D3))
+        cut = full.until(D3)
+        self.assertEqual(full.trades.height, 1)
+        for f in ("equity", "trades", "events"):
+            self.assertTrue(getattr(cut, f).equals(getattr(short, f)), f)
+        self.assertEqual(cut.meta, short.meta)
+
+
 class Persist(unittest.TestCase):
     def test_roundtrip(self):
         r = backtest(SellOnce(), market(), capital=25_000, window=(D1, E))

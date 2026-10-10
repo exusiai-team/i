@@ -10,7 +10,7 @@ strategies/<插件> ──调用──▶ engine/（模拟券商）──▶ Res
 
 | 命令 | 做什么 |
 |---|---|
-| `python -m scripts build VS15` | 建该策略要的缓存（分钟快照，按月存 `scripts/_cache/minute/`，原始数据更新后自动重建；首次全段约 40 分钟） |
+| `python -m scripts build VS15` | 建该策略要的缓存（分钟快照，按月存 `scripts/_cache/minute/`，原始数据更新后自动重建；首次全段约 3 分钟） |
 | `python -m scripts run VS15 [--window IS] [--capital 1000000]` | 跑一次回测，结果存 `scripts/_cache/results/`，打印指标、各流成交与事件 |
 | `python -m scripts evaluate VS15 --vs VS1 [--status 默认] [--register]` | 新方案对对照：跑 FULL / IS / OOS 与 $1M，先判硬规矩、再逐条点名亮点；写 `scripts/results.csv`、重写 RESULT.md 总览；`--register` 登记 `IB2/trials.csv` |
 | `python -m scripts result` | 只按 `results.csv` 重写 RESULT.md 总览 |
@@ -66,3 +66,5 @@ class MyStrategy(Strategy):
 
 到期一律按标的到期日收盘价的内在价值现金交割；到期前要不要平、平哪条腿是策略的事（`bt.close(pid, legs=...)` 可只平部分腿）。
 在 `strategies/registry.py` 的 `FACTORIES` 登记前缀后，就能用 `python -m scripts run my:v1`、`evaluate my:v1 --vs VS15`。
+
+策略代码怎么写才快（回调里不要在小表上反复 filter、当天不变的量 memo 等）见 [IB2/PERFORMANCE.md](../PERFORMANCE.md) 二。
