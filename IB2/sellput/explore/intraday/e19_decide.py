@@ -3,6 +3,7 @@
   vx    VIX > 30 灾难停损推到 L1 / L2 / V1 / V15 / V2 / VS1（同 VS15：除 spy_fri2 外的多天流），对照原出场。
         改 strategy.STOP_BY_TIER 之后，经 exits.hook 的结果必须与 e9_stops.py acct 的 abs_vx_30（out/e9_acct[_1m]_vx.csv）逐位相同。
   mon1  VS1 / VS15 去掉 iwm_mon1_d25_w8（比例置 0，其余不变；新出场），对照现行。E14：$1M Calmar 5.19 → 5.35；E18：slip 1.0 下每 1 美元风险只剩 0.17%。
+  E20 之后（issue #41 记录 28）：iq 缓存的行权价带修正后重跑；old_exit_with_mon1 = 旧出场下把 iwm_mon1 加回，复查记录 24 的两项决定。
 各段从本金起步（IS / OOS / 全段），同跌 3% / 12% 用 IS 内在场仓位（e1_account.tail_is）。
 输出 out/e19_decide[_1m].csv。
 用法（intraday 目录）：THETADATA_TIER=value [E19_CAP=1000000] python -B e19_decide.py
@@ -50,13 +51,21 @@ def main():
     def no_mon1(t):
         w, *rest = hooked(t)
         return ({**w, "iwm_mon1_d25_w8": 0.0}, *rest)
+
+    def old_mon1(t):          # E20 修数据之后复查：旧出场下把 iwm_mon1 加回（VS1 原比例 0.22，VS15 × 1.5），放回原来 spy_fri5 之后的位置
+        exits.apply(None)
+        w, *rest = orig(t)
+        x = 0.22 * (1.5 if t == "VS15" else 1.0)
+        w = dict(sum(([(k, v), ("iwm_mon1_d25_w8", x)] if k == "spy_fri5_d20_w8" else [(k, v)] for k, v in w.items()), []))
+        return (w, *rest)
     rows = []
     for tier in VX_TIERS:
         rows.append(row_of(tier, "old_exit", old))
         rows.append(row_of(tier, "vix_stop", hooked))
         if tier in ("VS1", "VS15"):
             rows.append(row_of(tier, "vix_stop_no_mon1", no_mon1))
-        for r in rows[-3:]:
+            rows.append(row_of(tier, "old_exit_with_mon1", old_mon1))
+        for r in rows[-4:]:
             if r["tier"] == tier:
                 print({k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()}, flush=True)
     df = pl.DataFrame(rows)

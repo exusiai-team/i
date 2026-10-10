@@ -129,7 +129,7 @@ def one(days: Days, cal, i, wd, H, mi0, specs):
         for k, x in enumerate(dd):
             lo = mi0 if k == 0 else 0
             qs, ql = x.q.get((E, "P", Ks)), x.q.get((E, "P", Kl))
-            if qs is None or ql is None:
+            if qs is None or ql is None:      # 整天缺这张合约：平推上一天最后一笔。iq.PUT_HI 曾为 1.04，崩盘日深度价内短腿因此被平推（E20 修正为 1.35）
                 if last is None:
                     bad = True
                     break

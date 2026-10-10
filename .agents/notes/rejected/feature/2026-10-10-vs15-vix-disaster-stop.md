@@ -1,19 +1,19 @@
 # Agent Note: VS15 的多天流把收盘 2 倍停损换成 VIX > 30 灾难停损（spy_fri2 除外）
 
-Status: implemented
+Status: rejected — 修正 iq 分钟缓存的数据缺口后，VS15 VIX 停损对收盘 2 倍停损 $25k 全段 Calmar 4.78 → 3.40、$1M 3.49 → 2.67，见 [数据缺口](../../implemented/bug-fix/2026-10-10-intraday-cache-deep-itm-put-band.md)
 
 ## Problem
 
-[R 系](2026-10-09-r-tiers-replace-current-1330-entry.md)给持有 ≥ 2 天的流都加了收盘 2 倍停损：开仓日之后、到期前，某个 15:50 的买回成本 ≥ 3 倍权利金就平。
+[R 系](../../implemented/feature/2026-10-09-r-tiers-replace-current-1330-entry.md)给持有 ≥ 2 天的流都加了收盘 2 倍停损：开仓日之后、到期前，某个 15:50 的买回成本 ≥ 3 倍权利金就平。
 issue #41 记录 12–13 逐条复查了现行档里带这个停损的 5 条多天流（`explore/intraday/e9_stops.py`，口径 L，止盈照旧）。结果是有 4 条去掉停损后，逐笔和账户层都更好：
 停损在磨跌里把仓位割在低点，之后市场常常收回。唯一例外是 spy_fri2_d15_w2：宽 2%、持有 2 天，不停损时最坏一笔 −70%。
 
 除 spy_fri2 外全部去掉停损，在 $1M 下 7 档的 IS 年化、IS 回撤、OOS 都改善，全段 Calmar 升 1.3–2.1。
 但样本从 2020-12 开始，没有 2020-03 型的连续崩盘：纯不停损等于在最怕的路径上裸奔。
 
-## Decision
+## Proposal
 
-只改默认档 VS15（[VS 系](2026-10-09-vs-tiers-spy-fri-tue-slot.md)）。除 spy_fri2 外的多天流（spy_fri5_d20_w8、iwm_mon2_d10_w8、spy_thu6_d40_w16、iwm_fri2_d25_w2）去掉收盘停损，
+只改默认档 VS15（[VS 系](../../implemented/feature/2026-10-09-vs-tiers-spy-fri-tue-slot.md)）。除 spy_fri2 外的多天流（spy_fri5_d20_w8、iwm_mon2_d10_w8、spy_thu6_d40_w16、iwm_fri2_d25_w2）去掉收盘停损，
 改成 VIX 灾难停损：开仓日之后、到期前，某天 15:50–15:55 VIX 此刻 > 30 就整组平。spy_fri2 保留收盘 2 倍停损。用户在 #41 的决策卡上选了"先改 VS15"。
 
 ### 代码契约

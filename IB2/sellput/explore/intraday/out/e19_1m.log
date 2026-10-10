@@ -1,54 +1,57 @@
-{'tier': 'L1', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3824), 'IS_dd': -0.1434, 'IS_calmar': np.float64(2.6673), 'OOS_cagr': np.float64(0.7398), 'OOS_dd': -0.0969, 'OOS_calmar': np.float64(7.6355), 'FULL_cagr': np.float64(0.4365), 'FULL_dd': -0.1434, 'FULL_calmar': np.float64(3.0451), 'tail3': np.float64(-0.205), 'tail12': np.float64(-0.35)}
-{'tier': 'L1', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3978), 'IS_dd': -0.0903, 'IS_calmar': np.float64(4.4074), 'OOS_cagr': np.float64(0.8122), 'OOS_dd': -0.0913, 'OOS_calmar': np.float64(8.8956), 'FULL_cagr': np.float64(0.46), 'FULL_dd': -0.091, 'FULL_calmar': np.float64(5.0544), 'tail3': np.float64(-0.2049), 'tail12': np.float64(-0.35)}
-{'tier': 'L2', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.8138), 'IS_dd': -0.2703, 'IS_calmar': np.float64(3.0108), 'OOS_cagr': np.float64(1.737), 'OOS_dd': -0.174, 'OOS_calmar': np.float64(9.9838), 'FULL_cagr': np.float64(0.9428), 'FULL_dd': -0.2703, 'FULL_calmar': np.float64(3.4881), 'tail3': np.float64(-0.3809), 'tail12': np.float64(-0.65)}
-{'tier': 'L2', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.8578), 'IS_dd': -0.167, 'IS_calmar': np.float64(5.1365), 'OOS_cagr': np.float64(1.9628), 'OOS_dd': -0.164, 'OOS_calmar': np.float64(11.967), 'FULL_cagr': np.float64(1.0089), 'FULL_dd': -0.167, 'FULL_calmar': np.float64(6.0412), 'tail3': np.float64(-0.3808), 'tail12': np.float64(-0.65)}
-{'tier': 'V1', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3759), 'IS_dd': -0.1185, 'IS_calmar': np.float64(3.1736), 'OOS_cagr': np.float64(0.7371), 'OOS_dd': -0.0859, 'OOS_calmar': np.float64(8.5781), 'FULL_cagr': np.float64(0.4309), 'FULL_dd': -0.1185, 'FULL_calmar': np.float64(3.6378), 'tail3': np.float64(-0.2012), 'tail12': np.float64(-0.35)}
-{'tier': 'V1', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3784), 'IS_dd': -0.0899, 'IS_calmar': np.float64(4.2109), 'OOS_cagr': np.float64(0.805), 'OOS_dd': -0.0819, 'OOS_calmar': np.float64(9.8348), 'FULL_cagr': np.float64(0.4429), 'FULL_dd': -0.0899, 'FULL_calmar': np.float64(4.929), 'tail3': np.float64(-0.2012), 'tail12': np.float64(-0.35)}
-{'tier': 'V15', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.5747), 'IS_dd': -0.174, 'IS_calmar': np.float64(3.3022), 'OOS_cagr': np.float64(1.1842), 'OOS_dd': -0.1187, 'OOS_calmar': np.float64(9.9775), 'FULL_cagr': np.float64(0.6642), 'FULL_dd': -0.174, 'FULL_calmar': np.float64(3.8165), 'tail3': np.float64(-0.2514), 'tail12': np.float64(-0.5)}
-{'tier': 'V15', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.5795), 'IS_dd': -0.1274, 'IS_calmar': np.float64(4.5492), 'OOS_cagr': np.float64(1.3155), 'OOS_dd': -0.106, 'OOS_calmar': np.float64(12.4156), 'FULL_cagr': np.float64(0.685), 'FULL_dd': -0.1274, 'FULL_calmar': np.float64(5.3769), 'tail3': np.float64(-0.2513), 'tail12': np.float64(-0.5)}
-{'tier': 'V2', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.7974), 'IS_dd': -0.2263, 'IS_calmar': np.float64(3.5234), 'OOS_cagr': np.float64(1.7388), 'OOS_dd': -0.1555, 'OOS_calmar': np.float64(11.1798), 'FULL_cagr': np.float64(0.9298), 'FULL_dd': -0.2263, 'FULL_calmar': np.float64(4.1083), 'tail3': np.float64(-0.327), 'tail12': np.float64(-0.65)}
-{'tier': 'V2', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.804), 'IS_dd': -0.1644, 'IS_calmar': np.float64(4.8901), 'OOS_cagr': np.float64(1.9585), 'OOS_dd': -0.1323, 'OOS_calmar': np.float64(14.8046), 'FULL_cagr': np.float64(0.9608), 'FULL_dd': -0.1644, 'FULL_calmar': np.float64(5.8437), 'tail3': np.float64(-0.327), 'tail12': np.float64(-0.65)}
-{'tier': 'VS1', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.4156), 'IS_dd': -0.1193, 'IS_calmar': np.float64(3.4839), 'OOS_cagr': np.float64(0.7469), 'OOS_dd': -0.0933, 'OOS_calmar': np.float64(8.0029), 'FULL_cagr': np.float64(0.4658), 'FULL_dd': -0.1193, 'FULL_calmar': np.float64(3.904), 'tail3': np.float64(-0.178), 'tail12': np.float64(-0.35)}
-{'tier': 'VS1', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.4241), 'IS_dd': -0.0974, 'IS_calmar': np.float64(4.3543), 'OOS_cagr': np.float64(0.8179), 'OOS_dd': -0.0875, 'OOS_calmar': np.float64(9.3446), 'FULL_cagr': np.float64(0.4829), 'FULL_dd': -0.0974, 'FULL_calmar': np.float64(4.9575), 'tail3': np.float64(-0.2059), 'tail12': np.float64(-0.35)}
-{'tier': 'VS1', 'var': 'vix_stop_no_mon1', 'cap': 1000000.0, 'IS_cagr': np.float64(0.4358), 'IS_dd': -0.0974, 'IS_calmar': np.float64(4.4737), 'OOS_cagr': np.float64(0.8344), 'OOS_dd': -0.0877, 'OOS_calmar': np.float64(9.5157), 'FULL_cagr': np.float64(0.4957), 'FULL_dd': -0.0974, 'FULL_calmar': np.float64(5.0889), 'tail3': np.float64(-0.2059), 'tail12': np.float64(-0.35)}
-{'tier': 'VS15', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.6387), 'IS_dd': -0.1758, 'IS_calmar': np.float64(3.6332), 'OOS_cagr': np.float64(1.1844), 'OOS_dd': -0.1309, 'OOS_calmar': np.float64(9.0464), 'FULL_cagr': np.float64(0.7185), 'FULL_dd': -0.1758, 'FULL_calmar': np.float64(4.0874), 'tail3': np.float64(-0.2537), 'tail12': np.float64(-0.5)}
-{'tier': 'VS15', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.6508), 'IS_dd': -0.1436, 'IS_calmar': np.float64(4.5326), 'OOS_cagr': np.float64(1.3116), 'OOS_dd': -0.1225, 'OOS_calmar': np.float64(10.7085), 'FULL_cagr': np.float64(0.7458), 'FULL_dd': -0.1436, 'FULL_calmar': np.float64(5.1942), 'tail3': np.float64(-0.2537), 'tail12': np.float64(-0.5)}
-{'tier': 'VS15', 'var': 'vix_stop_no_mon1', 'cap': 1000000.0, 'IS_cagr': np.float64(0.6709), 'IS_dd': -0.1436, 'IS_calmar': np.float64(4.6725), 'OOS_cagr': np.float64(1.3487), 'OOS_dd': -0.1228, 'OOS_calmar': np.float64(10.9827), 'FULL_cagr': np.float64(0.7684), 'FULL_dd': -0.1436, 'FULL_calmar': np.float64(5.3515), 'tail3': np.float64(-0.2536), 'tail12': np.float64(-0.5)}
-shape: (16, 14)
-┌──────┬──────────────────┬─────┬─────────┬─────────┬───────────┬──────────┬─────────┬────────────┬───────────┬─────────┬─────────────┬─────────┬────────┐
-│ tier ┆ var              ┆ cap ┆ IS_cagr ┆ IS_dd   ┆ IS_calmar ┆ OOS_cagr ┆ OOS_dd  ┆ OOS_calmar ┆ FULL_cagr ┆ FULL_dd ┆ FULL_calmar ┆ tail3   ┆ tail12 │
-│ ---  ┆ ---              ┆ --- ┆ ---     ┆ ---     ┆ ---       ┆ ---      ┆ ---     ┆ ---        ┆ ---       ┆ ---     ┆ ---         ┆ ---     ┆ ---    │
-│ str  ┆ str              ┆ f64 ┆ f64     ┆ f64     ┆ f64       ┆ f64      ┆ f64     ┆ f64        ┆ f64       ┆ f64     ┆ f64         ┆ f64     ┆ f64    │
-╞══════╪══════════════════╪═════╪═════════╪═════════╪═══════════╪══════════╪═════════╪════════════╪═══════════╪═════════╪═════════════╪═════════╪════════╡
-│ L1   ┆ old_exit         ┆ 1e6 ┆ 0.3824  ┆ -0.1434 ┆ 2.6673    ┆ 0.7398   ┆ -0.0969 ┆ 7.6355     ┆ 0.4365    ┆ -0.1434 ┆ 3.0451      ┆ -0.205  ┆ -0.35  │
-│ L1   ┆ vix_stop         ┆ 1e6 ┆ 0.3978  ┆ -0.0903 ┆ 4.4074    ┆ 0.8122   ┆ -0.0913 ┆ 8.8956     ┆ 0.46      ┆ -0.091  ┆ 5.0544      ┆ -0.2049 ┆ -0.35  │
-│ L2   ┆ old_exit         ┆ 1e6 ┆ 0.8138  ┆ -0.2703 ┆ 3.0108    ┆ 1.737    ┆ -0.174  ┆ 9.9838     ┆ 0.9428    ┆ -0.2703 ┆ 3.4881      ┆ -0.3809 ┆ -0.65  │
-│ L2   ┆ vix_stop         ┆ 1e6 ┆ 0.8578  ┆ -0.167  ┆ 5.1365    ┆ 1.9628   ┆ -0.164  ┆ 11.967     ┆ 1.0089    ┆ -0.167  ┆ 6.0412      ┆ -0.3808 ┆ -0.65  │
-│ V1   ┆ old_exit         ┆ 1e6 ┆ 0.3759  ┆ -0.1185 ┆ 3.1736    ┆ 0.7371   ┆ -0.0859 ┆ 8.5781     ┆ 0.4309    ┆ -0.1185 ┆ 3.6378      ┆ -0.2012 ┆ -0.35  │
-│ V1   ┆ vix_stop         ┆ 1e6 ┆ 0.3784  ┆ -0.0899 ┆ 4.2109    ┆ 0.805    ┆ -0.0819 ┆ 9.8348     ┆ 0.4429    ┆ -0.0899 ┆ 4.929       ┆ -0.2012 ┆ -0.35  │
-│ V15  ┆ old_exit         ┆ 1e6 ┆ 0.5747  ┆ -0.174  ┆ 3.3022    ┆ 1.1842   ┆ -0.1187 ┆ 9.9775     ┆ 0.6642    ┆ -0.174  ┆ 3.8165      ┆ -0.2514 ┆ -0.5   │
-│ V15  ┆ vix_stop         ┆ 1e6 ┆ 0.5795  ┆ -0.1274 ┆ 4.5492    ┆ 1.3155   ┆ -0.106  ┆ 12.4156    ┆ 0.685     ┆ -0.1274 ┆ 5.3769      ┆ -0.2513 ┆ -0.5   │
-│ V2   ┆ old_exit         ┆ 1e6 ┆ 0.7974  ┆ -0.2263 ┆ 3.5234    ┆ 1.7388   ┆ -0.1555 ┆ 11.1798    ┆ 0.9298    ┆ -0.2263 ┆ 4.1083      ┆ -0.327  ┆ -0.65  │
-│ V2   ┆ vix_stop         ┆ 1e6 ┆ 0.804   ┆ -0.1644 ┆ 4.8901    ┆ 1.9585   ┆ -0.1323 ┆ 14.8046    ┆ 0.9608    ┆ -0.1644 ┆ 5.8437      ┆ -0.327  ┆ -0.65  │
-│ VS1  ┆ old_exit         ┆ 1e6 ┆ 0.4156  ┆ -0.1193 ┆ 3.4839    ┆ 0.7469   ┆ -0.0933 ┆ 8.0029     ┆ 0.4658    ┆ -0.1193 ┆ 3.904       ┆ -0.178  ┆ -0.35  │
-│ VS1  ┆ vix_stop         ┆ 1e6 ┆ 0.4241  ┆ -0.0974 ┆ 4.3543    ┆ 0.8179   ┆ -0.0875 ┆ 9.3446     ┆ 0.4829    ┆ -0.0974 ┆ 4.9575      ┆ -0.2059 ┆ -0.35  │
-│ VS1  ┆ vix_stop_no_mon1 ┆ 1e6 ┆ 0.4358  ┆ -0.0974 ┆ 4.4737    ┆ 0.8344   ┆ -0.0877 ┆ 9.5157     ┆ 0.4957    ┆ -0.0974 ┆ 5.0889      ┆ -0.2059 ┆ -0.35  │
-│ VS15 ┆ old_exit         ┆ 1e6 ┆ 0.6387  ┆ -0.1758 ┆ 3.6332    ┆ 1.1844   ┆ -0.1309 ┆ 9.0464     ┆ 0.7185    ┆ -0.1758 ┆ 4.0874      ┆ -0.2537 ┆ -0.5   │
-│ VS15 ┆ vix_stop         ┆ 1e6 ┆ 0.6508  ┆ -0.1436 ┆ 4.5326    ┆ 1.3116   ┆ -0.1225 ┆ 10.7085    ┆ 0.7458    ┆ -0.1436 ┆ 5.1942      ┆ -0.2537 ┆ -0.5   │
-│ VS15 ┆ vix_stop_no_mon1 ┆ 1e6 ┆ 0.6709  ┆ -0.1436 ┆ 4.6725    ┆ 1.3487   ┆ -0.1228 ┆ 10.9827    ┆ 0.7684    ┆ -0.1436 ┆ 5.3515      ┆ -0.2536 ┆ -0.5   │
-└──────┴──────────────────┴─────┴─────────┴─────────┴───────────┴──────────┴─────────┴────────────┴───────────┴─────────┴─────────────┴─────────┴────────┘
+{'tier': 'L1', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3277), 'IS_dd': -0.1551, 'IS_calmar': np.float64(2.113), 'OOS_cagr': np.float64(0.7398), 'OOS_dd': -0.0969, 'OOS_calmar': np.float64(7.6355), 'FULL_cagr': np.float64(0.3896), 'FULL_dd': -0.1551, 'FULL_calmar': np.float64(2.512), 'tail3': np.float64(-0.205), 'tail12': np.float64(-0.35)}
+{'tier': 'L1', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3116), 'IS_dd': -0.1673, 'IS_calmar': np.float64(1.8619), 'OOS_cagr': np.float64(0.8122), 'OOS_dd': -0.0913, 'OOS_calmar': np.float64(8.8956), 'FULL_cagr': np.float64(0.3855), 'FULL_dd': -0.1673, 'FULL_calmar': np.float64(2.3036), 'tail3': np.float64(-0.2049), 'tail12': np.float64(-0.3499)}
+{'tier': 'L2', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.6658), 'IS_dd': -0.2918, 'IS_calmar': np.float64(2.2818), 'OOS_cagr': np.float64(1.737), 'OOS_dd': -0.174, 'OOS_calmar': np.float64(9.9838), 'FULL_cagr': np.float64(0.8113), 'FULL_dd': -0.2918, 'FULL_calmar': np.float64(2.7807), 'tail3': np.float64(-0.3808), 'tail12': np.float64(-0.65)}
+{'tier': 'L2', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.6289), 'IS_dd': -0.2959, 'IS_calmar': np.float64(2.1255), 'OOS_cagr': np.float64(1.9628), 'OOS_dd': -0.164, 'OOS_calmar': np.float64(11.967), 'FULL_cagr': np.float64(0.8028), 'FULL_dd': -0.2959, 'FULL_calmar': np.float64(2.7133), 'tail3': np.float64(-0.3809), 'tail12': np.float64(-0.65)}
+{'tier': 'V1', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3301), 'IS_dd': -0.1282, 'IS_calmar': np.float64(2.5752), 'OOS_cagr': np.float64(0.7371), 'OOS_dd': -0.0859, 'OOS_calmar': np.float64(8.5781), 'FULL_cagr': np.float64(0.3916), 'FULL_dd': -0.1282, 'FULL_calmar': np.float64(3.0549), 'tail3': np.float64(-0.2013), 'tail12': np.float64(-0.35)}
+{'tier': 'V1', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3016), 'IS_dd': -0.1517, 'IS_calmar': np.float64(1.9884), 'OOS_cagr': np.float64(0.805), 'OOS_dd': -0.0819, 'OOS_calmar': np.float64(9.8348), 'FULL_cagr': np.float64(0.3765), 'FULL_dd': -0.1517, 'FULL_calmar': np.float64(2.4821), 'tail3': np.float64(-0.2012), 'tail12': np.float64(-0.35)}
+{'tier': 'V15', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.4957), 'IS_dd': -0.1861, 'IS_calmar': np.float64(2.6634), 'OOS_cagr': np.float64(1.1842), 'OOS_dd': -0.1187, 'OOS_calmar': np.float64(9.9775), 'FULL_cagr': np.float64(0.5952), 'FULL_dd': -0.1861, 'FULL_calmar': np.float64(3.1977), 'tail3': np.float64(-0.2513), 'tail12': np.float64(-0.5)}
+{'tier': 'V15', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.4487), 'IS_dd': -0.2115, 'IS_calmar': np.float64(2.1215), 'OOS_cagr': np.float64(1.3155), 'OOS_dd': -0.106, 'OOS_calmar': np.float64(12.4156), 'FULL_cagr': np.float64(0.5692), 'FULL_dd': -0.2115, 'FULL_calmar': np.float64(2.6916), 'tail3': np.float64(-0.2514), 'tail12': np.float64(-0.5)}
+{'tier': 'V2', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.6755), 'IS_dd': -0.2421, 'IS_calmar': np.float64(2.7897), 'OOS_cagr': np.float64(1.7388), 'OOS_dd': -0.1555, 'OOS_calmar': np.float64(11.1798), 'FULL_cagr': np.float64(0.8214), 'FULL_dd': -0.2421, 'FULL_calmar': np.float64(3.3925), 'tail3': np.float64(-0.327), 'tail12': np.float64(-0.65)}
+{'tier': 'V2', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.6045), 'IS_dd': -0.2654, 'IS_calmar': np.float64(2.2777), 'OOS_cagr': np.float64(1.9585), 'OOS_dd': -0.1323, 'OOS_calmar': np.float64(14.8046), 'FULL_cagr': np.float64(0.7806), 'FULL_dd': -0.2654, 'FULL_calmar': np.float64(2.941), 'tail3': np.float64(-0.327), 'tail12': np.float64(-0.65)}
+{'tier': 'VS1', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3698), 'IS_dd': -0.1266, 'IS_calmar': np.float64(2.9213), 'OOS_cagr': np.float64(0.7576), 'OOS_dd': -0.0931, 'OOS_calmar': np.float64(8.1378), 'FULL_cagr': np.float64(0.428), 'FULL_dd': -0.1266, 'FULL_calmar': np.float64(3.381), 'tail3': np.float64(-0.178), 'tail12': np.float64(-0.35)}
+{'tier': 'VS1', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3647), 'IS_dd': -0.1687, 'IS_calmar': np.float64(2.1614), 'OOS_cagr': np.float64(0.8344), 'OOS_dd': -0.0877, 'OOS_calmar': np.float64(9.5157), 'FULL_cagr': np.float64(0.4344), 'FULL_dd': -0.1687, 'FULL_calmar': np.float64(2.5746), 'tail3': np.float64(-0.2059), 'tail12': np.float64(-0.35)}
+{'tier': 'VS1', 'var': 'vix_stop_no_mon1', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3647), 'IS_dd': -0.1687, 'IS_calmar': np.float64(2.1614), 'OOS_cagr': np.float64(0.8344), 'OOS_dd': -0.0877, 'OOS_calmar': np.float64(9.5157), 'FULL_cagr': np.float64(0.4344), 'FULL_dd': -0.1687, 'FULL_calmar': np.float64(2.5746), 'tail3': np.float64(-0.2059), 'tail12': np.float64(-0.35)}
+{'tier': 'VS1', 'var': 'old_exit_with_mon1', 'cap': 1000000.0, 'IS_cagr': np.float64(0.3738), 'IS_dd': -0.1266, 'IS_calmar': np.float64(2.9527), 'OOS_cagr': np.float64(0.7469), 'OOS_dd': -0.0933, 'OOS_calmar': np.float64(8.0029), 'FULL_cagr': np.float64(0.43), 'FULL_dd': -0.1266, 'FULL_calmar': np.float64(3.3968), 'tail3': np.float64(-0.2059), 'tail12': np.float64(-0.35)}
+{'tier': 'VS15', 'var': 'old_exit', 'cap': 1000000.0, 'IS_cagr': np.float64(0.5588), 'IS_dd': -0.1865, 'IS_calmar': np.float64(2.9953), 'OOS_cagr': np.float64(1.204), 'OOS_dd': -0.1309, 'OOS_calmar': np.float64(9.1991), 'FULL_cagr': np.float64(0.6518), 'FULL_dd': -0.1865, 'FULL_calmar': np.float64(3.4943), 'tail3': np.float64(-0.2537), 'tail12': np.float64(-0.5)}
+{'tier': 'VS15', 'var': 'vix_stop', 'cap': 1000000.0, 'IS_cagr': np.float64(0.5448), 'IS_dd': -0.2461, 'IS_calmar': np.float64(2.2139), 'OOS_cagr': np.float64(1.3487), 'OOS_dd': -0.1228, 'OOS_calmar': np.float64(10.9827), 'FULL_cagr': np.float64(0.6579), 'FULL_dd': -0.2461, 'FULL_calmar': np.float64(2.6733), 'tail3': np.float64(-0.2537), 'tail12': np.float64(-0.5)}
+{'tier': 'VS15', 'var': 'vix_stop_no_mon1', 'cap': 1000000.0, 'IS_cagr': np.float64(0.5448), 'IS_dd': -0.2461, 'IS_calmar': np.float64(2.2139), 'OOS_cagr': np.float64(1.3487), 'OOS_dd': -0.1228, 'OOS_calmar': np.float64(10.9827), 'FULL_cagr': np.float64(0.6579), 'FULL_dd': -0.2461, 'FULL_calmar': np.float64(2.6733), 'tail3': np.float64(-0.2537), 'tail12': np.float64(-0.5)}
+{'tier': 'VS15', 'var': 'old_exit_with_mon1', 'cap': 1000000.0, 'IS_cagr': np.float64(0.5656), 'IS_dd': -0.1865, 'IS_calmar': np.float64(3.0322), 'OOS_cagr': np.float64(1.1844), 'OOS_dd': -0.1309, 'OOS_calmar': np.float64(9.0464), 'FULL_cagr': np.float64(0.6553), 'FULL_dd': -0.1865, 'FULL_calmar': np.float64(3.5126), 'tail3': np.float64(-0.2537), 'tail12': np.float64(-0.5)}
+shape: (18, 14)
+┌──────┬────────────────────┬─────┬─────────┬─────────┬───────────┬──────────┬─────────┬────────────┬───────────┬─────────┬─────────────┬─────────┬─────────┐
+│ tier ┆ var                ┆ cap ┆ IS_cagr ┆ IS_dd   ┆ IS_calmar ┆ OOS_cagr ┆ OOS_dd  ┆ OOS_calmar ┆ FULL_cagr ┆ FULL_dd ┆ FULL_calmar ┆ tail3   ┆ tail12  │
+│ ---  ┆ ---                ┆ --- ┆ ---     ┆ ---     ┆ ---       ┆ ---      ┆ ---     ┆ ---        ┆ ---       ┆ ---     ┆ ---         ┆ ---     ┆ ---     │
+│ str  ┆ str                ┆ f64 ┆ f64     ┆ f64     ┆ f64       ┆ f64      ┆ f64     ┆ f64        ┆ f64       ┆ f64     ┆ f64         ┆ f64     ┆ f64     │
+╞══════╪════════════════════╪═════╪═════════╪═════════╪═══════════╪══════════╪═════════╪════════════╪═══════════╪═════════╪═════════════╪═════════╪═════════╡
+│ L1   ┆ old_exit           ┆ 1e6 ┆ 0.3277  ┆ -0.1551 ┆ 2.113     ┆ 0.7398   ┆ -0.0969 ┆ 7.6355     ┆ 0.3896    ┆ -0.1551 ┆ 2.512       ┆ -0.205  ┆ -0.35   │
+│ L1   ┆ vix_stop           ┆ 1e6 ┆ 0.3116  ┆ -0.1673 ┆ 1.8619    ┆ 0.8122   ┆ -0.0913 ┆ 8.8956     ┆ 0.3855    ┆ -0.1673 ┆ 2.3036      ┆ -0.2049 ┆ -0.3499 │
+│ L2   ┆ old_exit           ┆ 1e6 ┆ 0.6658  ┆ -0.2918 ┆ 2.2818    ┆ 1.737    ┆ -0.174  ┆ 9.9838     ┆ 0.8113    ┆ -0.2918 ┆ 2.7807      ┆ -0.3808 ┆ -0.65   │
+│ L2   ┆ vix_stop           ┆ 1e6 ┆ 0.6289  ┆ -0.2959 ┆ 2.1255    ┆ 1.9628   ┆ -0.164  ┆ 11.967     ┆ 0.8028    ┆ -0.2959 ┆ 2.7133      ┆ -0.3809 ┆ -0.65   │
+│ V1   ┆ old_exit           ┆ 1e6 ┆ 0.3301  ┆ -0.1282 ┆ 2.5752    ┆ 0.7371   ┆ -0.0859 ┆ 8.5781     ┆ 0.3916    ┆ -0.1282 ┆ 3.0549      ┆ -0.2013 ┆ -0.35   │
+│ V1   ┆ vix_stop           ┆ 1e6 ┆ 0.3016  ┆ -0.1517 ┆ 1.9884    ┆ 0.805    ┆ -0.0819 ┆ 9.8348     ┆ 0.3765    ┆ -0.1517 ┆ 2.4821      ┆ -0.2012 ┆ -0.35   │
+│ V15  ┆ old_exit           ┆ 1e6 ┆ 0.4957  ┆ -0.1861 ┆ 2.6634    ┆ 1.1842   ┆ -0.1187 ┆ 9.9775     ┆ 0.5952    ┆ -0.1861 ┆ 3.1977      ┆ -0.2513 ┆ -0.5    │
+│ V15  ┆ vix_stop           ┆ 1e6 ┆ 0.4487  ┆ -0.2115 ┆ 2.1215    ┆ 1.3155   ┆ -0.106  ┆ 12.4156    ┆ 0.5692    ┆ -0.2115 ┆ 2.6916      ┆ -0.2514 ┆ -0.5    │
+│ V2   ┆ old_exit           ┆ 1e6 ┆ 0.6755  ┆ -0.2421 ┆ 2.7897    ┆ 1.7388   ┆ -0.1555 ┆ 11.1798    ┆ 0.8214    ┆ -0.2421 ┆ 3.3925      ┆ -0.327  ┆ -0.65   │
+│ V2   ┆ vix_stop           ┆ 1e6 ┆ 0.6045  ┆ -0.2654 ┆ 2.2777    ┆ 1.9585   ┆ -0.1323 ┆ 14.8046    ┆ 0.7806    ┆ -0.2654 ┆ 2.941       ┆ -0.327  ┆ -0.65   │
+│ VS1  ┆ old_exit           ┆ 1e6 ┆ 0.3698  ┆ -0.1266 ┆ 2.9213    ┆ 0.7576   ┆ -0.0931 ┆ 8.1378     ┆ 0.428     ┆ -0.1266 ┆ 3.381       ┆ -0.178  ┆ -0.35   │
+│ VS1  ┆ vix_stop           ┆ 1e6 ┆ 0.3647  ┆ -0.1687 ┆ 2.1614    ┆ 0.8344   ┆ -0.0877 ┆ 9.5157     ┆ 0.4344    ┆ -0.1687 ┆ 2.5746      ┆ -0.2059 ┆ -0.35   │
+│ VS1  ┆ vix_stop_no_mon1   ┆ 1e6 ┆ 0.3647  ┆ -0.1687 ┆ 2.1614    ┆ 0.8344   ┆ -0.0877 ┆ 9.5157     ┆ 0.4344    ┆ -0.1687 ┆ 2.5746      ┆ -0.2059 ┆ -0.35   │
+│ VS1  ┆ old_exit_with_mon1 ┆ 1e6 ┆ 0.3738  ┆ -0.1266 ┆ 2.9527    ┆ 0.7469   ┆ -0.0933 ┆ 8.0029     ┆ 0.43      ┆ -0.1266 ┆ 3.3968      ┆ -0.2059 ┆ -0.35   │
+│ VS15 ┆ old_exit           ┆ 1e6 ┆ 0.5588  ┆ -0.1865 ┆ 2.9953    ┆ 1.204    ┆ -0.1309 ┆ 9.1991     ┆ 0.6518    ┆ -0.1865 ┆ 3.4943      ┆ -0.2537 ┆ -0.5    │
+│ VS15 ┆ vix_stop           ┆ 1e6 ┆ 0.5448  ┆ -0.2461 ┆ 2.2139    ┆ 1.3487   ┆ -0.1228 ┆ 10.9827    ┆ 0.6579    ┆ -0.2461 ┆ 2.6733      ┆ -0.2537 ┆ -0.5    │
+│ VS15 ┆ vix_stop_no_mon1   ┆ 1e6 ┆ 0.5448  ┆ -0.2461 ┆ 2.2139    ┆ 1.3487   ┆ -0.1228 ┆ 10.9827    ┆ 0.6579    ┆ -0.2461 ┆ 2.6733      ┆ -0.2537 ┆ -0.5    │
+│ VS15 ┆ old_exit_with_mon1 ┆ 1e6 ┆ 0.5656  ┆ -0.1865 ┆ 3.0322    ┆ 1.1844   ┆ -0.1309 ┆ 9.0464     ┆ 0.6553    ┆ -0.1865 ┆ 3.5126      ┆ -0.2537 ┆ -0.5    │
+└──────┴────────────────────┴─────┴─────────┴─────────┴───────────┴──────────┴─────────┴────────────┴───────────┴─────────┴─────────────┴─────────┴─────────┘
 shape: (7, 4)
 ┌──────┬───────────┬──────────┬──────┐
 │ tier ┆ FULL_cagr ┆ ref_cagr ┆ same │
 │ ---  ┆ ---       ┆ ---      ┆ ---  │
 │ str  ┆ f64       ┆ f64      ┆ bool │
 ╞══════╪═══════════╪══════════╪══════╡
-│ VS1  ┆ 0.482907  ┆ 0.482907 ┆ true │
-│ VS15 ┆ 0.745849  ┆ 0.745849 ┆ true │
-│ L1   ┆ 0.459952  ┆ 0.459952 ┆ true │
-│ V1   ┆ 0.442923  ┆ 0.442923 ┆ true │
-│ V15  ┆ 0.684984  ┆ 0.684984 ┆ true │
-│ V2   ┆ 0.960832  ┆ 0.960832 ┆ true │
-│ L2   ┆ 1.008935  ┆ 1.008935 ┆ true │
+│ VS1  ┆ 0.434407  ┆ 0.434407 ┆ true │
+│ VS15 ┆ 0.657866  ┆ 0.657866 ┆ true │
+│ L1   ┆ 0.385487  ┆ 0.385487 ┆ true │
+│ V1   ┆ 0.376485  ┆ 0.376485 ┆ true │
+│ V15  ┆ 0.569232  ┆ 0.569232 ┆ true │
+│ V2   ┆ 0.780555  ┆ 0.780555 ┆ true │
+│ L2   ┆ 0.802843  ┆ 0.802843 ┆ true │
 └──────┴───────────┴──────────┴──────┘
-EXIT_CODE=0
