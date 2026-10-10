@@ -81,6 +81,16 @@ class Exits(unittest.TestCase):
         self.assertIsNone(W.exit_signal(credit=1.0, cost=1.50, tp=0.3, stop=2.0))
         self.assertIsNone(W.exit_signal(credit=1.0, cost=0.10, tp=None, stop=2.0))
 
+    def test_entry_limit_price(self):
+        # 卖 200P（1.00 / 1.10）买 196P（0.40 / 0.46）：对手价 −1.00 + 0.46 = −0.54，中间价 −1.05 + 0.43 = −0.62
+        b, a = np.array([1.00, 0.40]), np.array([1.10, 0.46])
+        self.assertAlmostEqual(W.entry_limit(SPREAD, b, a, 0.0), -0.62)
+        self.assertAlmostEqual(W.entry_limit(SPREAD, b, a, 0.5), -0.58)
+        self.assertAlmostEqual(W.entry_limit(SPREAD, b, a, 1.0), -0.54)
+        # 半分钱向少收的方向取整：中间价 −0.625 → −0.62
+        self.assertAlmostEqual(W.entry_limit(SPREAD, np.array([1.00, 0.40]), np.array([1.11, 0.46]), 0.0), -0.62)
+        self.assertIsNone(W.entry_limit(SPREAD, np.array([np.nan, 0.40]), a, 0.0))
+
     def test_buyback_band(self):
         self.assertTrue(W.needs_buyback(Ks=200.0, Kl=196.0, F=199.0))
         self.assertTrue(W.needs_buyback(Ks=200.0, Kl=196.0, F=200.4))      # 短腿上方 0.25% 内
