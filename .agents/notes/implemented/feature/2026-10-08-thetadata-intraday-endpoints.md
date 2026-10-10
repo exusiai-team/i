@@ -32,7 +32,7 @@ DAILY 端点（at-time、quote）的月任务在 `Downloader._daily` 里逐日�
 
 - 中途失败时已成功的日分片保留，下次只请求缺的日子；月文件写成后才清理分片。
 - 当月未走完的块照旧写 `_partial` 和 `progress.json` 水位，续传时把旧 `_partial` 也作为扫描源拼进去。
-- 一个月任务内部的日子串行；N 个请求槽由不同月份并行占满（见[按订阅档决定起点与请求槽数](../process/2026-10-08-thetadata-tier-n-slots.md)）。
+- 单进程下载时一个月任务内部的日子串行，N 个请求槽由不同月份并行占满（见[按订阅档决定起点与请求槽数](../process/2026-10-08-thetadata-tier-n-slots.md)）；多进程时按天分配，见下一节。
 
 ### 两个槽用两个子进程，共用一个登录会话
 
@@ -43,6 +43,7 @@ SDK 在 Python 里逐行解码，分钟报价的瓶颈是客户端 CPU（单请�
 - **同一账户新登录会让旧会话失效**：第二个 `ThetaClient` 登录后，第一个的请求返回 `UNAUTHENTICATED: Invalid session ID. This can occur if more than one terminal is running`（2026-10-08 实测）。子进程因此不能各自登录，而是用 `SharedSession`（会话 uuid 与订阅字段，可 pickle）经 `ThetaClient(existing_authorized_client=...)` 沿用父进程的会话。
 - 同一原因，下载期间不能在别的机器或 Theta Terminal 用同一账户登录。`_kind` 把 "Invalid session ID" 归为 `session`：先按瞬时错误重试（刚登录时偶尔出现一次），重试用完后与 `denied` 一样停止整个队列，不会两边互相踢。
 - 实测 2 子进程：SPY + QQQ 各 5 天共 747.5 万行用 131.4 秒，约 5.7 万行/秒，是单进程的 1.46 倍。
+- 子进程任务的粒度是一天，不是一个月块：按月块分时，SDK 请求时间只有墙钟 × 槽数的 92–93%（2026-10-09 SPY、RUTW 批次实测），空的是批尾只剩一个月块、另一个槽闲着的时候。按天提交后进程池按顺序领取，最后一个月块的日子也分到两个进程；每个子进程复用一个沿用父进程会话的 client。某天出错时取消还没开始的日子，避免会话失效后每天各重试一轮。
 
 ### 请求太大或服务端数据损坏时逐级缩小
 
