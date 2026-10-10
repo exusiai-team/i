@@ -96,7 +96,16 @@ class Tier:
     scen: tuple = TAIL_SCEN               # 尾部情景
     caps: dict | None = None              # 星期几 → 各情景上限；给了就不用 cap_c，没列的星期不查。两个都没给 = 不设尾部预算
     ts: bool = True                       # 周五开的流要 VIX / VIX3M < 1
+    stop: float | None | str = "stream"   # 收盘停损倍数：STREAM_STOP = 用各流自己的，None = 不设
     entry: tuple | None = None            # (k, chase)：盘中开仓改限价单（entry_limit），挂到 LIMIT_TILL；chase = 没成交在 CHASE_AT 市价补单。None = 市价
+
+
+STREAM_STOP = "stream"
+
+
+def stream_stop(s: Stream, tier: Tier) -> float | None:
+    """这条流在这一档用的收盘停损倍数。"""
+    return s.stop if tier.stop == STREAM_STOP else tier.stop
 
 
 def scale(w: dict, k: float) -> dict:
@@ -521,7 +530,7 @@ class WeekdaySpreads(Strategy):
             cost = float(executable_net(tuple(Leg(x.contract, -x.ratio) for x in p.legs), bid, ask))
             if not np.isfinite(cost):
                 continue
-            why = exit_signal(-p.open_net, cost, s.tp, s.stop)
+            why = exit_signal(-p.open_net, cost, s.tp, stream_stop(s, self.tier))
             if why:
                 bt.close(pid, kind=why)
 

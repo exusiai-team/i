@@ -63,3 +63,4 @@ T061,2026-10-10,E22（旧链，原 #61 关闭后并入）：现行档周集中�
 T062,2026-10-10,"VS15 盘中开仓改限价单：k ∈ {0, 0.5} × 追 / 不追（VS15M0 / M0C / M5 / M5C；#41 记录 36 事先登记；M5 进榜，M0C / M5C 算进步未进榜，M0 不算）",4,yes,progress,https://github.com/silverwolfxai/i/issues/41
 T063,2026-10-10,限价开仓（k = 0.5、不追）套到 VS1 / V15 / V1 / V2 的稳健性检验（VS1M5 / V15M5 / V1M5 / V2M5；#41 记录 38 事先登记；4 个都算进步、都进榜，但都跳过同一笔 2026-08-28；IS 段 4 / 5）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
 T064,2026-10-10,新框架下删 SPY 周四流 spy_thu6_d40_w16：VS15X / VS15XR（额度按比例补回）/ VS15M5X / VS15M5XR（#41 记录 40 事先登记；市价版两个不算进步，限价版两个算进步、进榜，但 IS 段不成立）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T065,2026-10-10,新框架下收盘停损：不设（NS）/ 3 倍（S3）× VS15 / VS15M5（VS15NS / VS15S3 / VS15M5NS / VS15M5S3；#41 记录 42 事先登记）,4,yes,pending,https://github.com/silverwolfxai/i/issues/41

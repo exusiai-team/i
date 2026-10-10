@@ -81,6 +81,12 @@ class Exits(unittest.TestCase):
         self.assertIsNone(W.exit_signal(credit=1.0, cost=1.50, tp=0.3, stop=2.0))
         self.assertIsNone(W.exit_signal(credit=1.0, cost=0.10, tp=None, stop=2.0))
 
+    def test_tier_stop_override(self):
+        s = W.STREAMS["iwm_fri2_d25_w2"]
+        self.assertEqual(W.stream_stop(s, W.Tier({})), 2.0)            # 默认用流自己的停损
+        self.assertIsNone(W.stream_stop(s, W.Tier({}, stop=None)))      # 不设停损
+        self.assertEqual(W.stream_stop(s, W.Tier({}, stop=3.0)), 3.0)
+
     def test_entry_limit_price(self):
         # 卖 200P（1.00 / 1.10）买 196P（0.40 / 0.46）：对手价 −1.00 + 0.46 = −0.54，中间价 −1.05 + 0.43 = −0.62
         b, a = np.array([1.00, 0.40]), np.array([1.10, 0.46])
