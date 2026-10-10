@@ -290,3 +290,4 @@ C 10% + W1 20%（合计 ≤ 70%）106.1% / −28.9% / 1.68 / 1.58，109% / 83% /
   整数张数 `run_multi([leg_core(0.15)], 0.4, frac=False)` 复现 29.7% / −14.7%。
 - 2026-10-08 起部分取代：README 的 C + W1 数字改按唯一口径 U 报（到期按 IBKR 规则买回短腿）：C 8% + W1 15% 79.8% → 76.4%，回撤 −21.7% 不变（[唯一口径与开仓精选](../testing/2026-10-08-unified-basis-and-entry-selection.md)）。
 - 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：没有一条选择或否决被翻转。
+- 2026-10-10 起 C + W1 在新框架下的实现是 `IB2/strategy/soxl.py` 的 SOXLCW1，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。

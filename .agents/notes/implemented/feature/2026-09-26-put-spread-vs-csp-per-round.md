@@ -210,3 +210,4 @@ $25k 整数张数，官方 `SP.simulate`，VRP ≥ 0.15（`e31_integer_cands.py`
 - `python make_notebooks.py spread SOXL --run`：从头执行到尾无报错，结论节自动生成的数字与本文一致。
 - 2026-10-08 起部分取代：README 的 SOXL 数字改按唯一口径 U 报：FINAL 27.6% / −14.7%，同信号 CSP 21.6% / −11.3% 不变（被行权是现金担保，只省佣金）（[唯一口径与开仓精选](../testing/2026-10-08-unified-basis-and-entry-selection.md)）。
 - 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：TQQQ 分散仍否（较差段 Sharpe 0.26–0.51），合成定价不重跑。
+- 2026-10-10 起 `spread.FINAL` 在新框架下的实现是 `IB2/strategy/soxl.py` 的 SOXLF，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。

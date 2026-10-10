@@ -149,3 +149,4 @@ Status: implemented
     - [唯一口径 U](../testing/2026-10-08-unified-basis-and-entry-selection.md) 只指向 L，不涉及准入，不改。
 
 [历史快照：sellput 待选按杠杆分档，同档占优直接替换，回撤更深要过 Calmar 余量与放大对照](../../archived/process/2026-10-09-admission-by-leverage-tier.md)
+- 2026-10-10 起本规范在 `IB2/scripts/evaluate`（`python -m scripts evaluate`）里实现，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。

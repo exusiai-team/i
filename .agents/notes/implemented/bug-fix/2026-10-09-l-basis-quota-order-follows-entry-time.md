@@ -52,6 +52,7 @@ VSC15 评审（issue #41，`intraday/s27_vsc15_audit.py` 的 D6）量出了这�
   - 各档比例是在旧顺序下选的，现在的比例对新顺序未必最优；在按新顺序重选（`u_long_select` 的 L / VS / VC 选档）之前，各系之间的比较带着这层偏差。
   - 旧笔记里的 L 数字（V / VS / VSC 系的收档笔记、`strategy.py` 注释）是改顺序前的，作为当时的判定依据保留不改。
   - 增加新的开仓时点（例如盘中第三个时点）时，要同步更新这个排序键。
+- 2026-10-10 起新框架按开仓时刻回调，额度顺序天然是实盘顺序（`IB2/scripts/plugin/weekday.py`），按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。
 
 ## Verification
 
