@@ -338,6 +338,11 @@ def tail_scen(tier: str) -> tuple:
 VIX_MAX = 30.0
 TS_MAX = 1.0          # 周五流：VIX / VIX3M ≥ 1 不开。长历史（^RUT 2006 起）这类周末跌 ≥ 3% 的频率 11.5%，其余 1.0%
 MAX_UTIL = 1.0
+# 开仓改价的底线（实盘执行，不进回测；回测按 slip 0.5 成交）：限价 = mid − 0.5 × 半价差挂出，没成交时最多让到
+# mid − CHASE_SLIP × 半价差（plan 输出 floor_credit_per_share），再不成交就当天不开。intraday/e18_slip.py：slip 0.5 → 1.0，
+# iwm_mon1 / iwm_mon2 每 1 美元风险只剩 0.1%–0.3%（收支平衡滑点约 1.3–3.1），其余流收支平衡滑点 ≥ 9，所以这两条不追价。
+CHASE_SLIP_DEFAULT = 1.0
+CHASE_SLIP = {"iwm_mon1_d25_w8": 0.5, "iwm_mon2_d10_w8": 0.5}
 # 到期日处理（IBKR 规则，ab_xasset/expiry_rule.py）：15:50–15:55 现价 < 短腿 × (1 + EXPIRY_BAND) 且 > 长腿时只买回短腿；
 # 两腿都价外任其作废、两腿都价内任其行权对冲（IBKR 行权 / 被行权 $0 佣金）。各档的张数远超账户能承接的行权股票，
 # 价差夹在两行权价之间时必须自己先平，否则 IBKR 会按到期后保证金不足强平。0.25% 覆盖 15:50→16:00 的 95% 分位涨跌，
