@@ -16,6 +16,12 @@
           到期日 15:50：远期在两行权价之间或离短腿 < 0.25% 时只买回短腿（避免实物交割；没有分钟报价时改到收盘按收盘价判断）；
           RUTW 现金交割，不买回。其余持有到期，框架按内在价值现金交割。
 
+与设计笔记（.agents/notes/implemented/feature/2026-10-09-*-tiers-*、2026-10-08-b4g-c80g-*、2026-09-29-b3/b4/b4x-*）的差别，#62 记录 12 逐条核过：
+  - 盘中开仓的门槛：笔记（R 系、L 口径）是"此刻值或前一交易日收盘值任一通过"；框架没有盘中 VIX，只用前一交易日收盘，更严。
+  - 尾部预算的 SPY 参考价：旧链 f0_map 取当天 SPY 流自己那组到期的 15:50 远期，这里取 15:50 最近到期的远期，差的只是几天的持有成本。
+  - 旧档（C80G / B4G / B4XG / 计划 C）的原设计是收盘开仓、当天收盘 VIX 门槛；这里与 RESULT.md 的旧榜一样按 L 口径执行（IWM 13:30、SPY 15:50）。
+  - 成交按对手价、RUTW 整数张（旧链 slip 0.5、0.1 张），是框架口径的差别，见 IB2/AGENTS.md 四。
+
 写一个新档：在 IB2/strategy/<名字>.py 里给 VARIANTS = {变体名: Tier(...)}，STRATEGY = 继承 WeekdaySpreads、VARIANTS = VARIANTS 的类。"""
 from __future__ import annotations
 
