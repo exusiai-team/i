@@ -1292,7 +1292,7 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
     return df
 
 
-# --plan 估算：每天的合约数（到期 ≤ 10 天，call+put；TODO.md 一.4，取 2026-08 的上沿）与 Parquet 每行字节
+# --plan 估算：每天的合约数（到期 ≤ 10 天，call+put；已删的 IB2/TODO.md 一.4（git d2c6e57），取 2026-08 的上沿）与 Parquet 每行字节
 # （2026-10-08 实测，zstd level 19：SPY 1 分钟报价 4.94 B/行；IWM 期权 EOD 16.9 B/行，按 19 留余量）。只用于排期，不影响下载。
 CONTRACTS_PER_DAY = {'IWM': 1461, 'SPY': 2986, 'QQQ': 3132, 'RUTW': 2434, 'SPXW': 4548}
 BYTES_PER_ROW = {'option-quote': 4.94, 'option-at-time': 5.3}

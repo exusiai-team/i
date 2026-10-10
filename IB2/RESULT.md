@@ -1,0 +1,119 @@
+# IB2 策略结果汇总
+
+口径 L、怎么算进步见 [AGENTS.md](AGENTS.md)；过程在各 issue，复现命令见 [sellput/README.md](sellput/README.md)。默认档 **VS15**（用户指定）。
+
+## 总览（按全段 Calmar 排）
+
+| # | 策略 | 状态 | 全段年化 / 回撤 | 全段 Calmar | IS 年化 / 回撤 | OOS 年化 / 回撤 | $1M 全段年化 / 回撤（Calmar） | 同跌 3% / 12% |
+|---|---|---|---|---|---|---|---|---|
+| 1 | VSC15 | 观察 | 65.6% / −13.4% | 4.88 | 55.0% / −13.1% | 127.5% / −13.2% | 68.5% / −18.6%（3.68） | −31% / −50% |
+| 2 | **VS15** | 默认 | 62.5% / −13.1% | 4.76 | 52.7% / −13.1% | 113.5% / −13.9% | 65.6% / −18.7%（3.52） | −29% / −50% |
+| 3 | VC2 | 观察 | 87.6% / −19.4% | 4.53 | 69.0% / −19.4% | 224.5% / −18.9% | 92.6% / −24.1%（3.84） | −49% / −65% |
+| 4 | **VS1** | 可选 | 39.7% / −9.1% | 4.34 | 32.8% / −8.9% | 91.6% / −9.2% | 43.1% / −12.7%（3.40） | −20% / −35% |
+| 5 | **V15** | 可选 | 55.9% / −13.8% | 4.05 | 45.8% / −13.8% | 125.4% / −12.9% | 59.6% / −18.6%（3.20） | −28% / −50% |
+| 6 | V1 | 对照 | 36.0% / −9.2% | 3.93 | 28.9% / −9.2% | 86.3% / −9.3% | 39.2% / −12.8%（3.06） | −19% / −35% |
+| 7 | **V2** | 可选 | 76.4% / −19.8% | 3.87 | 61.2% / −19.8% | 191.2% / −13.8% | 82.2% / −24.2%（3.39） | −33% / −65% |
+| 8 | L15 | 对照 | 55.1% / −16.1% | 3.43 | 44.6% / −16.1% | 118.4% / −14.2% | 59.1% / −22.6%（2.62） | −28% / −50% |
+| 9 | **L2** | 可选 | 79.2% / −23.3% | 3.40 | 64.2% / −23.3% | 166.6% / −18.6% | 81.3% / −29.2%（2.79） | −37% / −65% |
+| 10 | R2 | 对照 | 64.0% / −20.9% | 3.06 | 53.6% / −20.9% | 133.8% / −12.9% | 63.9% / −23.1%（2.77） | −32% / −65% |
+| 11 | E1 | 对照 | 30.1% / −10.2% | 2.93 | 24.9% / −10.2% | 53.3% / −5.8% | 32.2% / −15.2%（2.12） | −17% / −35% |
+| 12 | I2 | 对照 | 72.4% / −25.9% | 2.79 | 57.0% / −25.9% | 178.8% / −13.0% | 73.8% / −27.3%（2.70） | −38% / −65% |
+| 13 | R15 | 对照 | 47.5% / −17.8% | 2.67 | 39.8% / −17.8% | 98.8% / −8.6% | 48.2% / −21.0%（2.29） | −25% / −50% |
+| 14 | **L1** | 可选 | 36.3% / −13.9% | 2.60 | 29.7% / −13.9% | 79.9% / −11.1% | 39.0% / −15.5%（2.52） | −20% / −35% |
+| 15 | R1 | 对照 | 31.1% / −12.6% | 2.47 | 25.8% / −12.6% | 58.1% / −6.7% | 32.3% / −15.2%（2.12） | −17% / −35% |
+| 16 | I15 | 对照 | 52.0% / −22.3% | 2.34 | 41.1% / −22.3% | 122.4% / −8.7% | 53.8% / −24.6%（2.19） | −29% / −50% |
+| 17 | I1 | 对照 | 33.5% / −15.1% | 2.22 | 27.0% / −15.1% | 68.7% / −9.5% | 35.7% / −17.7%（2.01） | −20% / −35% |
+| 18 | 计划 C | 历史 | 52.3% / −26.9% | 1.94 | 40.3% / −26.9% | 120.6% / −6.8% | 53.6% / −27.7%（1.94） | −20% / −72% |
+| 19 | B4XG | 历史 | 120.0% / −69.9% | 1.72 | 87.3% / −69.9% | 397.0% / −10.1% | 117.3% / −67.3%（1.74） | −53% / −95% |
+| 20 | B4G | 历史 | 103.6% / −61.0% | 1.70 | 76.7% / −61.0% | 299.9% / −8.7% | 101.3% / −61.7%（1.64） | −43% / −86% |
+| 21 | C80G | 历史 | 58.4% / −44.7% | 1.31 | 45.9% / −44.7% | 133.2% / −7.3% | 60.0% / −46.4%（1.29） | −31% / −58% |
+| 22 | SOXL C + W1 | 历史 | 57.0% / −43.5% | 1.31 |  |  |  | 在场风险峰值 83%，跌破长腿亏满 |
+| 23 | SOXL `spread.FINAL` | 历史 | 22.3% / −26.9% | 0.83 |  |  |  | 在场风险峰值 47%，跌破长腿亏满 |
+
+- **窗口**：IS 2020-12-01 → 2025-09-24（选参），OOS 2025-09-25 → 2026-09-23，全段 = 两段相连；以 `sellput/explore/windows.py` 为准。都从 $25k 起步，$1M 一列只作参考。
+- **同跌 3% / 12%**：IWM、SPY 同跌 3% / 12% 时，IS 内在场仓位到期亏掉权益的最坏比例。样本错过了 2020-03，回撤远浅于这一列，真实尾部看这一列。
+- **状态**：默认 = 实盘在跑；可选 = 用户可换的候选；对照 = 留作比较；观察 = 用户退回、只报；历史 = 旧档或旧口径，只作参照。SOXL 两行不分 IS / OOS。
+- **数据来源**：`sellput/explore/intraday/out/s26_spec.csv` 与 `out/e6_cap1m.csv` 逐格搬来（[#58](https://github.com/silverwolfxai/i/issues/58) 从零重建），不手改。
+- **读榜要知道**：选法变体看过 OOS 那一年，已试 600 多个变体（`sellput/explore/trials.csv`）；OOS 那一年是样本里偏好的年份；VS15 的收益约 3/4 来自 IWM 周五→周二一条流（[#58](https://github.com/silverwolfxai/i/issues/58)）。
+- 各档的流、比例、停损、尾部上限见 `sellput/explore/opt/strategy.py`；本文改版前的详细说明见 [2848d97 的 sellput/README.md](https://github.com/silverwolfxai/i/blob/2848d97/IB2/sellput/README.md)。
+
+## 各档是什么
+
+| 档 | 是什么 | 笔记 |
+|---|---|---|
+| VSC15 / VC2 | VS15 / V2 不变，平静时（20 日波动低）把小跌情景的尾部上限放宽到 1.25 / 1.5 倍 | [笔记](../.agents/notes/implemented/feature/2026-10-09-vsc-vc-tiers-vol-scaled-tail-caps.md) |
+| VS15 / VS1 | L 系选法多一个 SPY 周五→周二开仓位后重选，再按波动反向定仓；VS15 = VS1 × 1.5 | [笔记](../.agents/notes/implemented/feature/2026-10-09-vs-tiers-spy-fri-tue-slot.md) |
+| V15 / V1 / V2 | L 系比例不变，按前一日 IWM / SPY 20 日波动反向定仓（0.5–1.5 倍）；× 1 / 1.5 / 2 | [笔记](../.agents/notes/implemented/feature/2026-10-09-v-tiers-inverse-vol-sizing.md) |
+| L15 / L2 / L1 | IWM 13:30 + SPY 15:50 实盘执行上重选的 5 条流；× 1 / 1.5 / 2 | [笔记](../.agents/notes/implemented/feature/2026-10-09-l-tiers-full-l-reselect.md) |
+| R2 / R15 / R1 | 长 EOD 上向前滚动选的 4 条流（IWM 周五→周一、周一→周二、周五→周二，SPY 周四）；× 1 / 1.5 / 2 | [笔记](../.agents/notes/implemented/feature/2026-10-09-r-tiers-replace-current-1330-entry.md) |
+| E1 | R、I、L 三种选法各折选择的平均（16 条流） | [笔记](../.agents/notes/implemented/feature/2026-10-09-l-tiers-full-l-reselect.md) |
+| I2 / I15 / I1 | IWM 13:30 成交上重选的 5 条流；× 1 / 1.5 / 2 | [笔记](../.agents/notes/implemented/feature/2026-10-09-r-tiers-replace-current-1330-entry.md) |
+| 计划 C | IWM 周五→周一 + 周一→周二，持有到期 | [笔记](../.agents/notes/implemented/feature/2026-09-26-weekend-put-spread-iwm.md) |
+| B4XG / B4G | 旧档：重押 IWM 周五→周一窄价差，加持仓尾部预算 | [笔记](../.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md) |
+| C80G | 旧档：重押 IWM 周五→周一窄价差 | [笔记](../.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md) |
+| SOXL C + W1 | SOXL 21 天价差核心仓 + 周五一周快轮 | [笔记](../.agents/notes/implemented/feature/2026-09-27-soxl-spread-entry-exit-friday-round.md) |
+| SOXL `spread.FINAL` | SOXL 21 天 0.30Δ / 0.10Δ 价差，VRP ≥ 0.15 才开 | [笔记](../.agents/notes/implemented/feature/2026-09-26-put-spread-vs-csp-per-round.md) |
+| 老K CSP（不上榜） | SOXL 周期权 CSP 逐笔验证，不是账户回测；QQQ / SOXX 远价外窄价差不可行 | [笔记](../.agents/notes/implemented/feature/2026-09-26-sell-put-safety-margin-research.md) |
+
+## 现行做法
+
+现行各档回测时的做法，是策略设定，不是规矩，新策略可以改。代码路径相对 `sellput/explore/`。
+
+| 项 | 现行做法 |
+|---|---|
+| 期权数据 | ThetaData 真实盘口。截至 2026-10：Value 期权 EOD 2020-01 起（`data/extra/theta/raw`，HF bucket `silverwolf-x/i` 的 `extra/`；`THETADATA_TIER=value` 时读取层自动把起点放到 2020），IWM 1 分钟 NBBO 2021-06 起，SPY 1 分钟 NBBO 2020-01 起。覆盖随下载增加，以 `data/` 为准 |
+| 开仓时点 | 有分钟报价的日子用当时的链选腿成交：IWM 流美东 13:30（`intraday/s12_resel.py`）；全部 SPY 流 15:50，止盈流收盘止盈 30% + 收盘 2 倍停损（`intraday/l_spy1550.py`），尾部预算的基准价同日换成该分钟的平价远期。同一天先开的单先占额度与尾部预算：IWM（含 RUTW 补位）在前、SPY 在后，同一时点内按档位列出的顺序（与 `opt/plan.py` 一致）。没有分钟报价的日子与流用 17:15 ET 的收盘盘口 |
+| 挂牌缺口 | IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌，此前同参数的单用同一指数 RUTW 的真实 EOD 成交补位：单独成流、紧跟原流抢额度，尾部情景与 IWM 同跌，按 0.1 张取整（`ab_xasset/gapfill.py`）；RUTW 也没有就不开 |
+| 门槛 | 用开仓时刻已知的值：13:30 开仓时，此刻或前一交易日收盘的 VIX、VIX3M 任一通过；FOMC 用完整日历（`opt/strategy.py` 的 `FOMC_PAST` + 现行日历） |
+| 标的与 VIX 日线 | IB、ThetaData 股票 EOD、yfinance |
+| 到期 | 按 IBKR 规则：两腿都价外任其作废；两腿都价内任其行权，股票对冲，$0 佣金；美东 15:50–15:55 现价在两行权价之间或离短腿 < 0.25%（`strategy.EXPIRY_BAND`）时，收盘前只买回短腿，按当时盘口 + $0.65 计入净值（`ab_xasset/expiry_rule.py` 的 MIN_0.25%）。各档张数远超账户能承接的行权股票，不平就会被强平；RUTW 补位单现金结算，零成本 |
+| 不模拟 | 提前行权；盘后大跌把价外短腿推进价内后的行权（2023 年起的样本里只有 2025-04-02 一次，约 −5% 到 −8% 权益） |
+
+## 已否方向
+
+旧口径（U）下的判定，重开前先按 L 重跑。详情见笔记。
+
+| 方向 | 结论 | 笔记 |
+|---|---|---|
+| 远价外窄 spread、QQQ / SOXX、参考价口径 | 维持 | [安全边际研究](../.agents/notes/implemented/feature/2026-09-26-sell-put-safety-margin-research.md) |
+| SOXL spread 的入场过滤、到期、止盈、长腿、止损、价外下限、到期阶梯 | 维持 | [spread 账户回测](../.agents/notes/implemented/feature/2026-09-26-soxl-put-credit-spread-account-backtest.md)、[spread vs CSP 与定稿](../.agents/notes/implemented/feature/2026-09-26-put-spread-vs-csp-per-round.md) |
+| 按"每轮赚 2%"加仓、Kelly、一轮结束再开下一轮 | 维持 | [按每轮 2% 加仓（否决）](../.agents/notes/rejected/feature/2026-09-26-put-spread-size-for-2pct-per-round-compounding.md) |
+| 合成期权延长历史、TQQQ 分散 | 维持 | [spread vs CSP 与定稿](../.agents/notes/implemented/feature/2026-09-26-put-spread-vs-csp-per-round.md) |
+| 周末 spread 的其他开平仓日、其他标的、IV 过滤、窄翼、FOMC / CPI 过滤、长历史压力测试 | 维持 | [周末 put spread](../.agents/notes/implemented/feature/2026-09-26-weekend-put-spread-iwm.md) |
+| SOXL 当周 + 下周分仓、止损与 Δ / VRP 平仓、第二道门槛、W2、深短腿、每天可开 | 维持 | [SOXL 开平仓日与周五快轮](../.agents/notes/implemented/feature/2026-09-27-soxl-spread-entry-exit-friday-round.md) |
+| SPX 30 天价差、尾部对冲、VIX 期权、日历价差、财报 IV 挤压、GLD / TLT、全样本选权重 | 维持 | [IWM/SPY 按星期几价差组合](../.agents/notes/implemented/feature/2026-09-28-iwm-spy-weekday-put-spread-tiers.md) |
+| A/B 的止盈 30%–90%、按剩余天数止盈、止损、Δ / σ 距离平仓、权利金厚度门槛、VIX9D、半仓、按 −4.7% 尾部换结构 | 维持 | [开平仓门槛](../.agents/notes/implemented/feature/2026-09-28-weekday-spread-entry-exit-thresholds.md) |
+| call 价差 / 铁鹰、EEM / SLV / XLE / GLD / TLT 周末、在尾部约束下联合重配 28 条流、CPI 规则 | call / 铁鹰、ETF 周末、CPI 维持 | [FOMC 规则与档位倍数](../.agents/notes/implemented/feature/2026-09-28-weekday-spread-fomc-and-sizing.md) |
+| 周末 / 周一预算分给 SPY、QQQ，平日加仓，压成本 | 维持 | [广泛性检验与 alpha 账本](../.agents/notes/implemented/feature/2026-09-28-weekday-spread-generality-and-alpha-ledger.md) |
+| 按"贵不贵"逐笔调仓、周末日历 / 对角、直接放大 A4 当进取档 | 维持 | [C 中间档](../.agents/notes/implemented/feature/2026-09-28-weekday-spread-weekend-heavy-tier-c.md) |
+| B2 之后：删 SPY 周四流挪预算、换翼、旧仓亏损时减新单、0.15 / 0.30Δ 短腿分层、旧仓亏损时加仓、占用上限；B3 之上的趋势 / VIX / 期限结构 / 已实现波动 / 月度到期 / 月末因素倾斜、预算按效率排序或等比例分摊 | 维持 | [B2 后续探索（否决）](../.agents/notes/rejected/feature/2026-09-28-b2-capital-granularity-and-tail-budget.md)、[B3 持仓尾部预算](../.agents/notes/implemented/feature/2026-09-29-b3-book-tail-budget.md) |
+| B3 之后：按隐含波动缩放的尾部情景、期权偏斜 / 期限 / put-call IV 差 / 当日涨跌 / 跳空 / IWM-SPY 相关等因素、QQQ 与 SPY 宽 4% 周末流、QQQ 周一流、周五价外保护 put、8% 宽并入 4% 宽；B4 之后：周一 / 周五 / 周四再加吃余量的流、iwm_fri2 周一平仓、按星期几放大、平滑或滞后权益定仓、削减 iwm_mon2 | 维持 | [B4 周五→周二吃预算余量](../.agents/notes/implemented/feature/2026-09-29-b4-iwm-fri2-leftover-budget.md) |
+| B4/B4X 之后：IWM 局部选腿（相邻行权价净收入 / 风险择优）、多日流（`iwm_fri2`、SPY 旧仓）按组合状态提前平仓或替换、整数取整 / 连续松弛上界、同日新单换抢额度顺序、周五买入周度 IWM 保护 put（DTE 10–25 天、价外 7% / 10%）、盘中路线 | 维持 | [B7 会计纠错与前沿重测](../.agents/notes/implemented/testing/2026-09-29-b7-ledger-audit-and-frontier-retest.md) |
+| 同日重审（同账户定仓）：保护 put 4 结构 × 4 预算（0.25%–2%；只占额度 / 计入尾部账本 P5 / 再加浅跌上限 P5s）、旧仓替换 G6、旧仓净持有价值、当日新单 MILP 联合分配（J1、加浅跌护栏的 J1s、账本级浅跌上限 J3） | 维持 | [B7 会计纠错与前沿重测](../.agents/notes/implemented/testing/2026-09-29-b7-ledger-audit-and-frontier-retest.md) |
+| 跳出卖 put 的多收益源（预注册）：跨资产趋势 M1、短周期急跌回归 M3、ETF 配对回归 M2、条件买波动 M5；B4/B4X 固定拿出 10% / 20% 给新模块 | 维持 | [多收益源第一轮](../.agents/notes/implemented/testing/2026-09-30-multi-engine-round1-harness-and-results.md) |
+| B4 叠加层：微型期货 delta 对冲、周二开盘到周四开盘用空闲现金持 SPY / 风险平价篮子 | 维持 | [B4 叠加层探索（否决）](../.agents/notes/rejected/feature/2026-09-30-b4-overlays-delta-hedge-and-midweek-sleeve.md) |
+| B4 空闲日条件流：急跌回补 put 价差、月末 put 价差、月末且只在周二 / 周三 | 维持 | [空闲日条件流（否决）](../.agents/notes/rejected/feature/2026-09-30-b4-idle-day-conditional-streams.md) |
+| 跳出 B4 框架：卖 IWM 周末 put 价差 + 买同到期 SPY / QQQ put（周末方差溢价价差），并盘点跳出框架的方向（call / 铁鹰、非权益周末、个股、SPXW、日历、VIX、联合重配、ETF 模块、对冲、条件流） | 维持 | [跳出 B4 框架（否决）](../.agents/notes/rejected/feature/2026-09-30-outside-b4-weekend-vrp-spread-and-design-map.md) |
+| 新周末标的 IBIT / RUTW（ThetaData EOD）：IBIT 周末期权买卖两边与做 IWM 对冲；RUTW 代替 IWM 做周五→周一、周一→周三 | 维持 | [新周末标的 IBIT / RUTW（否决）](../.agents/notes/rejected/feature/2026-09-30-new-weekend-underlyings-ibit-rutw.md) |
+| R1 稳健性（邻域评分）：平滑的期限结构门槛（斜坡 / 两段式）、尾部预算按比例分摊、B4 整体 × 0.9 / 1.1、其他行权价阶梯形状（0.20 / 0.25Δ、0.15 / 0.20Δ、宽度阶梯）、阶梯不加细网格上限 | 维持 | [R1 稳健性体检](../.agents/notes/implemented/testing/2026-10-05-r1-robustness-audit-neighbourhood-score.md)、[B4L](../.agents/notes/implemented/feature/2026-10-05-b4l-strike-ladder-robust-tier.md) |
+| R2（事先定选法）：B4 尾部预算按"内在价值 + 价差市值"计、按邻域目标重选 B4 权重、C 的结构放进 B4 的细网格上限、有 iwm_fri2 之后重调 B4 的底仓倍数、C / A 加填充流 | 维持 | [R2 轮否决项](../.agents/notes/rejected/feature/2026-10-05-r2-net-budget-reweight-c-structure.md)、[A5](../.agents/notes/implemented/feature/2026-10-05-a5-iwm-fri2-filler-on-a.md) |
+| 跨标的验证之后：FOMC 规则只管 h ≤ 2、持有期含 CPI 不开、C × 1.24 替代 B4、按 σ 定宽度或按跨标的改 Δ、GLD / TLT / SLV 与 7 只大型股的一 / 三 / 五到期周期权 | FOMC 只管 h ≤ 2、CPI 维持 | [跨标的验证与周二到期缺口](../.agents/notes/implemented/testing/2026-10-05-ab-cross-asset-robustness-tuesday-gap.md) |
+| 到期与平仓（IBKR 规则）：到期任其交割、次日开盘清掉、整单平的旧规则、开更远到期提前平、多日流按状态动态平仓（日历 / 事件 / 线性 / 树 / VRP）、按 VIX / 已实现波动 / 报价缩放的到期带 | 维持 MIN_0.25% | [IBKR 到期处理](../.agents/notes/implemented/feature/2026-10-05-ibkr-expiry-handling-short-buyback.md)、[动态平仓与动态到期带](../.agents/notes/rejected/feature/2026-10-05-dynamic-state-exit-and-expiry-band.md) |
+| B4G / C80G 之后（事先定选法）：周一→周二降权后整体 × k 补年化、只收紧周一尾部上限、把周一预算挪给周一→周三 | 维持 | [B4G / C80G](../.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md) |
+| 开仓择时（2026-10-08）：在 ^RUT 长历史（2006-07 → 2023-05，期权回测没用过，前后两半都要成立）上扫 VIX、VIX/VIX3M、VIX9D/VIX、VVIX、SKEW、前 1 / 5 日涨跌、20 日均线偏离、已实现 / 隐含波动、VIX 1 / 5 日变化（88 格）与 CPI 日——按隐含波动归一化后没有一个稳定预测跳空；"VIX 高不开"只对 % 跌幅成立，期权样本里高 VIX 的周反而全组最赚（最差一笔为正）；CPI 窗口 2006–2014 尾部更浅、2015–2023 更深 | U 下做的 | [唯一口径与开仓精选](../.agents/notes/implemented/testing/2026-10-08-unified-basis-and-entry-selection.md) |
+| 闲置现金按 IBKR 规则计息（2026-10-08；K1 利息进权益加仓、K1s 不加仓、K2 全额按 ^IRX、K3 利率 −2pp，另加本金 × 1.01 安慰剂） | K1s 三档都过三关 | [闲置现金利息](../.agents/notes/implemented/testing/2026-10-08-u3-idle-cash-interest.md) |
+| CPI 公布后一天卖 put 价差（2026-10-08；公布当天收盘开、次日到期，0.20Δ / 宽 4%，SPY 或 IWM + RUTW 补位，单笔 2% / 4% / 6% 排最后；另测 FOMC 会后一天） | 维持 | [CPI 后一天（否决）](../.agents/notes/rejected/feature/2026-10-08-post-cpi-day-put-spread-stream.md) |
+| 周末风险拆两个时点开（2026-10-08；iwm_fri1_w4 的 25% / 50% 挪给周四收盘开、周一到期的 iwm_thu2_w4，同 0.20Δ / 宽 4%，总风险不变） | 维持 | [周四 / 周五拆开开仓（否决）](../.agents/notes/rejected/feature/2026-10-08-split-weekend-entry-thu-fri.md) |
+| 1-min 盘口回测（IWM 流） | 已做 | [盘中分钟报价检验](../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)、[盘中盘口提案](../.agents/notes/proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md) |
+| 长 EOD 上改进 R 系（2026-10-09，向前滚动判）：停损 1 / 1.5 / 3 倍、每个开仓位 2 个结构、扩网格单独用、回撤 > 10% 半仓、按 VIX 定仓、200 日均线、新旧档各半、资金效率打分不分级 | 维持 | [在长 EOD 上继续改进](../.agents/notes/implemented/testing/2026-10-09-long-eod-refine.md) |
+| 完整 L 执行上的选法与集成（2026-10-09，`intraday/s16_lsel.py`）：只平均 L 选法各折选择（E_L）、三种选法平均后再 × 1.5 / 2 | L 下做的 | [L 系重选与 E1](../.agents/notes/implemented/feature/2026-10-09-l-tiers-full-l-reselect.md) |
+| L 系按波动定仓（2026-10-09，`intraday/s18_invvol.py`）：当天新单 × clip(τ / X, 0.5, 1.5 或 2.0)，X = 前一交易日 VIX 或 IWM、SPY 20 日已实现波动，τ = 训练段中位数 | 已实现波动、上限 1.5 收为 V 系 | [V 系：按波动反向定仓](../.agents/notes/implemented/feature/2026-10-09-v-tiers-inverse-vol-sizing.md) |
+| V 系定仓的三种细化（2026-10-09，`intraday/s19_vsel.py`–`s21_tsover.py`）：选档里带定仓重选、换波动估计（10 / 60 日、max(5, 20 日)、EWMA，训练段挑）、VIX / VIX3M 倒挂再减仓 | 维持 V 系 | [V 系定仓细化（否决）](../.agents/notes/rejected/feature/2026-10-09-v-tiers-sizing-refinements.md) |
+| 选档加 SPY 周五→周二开仓位（2026-10-09，`intraday/s22_sf2.py`）：`u_long_select` 的 `sf2` 变体重选，比 V 系 | 收为 VS1 / VS15 | [VS 系：加 SPY 周五→周二开仓位](../.agents/notes/implemented/feature/2026-10-09-vs-tiers-spy-fri-tue-slot.md) |
+| 持有到期的流同到期加卖 call 价差（铁鹰，2026-10-09，`intraday/s23_condor.py`）：Δc 0.10–0.25、宽 1%，风险按铁鹰真实最大亏损，训练段挑 Δc | 不收 | [铁鹰 call 翼（否决）](../.agents/notes/rejected/feature/2026-10-09-iron-condor-call-wing.md) |
+| 选档爬山目标改成去掉最好一年（2026-10-09，`intraday/s24_trim.py`，`U_VARIANT=...+sf2+trim`） | 不收 | [选档去掉最好一年（否决）](../.agents/notes/rejected/feature/2026-10-09-selection-trim-best-year.md) |
+| 平静时按波动放宽小跌情境的尾部上限（2026-10-09，`intraday/s25_capvol.py`，`unified.run(cap_scale=...)`） | 按事先定的标准不收，用户决定仍收为 VSC15 / VC2 | [尾部上限随波动放宽（标准判否）](../.agents/notes/rejected/feature/2026-10-09-vol-scaled-tail-caps.md)、[VSC15 / VC2](../.agents/notes/implemented/feature/2026-10-09-vsc-vc-tiers-vol-scaled-tail-caps.md) |
+| VSC15 量化评审（2026-10-09，[#41](https://github.com/silverwolfxai/i/issues/41)，`intraday/s27_vsc15_audit.py`）：双重杠杆、尾部上限实际卡点、增量来源、权利金厚度、slip 敏感性、实盘额度顺序 | 口径修正，不是新变体 | [额度顺序对齐实盘](../.agents/notes/implemented/bug-fix/2026-10-09-l-basis-quota-order-follows-entry-time.md) |
+| 反向罗素配对：卖 RUTW 有限风险 put spread、买配比 IWM put | 维持 | [同因子保护、反向配对与盘中数据依赖](../.agents/notes/implemented/testing/2026-09-29-same-index-hedge-and-intraday-data-gate.md) |
+| IWM 卖方搭配同到期 RUTW put（同罗素因子保护，h = 0.5 / 1） | 维持 | [同因子保护与盘中数据依赖](../.agents/notes/implemented/testing/2026-09-29-same-index-hedge-and-intraday-data-gate.md) |
+| 新支付结构与信用信息：卖一买二 put 反向价差、原价差加上行 call、HYG/TLT 与 XLF/SPY 残差信号（只用 2023-06 前数据训练） | 维持 | [第二轮研究与费用对齐](../.agents/notes/implemented/testing/2026-09-29-payoff-shapes-credit-information-round2.md) |
