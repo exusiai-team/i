@@ -47,3 +47,8 @@ T045,2026-10-09,持有到期流加卖 call 价差（铁鹰）,4,yes,rejected,.ag
 T046,2026-10-09,选档爬山目标去掉最好一年,3,yes,rejected,.agents/notes/rejected/feature/2026-10-09-selection-trim-best-year.md
 T047,2026-10-09,VSC15/VC2 平静时放宽尾部上限,3,design,adopted,.agents/notes/rejected/feature/2026-10-09-vol-scaled-tail-caps.md
 T048,2026-10-10,VS15 多天流收盘停损换成 VIX > 30 灾难停损（除 spy_fri2）,12,yes,adopted,.agents/notes/implemented/feature/2026-10-10-vs15-vix-disaster-stop.md
+T049,2026-10-09,SPY 周四流 Δ × 宽 × 出场规则网格（E4，逐笔）,84,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T050,2026-10-09,SPY 周四流宽 8% / 不停损账户层（E5）,3,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T051,2026-10-09,尾部预算按预期收益 / 尾部占用分配（E7）,3,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T052,2026-10-09,开仓 IV / 偏斜 / VRP 信号（E8）,7,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T053,2026-10-09,单条多天流去掉停损（E9 one_<流>）,5,yes,rejected,https://github.com/silverwolfxai/i/issues/41

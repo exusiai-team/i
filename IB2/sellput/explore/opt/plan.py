@@ -142,7 +142,9 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
             caps = tuple(c * m for c, m in zip(caps, cm))
         book = [sum(p["qty"] * unit_payoff([(p["short"], -1), (p["long"], 1)], x[p["sym"]]) for p in live) for x in shock]
     mult = vol_mult(tier, rv20)
-    for name, rf in TIERS[tier].items():
+    # 按开仓时刻先后抢额度（IWM 13:30 在前、SPY 15:50 在后，同时刻按 TIERS 顺序）：与实盘两次运行、回测 L 口径一致；
+    # 只影响 mode="all"（演练把两步合在一起），"open" / "close" 每次只有一个时刻的流。
+    for name, rf in sorted(TIERS[tier].items(), key=lambda kv: ENTRY_TIME[STREAMS[kv[0]].sym]):
         rf *= mult
         s = stream_of(tier, name)
         if name not in todays:
