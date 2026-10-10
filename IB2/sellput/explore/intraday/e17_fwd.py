@@ -17,6 +17,8 @@ FWD（windows.FWD_START 起）是 OOS 之后唯一干净的检验段：每次补
   3. 去一条流（T054）：26 周时逐周差（变体 − VS15）均值 > 0 且 t > 2，同时 FWD 回撤不深于 VS15，才进 s26 准入；否则维持 VS15。
   4. monitor（opt/monitor.py）的提醒只并列显示，不参与判定（记录 19：样本内提醒之后反而更好）。
 用法（intraday 目录）：THETADATA_TIER=value [E17_CAP=1000000] python -B e17_fwd.py
+补数据（每月一次，手动）：按 .agents/notes/implemented/process/2026-10-09-evaluation-spec-is-oos-fwd.md 的顺序下 IWM / SPY 期权 EOD 与
+  1 分钟报价、重建缓存，改 windows.DATA_END / LAST_OPEN，再重跑本脚本（$25k 与 $1M 各一次）与 opt/monitor.py。
 """
 import os
 
