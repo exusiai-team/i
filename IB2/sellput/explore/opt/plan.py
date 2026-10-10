@@ -1,6 +1,6 @@
 """每日下单计划（可反复执行），按 strategy.TIERS 输出今天要开的价差、止盈挂单、到期日要平的仓与停损要平的仓。
 
-一天跑两次（2026-10-09 起，现行档 R1 / R15 / R2，见 strategy.py）：
+一天跑两次（默认档 strategy.DEFAULT_TIER，其余档见 strategy.py）：
   美东 13:30  mode="open"：开 IWM 流的新仓（strategy.ENTRY_TIME；盘中报价研究 intraday/s6_midday.py、s8_cands.py：13:30 开仓同 Δ 多收 5%–11% 权利金，
               每 1 美元风险多赚约 0.3%–0.5%，保留段成立）。开仓门槛（VIX ≤ 30、周五流 VIX / VIX3M < 1）用"此刻实时值或前一交易日收盘值
               任一通过"（与回测的 union 门槛同义：回测里是开仓日收盘或前一日收盘任一通过，13:30 时收盘未知，用实时值代替）。
