@@ -114,7 +114,10 @@ RESULT.md 的总览按全段 Calmar 排。评估方法与公式见[评估规范]
 
 ### 1. 回测与评估一律走 `IB2/scripts`
 
-框架（`engine/`）只管日期、数据、成交、到期、账户和产出格式，策略是 `strategies/` 下的插件，评估流水线在 `evaluate/`；用法见 [scripts/README.md](scripts/README.md)。
+框架（`engine/`）只管日期、数据、成交、到期、账户和产出格式，评估流水线在 `evaluate/`；用法见 [scripts/README.md](scripts/README.md)。
+策略一律放在 `IB2/strategy/`，**一个策略只有一个 py 文件**：开什么、几点开、开多少、何时平都写在这个文件里，同一策略的不同档（如 VS15 / VS1）用文件里的 `VARIANTS` 表示，不另开文件；
+文件末尾给出 `STRATEGY`（插件类）与 `VARIANTS`，框架按文件自动发现，`python -m scripts run / evaluate <变体名>` 就能跑。
+几个策略共用的工具（定价、在链上算远期）放 `scripts/plugin/`，不放进策略文件夹；策略的单测放 `scripts/tests/test_<文件名>.py`。
 口径常量只从 `scripts/spec.py` 取。新代码按 TDD：先写测试、跑红，再写实现、跑绿，每层完成就 commit。`sellput/explore/` 是旧链，只读参考。
 
 ### 2. 高负载代码（降复杂度、控内存、提速度）
@@ -142,7 +145,8 @@ IB2/
   RESULT.md            策略结果汇总
   PERFORMANCE.md       高负载代码规范（剖析、惰性读、memo、策略插件怎么写才快）
   trials.csv           试验登记表（DSR 打折用的变体数）
-  scripts/             统一回测框架与评估流水线（engine/ strategies/ evaluate/ tests/，见 scripts/README.md）
+  scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）
+  strategy/            策略，一个策略一个 py 文件（vs15.py = VS15 / VS1），框架自动发现
   download/            全部下载代码（脚本可直接运行，也被研究库导入）
     paths.py           数据根：IB2、DATA、THETA、THETA_EXTRA、THETA_LEGACY、IB_DATA、YF、ENV（唯一定义处）
     thetadl.py         ThetaData 原始下载；研究代码用 load_range()/load_cached() 内存投影 → data/theta/raw/

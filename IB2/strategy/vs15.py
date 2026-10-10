@@ -1,16 +1,22 @@
-"""IWM / SPY 按星期几的 put 价差组合（VS15 族：R / I / L / E / V / VS / VSC / VC 各档），从 sellput/explore/opt/strategy.py 迁来。
-全部是策略细则，可以改，改了在 RESULT.md 写明。
+"""VS15：IWM / SPY 按星期几的 put 价差，波动反向定仓（RESULT.md 默认档）。VS1 是同一策略、比例与尾部上限按 × 1 档。
+全部是策略细则，可以改，改了在 RESULT.md 写明。从 sellput/explore/opt/strategy.py 的 VS 档迁来。
 
-一条流 = 标的 × 开仓星期几 × 到期（开仓后第 h 个交易日）× 短腿 |Δ| × 宽度（长腿 = 短腿行权价 − 宽度 × 远期）× 出场。
+六条流（流 = 标的 × 开仓星期几 × 到期 × 短腿 |Δ| × 宽度 × 出场；到期 = 开仓后第 h 个交易日，长腿 = 短腿行权价 − 宽度 × 远期）：
+  spy_fri5_d20_w8   SPY 周五 → 第 5 个交易日，Δ 0.20，宽 8%，止盈 30%
+  iwm_mon1_d25_w8   IWM 周一 → 周二，Δ 0.25，宽 8%
+  iwm_mon2_d10_w8   IWM 周一 → 周三，Δ 0.10，宽 8%
+  spy_thu6_d40_w16  SPY 周四 → 第 6 个交易日，Δ 0.40，宽 16%，止盈 30%
+  iwm_fri2_d25_w2   IWM 周五 → 周二，Δ 0.25，宽 2%
+  spy_fri2_d15_w2   SPY 周五 → 周二，Δ 0.15，宽 2%
   开仓    IWM 流 13:30、SPY 流 15:50，用该分钟的链（截至该分钟的最后有效报价）选腿、市价成交；那天没有分钟报价就改到收盘用 EOD 盘口开。
           IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌，此前 (wd, h) ∈ FILL_SLOTS 的流改开同参数的 RUTW（收盘、EOD）。
   门槛    VIX ≤ 30；周五开的流另要 VIX / VIX3M < 1；持有 ≥ 2 天的流持有期 (开仓日, 到期日] 内没有 FOMC 决议日；
           中间夹休市的长间隔不做（到期日跨度 > normal_gap）。盘中开仓用前一交易日收盘值，收盘开仓用当天收盘值。
-  定仓    张数 = floor(比例 × 波动倍数 × 上一交易日收盘权益 / 每组最大亏损)，再受两道上限：
-          在场亏损（框架的 MAX_INPLAY）与尾部预算（周一、周四、周五开仓时，TAIL_SCEN 每个同跌情景下
+  定仓    张数 = floor(比例 × 波动倍数 × 上一交易日收盘权益 / 每组最大亏损)；波动倍数 = 0.1763 / (IWM、SPY 前一日 20 日已实现波动的平均)，
+          夹在 [0.5, 1.5]。再受两道上限：在场亏损（框架的 MAX_INPLAY）与尾部预算（周一、周四、周五开仓时，TAIL_SCEN 每个同跌情景下
           在场仓位 + 今天已开 + 本单的到期内在价值 ≥ −上限 × 权益；不计当天到期的仓位）。
-          同一天的额度顺序 = 开仓时刻先后，同一时刻按档位列出的顺序。
-  出场    持有 ≥ 2 天的流：开仓日之后、到期日之前的收盘，平仓成本 ≥ (1 + stop) × 权利金就整组平；有 tp 的流赚到 tp 比例就平。
+          同一天的额度顺序 = 开仓时刻先后，同一时刻按上面列出的顺序。
+  出场    持有 ≥ 2 天的流：开仓日之后、到期日之前的收盘，平仓成本 ≥ 3 × 权利金（亏 2 倍）就整组平；有止盈的流赚到 30% 就平。
           到期日 15:50：远期在两行权价之间或离短腿 < 0.25% 时只买回短腿（避免实物交割；没有分钟报价时改到收盘按收盘价判断）；
           RUTW 现金交割，不买回。其余持有到期，框架按内在价值现金交割。"""
 from __future__ import annotations
@@ -27,8 +33,8 @@ from scripts import spec
 from scripts.engine.contract import Leg, OptionContract, Order, combo_payoff, max_loss
 from scripts.engine.fill import executable_net
 from scripts.engine.market import Need
-from scripts.strategies.base import Strategy
-from scripts.strategies.greeks import black76, implied_vol, parity_forward, put_delta  # noqa: F401  (black76 供测试)
+from scripts.plugin.base import Strategy
+from scripts.plugin.greeks import chain_forward, expiry_cols, forward_from_cols, implied_vol, put_delta
 
 
 @dataclass(frozen=True)
@@ -41,66 +47,30 @@ class Stream:
     width: float          # 长腿 = 短腿行权价 − width × F
     tp: float | None      # 止盈（赚到权利金的比例）
     stop: float | None    # 收盘停损（亏损 ≥ stop × 权利金）
+    rf: float             # × 1 档的单笔比例
 
 
-def _s(name, sym, wd, h, d, w, tp=None, stop=2.0):
-    return name, Stream(name, sym, wd, h, d, w, tp, stop)
+def _s(name, sym, wd, h, d, w, rf, tp=None, stop=2.0):
+    return Stream(name, sym, wd, h, d, w, tp, stop, rf)
 
 
-STREAMS = dict([
-    _s("iwm_fri1_d25_w20", "IWM", 4, 1, 0.25, 0.20), _s("iwm_mon1_d25_w8", "IWM", 0, 1, 0.25, 0.08),
-    _s("spy_thu6_d20_w16", "SPY", 3, 6, 0.20, 0.16, 0.3), _s("iwm_fri2_d20_w2", "IWM", 4, 2, 0.20, 0.02),
-    _s("spy_fri5_d20_w8", "SPY", 4, 5, 0.20, 0.08, 0.3), _s("iwm_mon2_d10_w8", "IWM", 0, 2, 0.10, 0.08),
-    _s("iwm_fri2_d25_w2", "IWM", 4, 2, 0.25, 0.02), _s("spy_thu6_d40_w16", "SPY", 3, 6, 0.40, 0.16, 0.3),
-    _s("spy_fri2_d15_w2", "SPY", 4, 2, 0.15, 0.02), _s("iwm_fri1_d5_w2", "IWM", 4, 1, 0.05, 0.02),
-    _s("iwm_mon1_d25_w2", "IWM", 0, 1, 0.25, 0.02), _s("iwm_mon2_d10_w20", "IWM", 0, 2, 0.10, 0.20),
-    _s("iwm_mon2_d5_w20", "IWM", 0, 2, 0.05, 0.20), _s("iwm_mon2_d5_w8", "IWM", 0, 2, 0.05, 0.08),
-    _s("spy_fri1_d40_w16", "SPY", 4, 1, 0.40, 0.16), _s("spy_fri1_d5_w2", "SPY", 4, 1, 0.05, 0.02),
-    _s("spy_thu6_d15_w16", "SPY", 3, 6, 0.15, 0.16, 0.3)])
+# 额度顺序 = 列出顺序
+STREAMS = (_s("spy_fri5_d20_w8", "SPY", 4, 5, 0.20, 0.08, 0.05, tp=0.3),
+           _s("iwm_mon1_d25_w8", "IWM", 0, 1, 0.25, 0.08, 0.22),
+           _s("iwm_mon2_d10_w8", "IWM", 0, 2, 0.10, 0.08, 0.13),
+           _s("spy_thu6_d40_w16", "SPY", 3, 6, 0.40, 0.16, 0.21, tp=0.3),
+           _s("iwm_fri2_d25_w2", "IWM", 4, 2, 0.25, 0.02, 0.26),
+           _s("spy_fri2_d15_w2", "SPY", 4, 2, 0.15, 0.02, 0.19))
+
+# 变体：名字 → (比例倍数, 尾部上限 c)。比例 = round(min(1, rf × 倍数), 4)
+VARIANTS = {"VS15": (1.5, 0.50), "VS1": (1.0, 0.35)}
 
 # 尾部情景 (IWM 跌幅, SPY 跌幅)：同跌 2%–12%、IWM / SPY 分开跌，加 1990 年以来会开仓的窗口里最坏的 5 组真实联合跌幅
 TAIL_SCEN = ((0.02, 0.02), (0.03, 0.03), (0.047, 0.047), (0.06, 0.06), (0.08, 0.08), (0.10, 0.10), (0.12, 0.12),
              (0.02, 0.01), (0.04, 0.02), (0.06, 0.03), (0.01, 0.03),
              (0.0612, 0.0687), (0.0476, 0.0388), (0.0636, 0.0628), (0.0644, 0.0422), (0.0666, 0.0376))
 TAIL_WEEKDAYS = (0, 3, 4)
-
-
-def cap_table(c: float, scen=TAIL_SCEN) -> tuple:
-    """分级上限：c × min(1, sqrt(max(IWM 跌幅, SPY 跌幅) / 12%))。"""
-    return tuple(c * min(1.0, (max(a, b) / 0.12) ** 0.5) for a, b in scen)
-
-
-@dataclass(frozen=True)
-class Tier:
-    weights: dict                         # 流名 → 单笔比例（额度顺序 = 列出顺序）
-    cap_c: float                          # 尾部上限 c
-    vol: tuple | None = None              # (τ, 下限, 上限)：按 IWM / SPY 20 日已实现波动反向定仓
-    cap_vol: tuple | None = None          # (thr, hi)：平静时放宽跌幅 ≤ thr 的情景上限
-
-
-def _x(w: dict, k: float) -> dict:
-    return {n: round(min(1.0, rf * k), 4) for n, rf in w.items()}
-
-
-_R1 = {"iwm_fri1_d25_w20": 0.39, "iwm_mon1_d25_w8": 0.43, "spy_thu6_d20_w16": 0.77, "iwm_fri2_d20_w2": 0.19}
-_I1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.40, "iwm_mon2_d10_w8": 0.44, "spy_thu6_d20_w16": 0.70, "iwm_fri2_d25_w2": 0.29}
-_L1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.20, "iwm_mon2_d10_w8": 0.50, "spy_thu6_d40_w16": 0.24, "iwm_fri2_d25_w2": 0.26}
-_VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.22, "iwm_mon2_d10_w8": 0.13, "spy_thu6_d40_w16": 0.21,
-        "iwm_fri2_d25_w2": 0.26, "spy_fri2_d15_w2": 0.19}
-_E1 = {"iwm_fri1_d25_w20": 0.4475, "iwm_fri1_d5_w2": 0.0258, "iwm_fri2_d20_w2": 0.0158, "iwm_fri2_d25_w2": 0.0775,
-       "iwm_mon1_d25_w2": 0.0367, "iwm_mon1_d25_w8": 0.0858, "iwm_mon2_d10_w20": 0.0833, "iwm_mon2_d10_w8": 0.0783,
-       "iwm_mon2_d5_w20": 0.0833, "iwm_mon2_d5_w8": 0.2833, "spy_fri1_d40_w16": 0.0442, "spy_fri1_d5_w2": 0.0892,
-       "spy_fri5_d20_w8": 0.1533, "spy_thu6_d15_w16": 0.1483, "spy_thu6_d20_w16": 0.5042, "spy_thu6_d40_w16": 0.0633}
-_VOL = (0.1763, 0.5, 1.5)
-TIERS = {"R1": Tier(_R1, 0.35), "R15": Tier(_x(_R1, 1.5), 0.50), "R2": Tier(_x(_R1, 2.0), 0.65),
-         "I1": Tier(_I1, 0.35), "I15": Tier(_x(_I1, 1.5), 0.50), "I2": Tier(_x(_I1, 2.0), 0.65),
-         "L1": Tier(_L1, 0.35), "L15": Tier(_x(_L1, 1.5), 0.50), "L2": Tier(_x(_L1, 2.0), 0.65),
-         "E1": Tier(_E1, 0.35),
-         "V1": Tier(_L1, 0.35, _VOL), "V15": Tier(_x(_L1, 1.5), 0.50, _VOL), "V2": Tier(_x(_L1, 2.0), 0.65, _VOL),
-         "VS1": Tier(_VS1, 0.35, _VOL), "VS15": Tier(_x(_VS1, 1.5), 0.50, _VOL),
-         "VSC15": Tier(_x(_VS1, 1.5), 0.50, _VOL, (0.047, 1.25)), "VC2": Tier(_x(_L1, 2.0), 0.65, _VOL, (0.08, 1.5))}
-DEFAULT_TIER = "VS15"
-
+VOL = (0.1763, 0.5, 1.5)                  # (τ, 下限, 上限)：按 IWM / SPY 20 日已实现波动反向定仓
 ENTRY = {"IWM": time(13, 30), "SPY": time(15, 50)}
 EXPIRY_CHECK = time(15, 50)
 EXPIRY_BAND = 0.0025
@@ -120,6 +90,16 @@ FOMC = frozenset(date.fromisoformat(d) for d in (
 
 
 # ---- 纯函数（单测覆盖）----
+def weights(variant: str) -> dict:
+    k = VARIANTS[variant][0]
+    return {s.name: round(min(1.0, s.rf * k), 4) for s in STREAMS}
+
+
+def cap_table(c: float, scen=TAIL_SCEN) -> tuple:
+    """分级上限：c × min(1, sqrt(max(IWM 跌幅, SPY 跌幅) / 12%))。"""
+    return tuple(c * min(1.0, (max(a, b) / 0.12) ** 0.5) for a, b in scen)
+
+
 def normal_gap(weekday: int, h: int) -> int:
     """h 个交易日正常对应的日历天数；实际跨度更长 = 中间有休市，不开。"""
     return h + 2 * ((weekday + h) // 5)
@@ -135,46 +115,16 @@ def gate_ok(s: Stream, t0: date, E: date, vix: float | None, vix3m: float | None
     return True
 
 
-def vol_mult(tier: Tier, rv: float | None) -> float:
-    if tier.vol is None:
-        return 1.0
-    tau, lo, hi = tier.vol
+def vol_mult(rv: float) -> float:
+    tau, lo, hi = VOL
     return min(max(tau / rv, lo), hi)
-
-
-def _expiry_cols(ch: pl.DataFrame, E: date):
-    """链里到期 E 的几列转成 numpy（行序不变）：行权价、是否 call、bid、ask。之后的计算都在 numpy 上做，
-    避免在几百行的小表上反复 filter / sort / pivot（每次 polars 调用有约 0.1 ms 的固定开销，回测里要调几万次）。"""
-    c = ch.filter(pl.col("expiration") == E)
-    return c["strike"].to_numpy(), (c["right"] == "C").to_numpy(), c["bid"].to_numpy(), c["ask"].to_numpy()
-
-
-def forward(ch: pl.DataFrame, E: date, df: float) -> float:
-    """链里到期 E 的平价远期（两边都要有效双边报价）。"""
-    return _forward(*_expiry_cols(ch, E), df)
-
-
-def _forward(K, call, b, a, df: float) -> float:
-    """同一行权价的 call / put 各取第一行，行权价按在链里首次出现的顺序排（parity_forward 的并列按这个顺序取）；
-    等价于按 right 透视再丢掉缺一边的行权价，但不走 pivot。"""
-    ok = (b > 0) & (a > b)
-    K, call, mid = K[ok], call[ok], ((b + a) / 2)[ok]
-    uk, first = np.unique(K, return_index=True)
-    side = {}
-    for name, m in (("C", call), ("P", ~call)):
-        ks, j = np.unique(K[m], return_index=True)
-        v = np.full(len(uk), np.nan)
-        v[np.searchsorted(uk, ks)] = mid[m][j]
-        side[name] = v
-    order = np.argsort(first, kind="stable")
-    return parity_forward(uk[order], side["C"][order], side["P"][order], df)
 
 
 def select_spread(ch: pl.DataFrame, E: date, delta: float, width: float, T: float, df: float, sym: str = "IWM"):
     """在链 ch（某一时刻、含 call 与 put）里为到期 E 选 put 价差：短腿 Δ 最接近 −delta（要 bid > 0），
     长腿 = 不高于 短腿 − width × F 的最高行权价。返回 ((短腿, 长腿), F) 或 None。"""
-    K, call, b, a = _expiry_cols(ch, E)
-    F = _forward(K, call, b, a, df)
+    K, call, b, a = expiry_cols(ch, E)
+    F = forward_from_cols(K, call, b, a, df)
     if not np.isfinite(F):
         return None
     o = np.argsort(K[~call], kind="stable")                   # put 按行权价排
@@ -227,12 +177,11 @@ def needs_buyback(Ks: float, Kl: float, F: float) -> bool:
 
 
 # ---- 插件 ----
-class WeekdaySpreads(Strategy):
-    def __init__(self, tier: str = DEFAULT_TIER):
-        self.tier_name, self.tier = tier, TIERS[tier]
-        self.name = f"weekday_spreads:{tier}"
-        self.params = {"tier": tier}
-        self.streams = [STREAMS[n] for n in self.tier.weights]
+class VS15(Strategy):
+    def __init__(self, variant: str = "VS15"):
+        self.name, self.params = variant, {"variant": variant}
+        self.weights = weights(variant)
+        self.caps = cap_table(VARIANTS[variant][1])
         self.reset()
 
     def reset(self):
@@ -252,7 +201,7 @@ class WeekdaySpreads(Strategy):
     def times(self, day):
         return (ENTRY["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
 
-    # ---- 当天的公共量 ----
+    # ---- 当天的公共量（只依赖行情的走 view.cached，跨回测、跨变体复用）----
     def _start_day(self, bt):
         v, t = bt.view, bt.now.date()
         self._day, self.deferred, self._checked = t, [], set()
@@ -261,13 +210,7 @@ class WeekdaySpreads(Strategy):
         cal = self._calendar
         self._i = bisect_left(cal, t)
         self._prev = cal[self._i - 1] if self._i > 0 else None
-        self._rv = v.cached(("weekday_spreads.rv",), lambda: self._realized_vol(v, t)) if self.tier.vol is not None else None
-        self._mult = vol_mult(self.tier, self._rv)
-        self._caps = cap_table(self.tier.cap_c)
-        if self.tier.cap_vol is not None:
-            thr, hi = self.tier.cap_vol
-            g = min(max(self.tier.vol[0] / self._rv, 1.0), hi)
-            self._caps = tuple(c * (g if max(a, b) <= thr + 1e-9 else 1.0) for c, (a, b) in zip(self._caps, TAIL_SCEN))
+        self._mult = vol_mult(v.cached(("vs15.rv",), lambda: self._realized_vol(v, t)))
 
     @staticmethod
     def _realized_vol(v, t: date) -> float:
@@ -285,7 +228,7 @@ class WeekdaySpreads(Strategy):
         def f():
             h = v.history("^IRX", upto=day)
             return float(h["close"][-1]) / 100 if h.height else 0.04
-        return v.cached(("weekday_spreads.rate", day), f)
+        return v.cached(("vs15.rate", day), f)
 
     def _E(self, s: Stream):
         cal, i = self._calendar, self._i
@@ -295,9 +238,8 @@ class WeekdaySpreads(Strategy):
         return E if (E - cal[i]).days <= normal_gap(s.weekday, s.h) else None
 
     def _spots(self, bt, at: time | None) -> dict:
-        """尾部情景的参考价：盘中用该分钟最近到期的平价远期，收盘用当天收盘价；RUTW 用 ^RUT 按 IWM 同比例换算。
-        只依赖行情，同一时刻的几条流、几次回测共用一份。"""
-        return bt.view.cached(("weekday_spreads.spots", at), lambda: self._spots_at(bt, at))
+        """尾部情景的参考价：盘中用该分钟最近到期的平价远期，收盘用当天收盘价；RUTW 用 ^RUT 按 IWM 同比例换算。"""
+        return bt.view.cached(("vs15.spots", at), lambda: self._spots_at(bt, at))
 
     def _spots_at(self, bt, at: time | None) -> dict:
         v, t = bt.view, bt.now.date()
@@ -309,7 +251,7 @@ class WeekdaySpreads(Strategy):
                 if ch is not None and not ch.is_empty():
                     e0 = ch["expiration"].min()
                     T = max((datetime.combine(e0, spec.MARKET_CLOSE) - bt.now).total_seconds(), 60) / 86400 / 365
-                    px = forward(ch, e0, math.exp(-self._rate(v, self._prev or t) * T))
+                    px = chain_forward(ch, e0, math.exp(-self._rate(v, self._prev or t) * T))
                     px = px if np.isfinite(px) else None
             if px is None:
                 day = t if at is None else self._prev
@@ -333,7 +275,7 @@ class WeekdaySpreads(Strategy):
         if at == EXPIRY_CHECK:
             self._expiry(bt, minute=True)
         if at in (ENTRY["IWM"], ENTRY["SPY"]):
-            for s in self.streams:
+            for s in STREAMS:
                 if s.weekday == t.weekday() and ENTRY[s.sym] == at:
                     self._open(bt, s, at)
         if at == spec.MARKET_CLOSE:
@@ -357,7 +299,7 @@ class WeekdaySpreads(Strategy):
         if gday is None or not gate_ok(s, t, E, v.close("^VIX", gday), v.close("^VIX3M", gday)):
             return
         # 选腿只依赖此刻的行情与流的参数（不依赖权益、持仓），按 (标的, 到期, Δ, 宽度) 跨回测复用
-        pick = v.cached(("weekday_spreads.pick", sym, E, s.delta, s.width, gday),
+        pick = v.cached(("vs15.pick", sym, E, s.delta, s.width, gday),
                         lambda: self._pick(v, sym, E, s.delta, s.width, at, gday))
         if pick == "defer":
             self.deferred.append((s, sym))               # 当天没有分钟报价：改到收盘用 EOD 盘口
@@ -366,15 +308,14 @@ class WeekdaySpreads(Strategy):
             return
         legs, net = pick
         risk = max_loss(legs, net)
-        rf = self.tier.weights[s.name]
-        qty = math.floor(rf * self._mult * bt.prev_equity / risk + 1e-9)
+        qty = math.floor(self.weights[s.name] * self._mult * bt.prev_equity / risk + 1e-9)
         book = bt.book
         qty = min(qty, math.floor((spec.MAX_INPLAY * book.equity() - book.inplay()) / risk + 1e-9))
         if t.weekday() in TAIL_WEEKDAYS:
             spots = self._spots(bt, at)
             if any(spots.get(u) is None for u in ("IWM", "SPY")) or (sym == "RUTW" and "RUTW" not in spots):
                 return
-            cap = tail_qty(legs, spots, self._book(t), TAIL_SCEN, self._caps, bt.prev_equity)
+            cap = tail_qty(legs, spots, self._book(t), TAIL_SCEN, self.caps, bt.prev_equity)
             if cap is not None:
                 qty = min(qty, cap)
         if qty < 1:
@@ -428,7 +369,7 @@ class WeekdaySpreads(Strategy):
         ch = v.minute_chain(u, EXPIRY_CHECK)
         if ch is None or ch.is_empty():
             return None
-        F = forward(ch, v.today, 1.0)
+        F = chain_forward(ch, v.today, 1.0)
         return F if np.isfinite(F) else None
 
     def _expiry(self, bt, minute: bool):
@@ -442,7 +383,7 @@ class WeekdaySpreads(Strategy):
             if u in CASH_INDEX:
                 continue
             if minute:
-                F = bt.view.cached(("weekday_spreads.expiry_fwd", u), lambda: self._expiry_forward(bt.view, u))
+                F = bt.view.cached(("vs15.expiry_fwd", u), lambda: self._expiry_forward(bt.view, u))
                 if F is None:
                     continue
                 self._checked.add(pid)
@@ -452,3 +393,6 @@ class WeekdaySpreads(Strategy):
                     continue
             if needs_buyback(short.contract.strike, long_.contract.strike, F):
                 bt.close(pid, kind="buyback" if minute else "buyback_eod", legs=(Leg(short.contract, +1),))
+
+
+STRATEGY = VS15

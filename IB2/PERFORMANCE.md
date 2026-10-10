@@ -26,7 +26,7 @@
 ## 二、回测框架与策略插件（`scripts/`）
 
 `on_time` 每天回调几次，全段要调几千次，每次多花 0.1 ms，累计就是秒级；evaluate 还要把新方案和对照各跑 FULL / OOS / $1M 几遍。
-2026-10-10 按下面几条改完框架和 `weekday_spreads` 后，在同一份缓存上实测，结果逐位不变（#62）：
+2026-10-10 按下面几条改完框架和 VS15 策略（现 `strategy/vs15.py`）后，在同一份缓存上实测，结果逐位不变（#62）：
 
 | 操作（VS15） | 改前 | 改后 |
 |---|---|---|
@@ -46,7 +46,7 @@
 1. **先剖析再改。** 用 pyinstrument 包住 `backtest(...)`（或 `Profiler()` 包住 `scripts.__main__.main(["run", ...])`），从调用树里最大的几块下手；改完再剖一遍。
 2. **只依赖行情的量交给 `view.cached`。** 选腿、远期、IV / Δ、已实现波动、利率、尾部情景参考价，都只取决于此刻的行情和流的参数，不取决于权益和持仓。用 `bt.view.cached(("模块名.量名", 参数…), lambda: ...)` 包起来，同一时刻的几条流、几遍回测就共用一份。fn 里不能读账户、权益、持仓或策略的可变状态；张数、尾部预算这些依赖账户的，每次照算。键里要写全影响结果的参数（标的、到期、Δ、宽度等）。
 3. **日线按日期截，不要再 filter。** 用 `bt.view.history(t, upto=d)` 拿 `date ≤ d` 的日线；要 `date < t` 就传 `upto=t - timedelta(days=1)`；要某天以前最后一个收盘价，取 `history(t, upto=d)["close"][-1]`。不要在返回的帧上再 `.filter(pl.col("date") ...)`，那样每次都扫整张表。
-4. **链上的计算用 numpy。** 先按到期 `filter` 一次，再把要的列 `.to_numpy()`，之后的筛选、排序、透视都在 numpy 上做（参考 `weekday_spreads._expiry_cols` / `_forward`）。不要在几百行的小表上反复 `filter` / `sort` / `pivot`，每次 polars 调用都有约 0.1 ms 的固定开销。
+4. **链上的计算用 numpy。** 先按到期 `filter` 一次，再把要的列 `.to_numpy()`，之后的筛选、排序、透视都在 numpy 上做（参考 `scripts/plugin/greeks.py` 的 `expiry_cols` / `forward_from_cols`）。不要在几百行的小表上反复 `filter` / `sort` / `pivot`，每次 polars 调用都有约 0.1 ms 的固定开销。
 5. **查报价走框架。** 用 `bt.view.quotes(contracts, minute)`，不要自己 `iter_rows()` 给整条链建 dict。整段固定的东西（交易日历）每次回测取一次，不要每天 `view.calendar()` 再 `index`。
 6. **不要依赖偶然的行序。** 分钟链按 (到期, 行权价, 方向) 排好序；EOD 链保持原始文件的行序。策略里有"并列取第一个"的地方，要先想清楚取的是哪一个。
-7. **改写要逐位核对。** 先存改前的 `Result`，改完对 `equity` / `trades` / `events` 三张表做 `DataFrame.equals`；evaluate 比较 `Verdict.numbers`。改了数值计算的函数，另在真实链上逐个比较新旧函数的输出（`weekday_spreads.forward` 在 IS 段 6.6 万个链 × 到期上比过）。要和旧代码比速度，在 `IB2/temp/` 建旧 commit 的 worktree，用同一份缓存跑。
+7. **改写要逐位核对。** 先存改前的 `Result`，改完对 `equity` / `trades` / `events` 三张表做 `DataFrame.equals`；evaluate 比较 `Verdict.numbers`。改了数值计算的函数，另在真实链上逐个比较新旧函数的输出（链上的平价远期 `chain_forward` 在 IS 段 6.6 万个链 × 到期上比过）。要和旧代码比速度，在 `IB2/temp/` 建旧 commit 的 worktree，用同一份缓存跑。

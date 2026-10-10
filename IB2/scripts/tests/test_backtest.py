@@ -11,7 +11,7 @@ from scripts.engine.backtest import backtest
 from scripts.engine.contract import Leg, OptionContract, Order
 from scripts.engine.market import FutureDataError, Market, Need
 from scripts.engine.result import Result
-from scripts.strategies.base import Strategy
+from scripts.plugin.base import Strategy
 
 D1, D2, D3, E = date(2026, 10, 12), date(2026, 10, 13), date(2026, 10, 14), date(2026, 10, 15)
 S = OptionContract("IWM", E, 200.0, "P")

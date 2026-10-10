@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from scripts.strategies.greeks import black76, implied_vol, parity_forward, put_delta
+from scripts.plugin.greeks import black76, implied_vol, parity_forward, put_delta
 
 
 class B76(unittest.TestCase):

@@ -1,4 +1,4 @@
-"""weekday_spreads 插件（VS15 族）的策略细则：选腿、尾部预算定仓、止盈止损、到期买回、门槛、交易日推算。
+"""strategy/vs15.py 的策略细则：选腿、尾部预算定仓、止盈止损、到期买回、门槛、交易日推算。
 盘口是手写的小链，只检验规则。"""
 import unittest
 from datetime import date, time
@@ -7,7 +7,8 @@ import numpy as np
 import polars as pl
 
 from scripts.engine.contract import Leg, OptionContract
-from scripts.strategies import weekday_spreads as W
+from scripts.plugin.greeks import black76
+from strategy import vs15 as W
 
 E = date(2026, 10, 16)
 
@@ -15,8 +16,8 @@ E = date(2026, 10, 16)
 def chain(F=200.0, ks=(190.0, 192.0, 194.0, 196.0, 198.0, 200.0, 202.0), T=3 / 365, sig=0.2):
     rows = []
     for k in ks:
-        p = float(W.black76(F, k, T, sig, False))
-        c = float(W.black76(F, k, T, sig, True))
+        p = float(black76(F, k, T, sig, False))
+        c = float(black76(F, k, T, sig, True))
         rows += [(E, k, "P", round(p - 0.02, 2), round(p + 0.02, 2)), (E, k, "C", round(c - 0.02, 2), round(c + 0.02, 2))]
     return pl.DataFrame(rows, schema=["expiration", "strike", "right", "bid", "ask"], orient="row")
 
@@ -79,12 +80,12 @@ class Exits(unittest.TestCase):
 
 class Gates(unittest.TestCase):
     def test_vix_ts_fomc(self):
-        fri = W.STREAMS["iwm_fri2_d25_w2"]
+        fri = next(s for s in W.STREAMS if s.name == "iwm_fri2_d25_w2")
         self.assertTrue(W.gate_ok(fri, date(2025, 3, 7), date(2025, 3, 11), vix=20, vix3m=22))
         self.assertFalse(W.gate_ok(fri, date(2025, 3, 7), date(2025, 3, 11), vix=31, vix3m=35))
         self.assertFalse(W.gate_ok(fri, date(2025, 3, 7), date(2025, 3, 11), vix=22, vix3m=21))   # 倒挂
         self.assertFalse(W.gate_ok(fri, date(2025, 3, 14), date(2025, 3, 19), vix=15, vix3m=20))  # 持有期含 FOMC 03-19
-        mon1 = W.STREAMS["iwm_mon1_d25_w8"]
+        mon1 = next(s for s in W.STREAMS if s.name == "iwm_mon1_d25_w8")
         self.assertTrue(W.gate_ok(mon1, date(2025, 3, 17), date(2025, 3, 18), vix=15, vix3m=None))  # 1 天流不查 FOMC / 期限结构
 
     def test_normal_gap(self):
@@ -92,15 +93,17 @@ class Gates(unittest.TestCase):
         self.assertEqual(W.normal_gap(4, 2), 4)
         self.assertEqual(W.normal_gap(3, 6), 8)
 
-    def test_tiers(self):
-        self.assertEqual(list(W.TIERS["VS15"].weights), ["spy_fri5_d20_w8", "iwm_mon1_d25_w8", "iwm_mon2_d10_w8",
-                                                          "spy_thu6_d40_w16", "iwm_fri2_d25_w2", "spy_fri2_d15_w2"])
-        self.assertAlmostEqual(W.TIERS["VS15"].weights["iwm_fri2_d25_w2"], 0.39)
-        self.assertEqual(W.TIERS["VS15"].cap_c, 0.50)
+    def test_variants(self):
+        w = W.weights("VS15")
+        self.assertEqual(list(w), ["spy_fri5_d20_w8", "iwm_mon1_d25_w8", "iwm_mon2_d10_w8",
+                                   "spy_thu6_d40_w16", "iwm_fri2_d25_w2", "spy_fri2_d15_w2"])
+        self.assertAlmostEqual(w["iwm_fri2_d25_w2"], 0.39)
+        self.assertAlmostEqual(W.weights("VS1")["iwm_fri2_d25_w2"], 0.26)
+        self.assertEqual(W.VS15("VS15").caps, W.cap_table(0.50))
+        self.assertEqual(W.VS15("VS1").caps, W.cap_table(0.35))
         self.assertEqual(len(W.TAIL_SCEN), 16)
-        self.assertAlmostEqual(W.vol_mult(W.TIERS["VS15"], 0.1763 / 2), 1.5)
-        self.assertEqual(W.vol_mult(W.TIERS["R1"], 0.3), 1.0)
-
+        self.assertAlmostEqual(W.vol_mult(0.1763 / 2), 1.5)
+        self.assertAlmostEqual(W.vol_mult(0.1763 * 4), 0.5)
 
 if __name__ == "__main__":
     unittest.main()

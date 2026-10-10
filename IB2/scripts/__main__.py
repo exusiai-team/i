@@ -16,7 +16,7 @@ from scripts.engine.backtest import backtest
 from scripts.engine.market import Market, Need
 from scripts.evaluate import gate, report, trials
 from scripts.evaluate.metrics import summary
-from scripts.strategies import registry
+from scripts.plugin import registry
 
 CACHE = report.IB2 / "scripts" / "_cache" / "results"
 
