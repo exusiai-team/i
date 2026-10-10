@@ -88,6 +88,16 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.stop, a.stop_basis, a.stop_mid), (stop, "credit", True))
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
 
+    def test_fri2_width_variants(self):
+        # #41 记录 50：iwm_fri2 宽 2% 换成宽 3% / 4%（同 Δ、同比例、同位置）
+        for new, base, w in (("VS15F3", "VS15", 3), ("VS15F4", "VS15", 4), ("VS15M5F3", "VS15M5", 3), ("VS15M5F4", "VS15M5", 4)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            n = f"iwm_fri2_d25_w{w}"
+            self.assertEqual(list(a.weights), [n if k == "iwm_fri2_d25_w2" else k for k in b.weights])
+            self.assertEqual(a.weights[n], b.weights["iwm_fri2_d25_w2"])
+            self.assertEqual(W.STREAMS[n], W.Stream(n, "IWM", 4, 2, 0.25, w / 100, None, 2.0))
+            self.assertEqual((a.cap_c, a.vol, a.entry, a.stop), (b.cap_c, b.vol, b.entry, b.stop))
+
 
 if __name__ == "__main__":
     unittest.main()
