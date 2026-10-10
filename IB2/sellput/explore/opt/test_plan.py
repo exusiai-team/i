@@ -1,5 +1,5 @@
 """plan.py / strategy.py 的离线单测：手搭的小期权链（enrich 打桩成直接给 mid / F / delta），核对 #41 加进来的实盘规则。
-  按档出场  stream_of：VS15 的多天流换成 VIX 停损（spy_fri2、1 天流、VS1 不变）
+  按档出场  stream_of：VIX_STOP_TIERS 的多天流换成 VIX 停损（spy_fri2、1 天流、其余档不变）；VS 系不含 iwm_mon1
   VIX 停损  mode="close"：开仓日之后、到期前、此刻 VIX > 30 才进 stop_close
   改价底线  floor_credit_per_share：iwm_mon1 / iwm_mon2 = 限价（不追），其余 = mid − 1.0 × 半价差
 运行（opt 目录）：python -m unittest -v test_plan.py
@@ -34,18 +34,24 @@ def fake_enrich(q):
 
 
 class StopByTier(unittest.TestCase):
-    def test_vs15_multiday_streams_use_vix_stop(self):
-        for n in S.TIERS["VS15"]:
-            s, base = S.stream_of("VS15", n), S.STREAMS[n]
-            if base.h >= 2 and n != "spy_fri2_d15_w2":
-                self.assertIsNone(s.stop, n)
-                self.assertEqual(s.vix_stop, 30.0, n)
-            else:
-                self.assertEqual(s, base, n)
+    def test_multiday_streams_use_vix_stop(self):
+        for t in S.VIX_STOP_TIERS:
+            for n in S.TIERS[t]:
+                s, base = S.stream_of(t, n), S.STREAMS[n]
+                if base.h >= 2 and n != "spy_fri2_d15_w2":
+                    self.assertIsNone(s.stop, (t, n))
+                    self.assertEqual(s.vix_stop, 30.0, (t, n))
+                else:
+                    self.assertEqual(s, base, (t, n))
 
     def test_other_tiers_unchanged(self):
-        for n in S.TIERS["VS1"]:
-            self.assertEqual(S.stream_of("VS1", n), S.STREAMS[n])
+        for t in ("R1", "B4"):
+            for n in S.TIERS.get(t, {}):
+                self.assertEqual(S.stream_of(t, n), S.STREAMS[n], (t, n))
+
+    def test_vs_tiers_drop_iwm_mon1(self):
+        for t in ("VS1", "VS15", "VSC15"):
+            self.assertNotIn("iwm_mon1_d25_w8", S.TIERS[t])
 
 
 class VixStop(unittest.TestCase):
@@ -74,14 +80,14 @@ class VixStop(unittest.TestCase):
 
 
 class ChaseFloor(unittest.TestCase):
-    def open_orders(self, today, exps):
+    def open_orders(self, today, exps, tier="VS15"):
         with patch.object(P, "enrich", fake_enrich), patch.object(P, "fomc_ok", lambda s, t, e: True):
-            r = P.plan("VS15", today, {"IWM": chain(exps), "SPY": chain(exps)}, 15.0, 1_000_000, vix3m=18.0,
+            r = P.plan(tier, today, {"IWM": chain(exps), "SPY": chain(exps)}, 15.0, 1_000_000, vix3m=18.0,
                        spots={"IWM": F, "SPY": F}, vix_prev=15.0, vix3m_prev=18.0, mode="open", rv20=0.15)
         return {o["stream"]: o for o in r["open"]}
 
     def test_monday_streams_do_not_chase(self):
-        o = self.open_orders(date(2026, 10, 5), [date(2026, 10, 6), date(2026, 10, 7)])
+        o = self.open_orders(date(2026, 10, 5), [date(2026, 10, 6), date(2026, 10, 7)], tier="L1")   # VS 系已去掉 iwm_mon1
         self.assertTrue({"iwm_mon1_d25_w8", "iwm_mon2_d10_w8"} <= set(o), o.keys())
         for n in ("iwm_mon1_d25_w8", "iwm_mon2_d10_w8"):
             self.assertEqual(o[n]["floor_credit_per_share"], o[n]["limit_credit_per_share"], n)

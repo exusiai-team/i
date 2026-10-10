@@ -52,6 +52,7 @@ T050,2026-10-09,SPY 周四流宽 8% / 不停损账户层（E5）,3,yes,rejected,
 T051,2026-10-09,尾部预算按预期收益 / 尾部占用分配（E7）,3,yes,rejected,https://github.com/silverwolfxai/i/issues/41
 T052,2026-10-09,开仓 IV / 偏斜 / VRP 信号（E8）,7,yes,rejected,https://github.com/silverwolfxai/i/issues/41
 T053,2026-10-09,单条多天流去掉停损（E9 one_<流>）,5,yes,rejected,https://github.com/silverwolfxai/i/issues/41
-T054,2026-10-10,VS15 去掉一条流（E14 drop_<流>；去 iwm_mon1 / spy_fri5 进 FWD 并排跟踪）,6,yes,fwd-tracking,https://github.com/silverwolfxai/i/issues/41
-T055,2026-10-10,IWM 周五→周二 Δ × 宽 36 格按半年稳定性（E15；Δ0.10 宽 4% 进 FWD 并排跟踪）,36,yes,fwd-tracking,https://github.com/silverwolfxai/i/issues/41
+T054,2026-10-10,VS15 去掉一条流（E14 drop_<流>；去 iwm_mon1 2026-10-10 采纳（E19），其余维持）,6,yes,adopted,https://github.com/silverwolfxai/i/issues/41
+T055,2026-10-10,IWM 周五→周二 Δ × 宽 36 格按半年稳定性（E15；Δ0.10 宽 4% 账户层否决见 T056）,36,yes,rejected,https://github.com/silverwolfxai/i/issues/41
 T056,2026-10-10,VS15b：iwm_fri2 换 Δ0.10 宽 4%、比例 ×1–3（E16）,5,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T057,2026-10-10,VS1 去掉 iwm_mon1（E19，随 VS15 采纳；VIX 停损推到其余 6 档的变体已计在 T048）,1,yes,adopted,https://github.com/silverwolfxai/i/issues/41

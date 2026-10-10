@@ -137,7 +137,7 @@ def stress(done, cal, sym, prev):
 
 
 if __name__ == "__main__":
-    ORIG = LS["cur_spec"]            # e1_account 的 LS 没挂 hook：这是原 cur_spec
+    ORIG = exits.original(LS)        # e1_account 导入 s15_lbasis 时已挂过 hook：取包装里的原版 cur_spec
     exits.hook(LS)
     rows, per_day = [], []
     for tier in TIERS:
