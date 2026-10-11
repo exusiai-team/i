@@ -73,6 +73,26 @@ VARIANTS |= {"VS15XE": replace(VARIANTS["VS15"], xstop="stream"), "VS15MIDXE": r
              "VS15XE3": replace(VARIANTS["VS15"], xstop=3.0)}
 
 
+
+def _split_expiry(t: Tier, frac: float) -> Tier:
+    """#41 记录 66：iwm_fri2 的比例分 frac 给同一刻开仓、同参数、周三到期的 iwm_fri3，紧接在 iwm_fri2 之后，总比例不变。"""
+    out = {}
+    for n, x in t.weights.items():
+        if n == "iwm_fri2_d25_w2":
+            wed = round(frac * x, 4)
+            if x - wed > 0:
+                out[n] = round(x - wed, 4)
+            out["iwm_fri3_d25_w2"] = wed
+        else:
+            out[n] = x
+    return replace(t, weights=out)
+
+
+# #41 记录 66：同一个周五开仓，iwm_fri2 的风险分到周二、周三两个到期日（W33 只作邻域，W100 = 全挪到周三，只作拆解）
+VARIANTS |= {"VS15W50": _split_expiry(VARIANTS["VS15"], 0.5), "VS15MIDW50": _split_expiry(VARIANTS["VS15MID"], 0.5),
+             "VS15W33": _split_expiry(VARIANTS["VS15"], 1 / 3), "VS15W100": _split_expiry(VARIANTS["VS15"], 1.0)}
+
+
 class VS15(WeekdaySpreads):
     VARIANTS = VARIANTS
 
