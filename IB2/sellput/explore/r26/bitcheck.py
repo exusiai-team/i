@@ -8,7 +8,7 @@ import polars as pl
 
 IB2 = Path.cwd()
 sys.path.insert(0, str(IB2))
-NEW = {"VS15PT", "VS15MIDPT", "VS15PT25"}
+NEW = {"VS15PT", "VS15MIDPT", "VS15PT25", "VS15IX", "VS15MIDIX", "VS15IXR", "VS15IXS"}     # 本轮新加的与第25轮的迷你指数档（改前的树里没有）
 
 
 def run(out):
