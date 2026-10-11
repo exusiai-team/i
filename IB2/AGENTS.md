@@ -69,7 +69,7 @@ Git 约定：
   - `--max-dte` 设成研究实际要的最长到期，宁可一次下一个宽集合（call+put、最大 dte），小集合就能从本地派生；
   - 不为提速加 `--strike-range` 或 `--workers`，前者实测更慢；
   - 股票 EOD 用 `--chunk year`。
-  - 下载器的设计见[下载器笔记](../.agents/notes/implemented/process/2026-09-29-thetadata-free-serial-pipeline.md)。
+  - 下载器的设计见[下载器笔记](../.agents/notes/implemented/process/2026-09-29-thetadata-free-serial-pipeline.md)；提速与排查按[七.3](#3-thetadata-下载提速)。
 
 ## 五、怎么判
 
@@ -127,6 +127,20 @@ RESULT.md 的总览按全段 Calmar 排。评估方法与公式见[评估规范]
 ### 2. 高负载代码（降复杂度、控内存、提速度）
 
 读大数据、建缓存 / 面板、跑回测（含策略插件）的代码，写之前、改之前读 [PERFORMANCE.md](PERFORMANCE.md) 并照做：先 pyinstrument 剖析，改完逐位核对。
+
+### 3. ThetaData 下载提速
+
+理由与实测见[换掉官方 SDK 的逐值解码](../.agents/notes/implemented/process/2026-10-11-thetadata-fast-decode-network-first.md)。
+
+| 触发 | 必须这样做 | 不要这样做 |
+|---|---|---|
+| 下载慢 | 先查网络：只收不解码量一次吞吐（本机经 mihomo，2026-10-11 为 0.02–1.3 MB/s），看日志里 `reconnect` 有多少；再用 pyinstrument 分清等网络（gRPC `__next__` / `lock.acquire`）和本地 CPU | 先改代码、加进程、加 `--workers` |
+| 建 ThetaData client 下载数据 | 只经 `thetadl.make_client()`；子进程用 `SharedSession`。两者都自动装上 `thetadecode`（numba 解码，比官方 SDK 快约 19 倍，输出逐值相同）。新环境先 `pip install numba` | 直接 `ThetaClient(...)` 下大批数据（走 SDK 逐值解码，约 4 万行/秒） |
+| 改收流或解码代码 | 先收完整条流再解码，收完立刻放请求槽（`thetadecode.install(client, received)`） | 在收流循环里逐值做 Python 工作（会占住 HTTP/2 窗口，流被拉长、更容易断） |
+| 改 `thetadecode.py`，或升级 `thetadata` SDK | 跑 `test/test_thetadecode.py`；录一次真实请求的 `ResponseData`，同一份字节分别用 SDK 与 `thetadecode.decode` 解，比较 `DataFrame.equals(null_equal=True)` 和 zstd19 parquet 字节 | 只看"跑得通"；换解码后不核对就继续下载 |
+| `Stream removed (End of TCP stream)` | 链路断开，`_kind` 为 `dropped`，1 s 后重发（`DROP_RETRIES` 次）；断得频繁就换代理节点或给 `thetadata.us` 单独配路由 | 给断流加长退避；把它当成会话失效重新登录 |
+| 想更快 | 按研究需要收紧 `--max-dte`、`--right`、`--window`；先下宽的超集，窄的由本地推导；Value 两个槽已用满 | 加 `--strike-range`（实测更慢）；预投超过账户并发的请求；指望 flat file / Bulk Quote（分别要 Pro / Standard） |
+| 比较快慢 | 同一天成对交替、每次新连接、至少 2 对；墙钟波动大时比进程 CPU 时间；核对两边内容按键排序后相等（服务端每次请求的原始行序不同） | 单次墙钟定结论；要求两次请求的原始行序相同 |
 
 ## 八、目录规范
 
