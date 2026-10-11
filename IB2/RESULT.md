@@ -200,4 +200,5 @@
 | 中间价触发 × 停损 3 倍（VS15M5MIDS3，2026-10-10）：对 VS15M5MID（4.26 vs 4.69）与 VS15M5S3（4.42）都不算进步，两者重叠 | 维持 MID / S3 分开 | [#41 记录 49](https://github.com/silverwolfxai/i/issues/41#issuecomment-6103410677) |
 | iwm_fri2 加宽到 3% / 4%（对手价成交下重开，2026-10-11）：VS15F3（2.98）/ F4（2.73）对 VS15、VS15M5F3（3.53）/ F4（3.20）对 VS15M5，年化少 5–12pp、回撤不变，都不算进步 | 维持宽 2% | [#41 记录 51](https://github.com/silverwolfxai/i/issues/41#issuecomment-6104196106) |
 | IWM 限价单挂到 15:00（VS15M5T15 / VS1M5T15，2026-10-11）：IS 不变，OOS 因 2026-08-28 那笔成交而变差，Calmar 3.71 / 3.07，不算进步 | 维持挂到 13:59 | [#41 记录 53](https://github.com/silverwolfxai/i/issues/41#issuecomment-6104936491) |
+| IWM / SPY 流换成现金交割的迷你指数期权 MRUT / XSP（2026-10-11，`Tier.index`）：VS15IXR（只换 IWM → MRUT）20.7% / −51.8% / 0.40 对 VS15，压力日盘口付到两倍宽度（2024-08-05 一笔 −$25k）、平常日子边际也较薄、21% 的单张数超过盘口量，不算进步；现金交割省掉到期买回的上限六年只约 $4k（IWM 持有到收盘反而更差），XSP 三个变体（VS15IXS / VS15IX / VS15MIDIX）因此未跑 | 维持 ETF 期权 | [#41 记录 56](https://github.com/silverwolfxai/i/issues/41#issuecomment-6108186307) |
 | 新支付结构与信用信息：卖一买二 put 反向价差、原价差加上行 call、HYG/TLT 与 XLF/SPY 残差信号（只用 2023-06 前数据训练） | 维持 | [第二轮研究与费用对齐](../.agents/notes/implemented/testing/2026-09-29-payoff-shapes-credit-information-round2.md) |

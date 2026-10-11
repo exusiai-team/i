@@ -107,5 +107,15 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop), (b.weights, b.cap_c, b.vol, b.entry, b.stop))
 
 
+    def test_index_variants(self):
+        # #41 记录 54：IWM 流换 MRUT、SPY 流换 XSP（拆解：只换一边），其余同原档
+        for new, base, ix in (("VS15IX", "VS15", {"IWM": "MRUT", "SPY": "XSP"}), ("VS15MIDIX", "VS15MID", {"IWM": "MRUT", "SPY": "XSP"}),
+                              ("VS15IXR", "VS15", {"IWM": "MRUT"}), ("VS15IXS", "VS15", {"SPY": "XSP"})):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.index, b.index), (ix, None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid),
+                             (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid))
+
+
 if __name__ == "__main__":
     unittest.main()

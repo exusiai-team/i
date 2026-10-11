@@ -7,6 +7,7 @@
           挂到 LIMIT_TILL（IWM 13:59、SPY 15:59），真实报价触及才成交；chase = 没成交时在 CHASE_AT（IWM 14:00、SPY 收盘 EOD）
           按同样的腿和张数市价补单。收盘开仓（RUTW 补位、改到收盘的单）与全部平仓仍是市价。
           IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌，此前 (wd, h) ∈ FILL_SLOTS 的流改开同参数的 RUTW（收盘、EOD）。
+          Tier.index（#41 记录 54）：IWM 流改开 MRUT、SPY 流改开 XSP（= 指数 / 10、现金交割、到期不买回），该到期星期几挂牌前照旧。
   门槛    VIX ≤ 30；周五开的流另要 VIX / VIX3M < 1（Tier.ts）；持有 ≥ 2 天的流持有期 (开仓日, 到期日] 内没有 FOMC 决议日；
           中间夹休市的长间隔不做（到期日跨度 > normal_gap）。盘中开仓用前一交易日收盘值，收盘开仓用当天收盘值。
   定仓    张数 = floor(比例 × 波动倍数 × 上一交易日收盘权益 / 每组最大亏损)；波动倍数 = τ / (IWM、SPY 前一日 20 日已实现波动的平均)，
@@ -102,6 +103,7 @@ class Tier:
     stop_mid: bool = False                # True = 用中间价的平仓成本判断是否触发停损（成交仍按对手价）
     entry_till: time | None = None        # IWM 限价单挂到这一分钟（含）；None = LIMIT_TILL
     entry: tuple | None = None            # (k, chase)：盘中开仓改限价单（entry_limit），挂到 LIMIT_TILL；chase = 没成交在 CHASE_AT 市价补单。None = 市价
+    index: dict | None = None             # ETF → 迷你指数期权（MINI 的子集，#41 记录 54）：该到期星期已挂牌就改开它，现金交割、不买回
 
 
 STREAM_STOP = "stream"
@@ -125,7 +127,12 @@ VIX_MAX, TS_MAX = 30.0, 1.0
 FILL_SLOTS = {(4, 1), (0, 1), (0, 2), (4, 2)}
 LISTED = {0: date(2021, 10, 18), 1: date(2024, 4, 23), 2: date(2021, 10, 13)}     # IWM 各到期星期几的周度期权挂牌日
 INDEX_FOR = {"IWM": "RUTW"}
-CASH_INDEX = {"RUTW": "^RUT"}
+CASH_INDEX = {"RUTW": "^RUT", "MRUT": "^RUT", "XSP": "^GSPC"}      # 现金交割，到期不买回
+# #41 记录 54：迷你指数期权（= 指数 / 10、现金交割）各到期星期几的周度期权挂牌日（ThetaData 到期日清单，此后每周都有）
+MINI = {"IWM": "MRUT", "SPY": "XSP"}
+MINI_LISTED = {"MRUT": {0: date(2021, 3, 8), 1: date(2023, 12, 26), 2: date(2021, 3, 10), 3: date(2024, 1, 18), 4: date(2021, 3, 12)},
+               "XSP": {0: date(2019, 8, 19), 1: date(2022, 10, 4), 2: date(2019, 1, 2), 3: date(2022, 10, 13), 4: date(2019, 1, 4)}}
+MINI_REF = {"MRUT": ("IWM", "^RUT/10"), "XSP": ("SPY", "^GSPC/10")}     # 尾部情景参考价：按对应 ETF 同比例换算
 FOMC = frozenset(date.fromisoformat(d) for d in (
     "2020-01-29 2020-03-18 2020-04-29 2020-06-10 2020-07-29 2020-09-16 2020-11-05 2020-12-16 2021-01-27 2021-03-17 "
     "2021-04-28 2021-06-16 2021-07-28 2021-09-22 2021-11-03 2021-12-15 2022-01-26 2022-03-16 2022-05-04 2022-06-15 "
@@ -251,7 +258,7 @@ def tail_qty(legs, spots: dict, book, scen, caps, equity: float, memo: dict | No
             bk.append((q, e[1], *_terms(lg)))
     shocked = None if memo is None else memo.get("shocked")
     if shocked is None or shocked[0] is not spots or shocked[1] is not scen:
-        shocked = (spots, scen, [{u: px * (1 - (ds if u in ("SPY", "SPXW") else di)) for u, px in spots.items()}
+        shocked = (spots, scen, [{u: px * (1 - (ds if u in ("SPY", "SPXW", "XSP") else di)) for u, px in spots.items()}
                                  for di, ds in scen])
         if memo is not None:
             memo["shocked"] = shocked
@@ -306,6 +313,12 @@ def entry_limit(legs, bid, ask, k: float) -> float | None:
     return math.ceil(round((mid + k * (nat - mid)) * 100, 6)) / 100
 
 
+def trade_sym(index: dict | None, sym: str, E: date) -> str:
+    """Tier.index 给了 sym 的迷你指数期权、且到期 E 那个星期几已挂牌，就改开它；否则照旧。"""
+    ix = (index or {}).get(sym)
+    return ix if ix is not None and E >= MINI_LISTED[ix].get(E.weekday(), date.max) else sym
+
+
 def needs_buyback(Ks: float, Kl: float, F: float) -> bool:
     return Kl < F < Ks * (1 + EXPIRY_BAND)
 
@@ -340,7 +353,10 @@ class WeekdaySpreads(Strategy):
 
     def needs(self):
         m = (ENTRY["IWM"], ENTRY["SPY"])
-        return {"IWM": Need(14, m), "SPY": Need(14, m), "RUTW": Need(10, ())}
+        out = {"IWM": Need(14, m), "SPY": Need(14, m), "RUTW": Need(10, ())}
+        for u, ix in (self.tier.index or {}).items():
+            out[ix] = Need(14, (ENTRY[u], spec.MARKET_CLOSE), eod_minute=spec.MARKET_CLOSE)     # #41 记录 55：收盘盘口用 16:00 分钟快照
+        return out
 
     def tickers(self):
         return ("^VIX", "^VIX3M", "^IRX", "^RUT", "IWM", "SPY")
@@ -391,7 +407,8 @@ class WeekdaySpreads(Strategy):
 
     def _spots(self, bt, at: time | None) -> dict:
         """尾部情景的参考价：盘中用该分钟最近到期的平价远期，收盘用当天收盘价；RUTW 用 ^RUT 按 IWM 同比例换算。"""
-        return bt.view.cached(("weekday.spots", at), lambda: self._spots_at(bt, at))
+        ix = tuple(sorted((self.tier.index or {}).values()))            # 缓存跨策略复用：有迷你指数的档另算一份
+        return bt.view.cached(("weekday.spots", at) + ((ix,) if ix else ()), lambda: self._spots_at(bt, at))
 
     def _spots_at(self, bt, at: time | None) -> dict:
         v, t = bt.view, bt.now.date()
@@ -413,6 +430,11 @@ class WeekdaySpreads(Strategy):
         rut, iwm = (v.close("^RUT", prev), v.close("IWM", prev)) if prev else (None, None)
         if rut and iwm and out.get("IWM"):
             out["RUTW"] = rut * out["IWM"] / iwm
+        for ix in (self.tier.index or {}).values():
+            u, ref = MINI_REF[ix]
+            a, b = (v.close(ref, prev), v.close(u, prev)) if prev else (None, None)
+            if a and b and out.get(u):
+                out[ix] = a * out[u] / b
         return out
 
     def _book(self, today: date):
@@ -444,7 +466,7 @@ class WeekdaySpreads(Strategy):
         E = self._E(s)
         if E is None:
             return
-        sym = sym or s.sym
+        sym = trade_sym(self.tier.index, sym or s.sym, E)
         if sym == "IWM" and E < LISTED.get(E.weekday(), date.min) and (s.weekday, s.h) in FILL_SLOTS:
             sym = INDEX_FOR["IWM"]
             if at is not None:
@@ -468,7 +490,7 @@ class WeekdaySpreads(Strategy):
         qty = min(qty, math.floor((spec.MAX_INPLAY * book.equity() - book.inplay()) / risk + 1e-9))
         if self._caps is not None:
             spots = self._spots(bt, at)
-            if any(spots.get(u) is None for u in ("IWM", "SPY")) or (sym == "RUTW" and "RUTW" not in spots):
+            if any(spots.get(u) is None for u in ("IWM", "SPY", sym)):
                 return
             if self._tail_at != (bt.now, at):                     # spots 按 (时刻, at) 定，换了就清 memo
                 self._tail_at, self._tail_memo = (bt.now, at), {}
