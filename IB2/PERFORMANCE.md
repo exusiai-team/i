@@ -2,7 +2,7 @@
 
 适用于 IB2 里所有读大数据、建缓存 / 面板、跑回测（含 `scripts/` 的框架、`scripts/plugin/` 与 `strategy/` 的策略）的代码，新写的和改动的都按这里做。
 推进流程、口径和其它代码规范在 [AGENTS.md](AGENTS.md)。理由与早期实测见
-[高负载代码规范笔记](../.agents/notes/implemented/process/2026-10-09-high-performance-code-rules.md)；`scripts/` 的两轮实测在本文三。
+[高负载代码规范笔记](../.agents/notes/implemented/process/2026-10-09-high-performance-code-rules.md)；`scripts/` 的两轮实测在本文三；ThetaData 下载在本文四。
 
 ## 一、通用规则
 
@@ -116,3 +116,17 @@ pyinstrument 下 evaluate 全套 50.7 s → 26.7 s，痛点与改法：
   - 先拷成 numpy 再零拷贝建回 DataFrame（与 rechunk 同样峰值：加载的峰值主要是解码 zstd-19 文件留下的）。
 
 剩下的热点很分散：`tail_qty` 的逐项求和（约 4 s，要再快就得换 numpy 求和、数值不再逐位相同）、`max_loss`（约 1.8 s，按 (腿, 净价) memo 的哈希开销与计算相当）、Python 回调本身。
+
+## 四、ThetaData 下载（`download/`）
+
+理由与实测见[换掉官方 SDK 的逐值解码](../.agents/notes/implemented/process/2026-10-11-thetadata-fast-decode-network-first.md)。
+
+| 触发 | 必须这样做 | 不要这样做 |
+|---|---|---|
+| 下载慢 | 先查网络：只收不解码量一次吞吐（本机经 mihomo，2026-10-11 为 0.02–1.3 MB/s），看日志里 `reconnect` 有多少；再用 pyinstrument 分清等网络（gRPC `__next__` / `lock.acquire`）和本地 CPU | 先改代码、加进程、加 `--workers` |
+| 建 ThetaData client 下载数据 | 只经 `thetadl.make_client()`；子进程用 `SharedSession`。两者都自动装上 `thetadecode`（numba 解码，比官方 SDK 快约 19 倍，输出逐值相同）。新环境先 `pip install numba` | 直接 `ThetaClient(...)` 下大批数据（走 SDK 逐值解码，约 4 万行/秒） |
+| 改收流或解码代码 | 先收完整条流再解码，收完立刻放请求槽（`thetadecode.install(client, received)`） | 在收流循环里逐值做 Python 工作（会占住 HTTP/2 窗口，流被拉长、更容易断） |
+| 改 `thetadecode.py`，或升级 `thetadata` SDK | 跑 `test/test_thetadecode.py`；录一次真实请求的 `ResponseData`，同一份字节分别用 SDK 与 `thetadecode.decode` 解，比较 `DataFrame.equals(null_equal=True)` 和 zstd19 parquet 字节 | 只看"跑得通"；换解码后不核对就继续下载 |
+| `Stream removed (End of TCP stream)` | 链路断开，`_kind` 为 `dropped`，1 s 后重发（`DROP_RETRIES` 次）；断得频繁就换代理节点或给 `thetadata.us` 单独配路由 | 给断流加长退避；把它当成会话失效重新登录 |
+| 想更快 | 按研究需要收紧 `--max-dte`、`--right`、`--window`；先下宽的超集，窄的由本地推导；Value 两个槽已用满 | 加 `--strike-range`（实测更慢）；预投超过账户并发的请求；指望 flat file / Bulk Quote（分别要 Pro / Standard） |
+| 比较快慢 | 同一天成对交替、每次新连接、至少 2 对；墙钟波动大时比进程 CPU 时间；核对两边内容按键排序后相等（服务端每次请求的原始行序不同） | 单次墙钟定结论；要求两次请求的原始行序相同 |
