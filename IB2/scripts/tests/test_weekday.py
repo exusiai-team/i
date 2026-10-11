@@ -224,6 +224,25 @@ class Tiers(unittest.TestCase):
         self.assertEqual(registry.get("PlanC").caps, {})
         self.assertFalse(registry.get("PlanC").tier.ts)
 
+    def test_reserve_geometry(self):
+        # #41 记录 60：几何按参考价归一，换个参考价放大后，到期内在价值与每组最大亏损按比例变化
+        legs = W.legs_of("IWM", E, 198.0, 194.0)
+        g = W.reserve_geom(legs, -0.40, 200.0)
+        self.assertAlmostEqual(g[0], 0.99)
+        self.assertAlmostEqual(g[1], 0.97)
+        self.assertAlmostEqual(g[2], (4.0 - 0.40) * 100 / (200.0 * 100))
+        [(lg, q)] = W.reserve_leg(g, 220.0, E, "IWM", budget=3960.0)
+        self.assertAlmostEqual(lg[0].contract.strike, 217.8)
+        self.assertAlmostEqual(lg[1].contract.strike, 213.4)
+        self.assertAlmostEqual(q, 3960.0 / (3.6 * 1.1 * 100))           # 每组最大亏损按 220 / 200 放大
+        # 同跌 12%：虚拟仓位按满宽度计入尾部账本，削掉另一单可开的张数
+        other = W.legs_of("SPY", E, 500.0, 420.0)
+        spots, scen, caps = {"IWM": 220.0, "SPY": 500.0}, ((0.12, 0.12),), (0.5,)
+        free = W.tail_qty(other, spots, [], scen, caps, 100_000)
+        held = W.tail_qty(other, spots, [(lg, q)], scen, caps, 100_000)
+        self.assertEqual(free, 8)                                          # 50k / (500 × 12% × 100) = 8.3
+        self.assertEqual(held, 7)                                          # 虚拟 10 组 × 宽 4.4 × 100 = 4.4k → 45.6k / 6k = 7.6
+
     def test_legacy_weights(self):
         # 旧链 opt/strategy.py 的连乘顺序：C × 0.8、周一→周二 × 0.25；B4 = round(B2 × 1.05, 4) × 1.14 + iwm_fri2
         w = registry.get("C80G").tier.weights

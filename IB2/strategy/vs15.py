@@ -63,6 +63,10 @@ VARIANTS |= {"VS15IX": replace(VARIANTS["VS15"], index=MINI), "VS15MIDIX": repla
 # #41 记录 58：权利金厚度低于这条流之前候选的三分位就不开（PT25 = 四分位，只作邻域检查）
 VARIANTS |= {"VS15PT": replace(VARIANTS["VS15"], thin=(1 / 3, 20)), "VS15MIDPT": replace(VARIANTS["VS15MID"], thin=(1 / 3, 20)),
              "VS15PT25": replace(VARIANTS["VS15"], thin=(1 / 4, 20))}
+# #41 记录 60：周四的单先替周五 iwm_fri2 预留尾部预算（RF = 全额，RF50 = 一半，只作邻域检查）
+VARIANTS |= {"VS15RF": replace(VARIANTS["VS15"], reserve=("iwm_fri2_d25_w2", 1.0)),
+             "VS15MIDRF": replace(VARIANTS["VS15MID"], reserve=("iwm_fri2_d25_w2", 1.0)),
+             "VS15RF50": replace(VARIANTS["VS15"], reserve=("iwm_fri2_d25_w2", 0.5))}
 
 
 class VS15(WeekdaySpreads):

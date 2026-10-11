@@ -123,6 +123,13 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.thin, b.thin), ((q, 20), None))
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid),
                              (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid))
+    def test_reserve_variants(self):
+        # #41 记录 60：周四的单先替周五 iwm_fri2 预留尾部预算，其余参数不变
+        for new, base, f in (("VS15RF", "VS15", 1.0), ("VS15MIDRF", "VS15MID", 1.0), ("VS15RF50", "VS15", 0.5)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.reserve, b.reserve), (("iwm_fri2_d25_w2", f), None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin),
+                             (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin))
 
 if __name__ == "__main__":
     unittest.main()
