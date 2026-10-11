@@ -70,6 +70,7 @@
   - VS15M5MID（停损仍是 2 倍权利金，但用中间价判断是否触发）是停损系列里唯一 $1M 与尾部情景都不更差的版本；领先同样全部来自 IS，OOS 与原档相同（[#41 记录 47](https://github.com/silverwolfxai/i/issues/41#issuecomment-6103234538)）。
   - 中间价触发停损（MID）在 VS15 / VS15M5 / VS1M5 三档都算进步、$1M 也成立；VS15MID 是对默认档最小的改动（流、比例、开仓都不变，全段 +3.0pp、回撤相同）。MID 与 S3 叠加是重叠（[#41 记录 49](https://github.com/silverwolfxai/i/issues/41#issuecomment-6103410677)）。
   - M5 各档在 OOS 的领先几乎全部来自 2026-08-28 那笔没成交：IWM 限价单多挂到 15:00，那笔在 14:26 成交（VS15M5 −$20.7k），OOS 回撤回到 −14%；IS 段完全不变，所以 IS 的价格改善是真的（[#41 记录 53](https://github.com/silverwolfxai/i/issues/41#issuecomment-6104936491)）。
+  - 亏损单的样子（[#41 记录 58](https://github.com/silverwolfxai/i/issues/41#issuecomment-6108444836)、[记录 59](https://github.com/silverwolfxai/i/issues/41#issuecomment-6108718306)）：iwm_fri2 的大亏多半不是周末跳空，而是到期日（周二）盘中从短腿上方 0.3–0.7% 走到下方，15:50 买回短腿。提前到"到期前夜"收盘整组平掉，每个距离分组都更差（全段少赚约 $77k），出场门槛不是解法。按开仓时权利金厚度（对手价权利金 ÷ 宽度）看，薄的单在 OOS 亏得多，但 IS 几乎不差，做成门槛（VS15PT）只是 OOS 好看。
   - 选法变体看过 OOS 那一年，已试 600 多个变体（[`trials.csv`](trials.csv)）。按 N = 634 打折后，21 组对比的 DSR 都不到 0.95（最高是 VS15 对 VS1 的 0.71）。
 
 ## 各档是什么
@@ -201,4 +202,5 @@
 | iwm_fri2 加宽到 3% / 4%（对手价成交下重开，2026-10-11）：VS15F3（2.98）/ F4（2.73）对 VS15、VS15M5F3（3.53）/ F4（3.20）对 VS15M5，年化少 5–12pp、回撤不变，都不算进步 | 维持宽 2% | [#41 记录 51](https://github.com/silverwolfxai/i/issues/41#issuecomment-6104196106) |
 | IWM 限价单挂到 15:00（VS15M5T15 / VS1M5T15，2026-10-11）：IS 不变，OOS 因 2026-08-28 那笔成交而变差，Calmar 3.71 / 3.07，不算进步 | 维持挂到 13:59 | [#41 记录 53](https://github.com/silverwolfxai/i/issues/41#issuecomment-6104936491) |
 | IWM / SPY 流换成现金交割的迷你指数期权 MRUT / XSP（2026-10-11，`Tier.index`）：VS15IXR（只换 IWM → MRUT）20.7% / −51.8% / 0.40 对 VS15，压力日盘口付到两倍宽度（2024-08-05 一笔 −$25k）、平常日子边际也较薄、21% 的单张数超过盘口量，不算进步；现金交割省掉到期买回的上限六年只约 $4k（IWM 持有到收盘反而更差），XSP 三个变体（VS15IXS / VS15IX / VS15MIDIX）因此未跑 | 维持 ETF 期权 | [#41 记录 56](https://github.com/silverwolfxai/i/issues/41#issuecomment-6108186307) |
+| 权利金厚度的动态开仓门槛（2026-10-11，`Tier.thin`）：cw 低于该流之前候选的 1/3 分位就不开（VS15PT、VS15MIDPT），1/4 分位作邻域（VS15PT25）。全段年化 47.5% / 50.0% / 45.0%，但回撤加深到 −15.7% / −15.7% / −15.3%，Calmar 3.03 / 3.19 / 2.94，都不算进步；OOS 98.7% / −6.6%，IS 年化反而降到 35.6%（VS15 39.8%），领先全部来自 OOS。另：到期前夜按 σ 距离整组平仓的逐笔反事实（只做诊断）全段少赚约 $77k | 维持不设 | [#41 记录 58](https://github.com/silverwolfxai/i/issues/41#issuecomment-6108444836)、[记录 59](https://github.com/silverwolfxai/i/issues/41#issuecomment-6108718306) |
 | 新支付结构与信用信息：卖一买二 put 反向价差、原价差加上行 call、HYG/TLT 与 XLF/SPY 残差信号（只用 2023-06 前数据训练） | 维持 | [第二轮研究与费用对齐](../.agents/notes/implemented/testing/2026-09-29-payoff-shapes-credit-information-round2.md) |
