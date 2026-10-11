@@ -123,6 +123,21 @@ class Exits(unittest.TestCase):
         self.assertAlmostEqual(W.entry_limit(SPREAD, np.array([1.00, 0.40]), np.array([1.11, 0.46]), 0.0), -0.62)
         self.assertIsNone(W.entry_limit(SPREAD, np.array([np.nan, 0.40]), a, 0.0))
 
+    def test_thin_premium_gate(self):
+        # #41 记录 58：cw 低于该流之前候选 cw 的 q 分位数就不开；之前不足 n 笔时照常开
+        hist = [0.05, 0.06, 0.07, 0.08, 0.09, 0.10]
+        self.assertFalse(W.thin_skip(0.01, hist[:5], (1 / 3, 6)))          # 暖身：之前只有 5 笔
+        q = float(np.quantile(hist, 1 / 3))                                  # 0.0667
+        self.assertTrue(W.thin_skip(0.066, hist, (1 / 3, 6)))
+        self.assertFalse(W.thin_skip(0.067, hist, (1 / 3, 6)))
+        self.assertFalse(W.thin_skip(q, hist, (1 / 3, 6)))                  # 等于分位数不跳过
+        self.assertFalse(W.thin_skip(0.0, hist, None))                      # 不设门槛
+        self.assertIsNone(W.Tier({}).thin)
+
+    def test_spread_cw(self):
+        # 卖 200P 买 196P，对手价净价 −0.54：权利金 / 宽度 = 0.54 / 4
+        self.assertAlmostEqual(W.spread_cw(SPREAD, -0.54), 0.135)
+
     def test_buyback_band(self):
         self.assertTrue(W.needs_buyback(Ks=200.0, Kl=196.0, F=199.0))
         self.assertTrue(W.needs_buyback(Ks=200.0, Kl=196.0, F=200.4))      # 短腿上方 0.25% 内

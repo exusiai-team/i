@@ -16,6 +16,8 @@
           上限：Tier.cap_c 分级（周一、周四、周五查），或 Tier.caps 按星期直接给；都没给就不设尾部预算。
           Tier.cap_vol = (thr, hi)：跌幅 ≤ thr 的情景上限再 × clip(τ / 波动, 1, hi)（平静时放宽小跌情景）。
           同一天的额度顺序 = 开仓时刻先后，同一时刻按 Tier.weights 列出的顺序。
+  门槛'   Tier.thin = (q, n)（#41 记录 58）：选出腿后算权利金厚度 cw = 对手价权利金 / 宽度；这条流（按下单标的分开）之前已有 ≥ n 个
+          候选、且 cw 低于它们的 q 分位数就不开。每个走到选腿的候选都记入历史（不论开没开、张数多少），只用决策时刻之前的。
   出场    持有 ≥ 2 天的流：开仓日之后、到期日之前的收盘，平仓成本 ≥ (1 + stop) × 权利金就整组平；有 tp 的流赚到 tp 比例就平。
           到期日 15:50：远期在两行权价之间或离短腿 < 0.25% 时只买回短腿（避免实物交割；没有分钟报价时改到收盘按收盘价判断）；
           RUTW 现金交割，不买回。其余持有到期，框架按内在价值现金交割。
@@ -104,6 +106,7 @@ class Tier:
     entry_till: time | None = None        # IWM 限价单挂到这一分钟（含）；None = LIMIT_TILL
     entry: tuple | None = None            # (k, chase)：盘中开仓改限价单（entry_limit），挂到 LIMIT_TILL；chase = 没成交在 CHASE_AT 市价补单。None = 市价
     index: dict | None = None             # ETF → 迷你指数期权（MINI 的子集，#41 记录 54）：该到期星期已挂牌就改开它，现金交割、不买回
+    thin: tuple | None = None             # (q, n)：权利金厚度 cw 低于这条流之前 ≥ n 个候选 cw 的 q 分位数就不开（thin_skip）。None = 不设
 
 
 STREAM_STOP = "stream"
@@ -319,6 +322,19 @@ def trade_sym(index: dict | None, sym: str, E: date) -> str:
     return ix if ix is not None and E >= MINI_LISTED[ix].get(E.weekday(), date.max) else sym
 
 
+def spread_cw(legs, net: float) -> float:
+    """权利金厚度 = 对手价权利金 / 两腿行权价之差（#41 记录 58）。"""
+    return -net / abs(legs[0].contract.strike - legs[1].contract.strike)
+
+
+def thin_skip(cw: float, hist: list, thin: tuple | None) -> bool:
+    """Tier.thin = (q, n)：之前已有 ≥ n 个候选、且 cw 低于它们的 q 分位数（线性插值）就不开。只看之前的候选，不含这一笔。"""
+    if thin is None:
+        return False
+    q, n = thin
+    return len(hist) >= n and cw < float(np.quantile(hist, q))
+
+
 def needs_buyback(Ks: float, Kl: float, F: float) -> bool:
     return Kl < F < Ks * (1 + EXPIRY_BAND)
 
@@ -350,6 +366,7 @@ class WeekdaySpreads(Strategy):
         self._day = None
         self._calendar = None
         self._tail_at, self._tail_memo = None, {}
+        self._cw_hist: dict = {}                 # Tier.thin：(流名, 下单标的) → 之前各候选的 cw
 
     def needs(self):
         m = (ENTRY["IWM"], ENTRY["SPY"])
@@ -484,6 +501,13 @@ class WeekdaySpreads(Strategy):
         if pick is None:
             return
         legs, net = pick
+        if self.tier.thin is not None:
+            hist = self._cw_hist.setdefault((s.name, sym), [])
+            cw = spread_cw(legs, net)
+            skip = thin_skip(cw, hist, self.tier.thin)
+            hist.append(cw)
+            if skip:
+                return
         risk = max_loss(legs, net)
         qty = math.floor(self.tier.weights[s.name] * self._mult * bt.prev_equity / risk + 1e-9)
         book = bt.book

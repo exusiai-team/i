@@ -116,6 +116,13 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid),
                              (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid))
 
+    def test_thin_premium_variants(self):
+        # #41 记录 58：权利金厚度的动态门槛，其余参数不变
+        for new, base, q in (("VS15PT", "VS15", 1 / 3), ("VS15MIDPT", "VS15MID", 1 / 3), ("VS15PT25", "VS15", 1 / 4)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.thin, b.thin), ((q, 20), None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid),
+                             (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid))
 
 if __name__ == "__main__":
     unittest.main()
