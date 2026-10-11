@@ -97,6 +97,12 @@ class Exits(unittest.TestCase):
         self.assertEqual(W.Tier({}).stop_basis, "credit")
         self.assertFalse(W.Tier({}).stop_mid)
 
+    def test_limit_till(self):
+        from datetime import time
+        self.assertEqual(W.limit_till(W.Tier({}), "IWM"), W.LIMIT_TILL["IWM"])
+        self.assertEqual(W.limit_till(W.Tier({}, entry_till=time(15, 0)), "IWM"), time(15, 0))
+        self.assertEqual(W.limit_till(W.Tier({}, entry_till=time(15, 0)), "SPY"), W.LIMIT_TILL["SPY"])   # 只改 IWM
+
     def test_entry_limit_price(self):
         # 卖 200P（1.00 / 1.10）买 196P（0.40 / 0.46）：对手价 −1.00 + 0.46 = −0.54，中间价 −1.05 + 0.43 = −0.62
         b, a = np.array([1.00, 0.40]), np.array([1.10, 0.46])

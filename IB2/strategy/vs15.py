@@ -10,6 +10,7 @@
   spy_fri2_d15_w2   SPY 周五 → 周二，Δ 0.15，宽 2%
 定仓 × 波动倍数 0.1763 / (IWM、SPY 前一日 20 日已实现波动的平均)，夹在 [0.5, 1.5]；尾部上限 c = 0.35（VS1）/ 0.50（VS15）。"""
 from dataclasses import replace
+from datetime import time
 
 from scripts.plugin.weekday import VOL, Tier, WeekdaySpreads, scale
 
@@ -51,6 +52,9 @@ def _fri2_width(t: Tier, w: int) -> Tier:
 
 
 VARIANTS |= {f"{b}F{w}": _fri2_width(VARIANTS[b], w) for b in ("VS15", "VS15M5") for w in (3, 4)}
+
+# #41 记录 52：IWM 限价单挂到 15:00
+VARIANTS |= {f"{b}T15": replace(VARIANTS[b], entry_till=time(15, 0)) for b in ("VS15M5", "VS1M5")}
 
 
 class VS15(WeekdaySpreads):

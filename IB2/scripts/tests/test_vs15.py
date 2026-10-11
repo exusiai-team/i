@@ -98,6 +98,14 @@ class Variants(unittest.TestCase):
             self.assertEqual(W.STREAMS[n], W.Stream(n, "IWM", 4, 2, 0.25, w / 100, None, 2.0))
             self.assertEqual((a.cap_c, a.vol, a.entry, a.stop), (b.cap_c, b.vol, b.entry, b.stop))
 
+    def test_limit_till_variants(self):
+        # #41 记录 52：IWM 限价单挂到 15:00
+        from datetime import time
+        for new, base in (("VS15M5T15", "VS15M5"), ("VS1M5T15", "VS1M5")):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.entry_till, b.entry_till), (time(15, 0), None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop), (b.weights, b.cap_c, b.vol, b.entry, b.stop))
+
 
 if __name__ == "__main__":
     unittest.main()
