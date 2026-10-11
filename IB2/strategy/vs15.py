@@ -12,7 +12,7 @@
 from dataclasses import replace
 from datetime import time
 
-from scripts.plugin.weekday import VOL, Tier, WeekdaySpreads, scale
+from scripts.plugin.weekday import MINI, VOL, Tier, WeekdaySpreads, scale
 
 VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.22, "iwm_mon2_d10_w8": 0.13, "spy_thu6_d40_w16": 0.21,
        "iwm_fri2_d25_w2": 0.26, "spy_fri2_d15_w2": 0.19}
@@ -55,6 +55,11 @@ VARIANTS |= {f"{b}F{w}": _fri2_width(VARIANTS[b], w) for b in ("VS15", "VS15M5")
 
 # #41 记录 52：IWM 限价单挂到 15:00
 VARIANTS |= {f"{b}T15": replace(VARIANTS[b], entry_till=time(15, 0)) for b in ("VS15M5", "VS1M5")}
+
+# #41 记录 54：IWM 流换 MRUT、SPY 流换 XSP（现金交割的迷你指数期权，该到期星期已挂牌时）；IXR / IXS 只换一边（拆解）
+VARIANTS |= {"VS15IX": replace(VARIANTS["VS15"], index=MINI), "VS15MIDIX": replace(VARIANTS["VS15MID"], index=MINI),
+             "VS15IXR": replace(VARIANTS["VS15"], index={"IWM": MINI["IWM"]}),
+             "VS15IXS": replace(VARIANTS["VS15"], index={"SPY": MINI["SPY"]})}
 
 
 class VS15(WeekdaySpreads):

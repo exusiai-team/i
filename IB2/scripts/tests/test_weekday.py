@@ -63,6 +63,16 @@ class Tail(unittest.TestCase):
         caps = W.cap_table(0.50, ((0.03, 0.03), (0.12, 0.10), (0.20, 0.01)))
         np.testing.assert_allclose(caps, (0.25, 0.5, 0.5))
 
+    def test_xsp_uses_spy_drop(self):
+        # #41 记录 54：XSP 跟 SPY 一样用 SPY 的跌幅，MRUT 跟 IWM 一样用 IWM 的跌幅
+        x = (Leg(OptionContract("XSP", E, 200.0, "P"), -1), Leg(OptionContract("XSP", E, 196.0, "P"), +1))
+        m = (Leg(OptionContract("MRUT", E, 200.0, "P"), -1), Leg(OptionContract("MRUT", E, 196.0, "P"), +1))
+        spots = {"IWM": 200.0, "SPY": 200.0, "MRUT": 200.0, "XSP": 200.0}
+        # IWM 跌 0、SPY 跌 3%：XSP 每组亏 400 → 上限 2500 / 400 = 6；MRUT 不亏 → 不受限
+        self.assertEqual(W.tail_qty(x, spots, [], ((0.0, 0.03),), (0.25,), 10_000), 6)
+        self.assertIsNone(W.tail_qty(m, spots, [], ((0.0, 0.03),), (0.25,), 10_000))
+        self.assertEqual(W.tail_qty(m, spots, [], ((0.03, 0.0),), (0.25,), 10_000), 6)
+
     def test_calm_caps(self):
         scen = ((0.03, 0.03), (0.12, 0.12))
         t = W.Tier({}, 0.5, W.VOL, (0.047, 1.25))
@@ -118,6 +128,34 @@ class Exits(unittest.TestCase):
         self.assertTrue(W.needs_buyback(Ks=200.0, Kl=196.0, F=200.4))      # 短腿上方 0.25% 内
         self.assertFalse(W.needs_buyback(Ks=200.0, Kl=196.0, F=200.6))
         self.assertFalse(W.needs_buyback(Ks=200.0, Kl=196.0, F=195.0))     # 两腿都价内：任其交割
+
+
+class Index(unittest.TestCase):
+    """#41 记录 54：Tier.index 把 ETF 流换成现金结算的迷你指数期权（该到期星期已挂牌时）。"""
+
+    def test_trade_sym(self):
+        ix = {"IWM": "MRUT", "SPY": "XSP"}
+        fri, tue = date(2023, 12, 29), date(2024, 1, 2)
+        self.assertEqual(W.trade_sym(ix, "IWM", tue), "MRUT")                 # MRUT 周二 2023-12-26 起
+        self.assertEqual(W.trade_sym(ix, "IWM", date(2023, 12, 19)), "IWM")   # 挂牌前照旧（再由 RUTW 补位规则处理）
+        self.assertEqual(W.trade_sym(ix, "IWM", date(2021, 3, 5)), "IWM")     # MRUT 周五 2021-03-12 起
+        self.assertEqual(W.trade_sym(ix, "IWM", fri), "MRUT")
+        self.assertEqual(W.trade_sym(ix, "SPY", date(2022, 10, 4)), "XSP")    # XSP 周二 2022-10-04 起
+        self.assertEqual(W.trade_sym(ix, "SPY", date(2022, 9, 27)), "SPY")
+        self.assertEqual(W.trade_sym({"IWM": "MRUT"}, "SPY", tue), "SPY")    # 只换 IWM
+        self.assertEqual(W.trade_sym(None, "IWM", tue), "IWM")
+        self.assertEqual(W.trade_sym(ix, "RUTW", tue), "RUTW")
+
+    def test_cash_settled_not_bought_back(self):
+        for u in ("RUTW", "MRUT", "XSP"):
+            self.assertIn(u, W.CASH_INDEX)
+
+    def test_needs_only_when_used(self):
+        self.assertNotIn("MRUT", registry.get("VS15").needs())
+        n = registry.get("VS15IX").needs()
+        self.assertEqual((n["MRUT"].raw_dte, n["XSP"].raw_dte), (14, 14))
+        self.assertNotIn("XSP", registry.get("VS15IXR").needs())
+        self.assertNotIn("MRUT", registry.get("VS15IXS").needs())
 
 
 class Gates(unittest.TestCase):

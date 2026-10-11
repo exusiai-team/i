@@ -56,6 +56,19 @@ class Daily(unittest.TestCase):
         self.assertEqual(Market.settle_ticker("RUTW"), "^RUT")
         self.assertEqual(Market.settle_ticker("SPXW"), "^GSPC")
         self.assertEqual(Market.settle_ticker("IWM"), "IWM")
+        # #41 记录 54：迷你指数期权按指数收盘 / 10 现金交割
+        self.assertEqual(Market.settle_ticker("MRUT"), "^RUT/10")
+        self.assertEqual(Market.settle_ticker("XSP"), "^GSPC/10")
+
+    def test_scaled_daily(self):
+        # "<TICKER>/<k>"：读 TICKER 的日线，OHLC 都 ÷ k（MRUT = RUT / 10、XSP = SPX / 10 的结算价）
+        with tempfile.TemporaryDirectory() as d:
+            pl.DataFrame({"date": [D1, D2], "open": [2400.0, 2410.0], "high": [2420.0, 2430.0], "low": [2390.0, 2400.0],
+                          "close": [2405.0, 2415.5], "adj": [0.0, 0.0], "volume": [0, 0]}).write_parquet(Path(d) / "_RUT.parquet")
+            df = _read_daily("^RUT/10", Path(d))
+        self.assertEqual(df.columns, ["date", "open", "high", "low", "close"])
+        self.assertEqual(df["close"].to_list(), [240.5, 241.55])
+        self.assertEqual(df["open"].to_list(), [240.0, 241.0])
 
 
 class Chains(unittest.TestCase):
