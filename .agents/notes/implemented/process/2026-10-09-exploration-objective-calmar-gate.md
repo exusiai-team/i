@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 探索目标仍以本篇为准；每轮怎么走（拆利润、拆亏损、对准机制、要害检验）见[探索复盘：先找要害](2026-10-12-exploration-path-hit-the-crux.md)。
+
 ## Problem
 
 2026-10-08 [唯一口径 U](../testing/2026-10-08-unified-basis-and-entry-selection.md) 把三个回测口径合成一个。一天之后口径又变多了：
