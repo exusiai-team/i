@@ -153,6 +153,12 @@ def request_slot(rpm: float = DEFAULT_RPM, slots: int | None = None):
             time.sleep(0.05)
             continue
         break
+    released = []
+
+    def release():
+        if not released:
+            released.append(True)
+            held.__exit__(None, None, None)
     try:
         if gap:
             with _locked_file(REQUEST_LOCK) as f:
@@ -167,9 +173,20 @@ def request_slot(rpm: float = DEFAULT_RPM, slots: int | None = None):
             delay = start - time.time()
             if delay > 0:
                 time.sleep(delay)
+        _LOCAL.release_slot = release
         yield
     finally:
-        held.__exit__(None, None, None)
+        _LOCAL.release_slot = None
+        release()
+
+
+def _stream_received():
+    """thetadecode 收完整条响应流后调用：本线程的请求已不在途，提前放槽，解码与下一个请求重叠。
+    _isolate 一个槽里要连发多次请求，进去时先摘掉钩子，槽留到全部发完。"""
+    release = getattr(_LOCAL, 'release_slot', None)
+    if release is not None:
+        _LOCAL.release_slot = None
+        release()
 
 
 class SingleSession:
@@ -327,6 +344,7 @@ def _attempt(call):
 def _isolate(client, sym, d, p, fetch):
     """单日全链报"太大"或服务端数据损坏时逐级缩小：到期日 → 单边 → 单个行权价，原样串接各响应。
     只取 d..d+max_dte 内的到期日；单个行权价仍损坏就跳过，记进 take_gaps()，由 Downloader 写到 .gaps.json。"""
+    _LOCAL.release_slot = None
     exps = client.option_list_expirations(symbol=sym)
     last = d + timedelta(days=p['max_dte']) if p.get('max_dte') else date.max
     rights = ['put', 'call'] if p.get('right', 'both') == 'both' else [p['right']]
@@ -1235,7 +1253,7 @@ class SharedSession:
     def __call__(self):
         from thetadata import ThetaClient
         import thetadecode
-        return thetadecode.install(ThetaClient(existing_authorized_client=self, dataframe_type='polars'))
+        return thetadecode.install(ThetaClient(existing_authorized_client=self, dataframe_type='polars'), _stream_received)
 
 
 def make_client(tier: str = TIER):
@@ -1245,7 +1263,7 @@ def make_client(tier: str = TIER):
         if _CLIENT is None:
             from thetadata import ThetaClient
             import thetadecode
-            _CLIENT = thetadecode.install(ThetaClient(dotenv_path=ENV, dataframe_type='polars'))
+            _CLIENT = thetadecode.install(ThetaClient(dotenv_path=ENV, dataframe_type='polars'), _stream_received)
         return check_tier(_CLIENT, tier)
 
 

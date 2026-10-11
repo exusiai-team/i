@@ -306,14 +306,17 @@ def decode(responses) -> pl.DataFrame:
                          for c, name in enumerate(names)])
 
 
-def install(client):
-    """给 client 实例换上快速解码（polars 模式）；只改这个实例，SDK 类本身不动。"""
+def install(client, received=None):
+    """给 client 实例换上快速解码（polars 模式）；只改这个实例，SDK 类本身不动。
+    received：收完整条流、解码之前调用（thetadl 用它提前放请求槽）。"""
     original = getattr(type(client), '_convert_response_stream', None)
     if original is None or njit is None:        # 单测里的替身 client；没装 numba
         return client
 
     def convert(response_stream):
         responses = list(response_stream)       # 先收完整条流，不让解码占着 HTTP/2 窗口
+        if received is not None:
+            received()
         if client.dataframe_type != 'polars':
             return original(client, responses)
         try:
