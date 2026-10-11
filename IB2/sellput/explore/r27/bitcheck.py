@@ -8,7 +8,7 @@ import polars as pl
 
 IB2 = Path.cwd()
 sys.path.insert(0, str(IB2))
-NEW = {"VS15RF", "VS15MIDRF", "VS15RF50", "VS15IX", "VS15MIDIX", "VS15IXR", "VS15IXS"}     # 本轮新加的与第25轮的迷你指数档；第26轮的 PT 档改前已有，照常核对（改前的树里没有）
+NEW = {"VS15RF", "VS15MIDRF", "VS15RF50", "VS15IX", "VS15MIDIX", "VS15IXR", "VS15IXS"}     # 本轮新加的（改前的树里没有）与第25轮的迷你指数档（本机没有 MRUT / XSP 数据）
 
 
 def run(out):
