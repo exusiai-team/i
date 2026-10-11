@@ -69,6 +69,7 @@
   - VS15M5XS3 / VS15M5XRS3（M5 + 删周四流 + 停损 3 倍）对两个母档都算进步，回撤 −8.3%；但回撤改善主要来自 2025-01-27、2025-02-03 两个周一急跌、周二反弹的 iwm_fri2（2 倍权利金停损在薄权利金的单上只相当于宽度的 ~20%），OOS 的优势全部来自删周四流。VS1M5S3、V15M5S3 在 $1M 下 Calmar 反而更低（[#41 记录 45](https://github.com/silverwolfxai/i/issues/41#issuecomment-6102505078)）。
   - VS15M5MID（停损仍是 2 倍权利金，但用中间价判断是否触发）是停损系列里唯一 $1M 与尾部情景都不更差的版本；领先同样全部来自 IS，OOS 与原档相同（[#41 记录 47](https://github.com/silverwolfxai/i/issues/41#issuecomment-6103234538)）。
   - 中间价触发停损（MID）在 VS15 / VS15M5 / VS1M5 三档都算进步、$1M 也成立；VS15MID 是对默认档最小的改动（流、比例、开仓都不变，全段 +3.0pp、回撤相同）。MID 与 S3 叠加是重叠（[#41 记录 49](https://github.com/silverwolfxai/i/issues/41#issuecomment-6103410677)）。
+  - M5 各档在 OOS 的领先几乎全部来自 2026-08-28 那笔没成交：IWM 限价单多挂到 15:00，那笔在 14:26 成交（VS15M5 −$20.7k），OOS 回撤回到 −14%；IS 段完全不变，所以 IS 的价格改善是真的（[#41 记录 53](https://github.com/silverwolfxai/i/issues/41#issuecomment-6104936491)）。
   - 选法变体看过 OOS 那一年，已试 600 多个变体（[`trials.csv`](trials.csv)）。按 N = 634 打折后，21 组对比的 DSR 都不到 0.95（最高是 VS15 对 VS1 的 0.71）。
 
 ## 各档是什么
@@ -198,4 +199,5 @@
 | 停损按最大亏损的 50% / 75%（VS15M5W50 / W75，2026-10-10）：收盘时从未触发，逐笔等于不设停损，回撤 −23.2%，不算进步 | 中间价触发（MID）进榜 | [#41 记录 47](https://github.com/silverwolfxai/i/issues/41#issuecomment-6103234538) |
 | 中间价触发 × 停损 3 倍（VS15M5MIDS3，2026-10-10）：对 VS15M5MID（4.26 vs 4.69）与 VS15M5S3（4.42）都不算进步，两者重叠 | 维持 MID / S3 分开 | [#41 记录 49](https://github.com/silverwolfxai/i/issues/41#issuecomment-6103410677) |
 | iwm_fri2 加宽到 3% / 4%（对手价成交下重开，2026-10-11）：VS15F3（2.98）/ F4（2.73）对 VS15、VS15M5F3（3.53）/ F4（3.20）对 VS15M5，年化少 5–12pp、回撤不变，都不算进步 | 维持宽 2% | [#41 记录 51](https://github.com/silverwolfxai/i/issues/41#issuecomment-6104196106) |
+| IWM 限价单挂到 15:00（VS15M5T15 / VS1M5T15，2026-10-11）：IS 不变，OOS 因 2026-08-28 那笔成交而变差，Calmar 3.71 / 3.07，不算进步 | 维持挂到 13:59 | [#41 记录 53](https://github.com/silverwolfxai/i/issues/41#issuecomment-6104936491) |
 | 新支付结构与信用信息：卖一买二 put 反向价差、原价差加上行 call、HYG/TLT 与 XLF/SPY 残差信号（只用 2023-06 前数据训练） | 维持 | [第二轮研究与费用对齐](../.agents/notes/implemented/testing/2026-09-29-payoff-shapes-credit-information-round2.md) |

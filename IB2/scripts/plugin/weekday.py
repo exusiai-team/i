@@ -100,6 +100,7 @@ class Tier:
     stop: float | None | str = "stream"   # 收盘停损倍数：STREAM_STOP = 用各流自己的，None = 不设
     stop_basis: str = "credit"            # 停损倍数乘在什么上："credit" = 权利金，"maxloss" = 最大亏损（宽度 − 权利金）
     stop_mid: bool = False                # True = 用中间价的平仓成本判断是否触发停损（成交仍按对手价）
+    entry_till: time | None = None        # IWM 限价单挂到这一分钟（含）；None = LIMIT_TILL
     entry: tuple | None = None            # (k, chase)：盘中开仓改限价单（entry_limit），挂到 LIMIT_TILL；chase = 没成交在 CHASE_AT 市价补单。None = 市价
 
 
@@ -280,6 +281,11 @@ def exit_signal(credit: float, cost: float, tp: float | None, stop: float | None
     if stop is not None and gain <= -stop:
         return "stop"
     return None
+
+
+def limit_till(tier: Tier, sym: str) -> time:
+    """Tier.entry 的限价单挂到哪一分钟：entry_till 只覆盖 IWM。"""
+    return tier.entry_till if sym == "IWM" and tier.entry_till is not None else LIMIT_TILL[sym]
 
 
 def stop_hit(credit: float, cost: float, width: float, stop: float | None, basis: str) -> bool:
@@ -477,7 +483,7 @@ class WeekdaySpreads(Strategy):
             bid, ask = v.quotes([x.contract for x in legs], at)
             lim = entry_limit(legs, bid, ask, k)
             if lim is not None:
-                f = bt.submit(Order(legs, qty, "limit", lim, tag), good_till=LIMIT_TILL[sym])
+                f = bt.submit(Order(legs, qty, "limit", lim, tag), good_till=limit_till(self.tier, sym))
                 if f is not None:
                     self.meta[max(bt.book.positions)] = (s, sym)
                 elif chase and bt.events and bt.events[-1]["kind"] == "limit_unfilled":
