@@ -72,7 +72,7 @@ def on_remote(row) -> dict[str, int] | None:
     return found
 
 
-STALLS, PAUSE = 3, 60
+STALLS, PAUSE = 3, 10
 
 
 def download(row) -> bool:
