@@ -68,6 +68,10 @@ VARIANTS |= {"VS15RF": replace(VARIANTS["VS15"], reserve=("iwm_fri2_d25_w2", 1.0
              "VS15MIDRF": replace(VARIANTS["VS15MID"], reserve=("iwm_fri2_d25_w2", 1.0)),
              "VS15RF50": replace(VARIANTS["VS15"], reserve=("iwm_fri2_d25_w2", 0.5))}
 
+# #41 记录 63：到期日盘中条件单（09:45–15:49 每分钟看收盘停损那条线；XE3 = 倍数 3，只作邻域检查）
+VARIANTS |= {"VS15XE": replace(VARIANTS["VS15"], xstop="stream"), "VS15MIDXE": replace(VARIANTS["VS15MID"], xstop="stream"),
+             "VS15XE3": replace(VARIANTS["VS15"], xstop=3.0)}
+
 
 class VS15(WeekdaySpreads):
     VARIANTS = VARIANTS
