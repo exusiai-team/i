@@ -197,4 +197,5 @@
 | 新框架下不设收盘停损（2026-10-10，`scripts` 框架）：VS15NS（1.93）/ VS15M5NS（2.43）年化更高但回撤翻倍到 −26.5% / −23.2%，不算进步 | 放宽到 3 倍（S3）进榜 | [#41 记录 43](https://github.com/silverwolfxai/i/issues/41#issuecomment-6102016583) |
 | 停损按最大亏损的 50% / 75%（VS15M5W50 / W75，2026-10-10）：收盘时从未触发，逐笔等于不设停损，回撤 −23.2%，不算进步 | 中间价触发（MID）进榜 | [#41 记录 47](https://github.com/silverwolfxai/i/issues/41#issuecomment-6103234538) |
 | 中间价触发 × 停损 3 倍（VS15M5MIDS3，2026-10-10）：对 VS15M5MID（4.26 vs 4.69）与 VS15M5S3（4.42）都不算进步，两者重叠 | 维持 MID / S3 分开 | [#41 记录 49](https://github.com/silverwolfxai/i/issues/41#issuecomment-6103410677) |
+| iwm_fri2 加宽到 3% / 4%（对手价成交下重开，2026-10-11）：VS15F3（2.98）/ F4（2.73）对 VS15、VS15M5F3（3.53）/ F4（3.20）对 VS15M5，年化少 5–12pp、回撤不变，都不算进步 | 维持宽 2% | [#41 记录 51](https://github.com/silverwolfxai/i/issues/41#issuecomment-6104196106) |
 | 新支付结构与信用信息：卖一买二 put 反向价差、原价差加上行 call、HYG/TLT 与 XLF/SPY 残差信号（只用 2023-06 前数据训练） | 维持 | [第二轮研究与费用对齐](../.agents/notes/implemented/testing/2026-09-29-payoff-shapes-credit-information-round2.md) |
