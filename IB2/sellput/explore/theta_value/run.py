@@ -72,12 +72,13 @@ def on_remote(row) -> dict[str, int] | None:
     return found
 
 
-ATTEMPTS, PAUSE = 3, 120
+ATTEMPTS, PAUSE = 20, 60
 
 
 def download(row) -> bool:
     """跑一批；有失败块就重新登录再跑，已下的块和日分片直接续用。
-    同一账户在别处登录会让本会话失效（Invalid session ID），thetadl 随即停止队列，不重新登录就再也请求不成功。"""
+    同一账户在别处登录会让本会话失效（Invalid session ID），thetadl 随即停止队列，不重新登录就再也请求不成功。
+    2026-10-11 会话每次登录后 9–20 分钟就失效，3 次重试不够撑完一批，所以给到 20 次、间隔 60 秒。"""
     for attempt in range(1, ATTEMPTS + 1):
         if T.main(M.argv(row)) == 0:
             return True
