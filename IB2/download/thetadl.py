@@ -235,6 +235,9 @@ def _kind(e: Exception) -> str:
     # 服务端某段数据损坏，重试同一请求必然再错（实测 RUTW 2021-03-04 的 INTERNAL 和 2022-08-01 的 INVALID_ARGUMENT）
     if "Corrupt FIT data" in s or "Wrong number of data fields" in s:
         return "corrupt"
+    # 链路中途断开（本机经代理时常见，2026-10-11 小请求也有 1/3 断），不是服务端过载：立刻重连重发，不走指数退避
+    if "Stream removed" in s or "End of TCP stream" in s:
+        return "dropped"
     if any(k in s for k in ("UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "OS_LIMIT", "429",
                             "DISCONNECTED", "INTERNAL", "Connection", "timed out", "Timeout")):
         return "transient"
@@ -392,6 +395,7 @@ def fetch_option_quote(client, sym, d, p, expiration, right=None, strike=None):
 ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod, "stock-eod": fetch_stock_eod,
              "events": fetch_option_eod, "option-oi": fetch_option_oi, "option-at-time": fetch_option_at_time,
              "option-quote": fetch_option_quote}
+DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快速重发次数与间隔，用完再按瞬时错误退避
 MAX_DAYS = {"stock-eod": 365}      # 单次请求最多跨的日历天数（服务端限制；实测 stock EOD 365 天）
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote"}
@@ -891,7 +895,7 @@ def _fetch_days_in_child(job, start, end, factory, rpm, retries, request_lock, s
 
 class Downloader:
     """slots 个网络线程共用一个 SDK client（gRPC channel 线程安全）；计数、limits、timings 都在锁内修改。
-    SDK 在 Python 里逐行解码，分钟报价是 CPU 瓶颈，线程受 GIL 限制几乎不加速（实测 2 线程 3.5 万行/秒，1 线程 3.9 万）。
+    SDK 原本在 Python 里逐值解码（约 4 万行/秒），make_client 已换成 thetadecode（约 80 万行/秒），瓶颈回到网络。
     给了 client_factory（通常是 SharedSession）时，盘中逐日端点改由 slots 个 spawn 子进程下载，子进程沿用父进程的登录会话，
     跨进程请求槽照常互斥。"""
 
@@ -954,7 +958,8 @@ class Downloader:
         if not attempts:
             self._add('skipped')
             df = None
-        for attempt in range(attempts):
+        attempt = drops = 0
+        while attempt < attempts:
             try:
                 queued = time.monotonic()
                 with request_slot(self.rpm, self.slots):
@@ -980,8 +985,15 @@ class Downloader:
                     frames = [self._call(job, a, mid, True), self._call(job, mid + timedelta(days=1), b, True)]
                     frames = [p for p in frames if p is not None and not p.is_empty()]
                     return pl.concat(frames) if frames else None
-                if kind in ('transient', 'session') and attempt < self.retries:
+                if kind == 'dropped' and drops < DROP_RETRIES:
+                    drops += 1
+                    self._add('retried')
+                    self.log(f'  reconnect {job.sym} {a}..{b}（第 {drops} 次断流）')
+                    time.sleep(DROP_PAUSE)
+                    continue
+                if kind in ('transient', 'session', 'dropped') and attempt < self.retries:
                     delay = min(60, 5 * 2 ** attempt)
+                    attempt += 1
                     response = getattr(e, 'response', None)
                     retry_after = getattr(response, 'headers', {}).get('Retry-After')
                     if retry_after:
@@ -1222,15 +1234,18 @@ class SharedSession:
 
     def __call__(self):
         from thetadata import ThetaClient
-        return ThetaClient(existing_authorized_client=self, dataframe_type='polars')
+        import thetadecode
+        return thetadecode.install(ThetaClient(existing_authorized_client=self, dataframe_type='polars'))
 
 
 def make_client(tier: str = TIER):
+    """SDK 的逐值解码换成 thetadecode（输出逐值相同）：SPY 1 分钟报价一天 92 万行，解码 22.2s → 1.15s。"""
     global _CLIENT
     with _CLIENT_MUTEX:
         if _CLIENT is None:
             from thetadata import ThetaClient
-            _CLIENT = ThetaClient(dotenv_path=ENV, dataframe_type='polars')
+            import thetadecode
+            _CLIENT = thetadecode.install(ThetaClient(dotenv_path=ENV, dataframe_type='polars'))
         return check_tier(_CLIENT, tier)
 
 
