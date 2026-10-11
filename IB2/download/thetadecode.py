@@ -13,10 +13,20 @@ DataValue oneof{1 text, 2 number int64, 3 price{1 value int32, 2 type int32}, 4 
 """
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import polars as pl
 import pyarrow as pa
-from numba import njit
+
+try:
+    from numba import njit
+except ImportError:                             # 没装 numba：install() 不替换，照用 SDK 原解码
+    njit = None
+    print('thetadecode: 未安装 numba（pip install numba），沿用 SDK 逐值解码', file=sys.stderr)
+    _jit = lambda **_: (lambda f: f)  # noqa: E731
+else:
+    _jit = njit
 
 NULL, TEXT, NUMBER, PRICE, TIMESTAMP, NULL_VALUE, BOOLEAN = range(7)
 # 与 thetadata.client.PRICE_TYPE_FACTORS 相同；numpy 负下标与 Python 列表一样从尾部取，-20..19 都与 SDK 一致。
@@ -24,7 +34,7 @@ FACTORS = np.array([0.0, 1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1,
                     1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0, 1000000000.0])
 
 
-@njit(cache=True, inline='always')
+@_jit(cache=True, inline='always')
 def _varint(buf, i, end):
     """返回 (值 uint64, 下一位置)；越界或超过 10 字节返回位置 -1。"""
     result = np.uint64(0)
@@ -41,7 +51,7 @@ def _varint(buf, i, end):
     return result, -1
 
 
-@njit(cache=True, inline='always')
+@_jit(cache=True, inline='always')
 def _skip(buf, i, end, wt):
     if wt == 0:
         return _varint(buf, i, end)[1]
@@ -59,14 +69,14 @@ def _skip(buf, i, end, wt):
     return i if i <= end else -1
 
 
-@njit(cache=True, inline='always')
+@_jit(cache=True, inline='always')
 def _int32(v):
     """int32 字段：varint 取低 32 位按补码解释（与 protobuf 解析器相同）。"""
     low = np.int64(v & np.uint64(0xFFFFFFFF))
     return low - 0x100000000 if low >= 0x80000000 else low
 
 
-@njit(cache=True)
+@_jit(cache=True)
 def _tables(buf, starts, ends, nhdr, nrow, hdr_s, hdr_e, row_s, row_e, fill):
     """逐条 DataTable 扫顶层字段。fill=False 只计数（nhdr、nrow），fill=True 按 nhdr、nrow 的前缀和写各表头、各行的字节区间。"""
     h = r = 0
@@ -101,7 +111,7 @@ def _tables(buf, starts, ends, nhdr, nrow, hdr_s, hdr_e, row_s, row_e, fill):
     return True
 
 
-@njit(cache=True)
+@_jit(cache=True)
 def _values(buf, row_s, row_e, ncols, kind, num, aux, txt_s, txt_e):
     """逐行解 DataValueList 的前 ncols 个值（SDK 只按表头个数取，多出的忽略；不够则 SDK 报 IndexError，这里返回 False）。
     num：number / price.value / epoch_ms / boolean；aux：price.type / zone；text 记字节区间。"""
@@ -192,7 +202,7 @@ def _values(buf, row_s, row_e, ncols, kind, num, aux, txt_s, txt_e):
     return True
 
 
-@njit(cache=True)
+@_jit(cache=True)
 def _gather(buf, s, e, ok):
     """把一列文本的字节拼成 Arrow 的 (offsets, data)；ok=False 的行长度为 0。"""
     offsets = np.zeros(len(s) + 1, np.int64)
@@ -299,7 +309,7 @@ def decode(responses) -> pl.DataFrame:
 def install(client):
     """给 client 实例换上快速解码（polars 模式）；只改这个实例，SDK 类本身不动。"""
     original = getattr(type(client), '_convert_response_stream', None)
-    if original is None:                        # 单测里的替身 client
+    if original is None or njit is None:        # 单测里的替身 client；没装 numba
         return client
 
     def convert(response_stream):
