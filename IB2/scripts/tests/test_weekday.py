@@ -107,6 +107,23 @@ class Exits(unittest.TestCase):
         self.assertEqual(W.Tier({}).stop_basis, "credit")
         self.assertFalse(W.Tier({}).stop_mid)
 
+    def test_xstop_level(self):
+        # #41 记录 63：到期日盘中条件单的触发价 = 收盘停损线换成平仓成本：收 0.33、2 倍权利金 → 0.99；50% 最大亏损（宽 4.5）→ 2.415
+        self.assertAlmostEqual(W.xstop_level(0.33, 4.5, 2.0, "credit"), 0.99)
+        self.assertAlmostEqual(W.xstop_level(0.33, 4.5, 0.5, "maxloss"), 2.415)
+        s = W.STREAMS["iwm_fri2_d25_w2"]
+        self.assertIsNone(W.xstop_mult(s, W.Tier({})))                       # 默认不设
+        self.assertEqual(W.xstop_mult(s, W.Tier({}, xstop="stream")), 2.0)   # 沿用该档的收盘停损倍数
+        self.assertEqual(W.xstop_mult(s, W.Tier({}, stop=3.0, xstop="stream")), 3.0)
+        self.assertIsNone(W.xstop_mult(s, W.Tier({}, stop=None, xstop="stream")))
+        self.assertEqual(W.xstop_mult(s, W.Tier({}, xstop=3.0)), 3.0)
+
+    def test_xstop_times_only_when_set(self):
+        from strategy import vs15
+        d = date(2026, 10, 13)
+        self.assertNotIn(W.XSTOP_START, vs15.VS15("VS15").times(d))
+        self.assertIn(W.XSTOP_START, vs15.VS15("VS15XE").times(d))
+
     def test_limit_till(self):
         from datetime import time
         self.assertEqual(W.limit_till(W.Tier({}), "IWM"), W.LIMIT_TILL["IWM"])

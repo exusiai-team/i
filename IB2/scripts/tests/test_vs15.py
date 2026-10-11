@@ -130,6 +130,14 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.reserve, b.reserve), (("iwm_fri2_d25_w2", f), None))
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin),
                              (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin))
+    def test_expiry_day_stop_variants(self):
+        # #41 记录 63：到期日盘中条件单，其余参数不变
+        for new, base, x in (("VS15XE", "VS15", "stream"), ("VS15MIDXE", "VS15MID", "stream"), ("VS15XE3", "VS15", 3.0)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.xstop, b.xstop), (x, None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve),
+                             (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve))
+
 
 if __name__ == "__main__":
     unittest.main()

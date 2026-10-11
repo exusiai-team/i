@@ -25,6 +25,9 @@
   出场    持有 ≥ 2 天的流：开仓日之后、到期日之前的收盘，平仓成本 ≥ (1 + stop) × 权利金就整组平；有 tp 的流赚到 tp 比例就平。
           到期日 15:50：远期在两行权价之间或离短腿 < 0.25% 时只买回短腿（避免实物交割；没有分钟报价时改到收盘按收盘价判断）；
           RUTW 现金交割，不买回。其余持有到期，框架按内在价值现金交割。
+          Tier.xstop（#41 记录 63）：到期日是今天、开仓日在今天之前的价差，XSTOP_START（09:45）到 15:49 每一分钟按截至该分钟的
+          最后有效报价看平仓成本，越过收盘停损那条线（倍数 = xstop_mult，基准同 stop_basis，判断价同 stop_mid）就在那一分钟
+          按对手价整组平（框架的 stop 条件单）。09:45 挂到 13:29，13:30 开完当天新单后再挂到 15:49，开仓看到的在场额度不超前。
 
 与设计笔记（.agents/notes/implemented/feature/2026-10-09-*-tiers-*、2026-10-08-b4g-c80g-*、2026-09-29-b3/b4/b4x-*）的差别，#62 记录 12 逐条核过：
   - 盘中开仓的门槛：笔记（R 系、L 口径）是"此刻值或前一交易日收盘值任一通过"；框架没有盘中 VIX，只用前一交易日收盘，更严。
@@ -112,6 +115,7 @@ class Tier:
     index: dict | None = None             # ETF → 迷你指数期权（MINI 的子集，#41 记录 54）：该到期星期已挂牌就改开它，现金交割、不买回
     thin: tuple | None = None             # (q, n)：权利金厚度 cw 低于这条流之前 ≥ n 个候选 cw 的 q 分位数就不开（thin_skip）。None = 不设
     reserve: tuple | None = None          # (流名, frac)：前一天的单先替这条流预留 frac 份尾部预算（reserve_leg）。None = 不设
+    xstop: float | str | None = None      # 到期日盘中条件单的停损倍数："stream" = 沿用该档的收盘停损（stream_stop）。None = 不设
 
 
 STREAM_STOP = "stream"
@@ -122,12 +126,23 @@ def stream_stop(s: Stream, tier: Tier) -> float | None:
     return s.stop if tier.stop == STREAM_STOP else tier.stop
 
 
+def xstop_mult(s: Stream, tier: Tier) -> float | None:
+    """这条流在这一档的到期日盘中停损倍数（Tier.xstop）。"""
+    return stream_stop(s, tier) if tier.xstop == STREAM_STOP else tier.xstop
+
+
+def xstop_level(credit: float, width: float, mult: float, basis: str) -> float:
+    """收盘停损那条线换成平仓成本（stop_hit 的边界）：credit = (1 + mult) × 权利金；maxloss = 权利金 + mult × (宽度 − 权利金)。"""
+    return (1 + mult) * credit if basis == "credit" else credit + mult * (width - credit)
+
+
 def scale(w: dict, k: float) -> dict:
     """× k 档：比例 = round(min(1, rf × k), 4)。"""
     return {n: round(min(1.0, rf * k), 4) for n, rf in w.items()}
 VOL = (0.1763, 0.5, 1.5)
 ENTRY = {"IWM": time(13, 30), "SPY": time(15, 50)}
 EXPIRY_CHECK = time(15, 50)
+XSTOP_START, XSTOP_END = time(9, 45), time(15, 49)              # Tier.xstop 的条件单时段（开盘头 15 分钟报价最宽，不看）
 LIMIT_TILL = {"IWM": time(13, 59), "SPY": time(15, 59)}          # Tier.entry 的限价单挂到这一分钟（含）
 CHASE_AT = {"IWM": time(14, 0), "SPY": spec.MARKET_CLOSE}        # 没成交时市价补单的时刻（SPY 收盘用 EOD 盘口）
 EXPIRY_BAND = 0.0025
@@ -398,9 +413,10 @@ class WeekdaySpreads(Strategy):
         return ("^VIX", "^VIX3M", "^IRX", "^RUT", "IWM", "SPY")
 
     def times(self, day):
+        x = (XSTOP_START,) if self.tier.xstop is not None else ()
         if self.tier.entry is not None and self.tier.entry[1]:
-            return (ENTRY["IWM"], CHASE_AT["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
-        return (ENTRY["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
+            return x + (ENTRY["IWM"], CHASE_AT["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
+        return x + (ENTRY["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
 
     # ---- 当天的公共量（只依赖行情的走 view.cached，跨回测、跨策略复用）----
     def _start_day(self, bt):
@@ -488,6 +504,8 @@ class WeekdaySpreads(Strategy):
             for s in self.streams:
                 if s.weekday == t.weekday() and ENTRY[s.sym] == at:
                     self._open(bt, s, at)
+        if self.tier.xstop is not None and at in (XSTOP_START, ENTRY["IWM"]):
+            self._xstop(bt, (datetime.combine(t, ENTRY["IWM"]) - timedelta(minutes=1)).time() if at == XSTOP_START else XSTOP_END)
         if at == CHASE_AT["IWM"] and self.chase:
             self._chase(bt, "IWM")
         if at == spec.MARKET_CLOSE:
@@ -647,6 +665,21 @@ class WeekdaySpreads(Strategy):
                     why = "stop"
             if why:
                 bt.close(pid, kind=why)
+
+    def _xstop(self, bt, till: time):
+        """Tier.xstop：今天到期、今天以前开的价差，从此刻挂条件单到 till；触发价 = 收盘停损线（xstop_level）。"""
+        t = bt.now.date()
+        trig = "mid" if self.tier.stop_mid else "nat"
+        for pid, p in list(bt.book.positions.items()):
+            s, _ = self.meta.get(pid, (None, None))
+            if s is None or p.expiration != t or p.opened.date() >= t or len(p.legs) != 2:
+                continue
+            mult = xstop_mult(s, self.tier)
+            if mult is None:
+                continue
+            width = abs(p.legs[0].contract.strike - p.legs[1].contract.strike)
+            lim = xstop_level(-p.open_net, width, mult, self.tier.stop_basis)
+            bt.close(pid, kind="xstop", order_kind="stop", limit=lim, good_till=till, trigger=trig)
 
     @staticmethod
     def _expiry_forward(v, u: str) -> float | None:
