@@ -44,6 +44,15 @@ VARIANTS |= {"VS15M5MIDS3": replace(VARIANTS["VS15M5"], stop=3.0, stop_mid=True)
              "VS1M5MID": replace(VARIANTS["VS1M5"], stop_mid=True), "VS15MID": replace(VARIANTS["VS15"], stop_mid=True)}
 
 
+
+def _fri2_width(t: Tier, w: int) -> Tier:
+    """#41 记录 50：iwm_fri2 宽 2% 换成宽 w%，比例与额度顺序不变。"""
+    return replace(t, weights={(f"iwm_fri2_d25_w{w}" if n == "iwm_fri2_d25_w2" else n): x for n, x in t.weights.items()})
+
+
+VARIANTS |= {f"{b}F{w}": _fri2_width(VARIANTS[b], w) for b in ("VS15", "VS15M5") for w in (3, 4)}
+
+
 class VS15(WeekdaySpreads):
     VARIANTS = VARIANTS
 
