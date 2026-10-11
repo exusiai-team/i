@@ -414,6 +414,9 @@ ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod, "stock-eo
              "events": fetch_option_eod, "option-oi": fetch_option_oi, "option-at-time": fetch_option_at_time,
              "option-quote": fetch_option_quote}
 DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快速重发次数与间隔，用完再按瞬时错误退避
+# 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
+# 占了两个槽约 27% 的时间：短暂失效隔几秒就好，真失效等多久都没用，早点失败让 run.py 重新登录更省。
+SESSION_PAUSE = 3
 MAX_DAYS = {"stock-eod": 365}      # 单次请求最多跨的日历天数（服务端限制；实测 stock EOD 365 天）
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote"}
@@ -1010,7 +1013,7 @@ class Downloader:
                     time.sleep(DROP_PAUSE)
                     continue
                 if kind in ('transient', 'session', 'dropped') and attempt < self.retries:
-                    delay = min(60, 5 * 2 ** attempt)
+                    delay = SESSION_PAUSE if kind == 'session' else min(60, 5 * 2 ** attempt)
                     attempt += 1
                     response = getattr(e, 'response', None)
                     retry_after = getattr(response, 'headers', {}).get('Retry-After')
@@ -1024,7 +1027,7 @@ class Downloader:
                             except (TypeError, ValueError, OverflowError):
                                 pass
                     self._add('retried')
-                    self.log(f'  retry {job.sym} {a}..{b} in {delay}s: {str(e)[:100]}')
+                    self.log(f'  retry {job.sym} {a}..{b} in {delay}s ({kind}): {str(e)[:100]}')
                     time.sleep(delay)
                     continue
                 raise
