@@ -355,7 +355,7 @@ class WeekdaySpreads(Strategy):
         m = (ENTRY["IWM"], ENTRY["SPY"])
         out = {"IWM": Need(14, m), "SPY": Need(14, m), "RUTW": Need(10, ())}
         for u, ix in (self.tier.index or {}).items():
-            out[ix] = Need(14, (ENTRY[u],), raw_dte=14)
+            out[ix] = Need(14, (ENTRY[u], spec.MARKET_CLOSE), eod_minute=spec.MARKET_CLOSE)     # #41 记录 55：收盘盘口用 16:00 分钟快照
         return out
 
     def tickers(self):

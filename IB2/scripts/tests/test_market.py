@@ -9,7 +9,7 @@ import polars as pl
 
 from scripts import spec
 from scripts.engine.contract import OptionContract
-from scripts.engine.market import FutureDataError, Market, MarketView, Need, _read_daily, asof_snapshot
+from scripts.engine.market import FutureDataError, Market, MarketView, Need, _eod_from_minute, _read_daily, asof_snapshot
 
 D1, D2, D3 = date(2026, 10, 12), date(2026, 10, 13), date(2026, 10, 14)
 E = date(2026, 10, 16)
@@ -59,6 +59,16 @@ class Daily(unittest.TestCase):
         # #41 记录 54：迷你指数期权按指数收盘 / 10 现金交割
         self.assertEqual(Market.settle_ticker("MRUT"), "^RUT/10")
         self.assertEqual(Market.settle_ticker("XSP"), "^GSPC/10")
+
+    def test_eod_from_minute(self):
+        # #41 记录 55：MRUT 的 ThetaData EOD 快照在 17:16 取、收盘后没人报价（bid / ask 多为 0），
+        # Need(eod_minute=16:00) 改用当天 16:00 分钟快照当收盘盘口：去掉 minute 列、按 eod_max_dte 截到期
+        snap = pl.DataFrame({"date": [D1, D1, D1], "minute": [time(16, 0)] * 3, "expiration": [E, E, date(2026, 11, 20)],
+                             "strike": [200.0, 196.0, 200.0], "right": ["P"] * 3, "bid": [1.5, 0.4, 3.0], "ask": [1.6, 0.45, 3.2]})
+        eod = _eod_from_minute(snap, time(16, 0), 14)
+        self.assertEqual(eod.columns, ["date", "expiration", "strike", "right", "bid", "ask"])
+        self.assertEqual(eod["strike"].to_list(), [200.0, 196.0])
+        self.assertEqual(Need().eod_minute, None)
 
     def test_scaled_daily(self):
         # "<TICKER>/<k>"：读 TICKER 的日线，OHLC 都 ÷ k（MRUT = RUT / 10、XSP = SPX / 10 的结算价）

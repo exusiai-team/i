@@ -153,7 +153,8 @@ class Index(unittest.TestCase):
     def test_needs_only_when_used(self):
         self.assertNotIn("MRUT", registry.get("VS15").needs())
         n = registry.get("VS15IX").needs()
-        self.assertEqual((n["MRUT"].raw_dte, n["XSP"].raw_dte), (14, 14))
+        from scripts import spec
+        self.assertEqual((n["MRUT"].eod_minute, n["XSP"].eod_minute), (spec.MARKET_CLOSE, spec.MARKET_CLOSE))   # 记录 55
         self.assertNotIn("XSP", registry.get("VS15IXR").needs())
         self.assertNotIn("MRUT", registry.get("VS15IXS").needs())
 
