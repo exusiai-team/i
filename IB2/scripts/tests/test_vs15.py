@@ -179,6 +179,23 @@ class Variants(unittest.TestCase):
         self.assertEqual(a.at, {"iwm_mon1_d25_w2": time(9, 45)})
         self.assertEqual(W.STREAMS["iwm_mon1_d25_w2"], W.Stream("iwm_mon1_d25_w2", "IWM", 0, 1, 0.25, 0.02, None, 2.0))
 
+    def test_monday_narrow_variants(self):
+        # #41 记录 76：周一两条 IWM 流只改宽度（同 Δ、同比例、同位置）；M1W2 只改 iwm_mon1
+        swap = {"MW2": {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2", "iwm_mon2_d10_w8": "iwm_mon2_d10_w2"},
+                "MW4": {"iwm_mon1_d25_w8": "iwm_mon1_d25_w4", "iwm_mon2_d10_w8": "iwm_mon2_d10_w4"},
+                "M1W2": {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2"}}
+        for new, base, k in (("VS15MW2", "VS15", "MW2"), ("VS15MIDMW2", "VS15MID", "MW2"), ("VS15MW4", "VS15", "MW4"),
+                             ("VS15M1W2", "VS15", "M1W2")):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual(list(a.weights), [swap[k].get(n, n) for n in b.weights])
+            self.assertEqual(list(a.weights.values()), list(b.weights.values()))
+            self.assertEqual((a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve, a.xstop, a.at),
+                             (b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve, b.xstop, b.at))
+            for old, n in swap[k].items():
+                s, o = W.STREAMS[n], W.STREAMS[old]
+                self.assertEqual((s.sym, s.weekday, s.h, s.delta, s.tp, s.stop), (o.sym, o.weekday, o.h, o.delta, o.tp, o.stop))
+                self.assertAlmostEqual(s.width, int(n[-1]) / 100)
+
 
 if __name__ == "__main__":
     unittest.main()

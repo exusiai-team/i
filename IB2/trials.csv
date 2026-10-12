@@ -81,3 +81,7 @@ T079,2026-10-12,周一 IWM 流（iwm_mon1_d25_w8 / iwm_mon2_d10_w8）改在 09:4
 T080,2026-10-12,周一 IWM 流改在 09:45 开，套到 VS15MID（#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
 T081,2026-10-12,周一 IWM 流改在 10:30 开，邻域（#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
 T082,2026-10-12,iwm_fri2 换成同 Δ、同宽、同比例的周一 09:45 → 周二，拆解（#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T083,2026-10-12,周一两条 IWM 流宽 8% 改 2%（VS15MW2 对 VS15；#41 记录 76 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T084,2026-10-12,周一两条 IWM 流宽 8% 改 2%，套到 VS15MID（#41 记录 76 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T085,2026-10-12,周一两条 IWM 流宽 8% 改 4%，邻域（#41 记录 76 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T086,2026-10-12,只把 iwm_mon1 宽 8% 改 2%，拆解（#41 记录 76 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
