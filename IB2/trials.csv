@@ -91,3 +91,4 @@ T089,2026-10-12,iwm_mon1 宽 8%→2%，只做 IWM（#41 记录 78 主变体）,1
 T090,2026-10-12,iwm_mon1 宽 8%→2%，套到 VS15I（#41 记录 78 套档）,1,yes,progress,https://github.com/silverwolfxai/i/issues/41
 T091,2026-10-12,iwm_mon1 宽 8%→4%（#41 记录 78 邻域）,1,yes,progress,https://github.com/silverwolfxai/i/issues/41
 T092,2026-10-12,iwm_mon1 宽 8%→2%，保留 RUTW 补位（#41 记录 78 拆解）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T093,2026-10-12,纯 IWM：VS15M5XRS3IM1W2 再去掉两条 SPY 流（#41 记录 80，回应只做 IWM，只报）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
