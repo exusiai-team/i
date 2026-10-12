@@ -138,6 +138,22 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve),
                              (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve))
 
+    def test_expiry_split_variants(self):
+        # #41 记录 66：iwm_fri2 的比例按 frac 分给同参数的周五 → 周三（iwm_fri3），紧接在 iwm_fri2 之后，总比例不变，其余参数不变
+        for new, base, f in (("VS15W50", "VS15", 0.5), ("VS15MIDW50", "VS15MID", 0.5), ("VS15W33", "VS15", 1 / 3),
+                             ("VS15W100", "VS15", 1.0)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            w = b.weights["iwm_fri2_d25_w2"]
+            self.assertAlmostEqual(a.weights["iwm_fri3_d25_w2"], round(f * w, 4))
+            self.assertAlmostEqual(a.weights.get("iwm_fri2_d25_w2", 0.0), w - round(f * w, 4))
+            self.assertAlmostEqual(sum(a.weights.values()), sum(b.weights.values()))
+            names = [n for n in a.weights if n != "iwm_fri3_d25_w2"]
+            self.assertEqual(names, [n for n in b.weights if f < 1 or n != "iwm_fri2_d25_w2"])
+            order = list(a.weights)
+            self.assertEqual(order.index("iwm_fri3_d25_w2"), list(b.weights).index("iwm_fri2_d25_w2") + (f < 1))
+            self.assertEqual((a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve, a.xstop),
+                             (b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve, b.xstop))
+
 
 if __name__ == "__main__":
     unittest.main()

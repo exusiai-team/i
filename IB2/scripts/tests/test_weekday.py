@@ -206,6 +206,16 @@ class Gates(unittest.TestCase):
         self.assertEqual(W.normal_gap(4, 1), 3)
         self.assertEqual(W.normal_gap(4, 2), 4)
         self.assertEqual(W.normal_gap(3, 6), 8)
+        self.assertEqual(W.normal_gap(4, 3), 5)                  # 周五 → 周三（#41 记录 66）
+
+    def test_fri_wed_stream(self):
+        # #41 记录 66：周五 → 周三，与 iwm_fri2_d25_w2 同 Δ、宽度、停损，只差到期；周三挂牌前开 RUTW 补位
+        a, b = W.STREAMS["iwm_fri3_d25_w2"], W.STREAMS["iwm_fri2_d25_w2"]
+        self.assertEqual((a.sym, a.weekday, a.h), ("IWM", 4, 3))
+        self.assertEqual((a.delta, a.width, a.tp, a.stop), (b.delta, b.width, b.tp, b.stop))
+        self.assertIn((4, 3), W.FILL_SLOTS)
+        self.assertTrue(W.gate_ok(a, date(2025, 3, 7), date(2025, 3, 12), vix=20, vix3m=22))
+        self.assertFalse(W.gate_ok(a, date(2025, 3, 14), date(2025, 3, 19), vix=15, vix3m=20))   # 周三 FOMC 那周不开
 
     def test_vol_mult(self):
         self.assertAlmostEqual(W.vol_mult(W.VOL, 0.1763 / 2), 1.5)

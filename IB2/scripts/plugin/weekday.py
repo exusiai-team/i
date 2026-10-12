@@ -7,6 +7,7 @@
           挂到 LIMIT_TILL（IWM 13:59、SPY 15:59），真实报价触及才成交；chase = 没成交时在 CHASE_AT（IWM 14:00、SPY 收盘 EOD）
           按同样的腿和张数市价补单。收盘开仓（RUTW 补位、改到收盘的单）与全部平仓仍是市价。
           IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌，此前 (wd, h) ∈ FILL_SLOTS 的流改开同参数的 RUTW（收盘、EOD）。
+          （周五 → 周三 (4, 3) 是 #41 记录 66 加的，此前没有流用到这个开仓位。）
           Tier.index（#41 记录 54）：IWM 流改开 MRUT、SPY 流改开 XSP（= 指数 / 10、现金交割、到期不买回），该到期星期几挂牌前照旧。
   门槛    VIX ≤ 30；周五开的流另要 VIX / VIX3M < 1（Tier.ts）；持有 ≥ 2 天的流持有期 (开仓日, 到期日] 内没有 FOMC 决议日；
           中间夹休市的长间隔不做（到期日跨度 > normal_gap）。盘中开仓用前一交易日收盘值，收盘开仓用当天收盘值。
@@ -83,6 +84,7 @@ STREAMS = dict([
     _s("spy_fri1_d40_w16", "SPY", 4, 1, 0.40, 0.16), _s("spy_fri1_d5_w2", "SPY", 4, 1, 0.05, 0.02),
     _s("spy_thu6_d15_w16", "SPY", 3, 6, 0.15, 0.16, 0.3),
     _s("iwm_fri2_d25_w3", "IWM", 4, 2, 0.25, 0.03), _s("iwm_fri2_d25_w4", "IWM", 4, 2, 0.25, 0.04),   # #41 记录 50
+    _s("iwm_fri3_d25_w2", "IWM", 4, 3, 0.25, 0.02),                                                  # #41 记录 66：周五 → 周三
     # 旧档（C80G / B4G / B4XG / 计划 C）的流：名字不带 Δ，IWM 流 Δ 0.20；停损同上（持有 ≥ 2 天才用得上，L 口径给全部流加的 2 倍）
     _s("iwm_fri1", "IWM", 4, 1, 0.20, 0.08), _s("iwm_mon1", "IWM", 0, 1, 0.20, 0.08),
     _s("iwm_mon2", "IWM", 0, 2, 0.20, 0.02), _s("iwm_fri1_w4", "IWM", 4, 1, 0.20, 0.04),
@@ -147,7 +149,7 @@ LIMIT_TILL = {"IWM": time(13, 59), "SPY": time(15, 59)}          # Tier.entry �
 CHASE_AT = {"IWM": time(14, 0), "SPY": spec.MARKET_CLOSE}        # 没成交时市价补单的时刻（SPY 收盘用 EOD 盘口）
 EXPIRY_BAND = 0.0025
 VIX_MAX, TS_MAX = 30.0, 1.0
-FILL_SLOTS = {(4, 1), (0, 1), (0, 2), (4, 2)}
+FILL_SLOTS = {(4, 1), (0, 1), (0, 2), (4, 2), (4, 3)}
 LISTED = {0: date(2021, 10, 18), 1: date(2024, 4, 23), 2: date(2021, 10, 13)}     # IWM 各到期星期几的周度期权挂牌日
 INDEX_FOR = {"IWM": "RUTW"}
 CASH_INDEX = {"RUTW": "^RUT", "MRUT": "^RUT", "XSP": "^GSPC"}      # 现金交割，到期不买回
