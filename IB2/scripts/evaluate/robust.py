@@ -1,4 +1,4 @@
-"""稳健性亮点：去掉最好一笔 / 最好一周后的曲线、逐年对比、按流的集中度、向前滚动。
+"""稳健性：去掉最好一笔 / 最好一周后的曲线、换回领先最大的几天（硬规矩的一部分）、逐年对比、按流的集中度、向前滚动。
 去掉最好一笔 = 从它了结那天起净值减去它的盈亏（不重算之后的定仓，是近似）。"""
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ import polars as pl
 from scripts import spec
 from scripts.engine.backtest import backtest
 from scripts.evaluate.metrics import summary, weekly_returns, yearly_returns
+
+SWAP_DAYS = 10   # 硬规矩：领先最多、落后最多的各这么多天换回对照后仍要成立（AGENTS.md 五.1）
 
 
 def without_best_trade(result):
@@ -32,6 +34,25 @@ def without_best_week(result):
     r = v[1:] / v[:-1]
     r[(wk == best).to_numpy()] = 1.0
     return replace(result, equity=eq.with_columns(pl.Series("equity", result.capital * np.cumprod(r))))
+
+
+def _daily(result) -> pl.DataFrame:
+    v = np.concatenate([[result.capital], result.equity["equity"].to_numpy()])
+    return pl.DataFrame({"date": result.equity["date"], "r": v[1:] / v[:-1]})
+
+
+def swap_top_days(new, base, k: int = SWAP_DAYS):
+    """两边各换：把 new 相对 base 逐日对数收益领先最多的 k 天和落后最多的 k 天（只取确有领先 / 落后的），
+    都换成 base 当天的收益，按逐日收益重新连乘。只换领先的一边会连路径分叉带来的正常起伏也只扣不补，系统性地压低 new。
+    返回 (换后的 Result, 换掉的日期，按日期排)。base 没有的日子按 0 收益算。"""
+    j = _daily(new).join(_daily(base), on="date", how="left", suffix="_b").with_columns(pl.col("r_b").fill_null(1.0))
+    lead = np.log(j["r"].to_numpy()) - np.log(j["r_b"].to_numpy())
+    order = np.argsort(-lead, kind="stable")
+    top = [i for i in order[:k] if lead[i] > 0] + [i for i in order[::-1][:k] if lead[i] < 0]
+    r = j["r"].to_numpy().copy()
+    r[top] = j["r_b"].to_numpy()[top]
+    eq = new.equity.with_columns(pl.Series("equity", new.capital * np.cumprod(r)))
+    return replace(new, equity=eq), sorted(j["date"][int(i)] for i in top)
 
 
 def yearly_vs(a, b) -> dict:

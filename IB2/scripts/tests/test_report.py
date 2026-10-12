@@ -10,7 +10,7 @@ from scripts.plugin import registry
 
 
 ROW = dict(name="weekday_spreads:VS15", status="默认", engine="scripts", full_cagr=0.5, full_dd=-0.1, full_calmar=5.0,
-           is_cagr=0.45, is_dd=-0.1, oos_cagr=0.9, oos_dd=-0.08, m1_cagr=0.55, m1_dd=-0.15, m1_calmar=3.67,
+           full_sharpe=3.21, is_cagr=0.45, is_dd=-0.1, oos_cagr=0.9, oos_dd=-0.08, m1_cagr=0.55, m1_dd=-0.15, m1_calmar=3.67,
            tail3=-0.29, tail12=-0.5, fallback=0.1, n_trades=500, updated="2026-10-10")
 
 
@@ -24,6 +24,14 @@ class Rows(unittest.TestCase):
             self.assertEqual(t.height, 1)
             self.assertAlmostEqual(t["full_cagr"][0], 0.6)
 
+    def test_upsert_old_csv_without_new_column(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "results.csv"
+            pl.DataFrame([{k: v for k, v in ROW.items() if k != "full_sharpe"}]).write_csv(p)
+            report.upsert([{**ROW, "name": "weekday_spreads:VS1"}], p)
+            t = pl.read_csv(p).sort("name")
+            self.assertEqual(t["full_sharpe"].to_list(), [3.21, None])
+
 
 class Markdown(unittest.TestCase):
     def test_table_sorted_by_calmar_between_markers(self):
@@ -36,6 +44,7 @@ class Markdown(unittest.TestCase):
         self.assertTrue(s.startswith("头\n<!-- overview:start -->\n| # |"))
         self.assertLess(s.index("**VS1**"), s.index("**VS15**"))
         self.assertIn("50.0% / −10.0%", s)
+        self.assertIn("| 5.00 | 3.21 |", s)
         self.assertTrue(s.rstrip().endswith("尾"))
         self.assertNotIn("旧表", s)
 

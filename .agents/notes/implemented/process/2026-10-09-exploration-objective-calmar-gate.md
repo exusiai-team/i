@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 探索目标仍以本篇为准；每轮怎么走（拆利润、拆亏损、对准机制、要害检验）见[探索复盘：先找要害](2026-10-12-exploration-path-hit-the-crux.md)。
+
 ## Problem
 
 2026-10-08 [唯一口径 U](../testing/2026-10-08-unified-basis-and-entry-selection.md) 把三个回测口径合成一个。一天之后口径又变多了：
@@ -116,4 +118,4 @@ SOXL 两行由 `IB2/sellput/explore/spread/l_long.py` 按 L 跑出（Value EOD�
 - **落地**：
   - README 的"结论速览"换成 L 榜，"共同设定"改写为 L。
   - [唯一口径 U](../testing/2026-10-08-unified-basis-and-entry-selection.md) 与[开放方向清单](../../proposed/feature/2026-10-08-brainstorm-beyond-weekday-put-spreads.md)加指向本篇的链接。
-- 2026-10-10 起硬规矩在 `IB2/scripts/evaluate/gate.py` 的 `hard_rule` 里实现，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。
+- 2026-10-10 起硬规矩在 `IB2/scripts/evaluate/gate.py` 里实现（`judge`：`hard_rule` 加 2026-10-12 的换回 10 天），按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。

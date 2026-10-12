@@ -9,6 +9,7 @@ import re
 import sys
 from bisect import bisect_right
 from dataclasses import dataclass
+from functools import lru_cache
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -27,6 +28,10 @@ _SETTLE = {"RUTW": "^RUT", "SPXW": "^GSPC", "MRUT": "^RUT/10", "XSP": "^GSPC/10"
 _CHAIN_COLS = ["expiration", "strike", "right", "bid", "ask"]
 _SNAP_ORDER = ["date", "minute", "expiration", "strike", "right"]
 SNAP_VERSION = 2            # 分钟快照的格式版本，进文件名；2 = 按 _SNAP_ORDER 排序（1 的行序随哈希变）
+PATH_VERSION = 2            # minute_path 按天缓存的格式版本，进目录名（_raw_minutes）；2 = 按合约排序、小行组
+_PATH_COLS = ["date", "minute", "expiration", "strike", "right", "bid", "ask"]
+_PATH_ORDER = ["expiration", "strike", "right", "minute"]
+PATH_ROW_GROUP = 4096       # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
 SNAP_CHUNK_DAYS = 5
 RIGHT = pl.Enum(["C", "P"])     # 链的 right 列：Enum 每行 1–4 字节，String 约 16 字节（全段 1700 万行差 200 MB 以上）；== "C" / "P" 照常用
 _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, RIGHT, pl.Float64, pl.Float64))))
@@ -210,23 +215,25 @@ class Market:
         if len(syms) != 1:
             raise ValueError("minute_path needs contracts on one underlying")
         sym = syms.pop()
-        keys = pl.DataFrame({"expiration": [c.expiration for c in contracts], "strike": [c.strike for c in contracts],
-                             "right": [c.right for c in contracts], "leg": list(range(len(contracts)))})
+        leg = {(c.expiration, c.strike, c.right): i for i, c in enumerate(contracts)}
         if self._raw is None:
             if sym not in self._mfull:
                 return [], np.empty((len(contracts), 0)), np.empty((len(contracts), 0))
             src = self._mfull[sym].filter(pl.col("date") == day).lazy()
         else:
             src = self._raw(sym, day, (start, end))
-        q = (src.filter((pl.col("minute") >= start) & (pl.col("minute") <= end))
-             .join(keys.lazy(), on=["expiration", "strike", "right"]).select("minute", "leg", "bid", "ask")
-             .collect().sort("minute", "leg"))
-        mins = q["minute"].unique().sort().to_list()
+        # 先按腿的到期 / 行权价过滤（按天缓存按合约排序、小行组，这一步能下推到读文件），再在 Python 里按完整的键配腿；
+        # (合约, 分钟) 唯一，结果与按键 join 相同
+        q = (src.filter(pl.col("expiration").is_in(list({k[0] for k in leg})) & pl.col("strike").is_in(list({k[1] for k in leg}))
+                        & (pl.col("minute") >= start) & (pl.col("minute") <= end))
+             .select("expiration", "strike", "right", "minute", "bid", "ask").collect())
+        rows = [(m, leg[(e, k, r)], b, a) for e, k, r, m, b, a in q.iter_rows() if (e, k, r) in leg]
+        mins = sorted({m for m, *_ in rows})
         pos = {m: j for j, m in enumerate(mins)}
         bid = np.full((len(contracts), len(mins)), np.nan)
         ask = np.full_like(bid, np.nan)
-        for m, leg, b, a in q.iter_rows():
-            bid[leg, pos[m]], ask[leg, pos[m]] = b, a
+        for m, i, b, a in rows:
+            bid[i, pos[m]], ask[i, pos[m]] = b, a
         return [datetime.combine(day, m) for m in mins], bid, ask
 
 
@@ -327,13 +334,20 @@ def _eod_from_minute(snap: pl.DataFrame, minute: time, max_dte: int) -> pl.DataF
             .select("date", *_CHAIN_COLS))
 
 
+@lru_cache(maxsize=None)
+def _quote_files(root: Path, sym: str) -> tuple:
+    """某标的的 1 分钟报价原始文件名（每个进程列一次目录：minute_path 每单都要挑文件组，逐单 glob 约占回测的 15%）。
+    只缓存文件名；原始文件是否更新仍逐次看 mtime（_raw_minutes）。"""
+    return tuple(sorted(f.name for f in (root / sym).glob(f"{sym}_quote_1m_*.parquet")))
+
+
 def _quote_params(sym: str, minutes) -> dict:
     """在 data/extra 里找覆盖这些时刻、月份最多的 1 分钟报价文件组。"""
     best, n_best = None, 0
     pat = re.compile(rf"{sym}_quote_1m_(\d{{4}})-(\d{{4}})_dte(\d+)_\d{{6}}")
     groups: dict = {}
-    for f in (THETA_EXTRA / sym).glob(f"{sym}_quote_1m_*.parquet"):
-        if m := pat.match(f.name):
+    for name in _quote_files(THETA_EXTRA, sym):
+        if m := pat.match(name):
             groups.setdefault(m.groups(), 0)
             groups[m.groups()] += 1
     for (a, b, dte), n in groups.items():
@@ -353,9 +367,25 @@ def _raw_params(sym: str, window=()) -> dict | None:
 
 
 def _raw_minutes(sym: str, day: date, window=()) -> pl.LazyFrame:
+    """minute_path 用的当天原始分钟报价（_PATH_COLS）。
+    按天瘦身缓存到 scripts/_cache/minute_path/：原始文件是 zstd-19 的 13 列，每次限价 / 停损单现读一天要解码约 44 万行
+    （IWM 约 0.1–0.14 s，VS15M5 全段 500 多单占回测 98%）；缓存只留 7 列，原始月文件比缓存新就重建。
+    缓存按 _PATH_ORDER 排序、每 PATH_ROW_GROUP 行一个行组：一单只要两三条腿，按到期 / 行权价过滤能下推、只读几个行组
+    （一天 63 万行的 IWM 文件，读整天再过滤约 4.5 ms，下推约 1.4 ms）。行序因此不同于原始文件；(合约, 分钟) 唯一，minute_path 不依赖行序。"""
     import thetadl
     p = _raw_params(sym, window)
-    return thetadl.load_cached("option-quote", sym, p, day, day, cache=THETA_EXTRA, lazy=True).filter(pl.col("date") == day)
+    head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{day:%Y%m}" if p else None
+    raws = [THETA_EXTRA / sym / n for n in _quote_files(THETA_EXTRA, sym) if n.startswith(head)] if p else []
+    raw = lambda: thetadl.load_cached("option-quote", sym, p, day, day, cache=THETA_EXTRA, lazy=True).filter(pl.col("date") == day)
+    if not raws:
+        return raw()
+    f = CACHE / "minute_path" / f"v{PATH_VERSION}" / sym / f"{sym}_{p['start']}-{p['end']}_dte{p['max_dte']}_{day:%Y%m%d}.parquet"
+    if not f.exists() or f.stat().st_mtime < max(r.stat().st_mtime for r in raws):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        raw().select(_PATH_COLS).sort(_PATH_ORDER).collect().write_parquet(tmp, row_group_size=PATH_ROW_GROUP)
+        tmp.replace(f)
+    return pl.scan_parquet(f)
 
 
 def asof_snapshot(raw: pl.LazyFrame, minutes) -> pl.DataFrame:

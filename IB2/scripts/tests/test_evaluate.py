@@ -68,6 +68,23 @@ class Robust(unittest.TestCase):
         adj = robust.without_best_week(r)
         self.assertAlmostEqual(adj.equity["equity"][-1], 90.0)
 
+    def test_swap_top_days(self):
+        # 新方案只在第 2 天多赚 10%，其余天与对照相同；换回 1 天后与对照逐日相同
+        a = res([100.0, 110.0, 110.0, 99.0])
+        b = res([100.0, 100.0, 100.0, 90.0])
+        adj, days = robust.swap_top_days(a, b, k=1)
+        self.assertEqual(days, [date(2025, 1, 7)])
+        np.testing.assert_allclose(adj.equity["equity"].to_numpy(), b.equity["equity"].to_numpy())
+        # 两边各换：领先最多的 k 天与落后最多的 k 天都换回；k 大于实际领先 / 落后的日数时只换有差的那几天
+        c = res([100.0, 110.0, 99.0, 99.0])                      # 第 2 天领先，第 3 天落后，第 4 天对照跌 10% 而它持平（领先）
+        adj2, days2 = robust.swap_top_days(c, b, k=10)
+        self.assertEqual(days2, [date(2025, 1, 7), date(2025, 1, 8), date(2025, 1, 9)])
+        np.testing.assert_allclose(adj2.equity["equity"].to_numpy(), b.equity["equity"].to_numpy())
+        # k = 1：只换领先最多（第 4 天，ln(1/0.9) > ln 1.1）与落后最多（第 3 天）各一天，第 2 天的领先保留
+        adj3, days3 = robust.swap_top_days(c, b, k=1)
+        self.assertEqual(days3, [date(2025, 1, 8), date(2025, 1, 9)])
+        self.assertAlmostEqual(adj3.equity["equity"][-1], 99.0)
+
     def test_yearly_and_concentration(self):
         a = res([110.0, 121.0], start=date(2024, 12, 31))
         b = res([105.0, 105.0], start=date(2024, 12, 31))
@@ -88,6 +105,18 @@ class Gate(unittest.TestCase):
         self.assertTrue(gate.hard_rule(dict(cagr=0.70, maxdd=-0.12, calmar=5.8), base)[0])    # 回撤深但 Calmar 高
         self.assertFalse(gate.hard_rule(dict(cagr=0.60, maxdd=-0.15, calmar=4.0), base)[0])
         self.assertFalse(gate.hard_rule(dict(cagr=0.45, maxdd=-0.05, calmar=9.0), base)[0])   # 降收益换 Calmar 不算
+
+    def test_judge_needs_swap_check(self):
+        # 全段领先只来自一天：换回那天后不再更好 → 不算进步
+        a = res([100.0, 120.0, 120.0, 120.0], capital=100.0)
+        b = res([100.0, 100.0, 100.0, 101.0], capital=100.0)
+        ok, why = gate.judge(a, b)
+        self.assertFalse(ok)
+        self.assertIn("换回", why)
+        # 领先分散在多天：换回最大的 1 天仍更好 → 算进步
+        c = res([102.0, 104.0, 106.0, 108.0], capital=100.0)
+        d = res([100.0, 100.0, 100.0, 100.0], capital=100.0)
+        self.assertTrue(gate.judge(c, d, k=1)[0])
 
 
 class Trials(unittest.TestCase):
