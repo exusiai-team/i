@@ -94,6 +94,16 @@ def _split_expiry(t: Tier, frac: float) -> Tier:
 VARIANTS |= {"VS15W50": _split_expiry(VARIANTS["VS15"], 0.5), "VS15MIDW50": _split_expiry(VARIANTS["VS15MID"], 0.5),
              "VS15W33": _split_expiry(VARIANTS["VS15"], 1 / 3), "VS15W100": _split_expiry(VARIANTS["VS15"], 1.0)}
 
+# #41 记录 73：iwm_fri2 的利润在周一、周二盘中，周一的那段大半在 13:30 以前。周一的两条 IWM 流改在上午开（AM1030 = 10:30，只作邻域）；
+# F2AM = iwm_fri2 换成同 Δ、同宽、同比例、同位置的周一 09:45 → 周二（不扛周末，只作拆解）
+_MON = ("iwm_mon1_d25_w8", "iwm_mon2_d10_w8")
+VARIANTS |= {"VS15AM": replace(VARIANTS["VS15"], at=dict.fromkeys(_MON, time(9, 45))),
+             "VS15MIDAM": replace(VARIANTS["VS15MID"], at=dict.fromkeys(_MON, time(9, 45))),
+             "VS15AM1030": replace(VARIANTS["VS15"], at=dict.fromkeys(_MON, time(10, 30))),
+             "VS15F2AM": replace(VARIANTS["VS15"], at={"iwm_mon1_d25_w2": time(9, 45)},
+                                 weights={("iwm_mon1_d25_w2" if n == "iwm_fri2_d25_w2" else n): x
+                                          for n, x in VARIANTS["VS15"].weights.items()})}
+
 
 class VS15(WeekdaySpreads):
     VARIANTS = VARIANTS
