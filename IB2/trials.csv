@@ -59,3 +59,14 @@ T057,2026-10-10,VS1 去掉 iwm_mon1（E19，随 VS15 采纳；VIX 停损推到�
 T058,2026-10-10,E20：VS15 五条流改用 Section 1256 指数期权（IWM→RUTW、SPY→SPXW，15:50 配对；记录 26 事先登记；只收 spy_fri2，实盘 ≥10 张才换）,5,yes,adopted,https://github.com/silverwolfxai/i/issues/41
 T059,2026-10-10,修正 iq 缓存缺口后复查：VIX 停损 7 档撤回（变体已计在 T048）、VS1 / VS15 恢复 iwm_mon1（E19 old_exit_with_mon1）,2,yes,adopted,https://github.com/silverwolfxai/i/issues/41
 T060,2026-10-10,E21：修正数据后原样重跑 VS 选档（FINAL|稳健，spy_thu6 Δ0.40→0.15、比例重配；记录 30 事先登记；$25k 全段 Calmar 更低，维持现行）,1,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T061,2026-10-10,E22（旧链，原 #61 关闭后并入）：现行档周集中度自检（VS1 / VS15 / L2 / V2 × $25k / $1M，去掉最好 1 / 3 / 5 周；#41 记录 32 / 35，只报不判）,1,yes,report,https://github.com/silverwolfxai/i/issues/41
+T062,2026-10-10,"VS15 盘中开仓改限价单：k ∈ {0, 0.5} × 追 / 不追（VS15M0 / M0C / M5 / M5C；#41 记录 36 事先登记；M5 进榜，M0C / M5C 算进步未进榜，M0 不算）",4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T063,2026-10-10,限价开仓（k = 0.5、不追）套到 VS1 / V15 / V1 / V2 的稳健性检验（VS1M5 / V15M5 / V1M5 / V2M5；#41 记录 38 事先登记；4 个都算进步、都进榜，但都跳过同一笔 2026-08-28；IS 段 4 / 5）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T064,2026-10-10,新框架下删 SPY 周四流 spy_thu6_d40_w16：VS15X / VS15XR（额度按比例补回）/ VS15M5X / VS15M5XR（#41 记录 40 事先登记；市价版两个不算进步，限价版两个算进步、进榜，但 IS 段不成立）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T065,2026-10-10,新框架下收盘停损：不设（NS）/ 3 倍（S3）× VS15 / VS15M5（VS15NS / VS15S3 / VS15M5NS / VS15M5S3；#41 记录 42 事先登记；S3 两个算进步、进榜，NS 两个不算）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T066,2026-10-10,停损 3 倍叠加删周四流 VS15M5XS3 / VS15M5XRS3（对两个母档都要进步）；套到 VS1M5S3 / V15M5S3（#41 记录 44 事先登记；4 个都算进步、进榜）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T067,2026-10-10,停损改成与权利金厚薄无关：按最大亏损 50% / 75%（VS15M5W50 / W75）、2 倍权利金但中间价触发（VS15M5MID）（#41 记录 46 事先登记；MID 算进步进榜，W50 / W75 从未触发、等于不设停损）,3,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T068,2026-10-10,中间价触发停损 × 3 倍（VS15M5MIDS3，对两个母档都要进步）；中间价触发套到 VS1M5MID / VS15MID（#41 记录 48 事先登记；套档两个算进步进榜，MIDS3 重叠不算）,3,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T069,2026-10-10,iwm_fri2 宽 2% 换成宽 3% / 4%（对手价成交下重开；VS15F3 / VS15F4 / VS15M5F3 / VS15M5F4；#41 记录 50 事先登记；4 个都不算进步）,4,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T070,2026-10-11,IWM 限价单挂到 15:00（VS15M5T15 / VS1M5T15；检验 M5 领先是价格还是少开单；#41 记录 52 事先登记；2 个都不算进步，OOS 领先来自那笔没成交）,2,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T071,2026-10-11,IWM / SPY 流换成现金交割的 MRUT / XSP（VS15IXR 跑完不算进步；XSP 的 VS15IXS / VS15IX / VS15MIDIX 因现金交割省买回上限仅约 $4k 未跑；#41 记录 54–56）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41

@@ -29,7 +29,7 @@ def load_market(strategies, window="FULL") -> Market:
         for sym, n in s.needs().items():
             o = needs.get(sym, n)
             needs[sym] = Need(max(o.eod_max_dte, n.eod_max_dte), tuple(sorted(set(o.minutes) | set(n.minutes))),
-                              max(o.raw_dte, n.raw_dte), tuple(dict.fromkeys(o.extra + n.extra)))
+                              max(o.raw_dte, n.raw_dte), tuple(dict.fromkeys(o.extra + n.extra)), o.eod_minute or n.eod_minute)
     return Market.load(needs, a, b, tickers=tuple(sorted(tickers)))
 
 

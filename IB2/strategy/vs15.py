@@ -9,11 +9,57 @@
   iwm_fri2_d25_w2   IWM 周五 → 周二，Δ 0.25，宽 2%
   spy_fri2_d15_w2   SPY 周五 → 周二，Δ 0.15，宽 2%
 定仓 × 波动倍数 0.1763 / (IWM、SPY 前一日 20 日已实现波动的平均)，夹在 [0.5, 1.5]；尾部上限 c = 0.35（VS1）/ 0.50（VS15）。"""
-from scripts.plugin.weekday import VOL, Tier, WeekdaySpreads, scale
+from dataclasses import replace
+from datetime import time
+
+from scripts.plugin.weekday import MINI, VOL, Tier, WeekdaySpreads, scale
 
 VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.22, "iwm_mon2_d10_w8": 0.13, "spy_thu6_d40_w16": 0.21,
        "iwm_fri2_d25_w2": 0.26, "spy_fri2_d15_w2": 0.19}
-VARIANTS = {"VS15": Tier(scale(VS1, 1.5), 0.50, VOL), "VS1": Tier(VS1, 0.35, VOL)}
+VARIANTS = {"VS15": Tier(scale(VS1, 1.5), 0.50, VOL), "VS1": Tier(VS1, 0.35, VOL),
+            # #41 记录 36：盘中开仓改限价单（限价 = 中间价 + k × 半个对手价差，挂到 IWM 13:59 / SPY 15:59；C = 没成交时市价补单）
+            **{f"VS15M{n}{'C' if c else ''}": Tier(scale(VS1, 1.5), 0.50, VOL, entry=(k, c))
+               for n, k in (("0", 0.0), ("5", 0.5)) for c in (False, True)},
+            "VS1M5": Tier(VS1, 0.35, VOL, entry=(0.5, False))}     # #41 记录 38：限价开仓套到 VS1
+
+
+def _drop_thu(t: Tier, refill: bool) -> Tier:
+    """#41 记录 40：删 spy_thu6_d40_w16；refill = 它的额度按比例分给其余五条流（总额度不变）。"""
+    rest = {n: w for n, w in t.weights.items() if n != "spy_thu6_d40_w16"}
+    if refill:
+        rest = scale(rest, sum(t.weights.values()) / sum(rest.values()))
+    return replace(t, weights=rest)
+
+
+# #41 记录 42：收盘停损 NS = 不设、S3 = 3 倍权利金
+VARIANTS |= {f"{b}{n}": replace(VARIANTS[b], stop=x) for b in ("VS15", "VS15M5") for n, x in (("NS", None), ("S3", 3.0))}
+VARIANTS |= {f"{b}X{'R' if r else ''}": _drop_thu(VARIANTS[b], r) for b in ("VS15", "VS15M5") for r in (False, True)}
+# #41 记录 44：停损 3 倍叠加删周四流、套到 VS1M5
+VARIANTS |= {f"{b}S3": replace(VARIANTS[b], stop=3.0) for b in ("VS15M5X", "VS15M5XR", "VS1M5")}
+# #41 记录 46：停损按最大亏损的 50% / 75%；或 2 倍权利金但用中间价判断
+VARIANTS |= {"VS15M5W50": replace(VARIANTS["VS15M5"], stop=0.5, stop_basis="maxloss"),
+             "VS15M5W75": replace(VARIANTS["VS15M5"], stop=0.75, stop_basis="maxloss"),
+             "VS15M5MID": replace(VARIANTS["VS15M5"], stop_mid=True)}
+# #41 记录 48：中间价触发 × 3 倍；中间价触发套到 VS1M5 / VS15
+VARIANTS |= {"VS15M5MIDS3": replace(VARIANTS["VS15M5"], stop=3.0, stop_mid=True),
+             "VS1M5MID": replace(VARIANTS["VS1M5"], stop_mid=True), "VS15MID": replace(VARIANTS["VS15"], stop_mid=True)}
+
+
+
+def _fri2_width(t: Tier, w: int) -> Tier:
+    """#41 记录 50：iwm_fri2 宽 2% 换成宽 w%，比例与额度顺序不变。"""
+    return replace(t, weights={(f"iwm_fri2_d25_w{w}" if n == "iwm_fri2_d25_w2" else n): x for n, x in t.weights.items()})
+
+
+VARIANTS |= {f"{b}F{w}": _fri2_width(VARIANTS[b], w) for b in ("VS15", "VS15M5") for w in (3, 4)}
+
+# #41 记录 52：IWM 限价单挂到 15:00
+VARIANTS |= {f"{b}T15": replace(VARIANTS[b], entry_till=time(15, 0)) for b in ("VS15M5", "VS1M5")}
+
+# #41 记录 54：IWM 流换 MRUT、SPY 流换 XSP（现金交割的迷你指数期权，该到期星期已挂牌时）；IXR / IXS 只换一边（拆解）
+VARIANTS |= {"VS15IX": replace(VARIANTS["VS15"], index=MINI), "VS15MIDIX": replace(VARIANTS["VS15MID"], index=MINI),
+             "VS15IXR": replace(VARIANTS["VS15"], index={"IWM": MINI["IWM"]}),
+             "VS15IXS": replace(VARIANTS["VS15"], index={"SPY": MINI["SPY"]})}
 
 
 class VS15(WeekdaySpreads):
