@@ -57,7 +57,7 @@ Claude memory 只放个人偏好。
   - 文件末尾给 `STRATEGY` 与 `VARIANTS`，变体名全局唯一；
   - 按星期几价差各档的文件只给 `Tier`。
 - **`evaluate/`**：硬规矩加亮点。
-  - 硬规矩 `gate.hard_rule`：年化更高，且回撤不更深或 Calmar 更高。
+  - 硬规矩 `gate.judge`：`gate.hard_rule`（年化更高，且回撤不更深或 Calmar 更高）成立，且换回领先最大的 10 天（`robust.swap_top_days`）后仍成立（[探索复盘](../process/2026-10-12-exploration-path-hit-the-crux.md)）。
   - 亮点逐条点名：OOS、$1M、同跌、去掉最好一笔 / 一周、逐年、配对置信度与 DSR、集中度。
   - `python -m scripts evaluate X --vs Y` 写 `results.csv` 并重写 RESULT 总览；`--register` 登记 `IB2/trials.csv`。
 
