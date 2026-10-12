@@ -74,6 +74,22 @@ class Limit(unittest.TestCase):
         self.assertEqual(f.at, self.MIN[1])
         self.assertAlmostEqual(f.net, -1.15)                         # 第一个有报价的分钟已可成交 → 按对手价
 
+    def test_penetration_requires_one_tick_beyond_limit(self):
+        bid, ask = self.path([1.50, 1.51, 1.52, 1.53], [0.45] * 4)
+        order = Order(SPREAD, qty=1, kind="limit", limit=-1.06, confirm=(1, 1))
+        f = fill_limit_path(order, bid, ask, self.MIN)
+        self.assertEqual(f.at, self.MIN[2])
+        self.assertAlmostEqual(f.net, -1.06)
+    def test_two_minute_confirmation_does_not_fill_on_first_touch(self):
+        bid, ask = self.path([1.55, 1.50, 1.56, 1.57], [0.45] * 4)
+        order = Order(SPREAD, qty=1, kind="limit", limit=-1.10, confirm=(0, 2))
+        f = fill_limit_path(order, bid, ask, self.MIN)
+        self.assertEqual(f.at, self.MIN[3])
+        self.assertAlmostEqual(f.net, -1.10)
+    def test_two_minute_confirmation_is_broken_by_missing_quote(self):
+        bid, ask = self.path([1.55, np.nan, 1.56, 1.50], [0.45] * 4)
+        order = Order(SPREAD, qty=1, kind="limit", limit=-1.10, confirm=(0, 2))
+        self.assertIsNone(fill_limit_path(order, bid, ask, self.MIN))
     def test_market_order_not_accepted_by_limit_path(self):
         bid, ask = self.path([1.5] * 4, [0.45] * 4)
         with self.assertRaises(ValueError):
