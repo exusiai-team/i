@@ -7,6 +7,7 @@ python -B IB2/sellput/explore/theta_value/manifest.py        写 manifest.parque
 - RUTW 到期日当天的全天报价用 dte1 全天下载代替：SDK 把 max_dte=0 当成不过滤（`if max_dte:`），
   dte1 每天都含当天到期的合约，到期日之外多下了次日到期的合约。
 - 其余条目与 TODO 一致（用户 2026-10-08：TODO 里要下的全部都要下），包括 SOXL put-eod、五个时点的 at-time。
+- P5 是 TODO 之外、用户 2026-10-12 追加的 SOXX、SOXL，排在已完成的 P0–P4 之后，不改动旧批次的名字。
 - 盘中块按年分批：每批下完就同步到 HF，磁盘不够时可以释放本地文件。
 """
 from __future__ import annotations
@@ -48,6 +49,12 @@ TASKS = [
     # at-time 多出的是服务端不按 max_dte 过滤的远月合约，和每个合约最后一次报价变化的时间戳。
     ('P4', 'option-at-time', ['SPY:10', 'SPXW:10'], FIRST, TIMES, True, None),
     ('P4', 'option-at-time', ['IWM:10', 'RUTW:10', 'QQQ:10'], date(2021, 1, 1), TIMES, True, None),
+    # 用户 2026-10-12 要求 SOXX、SOXL 照同样的集合下载。SOXL 已有 EOD dte45、put-eod 和 dte30 全天 1 分钟报价（含 dte10），
+    # 这里只补它缺的持仓量与 at-time；SOXX 从零补齐 EOD、持仓量、全天 1 分钟报价和 at-time。
+    ('P5', 'option-eod', ['SOXX:50'], FIRST, [], False, None),
+    ('P5', 'option-oi', ['SOXX:50', 'SOXL:50'], FIRST, [], False, None),
+    ('P5', 'option-quote', ['SOXX:10'], FIRST, ['--window', FULL], True, None),
+    ('P5', 'option-at-time', ['SOXX:10', 'SOXL:10'], FIRST, TIMES, True, None),
 ]
 
 

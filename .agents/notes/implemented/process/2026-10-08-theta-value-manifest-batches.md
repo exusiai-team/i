@@ -11,7 +11,8 @@ Value 订阅期要下的数据按上沿估算约 42 GB（zstd level 19）（[man
 
 - **清单**：`sellput/explore/theta_value/manifest.parquet`，每行是"任务 × 自然年"一批，带优先级、`thetadl.py` 参数、该批全部月块路径、估算请求数 / 行数 / 字节。估算来自 `thetadl.estimate`，按每天合约数上沿，偏多。
 - **执行**：`run.py` 按清单顺序对每批调用一次 `thetadl.main`，下载、续传、缓存判断全部沿用 `download/thetadl.py`，不另写下载代码。盘中任务从近往远排。
-- **同步**：`--sync` 时每批下完，在后台线程里（与下一批下载重叠，同时最多一个）先列远端核对，已一致就跳过，否则在 IB2 目录执行 `uvx hf sync ./data hf://buckets/silverwolf-x/i`。`hf sync` 默认 `--no-delete`，不会因为本地已释放而删掉远端；随后 `hf buckets list -R --json` 逐个核对本批文件（含 `.nodata`、`.gaps.json`）的大小。
+- **追加**：TODO 之外的标的排成新的优先级（P5：用户 2026-10-12 要求的 SOXX、SOXL），排在已完成的批次之后、不改旧批次名，重新生成清单后 run.py 只会跑新批次。
+- **同步**：`--sync` 时每批下完，在后台线程里（与下一批下载重叠，同时最多一个）先列远端核对，已一致就跳过，否则在 IB2 目录执行 `uvx hf sync ./data hf://buckets/silverwolf-x/i`。`hf sync` 默认 `--no-delete`，不会因为本地已释放而删掉远端；排除 `*.tmp`、`*.parts/*` 和 `.thetadl.lock`（进程锁对下载者没有用，2026-10-12 曾被传上去）；随后 `hf buckets list -R --json` 逐个核对本批文件（含 `.nodata`、`.gaps.json`）的大小。
 - **压缩**：文件按 zstd level 19 落盘（见[原始存储](../architecture/2026-09-30-thetadata-raw-storage-read-views.md)）；改用之前已下载的文件由同目录的 `recompress.py` 改写，下载进程停着时运行。
 - **重试**：一批有失败块时等 10 秒、重新登录再跑；只要这一轮多下完了块就一直重试，连续 3 轮没有新块才算本批失败。2026-10-08、10-09 两次出现 `Invalid session ID`（同一账户在别处登录会让本会话失效），thetadl 随即停止队列，旧会话之后的请求全部失败，不重新登录整批都会白跑。
   起初是固定 3 次、间隔 120 秒，后来改成 20 次、间隔 60 秒。2026-10-11 03:20 UTC 起会话每次登录后 9–20 分钟就失效（单连线探测也一样，不是 runner 自己踢掉的）；一批 180 块的 at-time 要跑约 9 小时、重登二三十次，任何固定上限都会在批次中途用完，所以改按进展判断。重新登录后立刻可用，已下的日分片续用。

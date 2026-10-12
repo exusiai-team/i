@@ -30,8 +30,9 @@ from manifest import IB2, T  # noqa: E402
 
 STATE = HERE / 'state.json'
 BUCKET = 'silverwolf-x/i'
-# 排除写到一半的临时文件和续传分片：同步时另一个下载进程可能还在写。
-SYNC = ['uvx', 'hf', 'sync', './data', f'hf://buckets/{BUCKET}', '--exclude', '*.tmp', '--exclude', '*.parts/*']
+# 排除写到一半的临时文件、续传分片和 thetadl 的进程锁：同步时另一个下载进程可能还在写，锁文件对下载者没有用。
+SYNC = ['uvx', 'hf', 'sync', './data', f'hf://buckets/{BUCKET}', '--exclude', '*.tmp', '--exclude', '*.parts/*',
+        '--exclude', '*.thetadl.lock']
 
 
 def load_state() -> dict:
