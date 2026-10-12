@@ -72,20 +72,26 @@ def on_remote(row) -> dict[str, int] | None:
     return found
 
 
-ATTEMPTS, PAUSE = 3, 120
+STALLS, PAUSE = 3, 10
 
 
 def download(row) -> bool:
     """跑一批；有失败块就重新登录再跑，已下的块和日分片直接续用。
-    同一账户在别处登录会让本会话失效（Invalid session ID），thetadl 随即停止队列，不重新登录就再也请求不成功。"""
-    for attempt in range(1, ATTEMPTS + 1):
-        if T.main(M.argv(row)) == 0:
-            return True
-        if attempt < ATTEMPTS:
-            print(f'RETRY {row["batch"]}：第 {attempt} 次有失败块，{PAUSE}s 后重新登录再跑', flush=True)
-            time.sleep(PAUSE)
-            T._CLIENT = None
-    return False
+    同一账户在别处登录会让本会话失效（Invalid session ID），thetadl 随即停止队列，不重新登录就再也请求不成功。
+    2026-10-11 会话每次登录后 9–20 分钟就失效，一批 180 块要跑约 9 小时、重登二三十次，固定次数上限迟早用完；
+    所以只要这一轮多下完了块就一直重试，连续 STALLS 轮没有新块才算失败。"""
+    stalls, done = 0, len(batch_files(row))
+    while T.main(M.argv(row)) != 0:
+        now = len(batch_files(row))
+        stalls = 0 if now > done else stalls + 1
+        done = now
+        if stalls >= STALLS:
+            return False
+        print(f'RETRY {row["batch"]}：有失败块（已有 {now} 个文件，连续 {stalls} 轮无新块），{PAUSE}s 后重新登录再跑',
+              flush=True)
+        time.sleep(PAUSE)
+        T._CLIENT = None
+    return True
 
 
 def hf(args: list[str]) -> str:

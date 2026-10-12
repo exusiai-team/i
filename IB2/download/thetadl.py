@@ -153,6 +153,12 @@ def request_slot(rpm: float = DEFAULT_RPM, slots: int | None = None):
             time.sleep(0.05)
             continue
         break
+    released = []
+
+    def release():
+        if not released:
+            released.append(True)
+            held.__exit__(None, None, None)
     try:
         if gap:
             with _locked_file(REQUEST_LOCK) as f:
@@ -167,9 +173,20 @@ def request_slot(rpm: float = DEFAULT_RPM, slots: int | None = None):
             delay = start - time.time()
             if delay > 0:
                 time.sleep(delay)
+        _LOCAL.release_slot = release
         yield
     finally:
-        held.__exit__(None, None, None)
+        _LOCAL.release_slot = None
+        release()
+
+
+def _stream_received():
+    """thetadecode 收完整条响应流后调用：本线程的请求已不在途，提前放槽，解码与下一个请求重叠。
+    _isolate 一个槽里要连发多次请求，进去时先摘掉钩子，槽留到全部发完。"""
+    release = getattr(_LOCAL, 'release_slot', None)
+    if release is not None:
+        _LOCAL.release_slot = None
+        release()
 
 
 class SingleSession:
@@ -235,6 +252,9 @@ def _kind(e: Exception) -> str:
     # 服务端某段数据损坏，重试同一请求必然再错（实测 RUTW 2021-03-04 的 INTERNAL 和 2022-08-01 的 INVALID_ARGUMENT）
     if "Corrupt FIT data" in s or "Wrong number of data fields" in s:
         return "corrupt"
+    # 链路中途断开（本机经代理时常见，2026-10-11 小请求也有 1/3 断），不是服务端过载：立刻重连重发，不走指数退避
+    if "Stream removed" in s or "End of TCP stream" in s:
+        return "dropped"
     if any(k in s for k in ("UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "OS_LIMIT", "429",
                             "DISCONNECTED", "INTERNAL", "Connection", "timed out", "Timeout")):
         return "transient"
@@ -324,6 +344,7 @@ def _attempt(call):
 def _isolate(client, sym, d, p, fetch):
     """单日全链报"太大"或服务端数据损坏时逐级缩小：到期日 → 单边 → 单个行权价，原样串接各响应。
     只取 d..d+max_dte 内的到期日；单个行权价仍损坏就跳过，记进 take_gaps()，由 Downloader 写到 .gaps.json。"""
+    _LOCAL.release_slot = None
     exps = client.option_list_expirations(symbol=sym)
     last = d + timedelta(days=p['max_dte']) if p.get('max_dte') else date.max
     rights = ['put', 'call'] if p.get('right', 'both') == 'both' else [p['right']]
@@ -392,6 +413,10 @@ def fetch_option_quote(client, sym, d, p, expiration, right=None, strike=None):
 ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod, "stock-eod": fetch_stock_eod,
              "events": fetch_option_eod, "option-oi": fetch_option_oi, "option-at-time": fetch_option_at_time,
              "option-quote": fetch_option_quote}
+DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快速重发次数与间隔，用完再按瞬时错误退避
+# 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
+# 占了两个槽约 27% 的时间：短暂失效隔几秒就好，真失效等多久都没用，早点失败让 run.py 重新登录更省。
+SESSION_PAUSE = 3
 MAX_DAYS = {"stock-eod": 365}      # 单次请求最多跨的日历天数（服务端限制；实测 stock EOD 365 天）
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote"}
@@ -891,7 +916,7 @@ def _fetch_days_in_child(job, start, end, factory, rpm, retries, request_lock, s
 
 class Downloader:
     """slots 个网络线程共用一个 SDK client（gRPC channel 线程安全）；计数、limits、timings 都在锁内修改。
-    SDK 在 Python 里逐行解码，分钟报价是 CPU 瓶颈，线程受 GIL 限制几乎不加速（实测 2 线程 3.5 万行/秒，1 线程 3.9 万）。
+    SDK 原本在 Python 里逐值解码（约 4 万行/秒），make_client 已换成 thetadecode（约 80 万行/秒），瓶颈回到网络。
     给了 client_factory（通常是 SharedSession）时，盘中逐日端点改由 slots 个 spawn 子进程下载，子进程沿用父进程的登录会话，
     跨进程请求槽照常互斥。"""
 
@@ -954,7 +979,8 @@ class Downloader:
         if not attempts:
             self._add('skipped')
             df = None
-        for attempt in range(attempts):
+        attempt = drops = 0
+        while attempt < attempts:
             try:
                 queued = time.monotonic()
                 with request_slot(self.rpm, self.slots):
@@ -980,8 +1006,15 @@ class Downloader:
                     frames = [self._call(job, a, mid, True), self._call(job, mid + timedelta(days=1), b, True)]
                     frames = [p for p in frames if p is not None and not p.is_empty()]
                     return pl.concat(frames) if frames else None
-                if kind in ('transient', 'session') and attempt < self.retries:
-                    delay = min(60, 5 * 2 ** attempt)
+                if kind == 'dropped' and drops < DROP_RETRIES:
+                    drops += 1
+                    self._add('retried')
+                    self.log(f'  reconnect {job.sym} {a}..{b}（第 {drops} 次断流）')
+                    time.sleep(DROP_PAUSE)
+                    continue
+                if kind in ('transient', 'session', 'dropped') and attempt < self.retries:
+                    delay = SESSION_PAUSE if kind == 'session' else min(60, 5 * 2 ** attempt)
+                    attempt += 1
                     response = getattr(e, 'response', None)
                     retry_after = getattr(response, 'headers', {}).get('Retry-After')
                     if retry_after:
@@ -994,7 +1027,7 @@ class Downloader:
                             except (TypeError, ValueError, OverflowError):
                                 pass
                     self._add('retried')
-                    self.log(f'  retry {job.sym} {a}..{b} in {delay}s: {str(e)[:100]}')
+                    self.log(f'  retry {job.sym} {a}..{b} in {delay}s ({kind}): {str(e)[:100]}')
                     time.sleep(delay)
                     continue
                 raise
@@ -1222,15 +1255,18 @@ class SharedSession:
 
     def __call__(self):
         from thetadata import ThetaClient
-        return ThetaClient(existing_authorized_client=self, dataframe_type='polars')
+        import thetadecode
+        return thetadecode.install(ThetaClient(existing_authorized_client=self, dataframe_type='polars'), _stream_received)
 
 
 def make_client(tier: str = TIER):
+    """SDK 的逐值解码换成 thetadecode（输出逐值相同）：SPY 1 分钟报价一天 92 万行，解码 22.2s → 1.15s。"""
     global _CLIENT
     with _CLIENT_MUTEX:
         if _CLIENT is None:
             from thetadata import ThetaClient
-            _CLIENT = ThetaClient(dotenv_path=ENV, dataframe_type='polars')
+            import thetadecode
+            _CLIENT = thetadecode.install(ThetaClient(dotenv_path=ENV, dataframe_type='polars'), _stream_received)
         return check_tier(_CLIENT, tier)
 
 

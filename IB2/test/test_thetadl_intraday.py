@@ -273,9 +273,10 @@ class IntradayTests(unittest.TestCase):
         client.option_history_quote = lambda **_: (_ for _ in ()).throw(
             RuntimeError('StatusCode.UNAUTHENTICATED Invalid session ID. This can occur if more than one terminal'))
         jobs = self.plan('option-quote', QUOTE, b=date(2024, 3, 31))
-        with patch.object(T.time, 'sleep'):
+        with patch.object(T.time, 'sleep') as sleep:
             stats = self.dl(client, retries=2).run(jobs)
         self.assertEqual(stats['retries'], 2)
+        self.assertEqual({c.args[0] for c in sleep.call_args_list}, {T.SESSION_PAUSE})   # 不走指数退避
         self.assertEqual((len(stats['fail']), stats['stopped']), (1, 2))
 
     def test_denied_in_child_process_stops_queue(self):
