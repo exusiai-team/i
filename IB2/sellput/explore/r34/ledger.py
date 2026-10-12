@@ -3,7 +3,7 @@
 2. 按流 × 持有时段（复用 r30 anatomy.analyse：开仓边际 / 开仓日盘中 / 隔夜·周末跳空 / 持有日盘中 / 到期日盘中 / 到期残差）；
 3. 定仓卡在哪一道：重跑一遍回测，记录每次开仓的比例张数、在场上限张数、尾部预算张数（与缓存的成交逐笔核对）；
 4. 最大亏损逐笔与回撤段归因。
-在 IB2/ 下运行：python -B sellput/explore/r34/anatomy.py [变体]（先 python -m scripts run <变体>）"""
+在 IB2/ 下运行：python -B sellput/explore/r34/ledger.py [变体]（先 python -m scripts run <变体>）"""
 from __future__ import annotations
 
 import math
