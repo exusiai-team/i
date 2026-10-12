@@ -117,6 +117,17 @@ VARIANTS |= {"VS15MW2": _swap(VARIANTS["VS15"], _W2), "VS15MIDMW2": _swap(VARIAN
              "VS15M1W2": _swap(VARIANTS["VS15"], {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2"})}
 
 
+# #41 记录 78：只做 IWM，IWM 该到期星期几挂牌前不开 RUTW 补位（Tier.fill = False）；其余不变
+VARIANTS |= {f"{b}I": replace(VARIANTS[b], fill=False) for b in ("VS15", "VS15M5XRS3")}
+# #41 记录 78：只做 IWM 后 iwm_mon1 只在 IWM 周二到期挂牌后开，正是记录 75 测单位溢价的区间；只改它的宽度（W4 = 邻域；
+# VS15M5XRS3M1W2 = 带 RUTW 补位的同一改动，作拆解）
+_M1 = "iwm_mon1_d25_w8"
+VARIANTS |= {"VS15M5XRS3IM1W2": _swap(VARIANTS["VS15M5XRS3I"], {_M1: "iwm_mon1_d25_w2"}),
+             "VS15M1W2I": _swap(VARIANTS["VS15I"], {_M1: "iwm_mon1_d25_w2"}),
+             "VS15M5XRS3IM1W4": _swap(VARIANTS["VS15M5XRS3I"], {_M1: "iwm_mon1_d25_w4"}),
+             "VS15M5XRS3M1W2": _swap(VARIANTS["VS15M5XRS3"], {_M1: "iwm_mon1_d25_w2"})}
+
+
 class VS15(WeekdaySpreads):
     VARIANTS = VARIANTS
 

@@ -6,7 +6,8 @@
           Tier.entry = (k, chase)（#41 记录 36）：盘中开仓改限价单，限价 = 中间价净价 + k × (对手价净价 − 中间价净价)，
           挂到 LIMIT_TILL（IWM 13:59、SPY 15:59），真实报价触及才成交；chase = 没成交时在 CHASE_AT（IWM 14:00、SPY 收盘 EOD）
           按同样的腿和张数市价补单。收盘开仓（RUTW 补位、改到收盘的单）与全部平仓仍是市价。
-          IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌，此前 (wd, h) ∈ FILL_SLOTS 的流改开同参数的 RUTW（收盘、EOD）。
+          IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌，此前 (wd, h) ∈ FILL_SLOTS 的流改开同参数的 RUTW（收盘、EOD）；
+          Tier.fill = False（#41 记录 78）只做 IWM：挂牌前这些流不开。
           （周五 → 周三 (4, 3) 是 #41 记录 66 加的，此前没有流用到这个开仓位。）
           Tier.index（#41 记录 54）：IWM 流改开 MRUT、SPY 流改开 XSP（= 指数 / 10、现金交割、到期不买回），该到期星期几挂牌前照旧。
   门槛    VIX ≤ 30；周五开的流另要 VIX / VIX3M < 1（Tier.ts）；持有 ≥ 2 天的流持有期 (开仓日, 到期日] 内没有 FOMC 决议日；
@@ -122,6 +123,7 @@ class Tier:
     xstop: float | str | None = None      # 到期日盘中条件单的停损倍数："stream" = 沿用该档的收盘停损（stream_stop）。None = 不设
     entry_confirm: tuple[int, int] = (0, 1)  # 限价开仓：穿价 tick 数、连续有效报价分钟数
     at: dict | None = None                # 流名 → 盘中开仓时刻，覆盖 ENTRY（entry_at，#41 记录 73）。None = 都按 ENTRY
+    fill: bool = True                     # IWM 挂牌前开 RUTW 补位；False = 只做 IWM，挂牌前不开（fill_sym，#41 记录 78）
 
 
 STREAM_STOP = "stream"
@@ -359,6 +361,13 @@ def trade_sym(index: dict | None, sym: str, E: date) -> str:
     return ix if ix is not None and E >= MINI_LISTED[ix].get(E.weekday(), date.max) else sym
 
 
+def fill_sym(s: Stream, sym: str, E: date, fill: bool) -> str | None:
+    """IWM 到期 E 那个星期几还没挂牌、且 (星期几, h) ∈ FILL_SLOTS：fill 开 RUTW 补位，否则不开（None）；其余照旧。"""
+    if sym == "IWM" and E < LISTED.get(E.weekday(), date.min) and (s.weekday, s.h) in FILL_SLOTS:
+        return INDEX_FOR["IWM"] if fill else None
+    return sym
+
+
 def spread_cw(legs, net: float) -> float:
     """权利金厚度 = 对手价权利金 / 两腿行权价之差（#41 记录 58）。"""
     return -net / abs(legs[0].contract.strike - legs[1].contract.strike)
@@ -543,9 +552,11 @@ class WeekdaySpreads(Strategy):
         E = self._E(s)
         if E is None:
             return
-        sym = trade_sym(self.tier.index, sym or s.sym, E)
-        if sym == "IWM" and E < LISTED.get(E.weekday(), date.min) and (s.weekday, s.h) in FILL_SLOTS:
-            sym = INDEX_FOR["IWM"]
+        sym0 = trade_sym(self.tier.index, sym or s.sym, E)
+        sym = fill_sym(s, sym0, E, self.tier.fill)
+        if sym is None:
+            return
+        if sym != sym0:
             if at is not None:
                 self.deferred.append((s, sym))
                 return
