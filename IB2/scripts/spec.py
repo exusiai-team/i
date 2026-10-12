@@ -22,6 +22,7 @@ MAX_INPLAY = 1.0            # 在场最大亏损合计 ≤ MAX_INPLAY × 权益�
 # 费用与合约（IBKR）
 MULTIPLIER = 100
 FEE_PER_CONTRACT = 0.65     # 每张每腿每次成交
+PRICE_TICK = 0.01
 EXERCISE_FEE = 0.0          # 到期行权 / 被行权
 # 到期一律按内在价值现金交割（用户 2026-10-10：接近 IBKR、不做实物交割与行权后的股票）；结算价 = 标的到期日收盘价
 

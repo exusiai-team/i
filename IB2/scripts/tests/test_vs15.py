@@ -29,6 +29,15 @@ class Variants(unittest.TestCase):
         self.assertIn(W.CHASE_AT["IWM"], vs15.VS15("VS15M0C").times(None))
         self.assertNotIn(W.CHASE_AT["IWM"], vs15.VS15("VS15").times(None))
 
+    def test_limit_entry_confirmation_variants(self):
+        base = vs15.VS15("VS15M5").tier
+        for name, confirm in (("VS15M5P1", (1, 1)), ("VS15M5H2", (0, 2))):
+            t = vs15.VS15(name).tier
+            self.assertEqual(t.entry, (0.5, False))
+            self.assertEqual(t.entry_confirm, confirm)
+            self.assertEqual((t.weights, t.cap_c, t.vol), (base.weights, base.cap_c, base.vol))
+
+
     def test_limit_entry_robustness_variants(self):
         # #41 记录 38：同样的限价开仓（k = 0.5、不追）套到 VS1 与 V 系，其余参数同原档
         from strategy import v
@@ -137,6 +146,55 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.xstop, b.xstop), (x, None))
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve),
                              (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve))
+
+    def test_expiry_split_variants(self):
+        # #41 记录 66：iwm_fri2 的比例按 frac 分给同参数的周五 → 周三（iwm_fri3），紧接在 iwm_fri2 之后，总比例不变，其余参数不变
+        for new, base, f in (("VS15W50", "VS15", 0.5), ("VS15MIDW50", "VS15MID", 0.5), ("VS15W33", "VS15", 1 / 3),
+                             ("VS15W100", "VS15", 1.0)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            w = b.weights["iwm_fri2_d25_w2"]
+            self.assertAlmostEqual(a.weights["iwm_fri3_d25_w2"], round(f * w, 4))
+            self.assertAlmostEqual(a.weights.get("iwm_fri2_d25_w2", 0.0), w - round(f * w, 4))
+            self.assertAlmostEqual(sum(a.weights.values()), sum(b.weights.values()))
+            names = [n for n in a.weights if n != "iwm_fri3_d25_w2"]
+            self.assertEqual(names, [n for n in b.weights if f < 1 or n != "iwm_fri2_d25_w2"])
+            order = list(a.weights)
+            self.assertEqual(order.index("iwm_fri3_d25_w2"), list(b.weights).index("iwm_fri2_d25_w2") + (f < 1))
+            self.assertEqual((a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve, a.xstop),
+                             (b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve, b.xstop))
+
+    def test_monday_morning_entry_variants(self):
+        # #41 记录 73：周一的两条 IWM 流改在上午开，其余参数不变；F2AM = iwm_fri2 换成同 Δ、同宽、同比例的周一上午 → 周二
+        from datetime import time
+        mon = ("iwm_mon1_d25_w8", "iwm_mon2_d10_w8")
+        for new, base, at in (("VS15AM", "VS15", time(9, 45)), ("VS15MIDAM", "VS15MID", time(9, 45)),
+                              ("VS15AM1030", "VS15", time(10, 30))):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.at, b.at), (dict.fromkeys(mon, at), None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve, a.xstop),
+                             (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve, b.xstop))
+        a, b = vs15.VS15("VS15F2AM").tier, vs15.VS15("VS15").tier
+        self.assertEqual(list(a.weights), [("iwm_mon1_d25_w2" if n == "iwm_fri2_d25_w2" else n) for n in b.weights])
+        self.assertEqual(a.weights["iwm_mon1_d25_w2"], b.weights["iwm_fri2_d25_w2"])
+        self.assertEqual(a.at, {"iwm_mon1_d25_w2": time(9, 45)})
+        self.assertEqual(W.STREAMS["iwm_mon1_d25_w2"], W.Stream("iwm_mon1_d25_w2", "IWM", 0, 1, 0.25, 0.02, None, 2.0))
+
+    def test_monday_narrow_variants(self):
+        # #41 记录 76：周一两条 IWM 流只改宽度（同 Δ、同比例、同位置）；M1W2 只改 iwm_mon1
+        swap = {"MW2": {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2", "iwm_mon2_d10_w8": "iwm_mon2_d10_w2"},
+                "MW4": {"iwm_mon1_d25_w8": "iwm_mon1_d25_w4", "iwm_mon2_d10_w8": "iwm_mon2_d10_w4"},
+                "M1W2": {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2"}}
+        for new, base, k in (("VS15MW2", "VS15", "MW2"), ("VS15MIDMW2", "VS15MID", "MW2"), ("VS15MW4", "VS15", "MW4"),
+                             ("VS15M1W2", "VS15", "M1W2")):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual(list(a.weights), [swap[k].get(n, n) for n in b.weights])
+            self.assertEqual(list(a.weights.values()), list(b.weights.values()))
+            self.assertEqual((a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve, a.xstop, a.at),
+                             (b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve, b.xstop, b.at))
+            for old, n in swap[k].items():
+                s, o = W.STREAMS[n], W.STREAMS[old]
+                self.assertEqual((s.sym, s.weekday, s.h, s.delta, s.tp, s.stop), (o.sym, o.weekday, o.h, o.delta, o.tp, o.stop))
+                self.assertAlmostEqual(s.width, int(n[-1]) / 100)
 
 
 if __name__ == "__main__":

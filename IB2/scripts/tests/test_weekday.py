@@ -124,6 +124,35 @@ class Exits(unittest.TestCase):
         self.assertNotIn(W.XSTOP_START, vs15.VS15("VS15").times(d))
         self.assertIn(W.XSTOP_START, vs15.VS15("VS15XE").times(d))
 
+    def test_entry_at_per_stream(self):
+        # #41 记录 73：Tier.at 按流覆盖盘中开仓时刻，没列的流照旧
+        from datetime import time
+        mon, fri = W.STREAMS["iwm_mon1_d25_w8"], W.STREAMS["iwm_fri2_d25_w2"]
+        t = W.Tier({}, at={"iwm_mon1_d25_w8": time(9, 45)})
+        self.assertEqual(W.entry_at(mon, t), time(9, 45))
+        self.assertEqual(W.entry_at(fri, t), W.ENTRY["IWM"])
+        self.assertEqual(W.entry_at(mon, W.Tier({})), W.ENTRY["IWM"])
+        self.assertEqual(W.entry_at(W.STREAMS["spy_fri2_d15_w2"], t), W.ENTRY["SPY"])
+
+    def test_entry_at_times_and_needs(self):
+        from datetime import time
+        d = date(2026, 10, 12)
+        base, am = registry.get("VS15"), registry.get("VS15AM")
+        self.assertNotIn(time(9, 45), base.times(d))
+        self.assertIn(time(9, 45), am.times(d))
+        self.assertEqual(base.needs()["IWM"].minutes, (W.ENTRY["IWM"], W.ENTRY["SPY"]))     # 没设 at 的档不变
+        self.assertIn(time(9, 45), am.needs()["IWM"].minutes)
+        self.assertIn(time(9, 45), am.needs()["SPY"].minutes)        # 尾部情景参考价要两边该分钟的远期
+        self.assertEqual(am.times(d), tuple(sorted(am.times(d))))
+
+    def test_entry_at_rejects_limit_chase(self):
+        # 限价单的挂单时段与补单时刻按 13:30 定，改了开仓时刻的流不能套用
+        from datetime import time
+        with self.assertRaises(ValueError):
+            W.check_at(W.Tier({}, entry=(0.5, False), at={"iwm_mon1_d25_w8": time(9, 45)}))
+        W.check_at(W.Tier({}, entry=(0.5, False)))
+        W.check_at(W.Tier({}, at={"iwm_mon1_d25_w8": time(9, 45)}))
+
     def test_limit_till(self):
         from datetime import time
         self.assertEqual(W.limit_till(W.Tier({}), "IWM"), W.LIMIT_TILL["IWM"])
@@ -206,6 +235,30 @@ class Gates(unittest.TestCase):
         self.assertEqual(W.normal_gap(4, 1), 3)
         self.assertEqual(W.normal_gap(4, 2), 4)
         self.assertEqual(W.normal_gap(3, 6), 8)
+        self.assertEqual(W.normal_gap(4, 3), 5)                  # 周五 → 周三（#41 记录 66）
+
+    def test_fri_wed_stream(self):
+        # #41 记录 66：周五 → 周三，与 iwm_fri2_d25_w2 同 Δ、宽度、停损，只差到期；周三挂牌前开 RUTW 补位
+        a, b = W.STREAMS["iwm_fri3_d25_w2"], W.STREAMS["iwm_fri2_d25_w2"]
+        self.assertEqual((a.sym, a.weekday, a.h), ("IWM", 4, 3))
+        self.assertEqual((a.delta, a.width, a.tp, a.stop), (b.delta, b.width, b.tp, b.stop))
+        self.assertIn((4, 3), W.FILL_SLOTS)
+        self.assertTrue(W.gate_ok(a, date(2025, 3, 7), date(2025, 3, 12), vix=20, vix3m=22))
+        self.assertFalse(W.gate_ok(a, date(2025, 3, 14), date(2025, 3, 19), vix=15, vix3m=20))   # 周三 FOMC 那周不开
+
+    def test_fill_sym(self):
+        # #41 记录 78：IWM 该到期星期几挂牌前，fill = True 开 RUTW 补位，fill = False 不开（只做 IWM）
+        mon1, mon2, fri2 = (W.STREAMS[n] for n in ("iwm_mon1_d25_w8", "iwm_mon2_d10_w8", "iwm_fri2_d25_w2"))
+        tue_old, tue_new = date(2024, 4, 16), date(2024, 4, 23)
+        self.assertEqual(W.fill_sym(fri2, "IWM", tue_old, True), "RUTW")
+        self.assertIsNone(W.fill_sym(fri2, "IWM", tue_old, False))
+        self.assertEqual(W.fill_sym(fri2, "IWM", tue_new, False), "IWM")
+        self.assertEqual(W.fill_sym(mon1, "IWM", tue_new, True), "IWM")
+        self.assertIsNone(W.fill_sym(mon2, "IWM", date(2021, 10, 6), False))       # 周三 2021-10-13 起
+        self.assertEqual(W.fill_sym(mon2, "IWM", date(2021, 10, 13), False), "IWM")
+        spy = W.STREAMS["spy_fri2_d15_w2"]
+        self.assertEqual(W.fill_sym(spy, "SPY", tue_old, False), "SPY")            # SPY 不受影响
+        self.assertEqual(W.fill_sym(fri2, "MRUT", tue_old, False), "MRUT")         # Tier.index 已换成迷你指数的照旧
 
     def test_vol_mult(self):
         self.assertAlmostEqual(W.vol_mult(W.VOL, 0.1763 / 2), 1.5)
