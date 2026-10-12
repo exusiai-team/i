@@ -3,10 +3,12 @@
   python -m scripts run VS15 [--window IS] [--capital 1000000]
   python -m scripts evaluate VS15 --vs VS1 [--status 默认] [--register]
                                                     硬规矩 + 亮点，写 scripts/results.csv 与 RESULT.md 总览，可登记 trials
-  python -m scripts result                          只按 results.csv 重写 RESULT.md 总览"""
+  python -m scripts result                          只按 results.csv 重写 RESULT.md 总览
+  python -m scripts bitcheck --base origin/dev      逐位核对：全部变体 × (FULL, OOS, $1M) 与 base 逐表相同（见 bitcheck.py）"""
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 
 import polars as pl
@@ -38,6 +40,10 @@ def _fmt(d: dict) -> str:
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["bitcheck"]:
+        from scripts import bitcheck
+        sys.exit(bitcheck.main(argv[1:]))
     ap = argparse.ArgumentParser(prog="python -m scripts")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
@@ -52,6 +58,8 @@ def main(argv=None):
     e.add_argument("--status", default="对照")
     e.add_argument("--base-status", default=None)
     e.add_argument("--register", action="store_true")
+    e.add_argument("--note", default=None, help="登记进 trials.csv 的说明（默认：<新> 对 <对照>（scripts 框架））")
+    e.add_argument("--issue", default="https://github.com/silverwolfxai/i/issues/41", help="登记进 trials.csv 的 issue 链接")
     sub.add_parser("result")
     a = ap.parse_args(argv)
 
@@ -84,8 +92,8 @@ def main(argv=None):
     df = report.upsert(rows)
     report.write_overview(df)
     if a.register:
-        tid = trials.register(f"{st.name} 对 {base.name}（scripts 框架）", 1, "yes",
-                              "progress" if v.progress else "no-progress", "#62")
+        tid = trials.register(a.note or f"{st.name} 对 {base.name}（scripts 框架）", 1, "yes",
+                              "progress" if v.progress else "no-progress", a.issue)
         print("登记", tid)
     print(f"{time.perf_counter() - t0:.0f}s")
 

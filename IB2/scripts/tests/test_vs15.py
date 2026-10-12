@@ -163,6 +163,22 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve, a.xstop),
                              (b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve, b.xstop))
 
+    def test_monday_morning_entry_variants(self):
+        # #41 记录 73：周一的两条 IWM 流改在上午开，其余参数不变；F2AM = iwm_fri2 换成同 Δ、同宽、同比例的周一上午 → 周二
+        from datetime import time
+        mon = ("iwm_mon1_d25_w8", "iwm_mon2_d10_w8")
+        for new, base, at in (("VS15AM", "VS15", time(9, 45)), ("VS15MIDAM", "VS15MID", time(9, 45)),
+                              ("VS15AM1030", "VS15", time(10, 30))):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.at, b.at), (dict.fromkeys(mon, at), None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve, a.xstop),
+                             (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve, b.xstop))
+        a, b = vs15.VS15("VS15F2AM").tier, vs15.VS15("VS15").tier
+        self.assertEqual(list(a.weights), [("iwm_mon1_d25_w2" if n == "iwm_fri2_d25_w2" else n) for n in b.weights])
+        self.assertEqual(a.weights["iwm_mon1_d25_w2"], b.weights["iwm_fri2_d25_w2"])
+        self.assertEqual(a.at, {"iwm_mon1_d25_w2": time(9, 45)})
+        self.assertEqual(W.STREAMS["iwm_mon1_d25_w2"], W.Stream("iwm_mon1_d25_w2", "IWM", 0, 1, 0.25, 0.02, None, 2.0))
+
 
 if __name__ == "__main__":
     unittest.main()

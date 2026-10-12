@@ -124,6 +124,35 @@ class Exits(unittest.TestCase):
         self.assertNotIn(W.XSTOP_START, vs15.VS15("VS15").times(d))
         self.assertIn(W.XSTOP_START, vs15.VS15("VS15XE").times(d))
 
+    def test_entry_at_per_stream(self):
+        # #41 记录 73：Tier.at 按流覆盖盘中开仓时刻，没列的流照旧
+        from datetime import time
+        mon, fri = W.STREAMS["iwm_mon1_d25_w8"], W.STREAMS["iwm_fri2_d25_w2"]
+        t = W.Tier({}, at={"iwm_mon1_d25_w8": time(9, 45)})
+        self.assertEqual(W.entry_at(mon, t), time(9, 45))
+        self.assertEqual(W.entry_at(fri, t), W.ENTRY["IWM"])
+        self.assertEqual(W.entry_at(mon, W.Tier({})), W.ENTRY["IWM"])
+        self.assertEqual(W.entry_at(W.STREAMS["spy_fri2_d15_w2"], t), W.ENTRY["SPY"])
+
+    def test_entry_at_times_and_needs(self):
+        from datetime import time
+        d = date(2026, 10, 12)
+        base, am = registry.get("VS15"), registry.get("VS15AM")
+        self.assertNotIn(time(9, 45), base.times(d))
+        self.assertIn(time(9, 45), am.times(d))
+        self.assertEqual(base.needs()["IWM"].minutes, (W.ENTRY["IWM"], W.ENTRY["SPY"]))     # 没设 at 的档不变
+        self.assertIn(time(9, 45), am.needs()["IWM"].minutes)
+        self.assertIn(time(9, 45), am.needs()["SPY"].minutes)        # 尾部情景参考价要两边该分钟的远期
+        self.assertEqual(am.times(d), tuple(sorted(am.times(d))))
+
+    def test_entry_at_rejects_limit_chase(self):
+        # 限价单的挂单时段与补单时刻按 13:30 定，改了开仓时刻的流不能套用
+        from datetime import time
+        with self.assertRaises(ValueError):
+            W.check_at(W.Tier({}, entry=(0.5, False), at={"iwm_mon1_d25_w8": time(9, 45)}))
+        W.check_at(W.Tier({}, entry=(0.5, False)))
+        W.check_at(W.Tier({}, at={"iwm_mon1_d25_w8": time(9, 45)}))
+
     def test_limit_till(self):
         from datetime import time
         self.assertEqual(W.limit_till(W.Tier({}), "IWM"), W.LIMIT_TILL["IWM"])

@@ -119,9 +119,21 @@ class Tier:
     reserve: tuple | None = None          # (流名, frac)：前一天的单先替这条流预留 frac 份尾部预算（reserve_leg）。None = 不设
     xstop: float | str | None = None      # 到期日盘中条件单的停损倍数："stream" = 沿用该档的收盘停损（stream_stop）。None = 不设
     entry_confirm: tuple[int, int] = (0, 1)  # 限价开仓：穿价 tick 数、连续有效报价分钟数
+    at: dict | None = None                # 流名 → 盘中开仓时刻，覆盖 ENTRY（entry_at，#41 记录 73）。None = 都按 ENTRY
 
 
 STREAM_STOP = "stream"
+
+
+def entry_at(s: Stream, tier: Tier) -> time:
+    """这条流在这一档的盘中开仓时刻：Tier.at 列了就用它，否则按标的的 ENTRY。"""
+    return (tier.at or {}).get(s.name, ENTRY[s.sym])
+
+
+def check_at(tier: Tier) -> None:
+    """限价开仓的挂单时段与补单时刻是按 ENTRY 定的（LIMIT_TILL、CHASE_AT），改了开仓时刻的档暂不能套限价开仓。"""
+    if tier.at and tier.entry is not None:
+        raise ValueError("Tier.at cannot be combined with Tier.entry")
 
 
 def stream_stop(s: Stream, tier: Tier) -> float | None:
@@ -384,6 +396,7 @@ class WeekdaySpreads(Strategy):
         variant = variant or next(iter(self.VARIANTS))
         self.name, self.params = variant, {"variant": variant}
         self.tier = self.VARIANTS[variant]
+        check_at(self.tier)
         self.streams = [STREAMS[n] for n in self.tier.weights]
         t = self.tier
         if t.caps is not None:
@@ -405,8 +418,12 @@ class WeekdaySpreads(Strategy):
         self._cw_hist: dict = {}                 # Tier.thin：(流名, 下单标的) → 之前各候选的 cw
         self._geom = None                        # Tier.reserve：被预留的流最近一次开仓的几何（reserve_geom）
 
+    def _extra_at(self) -> tuple:
+        """Tier.at 带来的、ENTRY 以外的开仓时刻。IWM、SPY 都要这些时刻的链：尾部情景的参考价取两边该分钟的远期。"""
+        return tuple(sorted({entry_at(s, self.tier) for s in self.streams} - set(ENTRY.values())))
+
     def needs(self):
-        m = (ENTRY["IWM"], ENTRY["SPY"])
+        m = (ENTRY["IWM"], ENTRY["SPY"]) + self._extra_at()
         out = {"IWM": Need(14, m), "SPY": Need(14, m), "RUTW": Need(10, ())}
         for u, ix in (self.tier.index or {}).items():
             out[ix] = Need(14, (ENTRY[u], spec.MARKET_CLOSE), eod_minute=spec.MARKET_CLOSE)     # #41 记录 55：收盘盘口用 16:00 分钟快照
@@ -418,8 +435,10 @@ class WeekdaySpreads(Strategy):
     def times(self, day):
         x = (XSTOP_START,) if self.tier.xstop is not None else ()
         if self.tier.entry is not None and self.tier.entry[1]:
-            return x + (ENTRY["IWM"], CHASE_AT["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
-        return x + (ENTRY["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
+            x += (ENTRY["IWM"], CHASE_AT["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
+        else:
+            x += (ENTRY["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
+        return tuple(sorted(set(x + self._extra_at())))
 
     # ---- 当天的公共量（只依赖行情的走 view.cached，跨回测、跨策略复用）----
     def _start_day(self, bt):
@@ -503,10 +522,9 @@ class WeekdaySpreads(Strategy):
             self._start_day(bt)
         if at == EXPIRY_CHECK:
             self._expiry(bt, minute=True)
-        if at in (ENTRY["IWM"], ENTRY["SPY"]):
-            for s in self.streams:
-                if s.weekday == t.weekday() and ENTRY[s.sym] == at:
-                    self._open(bt, s, at)
+        for s in self.streams:
+            if s.weekday == t.weekday() and entry_at(s, self.tier) == at:
+                self._open(bt, s, at)
         if self.tier.xstop is not None and at in (XSTOP_START, ENTRY["IWM"]):
             self._xstop(bt, (datetime.combine(t, ENTRY["IWM"]) - timedelta(minutes=1)).time() if at == XSTOP_START else XSTOP_END)
         if at == CHASE_AT["IWM"] and self.chase:

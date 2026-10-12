@@ -42,8 +42,18 @@
 
 怎么量、怎么比：
 - 峰值内存用一个后台线程每 20 ms 读 `psutil.Process().memory_info().rss` 取最大值；分阶段看时在加载后、每遍回测后各打一次 RSS。
-- 和旧代码比：在 `IB2/temp/` 建旧 commit 的 worktree，`IB2/data` 用目录联接指回原始数据，复制 `scripts/_cache/minute/`，两边用同一份缓存、依次（不并行）跑。
-- 逐位核对：两边各把全部变体 × (FULL, OOS, $1M) 的 `Result` 存下来，对 equity / trades / events 做 `DataFrame.equals`。
+- 和旧代码比耗时：在 `IB2/temp/` 建旧 commit 的 worktree，`IB2/data` 用目录联接指回原始数据，复制 `scripts/_cache/minute/`，两边用同一份缓存、依次（不并行）跑。
+- 逐位核对：`python -m scripts bitcheck --base <改前的引用>`（[scripts/README](scripts/README.md)）。不要再手写核对脚本。
+  它对每张表只算摘要（schema + 行数 + `hash_rows`），按"代码内容 + data 指纹 + 版本"缓存，所以改前那棵树通常直接命中；
+  变体按文件排序后切成几个连续块多进程跑。2026-10-12 实测（74 个变体 × 3 遍）：
+
+  | 情形 | 耗时 |
+  |---|---|
+  | 原来的手写脚本（两棵树各存 parquet 再逐表 `equals`，单进程） | 每棵树约 4 分钟回测 + 加载，合计约 10 分钟 |
+  | 两棵树都没缓存，4 个进程 | 约 2 × 62 s |
+  | base 命中缓存，只跑改后的树 | 62 s |
+  | 两边都命中（代码与数据都没变） | 1–2 s |
+  | 只看几个变体（`--only VS15 VS1`） | 约 10 s |
 
 ### 2. 框架已经做了的（写策略时直接用）
 

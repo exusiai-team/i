@@ -77,3 +77,7 @@ T075,2026-10-11,到期日盘中条件停损 Tier.xstop：到期日 09:45–15:49
 T076,2026-10-11,同一周五开仓、iwm_fri2 的比例按到期日拆到周二 + 周三（新流 iwm_fri3_d25_w2）：VS15W50 / VS15MIDW50 对半，VS15W33 三分之一作邻域，VS15W100 全挪周三作拆解；#41 记录 66 事先登记；4 个都不算进步，全段回撤加深到 −20% 到 −38%,4,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
 T077,2026-10-12,限价开仓穿价确认 Order.confirm：组合对手价比限价再好 1 个 $0.01 才成交（VS15M5P1 对 VS15M5；#41 第30轮；不算进步，全段 39.6% / −11.8%，成交 503→410 笔）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
 T078,2026-10-12,限价开仓持续确认 Order.confirm：组合对手价连续 2 个有报价分钟触及限价才成交（VS15M5H2 对 VS15M5；#41 第30轮；不算进步，全段 39.3% / −12.1%，成交 503→415 笔）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T079,2026-10-12,周一 IWM 流（iwm_mon1_d25_w8 / iwm_mon2_d10_w8）改在 09:45 开（VS15AM 对 VS15；#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T080,2026-10-12,周一 IWM 流改在 09:45 开，套到 VS15MID（#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T081,2026-10-12,周一 IWM 流改在 10:30 开，邻域（#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T082,2026-10-12,iwm_fri2 换成同 Δ、同宽、同比例的周一 09:45 → 周二，拆解（#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41

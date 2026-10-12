@@ -106,13 +106,13 @@ def analyse(name: str, flow: str, tag: str, underlying: str) -> tuple[pl.DataFra
         if eod.get(first_day) is not None:
             open_mid = opening_mid(market, legs, opened)
             if open_mid is not None:
-                edge = (credit - open_mid) * spec.MULTIPLIER * qty
-                move = (open_mid - eod[first_day]) * spec.MULTIPLIER * qty
+                edge = (credit + open_mid) * spec.MULTIPLIER * qty          # mid_net 是开仓净付：收钱为负
+                move = (eod[first_day] - open_mid) * spec.MULTIPLIER * qty
                 fee = -2 * spec.FEE_PER_CONTRACT * qty
                 amounts.extend((("entry_edge", edge, first_day), ("fri_intraday", move, first_day), ("open_fees", fee, first_day)))
                 total += edge + move + fee
             else:
-                amount = (credit - eod[first_day]) * spec.MULTIPLIER * qty - 2 * spec.FEE_PER_CONTRACT * qty
+                amount = (credit + eod[first_day]) * spec.MULTIPLIER * qty - 2 * spec.FEE_PER_CONTRACT * qty
                 amounts.append((phase_label(first_day, expiration, True), amount, first_day))
                 total += amount
         else:
@@ -123,11 +123,11 @@ def analyse(name: str, flow: str, tag: str, underlying: str) -> tuple[pl.DataFra
             fm, em = first.get(d), eod.get(d)
             if previous is not None and fm is not None:
                 label = "weekend_gap" if (d - first_day).days >= 3 and d.weekday() == 0 else "overnight_gap"
-                amount = (previous - fm) * spec.MULTIPLIER * qty
+                amount = (fm - previous) * spec.MULTIPLIER * qty
                 amounts.append((label, amount, d))
                 total += amount
             if fm is not None and em is not None:
-                amount = (fm - em) * spec.MULTIPLIER * qty
+                amount = (em - fm) * spec.MULTIPLIER * qty
                 amounts.append((phase_label(d, expiration, False), amount, d))
                 total += amount
             if em is not None:

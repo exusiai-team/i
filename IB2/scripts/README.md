@@ -12,8 +12,9 @@ IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──�
 |---|---|
 | `python -m scripts build VS15` | 建该策略要的缓存（分钟快照，按月存 `scripts/_cache/minute/`，原始数据更新后自动重建；首次全段约 3 分钟） |
 | `python -m scripts run VS15 [--window IS] [--capital 1000000]` | 跑一次回测，结果存 `scripts/_cache/results/`，打印指标、各流成交与事件 |
-| `python -m scripts evaluate VS15 --vs VS1 [--status 默认] [--register]` | 新方案对对照：跑 FULL / IS / OOS 与 $1M，先判硬规矩、再逐条点名亮点；写 `scripts/results.csv`、重写 RESULT.md 总览；`--register` 登记 `IB2/trials.csv` |
+| `python -m scripts evaluate VS15 --vs VS1 [--status 默认] [--register [--note 说明] [--issue 链接]]` | 新方案对对照：跑 FULL / IS / OOS 与 $1M，先判硬规矩、再逐条点名亮点；写 `scripts/results.csv`、重写 RESULT.md 总览；`--register` 登记 `IB2/trials.csv`（说明默认"新 对 对照"，链接默认 #41） |
 | `python -m scripts result` | 只按 `results.csv` 重写 RESULT.md 总览 |
+| `python -m scripts bitcheck --base origin/dev [--only VS15 VS1] [--workers 4]` | 逐位核对（AGENTS 七.1）：两边都有的全部变体 × (FULL, OOS, $1M) 的三张表与 base 相同。摘要按代码内容 + data 指纹缓存在 `scripts/_cache/bitcheck/`，没变的树不重跑；有差异时把差异变体两边重跑、存到 `_cache/bitcheck/diff/` 并打印每张表第一处不同的行。退出码 0 = 全相同 |
 | `python -m unittest discover -s scripts/tests -t .` | 全部单测 |
 
 ## 目录
@@ -33,6 +34,7 @@ IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──�
 | `plugin/weekday.py` | 按星期几的 put 价差（IWM / SPY 周度期权）的机制：流的目录、`Tier`（比例、尾部上限、波动定仓、门槛）、`WeekdaySpreads` 插件 |
 | `../strategy/<名字>.py` | 策略本身，一个策略一个文件。按星期几价差各系只给 `Tier` 参数：`vs15.py`（VS15 / VS1）、`vsc15.py`、`vc2.py`、`v.py`（V15 / V1 / V2）、`l.py`、`i.py`、`r.py`、`e1.py`、旧档 `c80g.py`、`b4g.py`（B4G / B4XG）、`planc.py`；另有 `soxl.py`（SOXLF / SOXLCW1，SOXL 21 天价差 + 周五快轮） |
 | `evaluate/` | `metrics`（标准约定）、`stress`（同跌情景）、`robust`（去最好一笔 / 一周、逐年、集中度、向前滚动）、`stats`（配对抽样、DSR）、`gate`（硬规矩 + 亮点）、`trials`、`report` |
+| `bitcheck.py` | 逐位核对工具（`python -m scripts bitcheck`）：导出 base 树、分组多进程回测、表摘要、按内容缓存、差异定位 |
 | `pipeline.py` | 通用步骤执行器（过期才重建） |
 | `live.py` | `plan(strategy, market, day, equity, positions)`：按历史数据演练某天会下的单 |
 | `results.csv` | 用本框架评估过的策略，每个一行（RESULT.md 总览的来源） |
