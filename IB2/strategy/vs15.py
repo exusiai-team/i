@@ -21,6 +21,8 @@ VARIANTS = {"VS15": Tier(scale(VS1, 1.5), 0.50, VOL), "VS1": Tier(VS1, 0.35, VOL
             **{f"VS15M{n}{'C' if c else ''}": Tier(scale(VS1, 1.5), 0.50, VOL, entry=(k, c))
                for n, k in (("0", 0.0), ("5", 0.5)) for c in (False, True)},
             "VS1M5": Tier(VS1, 0.35, VOL, entry=(0.5, False))}     # #41 记录 38：限价开仓套到 VS1
+VARIANTS |= {"VS15M5P1": replace(VARIANTS["VS15M5"], entry_confirm=(1, 1)),
+             "VS15M5H2": replace(VARIANTS["VS15M5"], entry_confirm=(0, 2))}  # 本轮：限价触价的穿价 / 持续确认
 
 
 def _drop_thu(t: Tier, refill: bool) -> Tier:
