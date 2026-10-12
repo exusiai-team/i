@@ -246,6 +246,20 @@ class Gates(unittest.TestCase):
         self.assertTrue(W.gate_ok(a, date(2025, 3, 7), date(2025, 3, 12), vix=20, vix3m=22))
         self.assertFalse(W.gate_ok(a, date(2025, 3, 14), date(2025, 3, 19), vix=15, vix3m=20))   # 周三 FOMC 那周不开
 
+    def test_fill_sym(self):
+        # #41 记录 78：IWM 该到期星期几挂牌前，fill = True 开 RUTW 补位，fill = False 不开（只做 IWM）
+        mon1, mon2, fri2 = (W.STREAMS[n] for n in ("iwm_mon1_d25_w8", "iwm_mon2_d10_w8", "iwm_fri2_d25_w2"))
+        tue_old, tue_new = date(2024, 4, 16), date(2024, 4, 23)
+        self.assertEqual(W.fill_sym(fri2, "IWM", tue_old, True), "RUTW")
+        self.assertIsNone(W.fill_sym(fri2, "IWM", tue_old, False))
+        self.assertEqual(W.fill_sym(fri2, "IWM", tue_new, False), "IWM")
+        self.assertEqual(W.fill_sym(mon1, "IWM", tue_new, True), "IWM")
+        self.assertIsNone(W.fill_sym(mon2, "IWM", date(2021, 10, 6), False))       # 周三 2021-10-13 起
+        self.assertEqual(W.fill_sym(mon2, "IWM", date(2021, 10, 13), False), "IWM")
+        spy = W.STREAMS["spy_fri2_d15_w2"]
+        self.assertEqual(W.fill_sym(spy, "SPY", tue_old, False), "SPY")            # SPY 不受影响
+        self.assertEqual(W.fill_sym(fri2, "MRUT", tue_old, False), "MRUT")         # Tier.index 已换成迷你指数的照旧
+
     def test_vol_mult(self):
         self.assertAlmostEqual(W.vol_mult(W.VOL, 0.1763 / 2), 1.5)
         self.assertAlmostEqual(W.vol_mult(W.VOL, 0.1763 * 4), 0.5)

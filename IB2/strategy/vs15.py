@@ -117,6 +117,10 @@ VARIANTS |= {"VS15MW2": _swap(VARIANTS["VS15"], _W2), "VS15MIDMW2": _swap(VARIAN
              "VS15M1W2": _swap(VARIANTS["VS15"], {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2"})}
 
 
+# #41 记录 78：只做 IWM，IWM 该到期星期几挂牌前不开 RUTW 补位（Tier.fill = False）；其余不变
+VARIANTS |= {f"{b}I": replace(VARIANTS[b], fill=False) for b in ("VS15", "VS15M5XRS3")}
+
+
 class VS15(WeekdaySpreads):
     VARIANTS = VARIANTS
 
