@@ -33,6 +33,7 @@ BAND_TOL = 0.005    # 上限按开仓当天权益卡，情景按前一日权益�
 NB, BLK, SEED = 5000, 4, 0
 LONG = (date(2000, 6, 1), date(2023, 5, 31))
 GAMMA = 0.5772156649
+OBSERVE = {"VSC15", "VC2"}   # 用户 2026-10-09 退回观察（issue #41：按实盘额度顺序重排后领先基本消失），不参与带内排名
 
 
 def n_trials() -> int:
@@ -145,9 +146,11 @@ if __name__ == "__main__":
         rows.append(row)
         print(t, f"带 {band}  IS {row['IS_cagr']:.1%} / {row['IS_dd']:.1%}  OOS {row.get('OOS_cagr', float('nan')):.1%}"
                  f"  分数 {row['score']:.2f}  去漂移 {row['dedrift_cagr']:.1%}", flush=True)
-    df = pl.DataFrame(rows).with_columns(
-        rank=pl.when(pl.col("band").is_not_null()).then(pl.col("score").rank("ordinal", descending=True).over("band")))
+    df = pl.DataFrame(rows)
+    ranked = pl.col("band").is_not_null() & ~pl.col("label").is_in(list(OBSERVE))
+    df = df.with_columns(rank=pl.when(ranked).then(pl.col("score").rank("ordinal", descending=True).over("band", ranked)))
     df = df.with_columns(status=pl.when(pl.col("band").is_null()).then(pl.lit("历史对照"))
+                         .when(pl.col("label").is_in(list(OBSERVE))).then(pl.lit("观察"))
                          .when(pl.col("rank") <= 2).then(pl.lit("待选")).otherwise(pl.lit("对照")))
     df.sort("band", "rank", nulls_last=True).write_csv(OUT / "s26_spec.csv")
 

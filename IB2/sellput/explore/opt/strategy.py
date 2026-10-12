@@ -13,7 +13,8 @@
   E1（三种选法各折选择的平均，回撤最浅），见 TIERS["E1"] 的注释；
   V1 / V15 / V2（L 系 + 按波动反向定仓，L 上 Calmar 4.1–4.9，不是默认档），见 VOL_SIZE 的注释；
   VS1 / VS15（选档加 SPY 周五→周二后重选 + V 系定仓，L 上 Calmar 4.66 / 5.79，不是默认档），见 TIERS["VS1"] 的注释；
-  VSC15 / VC2（VS15 / V2 + 平静时放宽小跌情景的尾部上限，L 上 Calmar 6.02 / 5.47，不是默认档），见 CAP_VOL 的注释。
+  VS15 等 7 档 2026-10-10 一度改成 VIX 灾难停损，同日修正数据缺口后撤回，仍是收盘 2 倍停损，见 VIX_STOP_TIERS 的注释；
+  VSC15 / VC2（VS15 / V2 + 平静时放宽小跌情景的尾部上限；2026-10-09 退回观察，issue #41），见 CAP_VOL 的注释。
 
 唯一口径 U（2026-10-08 起，ab_xasset/unified.py：IWM 周二到期挂牌前用 RUTW 补位、完整 FOMC 日历、扣到期买回短腿成本；$25k、slip 0.5）：
   C80G 稳健（旧默认）112.4% / −10.0%；B4G 进取（旧默认）214.8% / −18.1%；B4XG 放大 268.1% / −20.8%（2023-06 起的窗口；长 EOD 上回撤 −54% 到 −72%）；
@@ -45,7 +46,7 @@ VIX ≤ 30 时 IWM 2000 年以来最差一跳 −4.7%（sellput/README.md 二.3�
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class Stream:
     width: float          # 长腿 = 短腿行权价 − width × F
     tp: float | None      # 止盈（赚到权利金的比例）；None = 持有到期
     stop: float | None = None   # 收盘停损：开仓日之后、到期前的某次收盘（15:50 那一轮）平仓成本 ≥ (1 + stop) × 权利金就平；None = 不停损
+    vix_stop: float | None = None   # VIX 灾难停损：开仓日之后、到期前的某个 15:50–15:55，VIX 此刻 > vix_stop 就整组平；None = 不用（见 STOP_BY_TIER）
 
     @property
     def ts_gate(self) -> bool:
@@ -246,13 +248,17 @@ for _t, _r in (("V1", "L1"), ("V15", "L15"), ("V2", "L2")):
 #   × 2 的 L Calmar 4.56 低于 V2 4.90，不收。额度顺序 = 下面列出的顺序（spy_fri2 排最后，同选档）。
 #   注意：spy_fri2 在 L 全段只开 55 笔，40 笔在 2023（IWM 周二到期挂牌前）；2024 起尾部预算多半先被 iwm_fri2 用完，每年只开 2–5 笔。
 #   相对 V 系的领先主要是 2023 年和 iwm_mon2 比例 0.50 → 0.13；VS15 保留段回撤比 V15 深 3.7pp。
+# iwm_mon1_d25_w8 2026-10-10 一度去掉（#41 记录 24），同日修正 iq 缓存的数据缺口后按记录 28 的四条底线复查（#41 记录 29，
+# intraday/e19_decide.py 的 old_exit_with_mon1）：收盘停损下去掉它 VS1 两种本金 IS / 全段年化与 Calmar 都降（$25k 全段 Calmar 4.33 → 4.20），
+# VS15 $1M 也降（3.51 → 3.49），不满足底线 1，恢复原比例 0.22。它的成本余量薄（e18_slip.py），实盘不追价（CHASE_SLIP）。
 _VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.22, "iwm_mon2_d10_w8": 0.13, "spy_thu6_d40_w16": 0.21, "iwm_fri2_d25_w2": 0.26,
-       "spy_fri2_d15_w2": 0.19}
+        "spy_fri2_d15_w2": 0.19}
 TIERS["VS1"] = dict(_VS1)
 TIERS["VS15"] = {n: round(min(1.0, rf * 1.5), 4) for n, rf in _VS1.items()}
 for _t in ("VS1", "VS15"):
     VOL_SIZE[_t] = VOL_SIZE["V1"]
-# VSC15 / VC2（候选，用户 2026-10-09 在差一条标准的情况下决定收）：VS15 / V2 的比例、定仓、尾部上限不变，
+# VSC15 / VC2（观察：用户 2026-10-09 在差一条标准的情况下收为候选；同日按实盘额度顺序重排后领先基本消失，退回观察，issue #41）：
+#   VS15 / V2 的比例、定仓、尾部上限不变，
 # 当天情景里 IWM、SPY 跌幅都 ≤ thr 的那几档上限再乘 clip(τ / rv20, 1, hi)（cap_mult；只放宽、不收紧，同跌 8% 以上与真实最坏联合跌幅不动）。
 # VSC15 = (thr 4.7%, hi 1.25)、VC2 = (8%, 1.5)，τ 同 V 系。intraday/s25_capvol.py（每折训练段挑），L 全段（$25k、slip 0.5）：
 #   VSC15 71.3% / −11.8%（Calmar 6.02）、VC2 95.1% / −17.4%（5.47）；同杠杆 VS15 5.79、V2 4.90。
@@ -268,9 +274,40 @@ for _t, _r in (("L1", "R1"), ("L15", "R15"), ("L2", "R2"), ("E1", "R1"), ("V1", 
     TAIL_SCEN_BY_TIER[_t] = TAIL_SCEN_BY_TIER[_r]
     TAIL_CAP[_t] = TAIL_CAP[_r]
 DEFAULT_TIER = "VS15"
+# 按档改出场（2026-10-10，用户在 issue #41 的决策卡选"先改 VS15"）：VS15 除 spy_fri2 外的多天流去掉收盘 2 倍停损，
+# 换成 VIX 灾难停损（开仓日之后、到期前某天 15:50–15:55 VIX > 30 就平；回测用当天 VIX 收盘，intraday/e9_stops.py 的 abs_vx_30）。
+# spy_fri2（宽 2%、持有 2 天）保留收盘停损：它最坏的一笔在 VIX 19–22 的磨跌里，VIX 停损接不住（#41 记录 14 补）。
+# 只改 VS15：同一条流在其它档仍是原出场；流名、几何、比例、定仓、尾部上限都不变。
+# L 口径（IWM 13:30、SPY 15:50，slip 0.5）：
+#   $1M 全段 Calmar 4.09 → 5.19、IS 63.9% / −17.6% → 65.1% / −14.4%、OOS 118.4% → 131.2%、同跌 3% −25.4%（不变）、同跌 12% −50%（不变）；
+#   $25k 全段 Calmar 5.25 → 5.63、IS 60.0% / −12.5% → 60.6% / −12.6%、OOS 113.8% → 127.0%、同跌 3% −25.5% → −29.1%。
+#   样本内 VIX 停损只在 2024-08-05 触发过一次（误报）；2020-02-21 开仓的 spy_fri5 不停损满亏、VIX 停损 −18%（同现行停损）。trials.csv T048。
+# 2026-10-10 推到 L1 / L2 / V1 / V15 / V2 / VS1（#41 记录 24，用户："策略考量与 FWD 无关"，不再等 FWD）：
+#   e9_acct_1m_vx.csv 的 abs_vx_30 在 7 档上 IS 年化都升、IS 回撤都浅（−2.2 到 −10.3pp）、OOS 都升，$1M 全段 Calmar +1.1 到 +2.6；
+#   代价是 VS1 的同跌 3% −17.8% → −20.6%（其余档不变）。intraday/e19_decide.py 核对经 hook 的结果与 abs_vx_30 逐位相同。
+# 2026-10-10 撤回（#41 记录 27 / 29，intraday/e20_index.py 发现的数据缺口）：iq 分钟缓存原先只留行权价 ≤ 1.04 × 当天收盘的 put，
+#   崩盘日深度价内的短腿整天缺报价，ipaths 拿前一天的报价平推，收盘 2 倍停损在 2022 年慢跌里该触发的没触发，看起来像 VIX 停损更好。
+#   修正后重跑（out/e19_decide[_1m].csv）：VIX 停损在 $1M 下 7 档全段 Calmar 都更低（VS15 3.49 → 2.67），$25k 下 5 档更低；
+#   按记录 28 的底线（两种本金 IS / 全段年化与 Calmar 都不降），7 档全部退回收盘 2 倍停损。Stream.vix_stop 与 plan.py 的执行逻辑保留，不再有档使用。
+VIX_STOP_TIERS: tuple = ()
+STOP_BY_TIER = {t: {n: dict(stop=None, vix_stop=30.0) for n in TIERS[t] if STREAMS[n].h >= 2 and n != "spy_fri2_d15_w2"}
+                for t in VIX_STOP_TIERS}   # 持有 1 天的流（iwm_mon1）本来就不触发停损，不改
+
+
+def stream_of(tier: str, name: str) -> Stream:
+    """某档实际用的流定义（STREAMS 加上 STOP_BY_TIER 的出场改动）。"""
+    s = STREAMS[name]
+    return replace(s, **STOP_BY_TIER[tier][name]) if name in STOP_BY_TIER.get(tier, {}) else s
 # 开仓时刻（美东，plan.py 的 mode）：IWM 流 13:30（分钟报价验证过，intraday/s6_midday.py、s8_cands.py）；
 # SPY 流仍 15:50：SPY 分钟报价（2025-01 起）下 13:30 不比 15:50 好（intraday/s9_spy.py）。
-ENTRY_TIME = {"IWM": "13:30", "SPY": "15:50"}
+ENTRY_TIME = {"IWM": "13:30", "SPY": "15:50", "SPXW": "15:50"}
+# Section 1256 指数期权替代（intraday/e20_index.py，issue #41 记录 26 / 29）：spy_fri2 在张数够时改开 SPXW（同 Δ、同宽度比例、同出场）。
+# 税前每笔 rr 配对比 SPXW / SPY：IS 1.02、OOS 1.05（去掉最好一笔 0.99 / 1.03），税前持平、税后（60/40 计税）约多 16%；现金结算、欧式，到期不用处理。
+# 一张名义约 SPY 的 10 倍：张数 < INDEX_MIN_QTY 时取整损失超过 10%，退回 SPY（$25k 永远是 SPY）。
+# spy_fri5 过了记录 26 的 0.86 门槛，但税前 IS 比 0.94 / 0.89 < 1，按记录 28 的底线 1（税前年化不降）不收；iwm_fri2 / iwm_mon2 / spy_thu6 不过 0.86。
+INDEX_VEHICLE = {"spy_fri2_d15_w2": "SPXW"}
+INDEX_UNDERLYING = {"SPXW": "SPY"}        # 尾部情景按这只 ETF 的跌幅冲击指数
+INDEX_MIN_QTY = 10
 TAIL_SCEN_BY_TIER["A5"] = TAIL_SCEN_BY_TIER["B4L"]
 TAIL_CAP["A5"] = {
     0: (0.0537, 0.1356, 0.2185, 0.3056, 0.387, 0.4431, 0.4979, 0.5551, 0.6089, 0.6627, 0.7164, 0.7702, 0.824, 0.8777,
@@ -319,6 +356,11 @@ def tail_scen(tier: str) -> tuple:
 VIX_MAX = 30.0
 TS_MAX = 1.0          # 周五流：VIX / VIX3M ≥ 1 不开。长历史（^RUT 2006 起）这类周末跌 ≥ 3% 的频率 11.5%，其余 1.0%
 MAX_UTIL = 1.0
+# 开仓改价的底线（实盘执行，不进回测；回测按 slip 0.5 成交）：限价 = mid − 0.5 × 半价差挂出，没成交时最多让到
+# mid − CHASE_SLIP × 半价差（plan 输出 floor_credit_per_share），再不成交就当天不开。intraday/e18_slip.py：slip 0.5 → 1.0，
+# iwm_mon1 / iwm_mon2 每 1 美元风险只剩 0.1%–0.3%（收支平衡滑点约 1.3–3.1），其余流收支平衡滑点 ≥ 9，所以这两条不追价。
+CHASE_SLIP_DEFAULT = 1.0
+CHASE_SLIP = {"iwm_mon1_d25_w8": 0.5, "iwm_mon2_d10_w8": 0.5}
 # 到期日处理（IBKR 规则，ab_xasset/expiry_rule.py）：15:50–15:55 现价 < 短腿 × (1 + EXPIRY_BAND) 且 > 长腿时只买回短腿；
 # 两腿都价外任其作废、两腿都价内任其行权对冲（IBKR 行权 / 被行权 $0 佣金）。各档的张数远超账户能承接的行权股票，
 # 价差夹在两行权价之间时必须自己先平，否则 IBKR 会按到期后保证金不足强平。0.25% 覆盖 15:50→16:00 的 95% 分位涨跌，

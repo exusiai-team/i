@@ -46,3 +46,16 @@ T044,2026-10-09,VS 系：选档加 SPY 周五→周二（× 1/1.5/2）,3,design,
 T045,2026-10-09,持有到期流加卖 call 价差（铁鹰）,4,yes,rejected,.agents/notes/rejected/feature/2026-10-09-iron-condor-call-wing.md
 T046,2026-10-09,选档爬山目标去掉最好一年,3,yes,rejected,.agents/notes/rejected/feature/2026-10-09-selection-trim-best-year.md
 T047,2026-10-09,VSC15/VC2 平静时放宽尾部上限,3,design,adopted,.agents/notes/rejected/feature/2026-10-09-vol-scaled-tail-caps.md
+T048,2026-10-10,VS15 多天流收盘停损换成 VIX > 30 灾难停损（除 spy_fri2）,12,yes,adopted,.agents/notes/implemented/feature/2026-10-10-vs15-vix-disaster-stop.md
+T049,2026-10-09,SPY 周四流 Δ × 宽 × 出场规则网格（E4，逐笔）,84,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T050,2026-10-09,SPY 周四流宽 8% / 不停损账户层（E5）,3,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T051,2026-10-09,尾部预算按预期收益 / 尾部占用分配（E7）,3,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T052,2026-10-09,开仓 IV / 偏斜 / VRP 信号（E8）,7,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T053,2026-10-09,单条多天流去掉停损（E9 one_<流>）,5,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T054,2026-10-10,VS15 去掉一条流（E14 drop_<流>；去 iwm_mon1 2026-10-10 采纳（E19），其余维持）,6,yes,adopted,https://github.com/silverwolfxai/i/issues/41
+T055,2026-10-10,IWM 周五→周二 Δ × 宽 36 格按半年稳定性（E15；Δ0.10 宽 4% 账户层否决见 T056）,36,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T056,2026-10-10,VS15b：iwm_fri2 换 Δ0.10 宽 4%、比例 ×1–3（E16）,5,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T057,2026-10-10,VS1 去掉 iwm_mon1（E19，随 VS15 采纳；VIX 停损推到其余 6 档的变体已计在 T048）,1,yes,adopted,https://github.com/silverwolfxai/i/issues/41
+T058,2026-10-10,E20：VS15 五条流改用 Section 1256 指数期权（IWM→RUTW、SPY→SPXW，15:50 配对；记录 26 事先登记；只收 spy_fri2，实盘 ≥10 张才换）,5,yes,adopted,https://github.com/silverwolfxai/i/issues/41
+T059,2026-10-10,修正 iq 缓存缺口后复查：VIX 停损 7 档撤回（变体已计在 T048）、VS1 / VS15 恢复 iwm_mon1（E19 old_exit_with_mon1）,2,yes,adopted,https://github.com/silverwolfxai/i/issues/41
+T060,2026-10-10,E21：修正数据后原样重跑 VS 选档（FINAL|稳健，spy_thu6 Δ0.40→0.15、比例重配；记录 30 事先登记；$25k 全段 Calmar 更低，维持现行）,1,yes,rejected,https://github.com/silverwolfxai/i/issues/41

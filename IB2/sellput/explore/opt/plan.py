@@ -1,13 +1,17 @@
 """每日下单计划（可反复执行），按 strategy.TIERS 输出今天要开的价差、止盈挂单、到期日要平的仓与停损要平的仓。
 
-一天跑两次（2026-10-09 起，现行档 R1 / R15 / R2，见 strategy.py）：
+一天跑两次（默认档 strategy.DEFAULT_TIER，其余档见 strategy.py）：
   美东 13:30  mode="open"：开 IWM 流的新仓（strategy.ENTRY_TIME；盘中报价研究 intraday/s6_midday.py、s8_cands.py：13:30 开仓同 Δ 多收 5%–11% 权利金，
               每 1 美元风险多赚约 0.3%–0.5%，保留段成立）。开仓门槛（VIX ≤ 30、周五流 VIX / VIX3M < 1）用"此刻实时值或前一交易日收盘值
               任一通过"（与回测的 union 门槛同义：回测里是开仓日收盘或前一日收盘任一通过，13:30 时收盘未知，用实时值代替）。
-  美东 15:50–15:55  mode="close"：到期日处理、收盘停损（带 stop 的流：开仓日之后、到期前，平仓成本 ≥ (1 + stop) × 权利金就平），
+  美东 15:50–15:55  mode="close"：到期日处理、收盘停损（带 stop 的流：开仓日之后、到期前，平仓成本 ≥ (1 + stop) × 权利金就平；
+              带 vix_stop 的流（strategy.STOP_BY_TIER，如 VS15）：开仓日之后、到期前，此刻 VIX > vix_stop 就平），
               以及 SPY 流的新仓（SPY 分钟报价还没有，13:30 没验证过，仍按收盘前开）。
 
 选腿与回测完全相同（delta 反解自真实盘口、长腿 = 短腿 − 宽度×F、限价 = 中间价 − 0.5×半价差）。
+strategy.INDEX_VEHICLE 的流（spy_fri2）先试 SPXW（Section 1256、现金结算，intraday/e20_index.py），张数 < INDEX_MIN_QTY 退回 SPY；
+需要在 chains 里多传 "SPXW" 的链，不传就照旧开 SPY。
+没成交时最多改价到 floor_credit_per_share（strategy.CHASE_SLIP：iwm_mon1 / iwm_mon2 不追价，其余让到 mid − 1.0×半价差），再不成交当天不开。
 交易日历：用 SPY 挂牌的每日到期日当“未来交易日”（SPY 每个交易日都有到期）。
 到期日（IBKR 规则，strategy.EXPIRY_BAND）：15:50–15:55 再跑一次。长腿 < 现价 < 短腿 × (1 + 0.25%) 的价差只买回短腿，
 长腿任其作废；两腿都价外任其作废；两腿都价内（现价 ≤ 长腿）任其行权对冲，IBKR 行权 / 被行权不收佣金，不用平。
@@ -16,6 +20,7 @@
 实盘：把券商实时盘口整理成 {sym: DataFrame(expiration, right[C/P], strike, bid, ask)} 传给 plan()，
       连同当时的 VIX 与 VIX3M、前一交易日收盘的 VIX 与 VIX3M（门槛要用）。多天流另查 strategy.fomc_days()（持有期内有 FOMC 决议日不开）。
       持仓要带 "opened"（开仓日），收盘停损只在开仓日之后才查。
+单测：python -m unittest -v test_plan.py（opt 目录，离线，手搭小链核对按档出场、VIX 停损、改价底线、指数期权替代）。
 """
 from __future__ import annotations
 
@@ -27,8 +32,9 @@ import numpy as np
 import polars as pl
 
 from chain import enrich
-from strategy import (DEFAULT_TIER, ENTRY_TIME, EXPIRY_BAND, MAX_UTIL, STREAMS, TAIL_CAP, TIERS, TS_MAX, VIX_MAX, cap_mult, fomc_days,
-                      fomc_ok, normal_gap, rv20, tail_scen, ts_ok, vol_mult)
+from strategy import (CHASE_SLIP, CHASE_SLIP_DEFAULT, DEFAULT_TIER, ENTRY_TIME, EXPIRY_BAND, INDEX_MIN_QTY, INDEX_UNDERLYING,
+                      INDEX_VEHICLE, MAX_UTIL, STREAMS, TAIL_CAP, TIERS, TS_MAX, VIX_MAX, cap_mult, fomc_days, fomc_ok, normal_gap,
+                      rv20, stream_of, tail_scen, ts_ok, vol_mult)
 from tail import cap_units, shocked, unit_payoff
 
 SLIP = 0.5
@@ -48,6 +54,26 @@ def _pick(q: pl.DataFrame, E: date, delta: float, width: float):
         return None
     l = cand.row(int(np.argmin(np.abs(cand["strike"].to_numpy() - target))), named=True)
     return s, l
+
+
+def _legs(q, today: date, E: date, s):
+    """某只标的的链上按 s 选腿、算限价与每张最大亏损：(sh, lg, mid, limit, ml)；选不出时返回原因。"""
+    q = enrich(q.with_columns(pl.lit(today).alias("date")))
+    if not (q["expiration"] == E).any():
+        return f"没有 {E} 到期"
+    legs = _pick(q, E, s.delta, s.width)
+    if legs is None:
+        return "选不出腿"
+    sh, lg = legs
+    mid = sh["mid"] - lg["mid"]
+    limit = mid - SLIP * ((sh["ask"] - sh["bid"]) + (lg["ask"] - lg["bid"])) / 2
+    if limit <= 0:
+        return "限价收不到正权利金"
+    return sh, lg, mid, limit, (sh["strike"] - lg["strike"] - limit) * 100
+
+
+def _spot(q, today: date) -> float:
+    return float(enrich(q.with_columns(pl.lit(today).alias("date")))["F"].drop_nulls().median())
 
 
 def _gate(s, vix, vix3m) -> bool:
@@ -83,7 +109,7 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
     open_positions = open_positions or []
     out = {"open": [], "skip": [], "take_profit": [], "stop_close": [], "close_before_expiry": [], "settle_at_expiry": []}
     for p in open_positions:                         # 止盈挂单（GTC）、收盘停损与到期日处理
-        s = STREAMS[p["stream"]]
+        s = stream_of(tier, p["stream"])
         if s.tp is not None and mode != "close":
             out["take_profit"].append({**p, "limit_debit_per_share": round(p["credit"] / 100 * (1 - s.tp), 2)})
         if mode == "open":
@@ -99,7 +125,15 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
                 elif debit >= limit:
                     out["stop_close"].append({**p, "close_debit_per_share": round(debit, 2), "stop_at": round(limit, 2),
                                               "reason": f"收盘停损：买回成本 ≥ (1 + {s.stop:g}) × 权利金，整组平掉"})
-        if p["expiration"] == today:
+        if s.vix_stop is not None and p["expiration"] > today:
+            if "opened" not in p:
+                out["skip"].append(f"{p['stream']} {p['expiration']}: 持仓缺 opened（开仓日），查不了 VIX 停损")
+            elif p["opened"] < today and vix == vix and vix > s.vix_stop:
+                out["stop_close"].append({**p, "vix": vix, "stop_at": s.vix_stop,
+                                          "reason": f"VIX 灾难停损：此刻 VIX {vix:.1f} > {s.vix_stop:g}，整组平掉"})
+        if p["expiration"] == today and p["sym"] in INDEX_UNDERLYING:
+            out["settle_at_expiry"].append({**p, "reason": "指数期权现金结算、欧式：按收盘结算价自动了结，不用处理"})
+        elif p["expiration"] == today:
             q = chains.get(p["sym"])
             spot = float(enrich(q.with_columns(pl.lit(today).alias("date")))["F"].drop_nulls().median()) if q is not None else float("nan")
             if spot <= p["long"]:
@@ -129,15 +163,24 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
             q = chains.get(sym)
             if q is None:
                 raise ValueError(f"{tier} 的尾部预算需要 {sym} 期权链估现价")
-            spots[sym] = float(enrich(q.with_columns(pl.lit(today).alias("date")))["F"].drop_nulls().median())
+            spots[sym] = _spot(q, today)
         shock = shocked(spots, tail_scen(tier))
+        for ix, etf in INDEX_UNDERLYING.items():     # 指数按对应 ETF 同幅度冲击：情景价 = ETF 情景价 × (指数现价 / ETF 现价)
+            if (qi := chains.get(ix)) is not None:
+                r = _spot(qi, today) / spots[etf]
+                for x in shock:
+                    x[ix] = x[etf] * r
+            elif any(p["sym"] == ix for p in live):
+                raise ValueError(f"{tier} 的尾部预算需要 {ix} 期权链估现价（有 {ix} 持仓）")
         if (cm := cap_mult(tier, rv20)) is not None:
             caps = tuple(c * m for c, m in zip(caps, cm))
         book = [sum(p["qty"] * unit_payoff([(p["short"], -1), (p["long"], 1)], x[p["sym"]]) for p in live) for x in shock]
     mult = vol_mult(tier, rv20)
-    for name, rf in TIERS[tier].items():
+    # 按开仓时刻先后抢额度（IWM 13:30 在前、SPY 15:50 在后，同时刻按 TIERS 顺序）：与实盘两次运行、回测 L 口径一致；
+    # 只影响 mode="all"（演练把两步合在一起），"open" / "close" 每次只有一个时刻的流。
+    for name, rf in sorted(TIERS[tier].items(), key=lambda kv: ENTRY_TIME[STREAMS[kv[0]].sym]):
         rf *= mult
-        s = STREAMS[name]
+        s = stream_of(tier, name)
         if name not in todays:
             continue
         if not (_gate(s, vix, vix3m) or _gate(s, vix_prev, vix3m_prev)):
@@ -159,46 +202,50 @@ def plan(tier: str, today: date, chains: dict, vix: float, equity: float, open_p
         if not fomc_ok(s, today, E):
             out["skip"].append(f"{name}: 持有期 {today}→{E} 内有 FOMC 决议日，多天流不开")
             continue
-        q = chains.get(s.sym)
-        if q is None:
-            out["skip"].append(f"{name}: 没有 {s.sym} 期权链")
-            continue
-        q = enrich(q.with_columns(pl.lit(today).alias("date")))
-        if not (q["expiration"] == E).any():
-            out["skip"].append(f"{name}: {s.sym} 没有 {E} 到期")
-            continue
-        legs = _pick(q, E, s.delta, s.width)
-        if legs is None:
-            out["skip"].append(f"{name}: 选不出腿")
-            continue
-        sh, lg = legs
-        mid = sh["mid"] - lg["mid"]
-        limit = mid - SLIP * ((sh["ask"] - sh["bid"]) + (lg["ask"] - lg["bid"])) / 2
-        if limit <= 0:
-            out["skip"].append(f"{name}: 限价收不到正权利金")
-            continue
-        ml = (sh["strike"] - lg["strike"] - limit) * 100
-        qty = math.floor(min(rf * equity, room) / ml)
-        if qty < 1:
-            out["skip"].append(f"{name}: 每张最大亏损 ${ml:,.0f} > 可用额度 ${min(rf * equity, room):,.0f}")
-            continue
-        if shock is not None:
-            pay = [unit_payoff([(sh["strike"], -1), (lg["strike"], 1)], x[s.sym]) for x in shock]
-            capped = int(cap_units(qty, pay, book, caps, equity))
-            if capped < qty:
-                out["skip"].append(f"{name}: 尾部预算把 {qty} 张削到 {capped} 张")
-            qty = capped
-            if qty < 1:
+        # 先试 Section 1256 指数期权（strategy.INDEX_VEHICLE）；选不出腿、或额度与尾部预算之后张数 < INDEX_MIN_QTY，就退回原 ETF
+        order = None
+        for sym in [v for v in (INDEX_VEHICLE.get(name),) if v in chains] + [s.sym]:
+            q = chains.get(sym)
+            r = f"没有 {sym} 期权链" if q is None else _legs(q, today, E, s)
+            if isinstance(r, str):
+                out["skip"].append(f"{name}: {sym} {r}")
                 continue
+            sh, lg, mid, limit, ml = r
+            qty = math.floor(min(rf * equity, room) / ml)
+            pay, note = None, None
+            if qty >= 1 and shock is not None:
+                pay = [unit_payoff([(sh["strike"], -1), (lg["strike"], 1)], x[sym]) for x in shock]
+                capped = int(cap_units(qty, pay, book, caps, equity))
+                note = f"{name}: 尾部预算把 {qty} 张削到 {capped} 张" if capped < qty else None
+                qty = capped
+            if sym != s.sym and qty < INDEX_MIN_QTY:
+                out["skip"].append(f"{name}: {sym} 只开得出 {qty} 张（< {INDEX_MIN_QTY}），改开 {s.sym}")
+                continue
+            order = (sym, sh, lg, mid, limit, ml, qty, pay, note)
+            break
+        if order is None:
+            continue
+        sym, sh, lg, mid, limit, ml, qty, pay, note = order
+        if note:
+            out["skip"].append(note)
+        if qty < 1:
+            if pay is None:
+                out["skip"].append(f"{name}: 每张最大亏损 ${ml:,.0f} > 可用额度 ${min(rf * equity, room):,.0f}")
+            continue
+        if pay is not None:
             book = [b + qty * p for b, p in zip(book, pay)]
         room -= qty * ml
-        out["open"].append({"stream": name, "sym": s.sym, "action": "SELL put spread (limit)", "expiration": E,
+        out["open"].append({"stream": name, "sym": sym, "action": "SELL put spread (limit)", "expiration": E,
                             "short": sh["strike"], "long": lg["strike"], "short_delta": round(float(sh["delta"]), 3), "qty": qty,
                             "limit_credit_per_share": round(limit, 2), "mid": round(mid, 2), "max_loss_total": round(qty * ml),
+                            "floor_credit_per_share": round(mid - CHASE_SLIP.get(name, CHASE_SLIP_DEFAULT)
+                                                            * ((sh["ask"] - sh["bid"]) + (lg["ask"] - lg["bid"])) / 2, 2),
                             "take_profit_debit_per_share": None if s.tp is None else round(limit * (1 - s.tp), 2),
-                            "exit": (f"持有到期（到期日现价在两行权价之间或离短腿 <{EXPIRY_BAND:.2%} 则收盘前买回短腿）" if s.tp is None
+                            "exit": (("持有到期（现金结算，到期不用处理）" if sym in INDEX_UNDERLYING else
+                                      f"持有到期（到期日现价在两行权价之间或离短腿 <{EXPIRY_BAND:.2%} 则收盘前买回短腿）") if s.tp is None
                                      else f"止盈 {s.tp:.0%}，否则持有到期")
-                                    + ("" if s.stop is None or s.h < 2 else f"；开仓日之后的 15:50 买回成本 ≥ {1 + s.stop:g} × 权利金就平")})
+                                    + ("" if s.stop is None or s.h < 2 else f"；开仓日之后的 15:50 买回成本 ≥ {1 + s.stop:g} × 权利金就平")
+                                    + ("" if s.vix_stop is None else f"；开仓日之后、到期前的 15:50–15:55 VIX > {s.vix_stop:g} 就平")})
     return out
 
 
@@ -206,6 +253,8 @@ def replay(tier: str, day: date, equity: float) -> dict:
     from data import load, yf_daily
     syms = {STREAMS[n].sym for n in TIERS[tier]} | {"SPY"}
     chains = {s: load(s, 50, start=day, end=day).drop("date") for s in syms}
+    for ix in {INDEX_VEHICLE[n] for n in TIERS[tier] if n in INDEX_VEHICLE}:     # SPXW 的 EOD 缓存是 dte60
+        chains[ix] = load(ix, 60, start=day, end=day).drop("date")
 
     def last(t, before: bool):
         d = yf_daily(t).sort("date")
