@@ -116,6 +116,28 @@ class Variants(unittest.TestCase):
             self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid),
                              (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid))
 
+    def test_thin_premium_variants(self):
+        # #41 记录 58：权利金厚度的动态门槛，其余参数不变
+        for new, base, q in (("VS15PT", "VS15", 1 / 3), ("VS15MIDPT", "VS15MID", 1 / 3), ("VS15PT25", "VS15", 1 / 4)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.thin, b.thin), ((q, 20), None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid),
+                             (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid))
+    def test_reserve_variants(self):
+        # #41 记录 60：周四的单先替周五 iwm_fri2 预留尾部预算，其余参数不变
+        for new, base, f in (("VS15RF", "VS15", 1.0), ("VS15MIDRF", "VS15MID", 1.0), ("VS15RF50", "VS15", 0.5)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.reserve, b.reserve), (("iwm_fri2_d25_w2", f), None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin),
+                             (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin))
+    def test_expiry_day_stop_variants(self):
+        # #41 记录 63：到期日盘中条件单，其余参数不变
+        for new, base, x in (("VS15XE", "VS15", "stream"), ("VS15MIDXE", "VS15MID", "stream"), ("VS15XE3", "VS15", 3.0)):
+            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
+            self.assertEqual((a.xstop, b.xstop), (x, None))
+            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry, a.stop, a.stop_mid, a.thin, a.reserve),
+                             (b.weights, b.cap_c, b.vol, b.entry, b.stop, b.stop_mid, b.thin, b.reserve))
+
 
 if __name__ == "__main__":
     unittest.main()

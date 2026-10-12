@@ -36,17 +36,20 @@ Legs = tuple[Leg, ...]
 class Order:
     legs: Legs
     qty: int                            # 组数
-    kind: str = "market"                # "market" / "limit"
-    limit: float | None = None          # 组合净价上限（按上面的约定，收 1.05 写 −1.05）
+    kind: str = "market"                # "market" / "limit" / "stop"
+    limit: float | None = None          # limit：组合净价上限（按上面的约定，收 1.05 写 −1.05）；stop：触发价（净价 ≥ 它就触发）
     tag: str = ""                       # 流名等，报表分组用
+    trigger: str = "nat"                # stop 按什么价判断触发："nat" = 对手价净价，"mid" = 中间价净价（成交一律按对手价）
 
     def __post_init__(self):
         if self.qty <= 0:
             raise ValueError("qty must be positive")
-        if self.kind not in ("market", "limit"):
+        if self.kind not in ("market", "limit", "stop"):
             raise ValueError(f"unknown order kind: {self.kind}")
-        if (self.kind == "limit") != (self.limit is not None):
-            raise ValueError("limit price iff kind == 'limit'")
+        if (self.kind in ("limit", "stop")) != (self.limit is not None):
+            raise ValueError("limit price iff kind is 'limit' or 'stop'")
+        if self.trigger not in ("nat", "mid"):
+            raise ValueError(f"unknown stop trigger: {self.trigger}")
 
 
 def combo_payoff(legs: Legs, spot: float) -> float:

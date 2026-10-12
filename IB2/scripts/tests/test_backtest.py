@@ -126,6 +126,51 @@ class Until(unittest.TestCase):
         self.assertEqual(cut.meta, short.meta)
 
 
+class StopClose(unittest.TestCase):
+    """条件平仓单（#41 记录 63）：从下单时刻起逐分钟看路径，触发那一分钟按对手价成交，成交时刻记实际分钟；没触发不成交、不退回 EOD、不记事件。"""
+    MINS = (time(10, 0), time(10, 1), time(10, 2))
+
+    def market(self):
+        m = market()
+        # 到期日 E 的三分钟：短腿 200P 涨上去（0.8 → 1.6 → 2.4），长腿 196P 0.10 / 0.12
+        rows = [(E, t, E, k, "P", b, a) for t, sb, sa in zip(self.MINS, (0.7, 1.5, 2.3), (0.8, 1.6, 2.4))
+                for k, b, a in ((200.0, sb, sa), (196.0, 0.10, 0.12))]
+        extra = pl.DataFrame(rows, schema=m._mfull["IWM"].schema, orient="row")
+        full = pl.concat([m._mfull["IWM"], extra])
+        return Market.from_frames({t: m._daily[t] for t in m._daily}, {"IWM": m._eod["IWM"].df.with_columns(
+            date=pl.Series([D1, D2, D3, E]).repeat_by(2).explode())}, {"IWM": full})
+
+    def run_with(self, limit, fallback=False):
+        class StopOnExpiry(SellOnce):
+            def times(self, day):
+                return (ENTRY,) if day == D2 else (time(10, 0),) if day == E else ()
+
+            def on_time(self, bt):
+                if bt.now.date() == D2:
+                    super().on_time(bt)
+                else:
+                    for pid in list(bt.book.positions):
+                        self.fills.append(bt.close(pid, kind="xstop", order_kind="stop", limit=limit,
+                                                   good_till=time(10, 2), trigger="nat"))
+
+        st = StopOnExpiry(fallback_eod=fallback)
+        return st, backtest(st, self.market(), capital=25_000, window=(D1, E))
+
+    def test_fills_at_trigger_minute(self):
+        st, r = self.run_with(1.40)
+        t = r.trades.row(0, named=True)
+        self.assertEqual(t["exit"], "xstop")
+        self.assertEqual(t["closed"], datetime.combine(E, time(10, 1)))      # 1.6 − 0.10 = 1.50 ≥ 1.40
+        self.assertAlmostEqual(t["close_net"], 1.50)
+        self.assertEqual(r.events.height, 0)
+
+    def test_untriggered_does_nothing_even_with_fallback(self):
+        st, r = self.run_with(5.0, fallback=True)
+        self.assertIsNone(st.fills[-1])
+        self.assertEqual(r.trades.row(0, named=True)["exit"], "expiry")
+        self.assertEqual(r.events.height, 0)
+
+
 class Persist(unittest.TestCase):
     def test_roundtrip(self):
         r = backtest(SellOnce(), market(), capital=25_000, window=(D1, E))

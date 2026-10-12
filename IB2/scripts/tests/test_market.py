@@ -135,6 +135,24 @@ class Chains(unittest.TestCase):
         self.assertEqual(bid.shape, (1, 2))
 
 
+class RawGroup(unittest.TestCase):
+    """minute_path 读原始分钟报价时挑哪组文件（#41 记录 63）：原来的"月份最多"那组盖住所需时段就照旧，盖不住才改挑盖得住的。"""
+    def test_prefers_most_months_then_covering_window(self):
+        from unittest import mock
+        from scripts.engine import market as mk
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "RUTW").mkdir()
+            for ym in ("202101", "202102", "202103"):
+                (root / "RUTW" / f"RUTW_quote_1m_1500-1600_dte10_{ym}.parquet").touch()
+            (root / "RUTW" / "RUTW_quote_1m_0930-1600_dte1_202101.parquet").touch()
+            with mock.patch.object(mk, "THETA_EXTRA", root):
+                self.assertEqual(mk._raw_params("RUTW", ())["start"], "1500")
+                self.assertEqual(mk._raw_params("RUTW", (time(15, 50), time(15, 59)))["start"], "1500")
+                p = mk._raw_params("RUTW", (time(9, 45), time(13, 29)))
+                self.assertEqual((p["start"], p["max_dte"]), ("0930", 1))
+
+
 class View(unittest.TestCase):
     def test_blocks_future_minutes_and_eod(self):
         v = MarketView(frames(), datetime(2026, 10, 13, 13, 30))

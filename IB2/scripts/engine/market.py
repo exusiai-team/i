@@ -217,7 +217,7 @@ class Market:
                 return [], np.empty((len(contracts), 0)), np.empty((len(contracts), 0))
             src = self._mfull[sym].filter(pl.col("date") == day).lazy()
         else:
-            src = self._raw(sym, day)
+            src = self._raw(sym, day, (start, end))
         q = (src.filter((pl.col("minute") >= start) & (pl.col("minute") <= end))
              .join(keys.lazy(), on=["expiration", "strike", "right"]).select("minute", "leg", "bid", "ask")
              .collect().sort("minute", "leg"))
@@ -343,9 +343,18 @@ def _quote_params(sym: str, minutes) -> dict:
     return best
 
 
-def _raw_minutes(sym: str, day: date) -> pl.LazyFrame:
-    import thetadl
+def _raw_params(sym: str, window=()) -> dict | None:
+    """minute_path 读哪组原始文件：月份最多的那组；它盖不住 window（如 RUTW 只有尾盘的那组配上午的时段）才改挑盖得住的。"""
     p = _quote_params(sym, ())
+    if p is None or not window:
+        return p
+    lo, hi = time(int(p["start"][:2]), int(p["start"][2:])), time(int(p["end"][:2]), int(p["end"][2:]))
+    return p if all(lo <= x <= hi for x in window) else (_quote_params(sym, window) or p)
+
+
+def _raw_minutes(sym: str, day: date, window=()) -> pl.LazyFrame:
+    import thetadl
+    p = _raw_params(sym, window)
     return thetadl.load_cached("option-quote", sym, p, day, day, cache=THETA_EXTRA, lazy=True).filter(pl.col("date") == day)
 
 

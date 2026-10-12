@@ -107,6 +107,23 @@ class Exits(unittest.TestCase):
         self.assertEqual(W.Tier({}).stop_basis, "credit")
         self.assertFalse(W.Tier({}).stop_mid)
 
+    def test_xstop_level(self):
+        # #41 记录 63：到期日盘中条件单的触发价 = 收盘停损线换成平仓成本：收 0.33、2 倍权利金 → 0.99；50% 最大亏损（宽 4.5）→ 2.415
+        self.assertAlmostEqual(W.xstop_level(0.33, 4.5, 2.0, "credit"), 0.99)
+        self.assertAlmostEqual(W.xstop_level(0.33, 4.5, 0.5, "maxloss"), 2.415)
+        s = W.STREAMS["iwm_fri2_d25_w2"]
+        self.assertIsNone(W.xstop_mult(s, W.Tier({})))                       # 默认不设
+        self.assertEqual(W.xstop_mult(s, W.Tier({}, xstop="stream")), 2.0)   # 沿用该档的收盘停损倍数
+        self.assertEqual(W.xstop_mult(s, W.Tier({}, stop=3.0, xstop="stream")), 3.0)
+        self.assertIsNone(W.xstop_mult(s, W.Tier({}, stop=None, xstop="stream")))
+        self.assertEqual(W.xstop_mult(s, W.Tier({}, xstop=3.0)), 3.0)
+
+    def test_xstop_times_only_when_set(self):
+        from strategy import vs15
+        d = date(2026, 10, 13)
+        self.assertNotIn(W.XSTOP_START, vs15.VS15("VS15").times(d))
+        self.assertIn(W.XSTOP_START, vs15.VS15("VS15XE").times(d))
+
     def test_limit_till(self):
         from datetime import time
         self.assertEqual(W.limit_till(W.Tier({}), "IWM"), W.LIMIT_TILL["IWM"])
@@ -122,6 +139,21 @@ class Exits(unittest.TestCase):
         # 半分钱向少收的方向取整：中间价 −0.625 → −0.62
         self.assertAlmostEqual(W.entry_limit(SPREAD, np.array([1.00, 0.40]), np.array([1.11, 0.46]), 0.0), -0.62)
         self.assertIsNone(W.entry_limit(SPREAD, np.array([np.nan, 0.40]), a, 0.0))
+
+    def test_thin_premium_gate(self):
+        # #41 记录 58：cw 低于该流之前候选 cw 的 q 分位数就不开；之前不足 n 笔时照常开
+        hist = [0.05, 0.06, 0.07, 0.08, 0.09, 0.10]
+        self.assertFalse(W.thin_skip(0.01, hist[:5], (1 / 3, 6)))          # 暖身：之前只有 5 笔
+        q = float(np.quantile(hist, 1 / 3))                                  # 0.0667
+        self.assertTrue(W.thin_skip(0.066, hist, (1 / 3, 6)))
+        self.assertFalse(W.thin_skip(0.067, hist, (1 / 3, 6)))
+        self.assertFalse(W.thin_skip(q, hist, (1 / 3, 6)))                  # 等于分位数不跳过
+        self.assertFalse(W.thin_skip(0.0, hist, None))                      # 不设门槛
+        self.assertIsNone(W.Tier({}).thin)
+
+    def test_spread_cw(self):
+        # 卖 200P 买 196P，对手价净价 −0.54：权利金 / 宽度 = 0.54 / 4
+        self.assertAlmostEqual(W.spread_cw(SPREAD, -0.54), 0.135)
 
     def test_buyback_band(self):
         self.assertTrue(W.needs_buyback(Ks=200.0, Kl=196.0, F=199.0))
@@ -208,6 +240,25 @@ class Tiers(unittest.TestCase):
         self.assertEqual(registry.get("C80G").caps, {})
         self.assertEqual(registry.get("PlanC").caps, {})
         self.assertFalse(registry.get("PlanC").tier.ts)
+
+    def test_reserve_geometry(self):
+        # #41 记录 60：几何按参考价归一，换个参考价放大后，到期内在价值与每组最大亏损按比例变化
+        legs = W.legs_of("IWM", E, 198.0, 194.0)
+        g = W.reserve_geom(legs, -0.40, 200.0)
+        self.assertAlmostEqual(g[0], 0.99)
+        self.assertAlmostEqual(g[1], 0.97)
+        self.assertAlmostEqual(g[2], (4.0 - 0.40) * 100 / (200.0 * 100))
+        [(lg, q)] = W.reserve_leg(g, 220.0, E, "IWM", budget=3960.0)
+        self.assertAlmostEqual(lg[0].contract.strike, 217.8)
+        self.assertAlmostEqual(lg[1].contract.strike, 213.4)
+        self.assertAlmostEqual(q, 3960.0 / (3.6 * 1.1 * 100))           # 每组最大亏损按 220 / 200 放大
+        # 同跌 12%：虚拟仓位按满宽度计入尾部账本，削掉另一单可开的张数
+        other = W.legs_of("SPY", E, 500.0, 420.0)
+        spots, scen, caps = {"IWM": 220.0, "SPY": 500.0}, ((0.12, 0.12),), (0.5,)
+        free = W.tail_qty(other, spots, [], scen, caps, 100_000)
+        held = W.tail_qty(other, spots, [(lg, q)], scen, caps, 100_000)
+        self.assertEqual(free, 8)                                          # 50k / (500 × 12% × 100) = 8.3
+        self.assertEqual(held, 7)                                          # 虚拟 10 组 × 宽 4.4 × 100 = 4.4k → 45.6k / 6k = 7.6
 
     def test_legacy_weights(self):
         # 旧链 opt/strategy.py 的连乘顺序：C × 0.8、周一→周二 × 0.25；B4 = round(B2 × 1.05, 4) × 1.14 + iwm_fri2
