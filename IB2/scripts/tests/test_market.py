@@ -152,6 +152,36 @@ class RawGroup(unittest.TestCase):
                 p = mk._raw_params("RUTW", (time(9, 45), time(13, 29)))
                 self.assertEqual((p["start"], p["max_dte"]), ("0930", 1))
 
+    def test_day_cache_same_rows_built_once(self):
+        """原始分钟报价按天瘦身缓存：行同直接读原始文件（按合约排序）；第二次读不再碰原始文件；原始文件更新就重建。"""
+        import os
+        from unittest import mock
+        from scripts.engine import market as mk
+        raw = pl.DataFrame({"date": [D2] * 3, "minute": [time(13, 30), time(13, 31), time(13, 30)],
+                            "expiration": [E] * 3, "strike": [200.0, 200.0, 196.0], "right": ["P"] * 3,
+                            "bid": [1.0, 1.1, 0.3], "ask": [1.2, 1.3, 0.4], "bid_size": [5, 6, 7]})
+        calls = []
+
+        def fake_load(endpoint, sym, p, a, b, cache=None, lazy=False):
+            calls.append((a, b))
+            return raw.lazy()
+
+        with tempfile.TemporaryDirectory() as d:
+            root, cache = Path(d) / "raw", Path(d) / "cache"
+            (root / "IWM").mkdir(parents=True)
+            src = root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet"
+            src.touch()
+            with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+                    mock.patch("thetadl.load_cached", fake_load):
+                got = mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
+                self.assertTrue(got.equals(raw.select(mk._PATH_COLS).sort(mk._PATH_ORDER)))
+                mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
+                self.assertEqual(len(calls), 1)                              # 第二次走缓存
+                t = src.stat().st_mtime + 10
+                os.utime(src, (t, t))
+                mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
+                self.assertEqual(len(calls), 2)                              # 原始文件更新 → 重建
+
 
 class View(unittest.TestCase):
     def test_blocks_future_minutes_and_eod(self):

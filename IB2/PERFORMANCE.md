@@ -117,6 +117,20 @@ pyinstrument 下 evaluate 全套 50.7 s → 26.7 s，痛点与改法：
 
 剩下的热点很分散：`tail_qty` 的逐项求和（约 4 s，要再快就得换 numpy 求和、数值不再逐位相同）、`max_loss`（约 1.8 s，按 (腿, 净价) memo 的哈希开销与计算相当）、Python 回调本身。
 
+### 第三轮：限价 / 停损单的分钟路径（2026-10-12，#41 记录 70）
+
+| 操作（FULL 一遍回测，不含加载） | 改前 | 改后（缓存已建） |
+|---|---|---|
+| VS15M5（限价开仓） | 约 100 s | 1.9 s |
+| VS15XE（到期日盘中停损） | 约 28 s | 2.9 s |
+
+两步改，都在 `scripts/engine/market.py`：
+1. **按天缓存原始分钟报价**（`_raw_minutes`）。pyinstrument 下 `Market.minute_path` 占 98%：每张限价 / 停损单都用 `load_cached` 现读当天原始分钟报价（zstd-19、13 列，IWM 一天约 44 万行，0.1–0.14 s）。按日期的下推是生效的，慢在解码本身。现在每天只解码一次，存 7 列到 `scripts/_cache/minute_path/v{PATH_VERSION}/<标的>/`，原始月文件比缓存新就重建（首次建缓存每天约 0.15 s）。
+2. **按腿读、不按天读**。缓存好以后热点仍是 `minute_path`（6 个变体 × 3 遍里占 43 / 53 s）：一单只要两三条腿，却每次把全天 44–63 万行读进来再 join。现在缓存按 (到期, 行权价, 方向, 分钟) 排序、4096 行一个行组，`minute_path` 先按腿的到期 / 行权价过滤（下推到读文件，只读命中的几个行组），再在 Python 里按完整的键配腿；(合约, 分钟) 在数据里唯一，结果与原来的 join 相同。另外原始文件名每个进程只列一次目录（`_quote_files`，逐单 glob 约占 15%），mtime 仍逐次看。
+
+- 核对：第 1 步在 64 个变体 × (FULL, OOS, $1M) 上与改前逐位相同（回测用到的 1040 天，缓存与直接读原始文件逐天 `DataFrame.equals`；改前已跑的 89 份结果逐表相同）。第 2 步抽 VS15M5、VS15XE 的 FULL 与第 1 步逐表相同。
+- 没做的：进程内按天 memo。按腿读每单约 1–2 ms，再 memo 收益不大。
+
 ## 四、ThetaData 下载（`download/`）
 
 理由与实测见[换掉官方 SDK 的逐值解码](../.agents/notes/implemented/process/2026-10-11-thetadata-fast-decode-network-first.md)。
