@@ -118,6 +118,7 @@ class Tier:
     thin: tuple | None = None             # (q, n)：权利金厚度 cw 低于这条流之前 ≥ n 个候选 cw 的 q 分位数就不开（thin_skip）。None = 不设
     reserve: tuple | None = None          # (流名, frac)：前一天的单先替这条流预留 frac 份尾部预算（reserve_leg）。None = 不设
     xstop: float | str | None = None      # 到期日盘中条件单的停损倍数："stream" = 沿用该档的收盘停损（stream_stop）。None = 不设
+    entry_confirm: tuple[int, int] = (0, 1)  # 限价开仓：穿价 tick 数、连续有效报价分钟数
 
 
 STREAM_STOP = "stream"
@@ -571,7 +572,7 @@ class WeekdaySpreads(Strategy):
             bid, ask = v.quotes([x.contract for x in legs], at)
             lim = entry_limit(legs, bid, ask, k)
             if lim is not None:
-                f = bt.submit(Order(legs, qty, "limit", lim, tag), good_till=limit_till(self.tier, sym))
+                f = bt.submit(Order(legs, qty, "limit", lim, tag, confirm=self.tier.entry_confirm), good_till=limit_till(self.tier, sym))
                 if f is not None:
                     self.meta[max(bt.book.positions)] = (s, sym)
                 elif chase and bt.events and bt.events[-1]["kind"] == "limit_unfilled":

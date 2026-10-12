@@ -40,6 +40,7 @@ class Order:
     limit: float | None = None          # limit：组合净价上限（按上面的约定，收 1.05 写 −1.05）；stop：触发价（净价 ≥ 它就触发）
     tag: str = ""                       # 流名等，报表分组用
     trigger: str = "nat"                # stop 按什么价判断触发："nat" = 对手价净价，"mid" = 中间价净价（成交一律按对手价）
+    confirm: tuple[int, int] = (0, 1)     # limit：需要穿过的最小价位数、连续有效报价分钟数
 
     def __post_init__(self):
         if self.qty <= 0:
@@ -50,6 +51,12 @@ class Order:
             raise ValueError("limit price iff kind is 'limit' or 'stop'")
         if self.trigger not in ("nat", "mid"):
             raise ValueError(f"unknown stop trigger: {self.trigger}")
+        try:
+            ticks, minutes = self.confirm
+        except (TypeError, ValueError):
+            raise ValueError("confirm must be (ticks, minutes)")
+        if not isinstance(ticks, int) or not isinstance(minutes, int) or ticks < 0 or minutes < 1:
+            raise ValueError("confirm must be non-negative ticks and positive minutes")
 
 
 def combo_payoff(legs: Legs, spot: float) -> float:

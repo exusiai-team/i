@@ -70,17 +70,30 @@ def fill_market(order: Order, bid, ask, at: datetime, fallback: bool = False) ->
 
 
 def fill_limit_path(order: Order, bid, ask, times, fallback: bool = False) -> Fill | None:
-    """bid / ask 形状 (腿, 时刻)，times[0] 是下单时刻。"""
+    """bid / ask 形状 (腿, 时刻)，times[0] 是下单时刻。
+    order.confirm = (穿过的最小价位数、连续有效报价分钟数)；默认 (0, 1) 保持原规则。
+    一分钟确认在首个有效报价就可成交时按对手价，确认等待后按限价成交。
+    """
     if order.kind != "limit":
         raise ValueError("fill_limit_path needs a limit order")
+    ticks, needed = order.confirm
     net = executable_net(order.legs, bid, ask)
-    hit = np.flatnonzero(np.isfinite(net) & (net <= order.limit + 1e-9))
-    if not len(hit):
-        return None
-    k = int(hit[0])
-    first_quoted = int(np.flatnonzero(np.isfinite(net))[0])
-    px = float(net[k]) if k == first_quoted else order.limit    # 第一个有报价的时刻就可成交 = 下单即成交，按对手价
-    return Fill(order, times[k], px, _fee(order), fallback)
+    threshold = order.limit - ticks * spec.PRICE_TICK
+    good = np.isfinite(net) & (net <= threshold + 1e-9)
+    if needed == 1:
+        hit = np.flatnonzero(good)
+        if not len(hit):
+            return None
+        k = int(hit[0])
+        first_quoted = np.flatnonzero(np.isfinite(net))
+        px = float(net[k]) if len(first_quoted) and k == int(first_quoted[0]) else order.limit
+        return Fill(order, times[k], px, _fee(order), fallback)
+    run = 0
+    for k, ok in enumerate(good):
+        run = run + 1 if ok else 0
+        if run >= needed:
+            return Fill(order, times[k], float(order.limit), _fee(order), fallback)
+    return None
 
 
 def mid_net(legs: Legs, bid, ask):

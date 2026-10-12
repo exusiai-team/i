@@ -29,6 +29,15 @@ class Variants(unittest.TestCase):
         self.assertIn(W.CHASE_AT["IWM"], vs15.VS15("VS15M0C").times(None))
         self.assertNotIn(W.CHASE_AT["IWM"], vs15.VS15("VS15").times(None))
 
+    def test_limit_entry_confirmation_variants(self):
+        base = vs15.VS15("VS15M5").tier
+        for name, confirm in (("VS15M5P1", (1, 1)), ("VS15M5H2", (0, 2))):
+            t = vs15.VS15(name).tier
+            self.assertEqual(t.entry, (0.5, False))
+            self.assertEqual(t.entry_confirm, confirm)
+            self.assertEqual((t.weights, t.cap_c, t.vol), (base.weights, base.cap_c, base.vol))
+
+
     def test_limit_entry_robustness_variants(self):
         # #41 记录 38：同样的限价开仓（k = 0.5、不追）套到 VS1 与 V 系，其余参数同原档
         from strategy import v
