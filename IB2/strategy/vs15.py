@@ -126,6 +126,9 @@ VARIANTS |= {"VS15M5XRS3IM1W2": _swap(VARIANTS["VS15M5XRS3I"], {_M1: "iwm_mon1_d
              "VS15M1W2I": _swap(VARIANTS["VS15I"], {_M1: "iwm_mon1_d25_w2"}),
              "VS15M5XRS3IM1W4": _swap(VARIANTS["VS15M5XRS3I"], {_M1: "iwm_mon1_d25_w4"}),
              "VS15M5XRS3M1W2": _swap(VARIANTS["VS15M5XRS3"], {_M1: "iwm_mon1_d25_w2"})}
+# #41 记录 80：纯 IWM，再去掉两条 SPY 流（比例不挪给 IWM 流：它们都被尾部预算卡住，挪了也用不上）
+VARIANTS |= {"VS15M5XRS3IM1W2O": replace(VARIANTS["VS15M5XRS3IM1W2"], weights={
+    n: w for n, w in VARIANTS["VS15M5XRS3IM1W2"].weights.items() if not n.startswith("spy_")})}
 
 
 class VS15(WeekdaySpreads):
