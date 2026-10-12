@@ -1,6 +1,6 @@
 """判定（AGENTS.md 五）：唯一的硬规矩 + 亮点逐条点名。
   硬规矩  全段 $25k：年化更高，且（回撤不更深 或 Calmar 更高）；
-          把新方案相对对照领先最大的 10 天换回对照当天的收益后，上一条仍成立（judge）。
+          把新方案相对对照领先最多、落后最多的各 10 天都换回对照当天的收益后，上一条仍成立（judge）。
   亮点    OOS 也更好、$1M 也成立、同跌 12% / 3% 不更深、不靠单笔（去掉最好一笔 / 一周仍更好）、
           逐年多数不差、统计上站得住（配对置信度、DSR）、向前滚动（策略有 select 时）。
 evaluate() 跑齐新方案与对照的各段、各本金，返回 Verdict；数字都来自同一个 Market。"""
@@ -25,13 +25,13 @@ def hard_rule(new: dict, base: dict) -> tuple[bool, str]:
 
 
 def judge(new_full, base_full, k: int = robust.SWAP_DAYS) -> tuple[bool, str]:
-    """硬规矩：全段 hard_rule 成立，且换回领先最大的 k 天后 hard_rule 仍成立。"""
+    """硬规矩：全段 hard_rule 成立，且领先最多、落后最多的各 k 天都换回对照后 hard_rule 仍成立。"""
     sb = summary(base_full)
     ok, why = hard_rule(summary(new_full), sb)
     swapped, days = robust.swap_top_days(new_full, base_full, k)
     s_ok, s_why = hard_rule(summary(swapped), sb)
     shown = "、".join(str(d) for d in days[:5]) + ("…" if len(days) > 5 else "")
-    return ok and s_ok, f"{why}；换回领先最大的 {len(days)} 天（{shown}）后 {'仍成立' if s_ok else '不成立'}：{s_why}"
+    return ok and s_ok, f"{why}；两边各换回 {len(days)} 天（{shown}）后 {'仍成立' if s_ok else '不成立'}：{s_why}"
 
 
 @dataclass

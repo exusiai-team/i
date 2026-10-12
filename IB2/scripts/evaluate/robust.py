@@ -11,7 +11,7 @@ from scripts import spec
 from scripts.engine.backtest import backtest
 from scripts.evaluate.metrics import summary, weekly_returns, yearly_returns
 
-SWAP_DAYS = 10   # 硬规矩：领先最大的这么多天换回对照后仍要成立（AGENTS.md 五.1）
+SWAP_DAYS = 10   # 硬规矩：领先最多、落后最多的各这么多天换回对照后仍要成立（AGENTS.md 五.1）
 
 
 def without_best_trade(result):
@@ -42,11 +42,13 @@ def _daily(result) -> pl.DataFrame:
 
 
 def swap_top_days(new, base, k: int = SWAP_DAYS):
-    """把 new 相对 base 逐日对数收益领先最大的 k 天（只取领先为正的）换成 base 当天的收益，按逐日收益重新连乘。
-    返回 (换后的 Result, 换掉的日期)。base 没有的日子按 0 收益算。"""
+    """两边各换：把 new 相对 base 逐日对数收益领先最多的 k 天和落后最多的 k 天（只取确有领先 / 落后的），
+    都换成 base 当天的收益，按逐日收益重新连乘。只换领先的一边会连路径分叉带来的正常起伏也只扣不补，系统性地压低 new。
+    返回 (换后的 Result, 换掉的日期，按日期排)。base 没有的日子按 0 收益算。"""
     j = _daily(new).join(_daily(base), on="date", how="left", suffix="_b").with_columns(pl.col("r_b").fill_null(1.0))
     lead = np.log(j["r"].to_numpy()) - np.log(j["r_b"].to_numpy())
-    top = [i for i in np.argsort(-lead, kind="stable")[:k] if lead[i] > 0]
+    order = np.argsort(-lead, kind="stable")
+    top = [i for i in order[:k] if lead[i] > 0] + [i for i in order[::-1][:k] if lead[i] < 0]
     r = j["r"].to_numpy().copy()
     r[top] = j["r_b"].to_numpy()[top]
     eq = new.equity.with_columns(pl.Series("equity", new.capital * np.cumprod(r)))
