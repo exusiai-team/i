@@ -38,6 +38,7 @@ Status: implemented
 - R 系的 IWM 周五→周二流（单笔 0.19–0.38）在 IWM 上 2024-04 前没有、RUTW 上 2023-11 前很少，压力段样本少。
 - 保留段回撤比第 3 轮深（13:30：−5.8% / −8.3% / −12.2%）；2022-10 → 2023-09 那一年比第 3 轮赚得少。
 - 重访触发：实盘 13:30 成交的滑点稳定大于 slip 0.5，或对照档 I1 / I15 / I2（[盘中分钟报价检验](../testing/2026-10-09-intraday-minute-quote-timing.md) S12）在新的保留段上同时赢收益与回撤时，重新比较默认档。
+- 2026-10-10 起 R / I 系在新框架下的实现是 `IB2/strategy/r.py`、`i.py`，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。
 
 ## Verification
 

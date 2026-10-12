@@ -57,6 +57,7 @@ B3 是 B2 之上的进取档，现在作为对照保留；它的持仓尾部预�
   - 回测用上一日权益和 yfinance 收盘价定仓；实盘在 15:45–15:55 用实时权益与标的价。本地没有 IWM/SPY 分钟 NBBO（b2_execution_audit），盘中可成交性仍未验证。仅把开仓前权益改成先计入当日旧仓损益，B2 回撤就从 −16.8% 变成 −18.6%。
   - 实盘必须完整传入在场仓位，漏报旧仓会让预算失效。
 - **重访信号**：真实账户里 spy_fri5 或 iwm_mon2 长期被削到很少时；出现 IWM 单日 / 周末跌 ≥ 3% 后（先看在场亏损是否在上限内）；改动任一流、门槛或 B2 权重时（上限要随 B2 重算，`select_k.py` 会重出 `TAIL_CAP`）。
+- 2026-10-10 起持仓尾部预算在新框架下是 `IB2/scripts/plugin/weekday.py` 的 `tail_qty`，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。
 
 ## Verification
 

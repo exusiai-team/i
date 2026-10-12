@@ -1,7 +1,7 @@
 """E14：VS15 的集中度——按流拆收益与尾部（issue #41 记录 17 第六轮，只报不判）。
 
 L 口径、VS15 新出场（exits.hook）、$1M（免整数张颗粒度）、slip 0.5，全段 S0 → DATA_END 一条曲线。
-  收益  每条流已平仓成交的美元盈亏 u × total，按段（IS / OOS / FWD）与年份汇总，占全部的比例；另报每条流的笔数、胜率。
+  收益  每条流已平仓成交的美元盈亏 u × total，按段（IS / OOS）与年份汇总，占全部的比例；另报每条流的笔数、胜率。
   尾部  IS 内周一 / 周四 / 周五有新开仓的收盘（同 s26.tail_is），同跌 3% / 12% 在场亏损按流拆开：最坏那天各流占多少，
         以及所有日子里各流占在场亏损的平均比例。
   去掉一条流  同一档去掉某条流（比例置 0，其余不变）重跑全段，看 Calmar 与年化，回答"它没了组合还剩什么"。
@@ -28,7 +28,7 @@ TIER = "VS15"
 
 
 def seg_of(t):
-    return "IS" if t <= W.IS_END else "OOS" if t <= W.OOS[1] else "FWD"
+    return "IS" if t <= W.IS_END else "OOS"
 
 
 def run(w_override=None, win=(W.S0, W.DATA_END)):

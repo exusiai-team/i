@@ -6,13 +6,14 @@
 持有 ≥ 2 个交易日的流：持有期内有 FOMC 决议日不开（g17）。
 单笔最大亏损 = rf × 当前权益；所有在场最大亏损合计 ≤ 100% 权益（按列出顺序抢额度）。
 
-现行档（2026-10-09 起，用户确认替换）：R1 稳健（默认）、R15 进取、R2 放大，13:30 开仓，见文件末尾 TIERS["R1"] 的注释。
-  R 系是 2020 起长 EOD 上重选、再用 IWM 1 分钟报价验证过的；下面 C80G / B4G / B4XG 等旧档保留给研究代码对照。
+默认档 DEFAULT_TIER = VS15（用户在待选里指定）；各档的状态与排名只看 IB2/RESULT.md 的榜单。
+R 系（R1 / R15 / R2，13:30 开仓，见 TIERS["R1"] 的注释）是 2020 起长 EOD 上重选、再用 IWM 1 分钟报价验证过的，2026-10-09 曾是默认档；
+  下面 C80G / B4G / B4XG 等旧档保留给研究代码对照。
 候选对照：I1 / I15 / I2（同一选法改在 13:30 盘中成交上重选，收益更高、回撤更深，不是默认档），见 TIERS["I1"] 的注释；
   L1 / L15 / L2（同一选法在唯一口径 L 的完整执行上重选，L 上 Calmar 3.0–4.1，不是默认档），见 TIERS["L1"] 的注释；
   E1（三种选法各折选择的平均，回撤最浅），见 TIERS["E1"] 的注释；
   V1 / V15 / V2（L 系 + 按波动反向定仓，L 上 Calmar 4.1–4.9，不是默认档），见 VOL_SIZE 的注释；
-  VS1 / VS15（选档加 SPY 周五→周二后重选 + V 系定仓，L 上 Calmar 4.66 / 5.79，不是默认档），见 TIERS["VS1"] 的注释；
+  VS1 / VS15（选档加 SPY 周五→周二后重选 + V 系定仓；修正数据缺口后 L 全段 Calmar 4.33 / 4.76，VS15 为默认档），见 TIERS["VS1"] 的注释；
   VS15 等 7 档 2026-10-10 一度改成 VIX 灾难停损，同日修正数据缺口后撤回，仍是收盘 2 倍停损，见 VIX_STOP_TIERS 的注释；
   VSC15 / VC2（VS15 / V2 + 平静时放宽小跌情景的尾部上限；2026-10-09 退回观察，issue #41），见 CAP_VOL 的注释。
 
@@ -34,7 +35,7 @@
         权重扰动的邻域里 Calmar 10% 分位高 5–8%（r1_robust/）
   C80 可选稳健：C × 0.80（README 回撤与 A5 对齐）：137.8% / −11.0%；补上 IWM 周二到期缺口后 128.7% / −19.9%（A5 116.2% / −30.2%；$100k / $1M 8 个条件中位）
 尾部（到期损益公式，不是模拟，u03_tail_tiers.py）：跳 −3% 时 A 周末 −19%、周一 −27%；C 周末 −33%、周一 −23%；B 周末 −43%、周一 −25%。
-VIX ≤ 30 时 IWM 2000 年以来最差一跳 −4.7%（sellput/README.md 二.3）。
+VIX ≤ 30 时 IWM 2000 年以来最差一跳 −4.7%（.agents/notes/implemented/feature/2026-09-26-weekend-put-spread-iwm.md）。
 
 跨标的验证（explore/ab_xasset/，参数原样搬到 SPY、QQQ、SPXW、RUTW、GLD、TLT、SLV 与 7 只大型股的真实 EOD 盘口）：
   周末流（周五→周一 / 周二）在 5 个权益指数上都显著；周一→周二最弱（同指数 RUTW 配对日只有 IWM 的 2/3，QQQ ≈ 0）；
@@ -244,6 +245,7 @@ for _t, _r in (("V1", "L1"), ("V15", "L15"), ("V2", "L2")):
 # VS 系（候选）：选档的开仓位加 SPY 周五→周二（U_VARIANT=wide+eff+stop2+grade+sf2 U_EXEC=L，
 # ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade+sf2_L.json 的 FINAL 稳健），VS15 = VS1 × 1.5，定仓与尾部上限同 V 系。
 # intraday/s22_sf2.py，L 全段（$25k、slip 0.5）：VS1 41.4% / −8.9%（Calmar 4.66）、VS15 68.7% / −11.9%（5.79）；同杠杆 V 系 4.12 / 4.85。
+#   以上本段数字都是修正 iq 分钟缓存缺口（2026-10-10）之前的；修正后 VS1 39.6% / −9.1%（4.33）、VS15 62.4% / −13.1%（4.76），见 intraday/out/s26_spec.csv。
 #   向前滚动 ×2.59 / ×3.79、最差一折回撤 −9.5% / −11.8%（V 系 ×2.24 / ×3.31、同）；保留段 91.6% / −9.2%、115.8% / −13.0%（V 系 86.3% / −9.3%、131.5% / −9.3%）。
 #   × 2 的 L Calmar 4.56 低于 V2 4.90，不收。额度顺序 = 下面列出的顺序（spy_fri2 排最后，同选档）。
 #   注意：spy_fri2 在 L 全段只开 55 笔，40 笔在 2023（IWM 周二到期挂牌前）；2024 起尾部预算多半先被 iwm_fri2 用完，每年只开 2–5 笔。
@@ -299,7 +301,7 @@ def stream_of(tier: str, name: str) -> Stream:
     s = STREAMS[name]
     return replace(s, **STOP_BY_TIER[tier][name]) if name in STOP_BY_TIER.get(tier, {}) else s
 # 开仓时刻（美东，plan.py 的 mode）：IWM 流 13:30（分钟报价验证过，intraday/s6_midday.py、s8_cands.py）；
-# SPY 流仍 15:50：SPY 分钟报价（2025-01 起）下 13:30 不比 15:50 好（intraday/s9_spy.py）。
+# SPY 流仍 15:50：SPY 分钟报价（2020-01 起）下 13:30 不比 15:50 好（intraday/s9_spy.py、S14）。
 ENTRY_TIME = {"IWM": "13:30", "SPY": "15:50", "SPXW": "15:50"}
 # Section 1256 指数期权替代（intraday/e20_index.py，issue #41 记录 26 / 29）：spy_fri2 在张数够时改开 SPXW（同 Δ、同宽度比例、同出场）。
 # 税前每笔 rr 配对比 SPXW / SPY：IS 1.02、OOS 1.05（去掉最好一笔 0.99 / 1.03），税前持平、税后（60/40 计税）约多 16%；现金结算、欧式，到期不用处理。

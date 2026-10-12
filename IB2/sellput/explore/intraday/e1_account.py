@@ -1,7 +1,7 @@
 """E1 账户层：按权利金厚度逐笔定仓（issue #41 探索轮）。逐笔检验见 e1_richness.py。
 
 cr = 开仓净权利金 / 每张最大亏损（开仓时已知）。阈值与中位数都只用 IS 段（t0 ≤ IS_END）的候选成交、按流算（RUTW 补位并入原流），
-之后原样用到 OOS / FWD。事先定两个规则，不调参：
+之后原样用到 OOS。事先定两个规则，不调参：
   skip  cr ≤ 该流 IS 下三分位 → 不开（倍数 0），其余 1
   lin   倍数 = clip(cr / 该流 IS 中位数, 0.5, 1.5)
 第二批（看到 skip / lin 在高波动时重新加杠杆、和 V 系定仓打架之后加的，同样不调参）：先在每条流的 IS 上回归 log cr = a + b·log rv20，
@@ -98,8 +98,6 @@ if __name__ == "__main__":
                 (eq, done, _), _ = run(tier, ts, win)
                 c, d = stats(eq)
                 row |= {f"{seg}_cagr": c, f"{seg}_dd": d, f"{seg}_calmar": c / -d, f"{seg}_n": len(done)}
-            fwd = run(tier, ts, W.SEGMENTS["FWD"])[0][0]["equity"]
-            row["FWD_ret"] = float(fwd[-1] - 1)
             row["tail3"], row["tail12"] = tail_is(tier, ts)
             row["score"] = row["IS_cagr"] / -row["tail12"]
             rows.append(row)

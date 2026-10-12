@@ -75,6 +75,8 @@ def build(sym: str, extra: bool = False):
     with mp.get_context("spawn").Pool(w, initializer=_init, initargs=(sym,)) as pool:   # Linux 上 fork 会卡住
         for r in pool.imap_unordered(run_dates, chunks):
             rows += r
+    # imap_unordered 的完成顺序每次不同：写盘前按 (格子, 开仓日) 排好，行号 i 与入库文件才可复现（issue #58）
+    rows.sort(key=lambda x: (x["wd"], x["H"], x["delta"], x["width"], x["t0"]))
     C.PANELS.mkdir(exist_ok=True)
     panel_io.write(rows, C.PANELS / f"panel_{sym}{'_x' if extra else ''}.parquet")
     print(f"{sym}: {len(dates)} 个开仓日，{len(rows)} 笔，workers={w}，{time.time() - t0:.0f}s", flush=True)

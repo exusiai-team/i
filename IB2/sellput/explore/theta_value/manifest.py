@@ -1,7 +1,7 @@
 """Value 订阅期下载清单（issue #7）：标的 × 子命令 × 年批次，带优先级与估算，run.py 按它续传执行。
 python -B IB2/sellput/explore/theta_value/manifest.py        写 manifest.parquet 并打印各任务汇总（不联网）
 
-与 IB2/TODO.md 三的差别（依据 2026-10-08 首日实测，见 issue #4 #9）：
+与已删的 IB2/TODO.md 三（git d2c6e57）的差别（依据 2026-10-08 首日实测，见 issue #4 #9）：
 - 没有 option-greeks1：Value 无权限。
 - EOD 从 2020-01 下到最近一个完整交易日（云端没有 2023-06 以后的旧文件，研究要连续样本）。
 - RUTW 到期日当天的全天报价用 dte1 全天下载代替：SDK 把 max_dte=0 当成不过滤（`if max_dte:`），

@@ -52,7 +52,7 @@ def ols(g: pl.DataFrame, cols) -> dict:
 
 if __name__ == "__main__":
     pl.Config.set_tbl_rows(60); pl.Config.set_tbl_cols(-1); pl.Config.set_tbl_width_chars(250)
-    df = E.trades().filter(pl.col("seg") != "FWD").join(states(), on="t0", how="left").drop_nulls(["tr20", "dd60", "ma50"])
+    df = E.trades().join(states(), on="t0", how="left").drop_nulls(["tr20", "dd60", "ma50"])
     df = zs(df, ["cr", "rr", "tr20", "dd60", "ma50"])
     rows = []
     for grp, flt in (("all", pl.lit(True)), ("spy_multi", pl.col("stream").is_in(MULTI)), ("short", ~pl.col("stream").is_in(MULTI))):

@@ -1,0 +1,81 @@
+"""成交规则（IB2/AGENTS.md 四"成交"）：只认真实报价，不加任何 slip 假设。
+  市价单  按下单时刻对手价：买的腿按 ask、卖的腿按 bid。
+  限价单  下单时刻已可成交 → 按当时对手价（不比限价差）；否则挂着，此后第一个对手价净价 ≤ 限价的时刻按限价成交；
+          一直没触及就不成交。没有报价（NaN 或 ≤ 0）的时刻跳过。
+报价的取法（哪一分钟、退回 EOD）由 backtest 负责，这里只做纯计算。"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import datetime
+
+import numpy as np
+
+from scripts import spec
+from scripts.engine.contract import Legs, Order
+
+
+@dataclass(frozen=True)
+class Fill:
+    order: Order
+    at: datetime
+    net: float          # 组合净价（买为正）
+    fee: float          # 美元
+    fallback: bool      # True = 下单时刻没有报价，按策略声明退回 EOD 盘口成交
+
+    @property
+    def qty(self) -> int:
+        return self.order.qty
+
+    @property
+    def cash(self) -> float:
+        """账户现金变化（美元）：卖出收钱为正。"""
+        return -self.net * self.order.legs[0].contract.multiplier * self.qty - self.fee
+
+
+def _ratios(legs: Legs) -> np.ndarray:
+    return np.array([x.ratio for x in legs], dtype=float)
+
+
+def executable_net(legs: Legs, bid, ask):
+    """对手价净价。bid / ask 形状 (腿,) 或 (腿, 时刻)；有腿缺报价时为 NaN。
+    一维（某一时刻）走标量循环：回测里调几十万次、每次只有两三条腿，numpy 小数组的固定开销比计算本身大；
+    累加顺序与 numpy 对少于 8 个元素的求和相同（0.0 起逐个加），结果逐位一致（30 万组随机报价核对过）。"""
+    if np.ndim(bid) == 1:
+        tot = 0.0
+        for x, b, a in zip(legs, bid, ask):
+            p = float(a if x.ratio > 0 else b)
+            if not (p > 0 and math.isfinite(p)):
+                return math.nan
+            tot += x.ratio * p
+        return tot
+    r = _ratios(legs).reshape((-1,) + (1,) * (np.ndim(bid) - 1))
+    bid, ask = np.asarray(bid, float), np.asarray(ask, float)
+    px = np.where(r > 0, ask, bid)
+    ok = np.all(np.isfinite(px) & (px > 0), axis=0)
+    return np.where(ok, (r * px).sum(axis=0), np.nan)
+
+
+def _fee(order: Order) -> float:
+    return spec.FEE_PER_CONTRACT * sum(abs(x.ratio) for x in order.legs) * order.qty
+
+
+def fill_market(order: Order, bid, ask, at: datetime, fallback: bool = False) -> Fill | None:
+    net = float(executable_net(order.legs, bid, ask))
+    if not np.isfinite(net):
+        return None
+    return Fill(order, at, net, _fee(order), fallback)
+
+
+def fill_limit_path(order: Order, bid, ask, times, fallback: bool = False) -> Fill | None:
+    """bid / ask 形状 (腿, 时刻)，times[0] 是下单时刻。"""
+    if order.kind != "limit":
+        raise ValueError("fill_limit_path needs a limit order")
+    net = executable_net(order.legs, bid, ask)
+    hit = np.flatnonzero(np.isfinite(net) & (net <= order.limit + 1e-9))
+    if not len(hit):
+        return None
+    k = int(hit[0])
+    first_quoted = int(np.flatnonzero(np.isfinite(net))[0])
+    px = float(net[k]) if k == first_quoted else order.limit    # 第一个有报价的时刻就可成交 = 下单即成交，按对手价
+    return Fill(order, times[k], px, _fee(order), fallback)

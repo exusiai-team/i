@@ -5,8 +5,8 @@
               每 1 美元风险多赚约 0.3%–0.5%，保留段成立）。开仓门槛（VIX ≤ 30、周五流 VIX / VIX3M < 1）用"此刻实时值或前一交易日收盘值
               任一通过"（与回测的 union 门槛同义：回测里是开仓日收盘或前一日收盘任一通过，13:30 时收盘未知，用实时值代替）。
   美东 15:50–15:55  mode="close"：到期日处理、收盘停损（带 stop 的流：开仓日之后、到期前，平仓成本 ≥ (1 + stop) × 权利金就平；
-              带 vix_stop 的流（strategy.STOP_BY_TIER，如 VS15）：开仓日之后、到期前，此刻 VIX > vix_stop 就平），
-              以及 SPY 流的新仓（SPY 分钟报价还没有，13:30 没验证过，仍按收盘前开）。
+              带 vix_stop 的流（strategy.STOP_BY_TIER；2026-10-10 撤回后没有档在用）：开仓日之后、到期前，此刻 VIX > vix_stop 就平），
+              以及 SPY 流的新仓（SPY 分钟报价 2020-01 起，13:30 开仓在选参段与向前滚动都输 15:50，intraday/s9_spy.py、S14）。
 
 选腿与回测完全相同（delta 反解自真实盘口、长腿 = 短腿 − 宽度×F、限价 = 中间价 − 0.5×半价差）。
 strategy.INDEX_VEHICLE 的流（spy_fri2）先试 SPXW（Section 1256、现金结算，intraday/e20_index.py），张数 < INDEX_MIN_QTY 退回 SPY；
@@ -16,7 +16,8 @@ strategy.INDEX_VEHICLE 的流（spy_fri2）先试 SPXW（Section 1256、现金�
 到期日（IBKR 规则，strategy.EXPIRY_BAND）：15:50–15:55 再跑一次。长腿 < 现价 < 短腿 × (1 + 0.25%) 的价差只买回短腿，
 长腿任其作废；两腿都价外任其作废；两腿都价内（现价 ≤ 长腿）任其行权对冲，IBKR 行权 / 被行权不收佣金，不用平。
 
-演练：python plan.py --tier R1 --equity 25000 --replay 2026-09-25   （用 ThetaData EOD 缓存当天收盘盘口，mode="all" 两步一起）
+演练：python plan.py --tier VS15 --equity 25000 --replay 2026-09-25   （用 ThetaData EOD 缓存当天收盘盘口，mode="all" 两步一起；
+      不带在场仓位，额度与尾部预算按空仓算，会比实盘宽。逐日连着回放、带持仓的核对见 intraday/e13_replay.py）
 实盘：把券商实时盘口整理成 {sym: DataFrame(expiration, right[C/P], strike, bid, ask)} 传给 plan()，
       连同当时的 VIX 与 VIX3M、前一交易日收盘的 VIX 与 VIX3M（门槛要用）。多天流另查 strategy.fomc_days()（持有期内有 FOMC 决议日不开）。
       持仓要带 "opened"（开仓日），收盘停损只在开仓日之后才查。

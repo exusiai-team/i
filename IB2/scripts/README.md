@@ -1,0 +1,76 @@
+# IB2/scripts：统一回测框架与评估流水线
+
+规矩（口径、成交、到期、怎么判）写在 [IB2/AGENTS.md](../AGENTS.md)，结果在 [IB2/RESULT.md](../RESULT.md)。本文只讲代码怎么用、怎么写新策略。
+
+```
+IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──▶ Result（逐日净值 + 成交明细 + 事件）──▶ evaluate/（硬规矩 + 亮点）──▶ results.csv → RESULT.md 总览
+```
+
+## 命令（在 `IB2/` 下）
+
+| 命令 | 做什么 |
+|---|---|
+| `python -m scripts build VS15` | 建该策略要的缓存（分钟快照，按月存 `scripts/_cache/minute/`，原始数据更新后自动重建；首次全段约 3 分钟） |
+| `python -m scripts run VS15 [--window IS] [--capital 1000000]` | 跑一次回测，结果存 `scripts/_cache/results/`，打印指标、各流成交与事件 |
+| `python -m scripts evaluate VS15 --vs VS1 [--status 默认] [--register]` | 新方案对对照：跑 FULL / IS / OOS 与 $1M，先判硬规矩、再逐条点名亮点；写 `scripts/results.csv`、重写 RESULT.md 总览；`--register` 登记 `IB2/trials.csv` |
+| `python -m scripts result` | 只按 `results.csv` 重写 RESULT.md 总览 |
+| `python -m unittest discover -s scripts/tests -t .` | 全部单测 |
+
+## 目录
+
+| 位置 | 内容 |
+|---|---|
+| `spec.py` | 口径常量（窗口、向前滚动的折、本金、费用、乘数、在场上限、指标约定、同跌情景、抽样参数），唯一定义处 |
+| `engine/contract.py` | `OptionContract`、`Leg`、`Order`（市价 / 限价，组合净价买为正）、到期内在价值、每组最大亏损 |
+| `engine/fill.py` | 成交规则：市价按对手价；限价下单即可成交按对手价，否则真实报价触及才按限价成交 |
+| `engine/account.py` | `Book`：现金、持仓、盯市、在场上限、整组 / 部分腿平仓、到期现金交割、成交明细 |
+| `engine/market.py` | 只读数据（交易日、日线、EOD 链、分钟快照与路径）；`MarketView(now)` 不许看未来 |
+| `engine/backtest.py` | `backtest(strategy, market, capital, window)`；策略经 `Broker` 下单（`bt.submit` / `bt.close` / `bt.view` / `bt.book` / `bt.prev_equity`） |
+| `engine/result.py` | `Result`（equity / trades / events / meta），Parquet 存取 |
+| `plugin/base.py` | 策略插件协议 |
+| `plugin/registry.py` | 按名字取策略：自动发现 `IB2/strategy/*.py`，不用登记 |
+| `plugin/greeks.py` | Black-76、IV、Δ、平价远期、在链上算远期（策略共用的工具） |
+| `plugin/weekday.py` | 按星期几的 put 价差（IWM / SPY 周度期权）的机制：流的目录、`Tier`（比例、尾部上限、波动定仓、门槛）、`WeekdaySpreads` 插件 |
+| `../strategy/<名字>.py` | 策略本身，一个策略一个文件。按星期几价差各系只给 `Tier` 参数：`vs15.py`（VS15 / VS1）、`vsc15.py`、`vc2.py`、`v.py`（V15 / V1 / V2）、`l.py`、`i.py`、`r.py`、`e1.py`、旧档 `c80g.py`、`b4g.py`（B4G / B4XG）、`planc.py`；另有 `soxl.py`（SOXLF / SOXLCW1，SOXL 21 天价差 + 周五快轮） |
+| `evaluate/` | `metrics`（标准约定）、`stress`（同跌情景）、`robust`（去最好一笔 / 一周、逐年、集中度、向前滚动）、`stats`（配对抽样、DSR）、`gate`（硬规矩 + 亮点）、`trials`、`report` |
+| `pipeline.py` | 通用步骤执行器（过期才重建） |
+| `live.py` | `plan(strategy, market, day, equity, positions)`：按历史数据演练某天会下的单 |
+| `results.csv` | 用本框架评估过的策略，每个一行（RESULT.md 总览的来源） |
+
+## 写一个新策略
+
+```python
+from datetime import time
+from scripts import spec
+from scripts.engine.contract import Leg, OptionContract, Order
+from scripts.engine.market import Need
+from scripts.plugin.base import Strategy
+
+class MyStrategy(Strategy):
+    fallback_eod = False                      # 下单时刻没有分钟报价时是否退回当天 EOD 盘口（会打标记）
+
+    def __init__(self, variant="MY1"):        # 变体名 → 本档参数（VARIANTS 里定义）
+        self.name = variant
+        self.reset()
+
+    def needs(self):                          # 要的数据：EOD 链最长到期天数、要预先缓存的分钟时刻；
+        return {"SPY": Need(eod_max_dte=14, minutes=(time(15, 50),))}   # 另可给 raw_dte（原始文件的 dte）、extra=("volume",)
+
+    def tickers(self):                        # 另要的日线
+        return ("^VIX",)
+
+    def times(self, day):                     # 当天几点被回调；spec.MARKET_CLOSE = 收盘后、用 EOD 盘口
+        return (time(15, 50), spec.MARKET_CLOSE)
+
+    def on_time(self, bt):
+        ch = bt.view.minute_chain("SPY", time(15, 50))   # 只能看 bt.now 以前的数据
+        ...
+        bt.submit(Order(legs, qty, tag="my_stream"))     # 框架按真实报价成交、查在场上限
+```
+
+到期一律按标的到期日收盘价的内在价值现金交割；到期前要不要平、平哪条腿是策略的事（`bt.close(pid, legs=...)` 可只平部分腿）。
+存成 `IB2/strategy/my.py`，文件末尾写 `STRATEGY = MyStrategy` 与 `VARIANTS = {"MY1": ..., "MY2": ...}`（同一策略的不同档，构造参数是变体名，第一个是默认），
+框架自动发现，就能用 `python -m scripts run MY1`（或 `my`、`my:MY2`）、`evaluate MY1 --vs VS15`。完整的例子见 `strategy/soxl.py`；
+按星期几价差再加一档只要写参数（`VARIANTS = {"X1": Tier(...)}`、继承 `WeekdaySpreads`），见 `strategy/vs15.py`。
+
+策略代码怎么写才快（回调里不要在小表上反复 filter、当天不变的量 memo 等）见 [IB2/PERFORMANCE.md](../PERFORMANCE.md) 二。

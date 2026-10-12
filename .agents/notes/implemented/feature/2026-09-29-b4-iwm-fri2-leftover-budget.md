@@ -71,6 +71,7 @@ B4 是 README 的进取基准（默认进取档）；B3 是它的对照，尾部
 - **重访信号**：iwm_fri2 实盘长期成交为 0 或持续亏损；周一在场亏损频繁贴近上限；改动 B3 权重或上限时（iwm_fri2 吃的是余量，会跟着变）。
 - 2026-10-08 起部分取代：默认进取档已换成 B4G（B4 的周一→周二 × 0.25）；唯一口径 U 下 B4 为 239.0% / −34.6%，被 B4XG 6/6 双优（[唯一口径与开仓精选](../testing/2026-10-08-unified-basis-and-entry-selection.md)）。
 - 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：按隐含波动缩放情景、因素倾斜、QQQ / SPY 宽 4% 周末流、QQQ 周一流、周五价外保护 put 对 B4G / B4XG / C80G 都不过；保护 put 只在父档 B4 上过 R2 线。
+- 2026-10-10 起 B4 系在新框架下的实现是 `IB2/strategy/b4g.py`，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。
 
 ## Verification
 
