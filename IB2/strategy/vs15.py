@@ -105,6 +105,18 @@ VARIANTS |= {"VS15AM": replace(VARIANTS["VS15"], at=dict.fromkeys(_MON, time(9, 
                                           for n, x in VARIANTS["VS15"].weights.items()})}
 
 
+def _swap(t: Tier, names: dict) -> Tier:
+    """换流（同比例、同位置）：names = 旧流名 → 新流名。"""
+    return replace(t, weights={names.get(n, n): x for n, x in t.weights.items()})
+
+
+# #41 记录 76：周一两条 IWM 流只改宽度（每单位尾部预算收的溢价，宽 2% 是宽 8% 的 2.6–2.8 倍，记录 75）；MW4 = 宽 4% 作邻域，M1W2 只改 iwm_mon1 作拆解
+_W2 = {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2", "iwm_mon2_d10_w8": "iwm_mon2_d10_w2"}
+VARIANTS |= {"VS15MW2": _swap(VARIANTS["VS15"], _W2), "VS15MIDMW2": _swap(VARIANTS["VS15MID"], _W2),
+             "VS15MW4": _swap(VARIANTS["VS15"], {"iwm_mon1_d25_w8": "iwm_mon1_d25_w4", "iwm_mon2_d10_w8": "iwm_mon2_d10_w4"}),
+             "VS15M1W2": _swap(VARIANTS["VS15"], {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2"})}
+
+
 class VS15(WeekdaySpreads):
     VARIANTS = VARIANTS
 
