@@ -338,5 +338,71 @@ class Tiers(unittest.TestCase):
         self.assertAlmostEqual(registry.get("B4XG").tier.weights["iwm_fri2"], 0.11)
 
 
+class CrossAsset(unittest.TestCase):
+    """#97：IWMW 搬到其它标的——各标的的开仓时刻、按波动倍数放大的尾部情景、按标的的挂牌日、持有 N 个交易日后收盘平。"""
+
+    def test_entry_at_by_symbol(self):
+        from datetime import time
+        from scripts import spec
+        t = W.Tier({})
+        self.assertEqual(W.entry_at(W.STREAMS["qqq_fri2_d25_w2"], t), time(15, 50))     # QQQ 只有 15:00–16:00 的分钟报价
+        self.assertEqual(W.entry_at(W.STREAMS["soxl_fri5_d25_w2"], t), time(13, 30))
+        self.assertEqual(W.entry_at(W.STREAMS["gld_fri1_d25_w2"], t), spec.MARKET_CLOSE)  # 只有 EOD：收盘开
+        self.assertEqual(W.limit_till(t, "QQQ"), time(15, 59))
+        self.assertEqual(W.limit_till(t, "SOXL"), time(13, 59))
+
+    def test_streams_scaled_by_k(self):
+        # 宽度 = 2% × k；同一标的、同一结构另有原样 2% 的一条
+        for sym, k in W.XK.items():
+            s = W.STREAMS[W.xname(sym, 4, 2, k)]
+            self.assertEqual((s.sym, s.weekday, s.h, s.delta), (sym, 4, 2, 0.25))
+            self.assertAlmostEqual(s.width, round(0.02 * k, 4))
+            self.assertEqual(W.STREAMS[W.xname(sym, 4, 2, 1.0)].width, 0.02)
+        self.assertEqual(W.xname("QQQ", 4, 2, 0.87), "qqq_fri2_d25_w1.74")
+        self.assertEqual(W.xname("SOXL", 0, 1, 1.0), "soxl_mon1_d25_w2")
+
+    def test_tail_beta(self):
+        # 情景跌 1%：不给 beta 时 SOXL 200 → 198，每组亏 200 → 2500 / 200 = 12；beta 2 → 跌 2%，亏 400 → 6
+        x = (Leg(OptionContract("SOXL", E, 200.0, "P"), -1), Leg(OptionContract("SOXL", E, 196.0, "P"), +1))
+        spots = {"IWM": 200.0, "SPY": 200.0, "SOXL": 200.0}
+        self.assertEqual(W.tail_qty(x, spots, [], ((0.01, 0.01),), (0.25,), 10_000), 12)            # 跌 1%：亏 200
+        self.assertEqual(W.tail_qty(x, spots, [], ((0.01, 0.01),), (0.25,), 10_000, beta={"SOXL": 2.0}), 6)
+        self.assertEqual(W.tail_qty(SPREAD, spots, [], ((0.01, 0.01),), (0.25,), 10_000, beta={"SOXL": 2.0}), 12)  # 只放大列了的标的
+
+    def test_listed_ok(self):
+        listed = {"QQQ": {1: date(2022, 11, 15)}}
+        self.assertFalse(W.listed_ok("QQQ", date(2022, 11, 8), listed))
+        self.assertTrue(W.listed_ok("QQQ", date(2022, 11, 15), listed))
+        self.assertTrue(W.listed_ok("QQQ", date(2022, 11, 7), listed))       # 没列的星期几不限
+        self.assertTrue(W.listed_ok("SPY", date(2020, 1, 7), listed))
+        self.assertTrue(W.listed_ok("QQQ", date(2020, 1, 7), None))
+
+    def test_hold_due(self):
+        self.assertFalse(W.hold_due(10, 9, 2))
+        self.assertTrue(W.hold_due(11, 9, 2))
+        self.assertFalse(W.hold_due(11, 9, None))
+
+    def test_needs_and_times(self):
+        from datetime import time
+        from scripts import spec
+
+        class X(W.WeekdaySpreads):
+            VARIANTS = {"Q": W.Tier({"qqq_fri2_d25_w2": 0.4}), "S": W.Tier({"soxl_fri5_d25_w2": 0.4}),
+                        "G": W.Tier({"gld_fri1_d25_w2": 0.4})}
+        q, s, g = X("Q").needs(), X("S").needs(), X("G").needs()
+        self.assertEqual(q["QQQ"].minutes, (time(15, 50),))
+        self.assertEqual((s["SOXL"].minutes, s["SOXL"].raw_dte), ((time(13, 30), time(15, 50)), 45))
+        self.assertEqual(g["GLD"].minutes, ())
+        self.assertEqual(q["IWM"], registry.get("VS15").needs()["IWM"])       # IWM / SPY 照旧
+        d = date(2026, 10, 16)
+        self.assertEqual(X("G").times(d), registry.get("IWMW").times(d))
+        self.assertIn(spec.MARKET_CLOSE, X("G").times(d))
+
+    def test_splits(self):
+        from scripts.engine.market import SPLITS
+        self.assertEqual(SPLITS["SOXX"], ((date(2024, 3, 7), 3),))
+        self.assertEqual(SPLITS["XLE"], ((date(2025, 12, 5), 2),))
+
+
 if __name__ == "__main__":
     unittest.main()

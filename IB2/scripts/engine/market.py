@@ -51,7 +51,7 @@ class Need:
 
 
 # 标的拆股：(生效日, 比例)。yfinance 日线的收盘已按拆股调整，生效日以前 × 比例还原成当时的真实成交价（与期权行权价一致）。
-SPLITS = {"SOXL": ((date(2021, 3, 2), 15),)}
+SPLITS = {"SOXL": ((date(2021, 3, 2), 15),), "SOXX": ((date(2024, 3, 7), 3),), "XLE": ((date(2025, 12, 5), 2),)}
 
 
 def _month_end(a: date) -> date:
