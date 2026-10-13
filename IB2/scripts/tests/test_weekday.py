@@ -420,6 +420,14 @@ class CrossAsset(unittest.TestCase):
         self.assertEqual(X("G").times(d), registry.get("IWMW").times(d))
         self.assertIn(spec.MARKET_CLOSE, X("G").times(d))
 
+    def test_iwm_only_needs(self):
+        self.assertEqual(set(registry.get("IWMW").needs()), {"IWM"})
+        self.assertEqual(set(registry.get("VS15").needs()), {"IWM", "SPY", "RUTW"})      # 有 SPY 流、RUTW 补位的档照旧
+        self.assertTrue(W.iwm_only(W.Tier({"iwm_fri2_d25_w2": 0.5}, fill=False, alt={"iwm_fri2_d25_w2": "iwm_fri1_d25_w2"})))
+        self.assertFalse(W.iwm_only(W.Tier({"iwm_fri2_d25_w2": 0.5})))                    # 默认 fill = True：挂牌前开 RUTW
+        self.assertFalse(W.iwm_only(W.Tier({"iwm_fri2_d25_w2": 0.5}, fill=False, index={"IWM": "MRUT"})))
+        self.assertFalse(W.iwm_only(W.Tier({"spy_fri2_d15_w2": 0.5}, fill=False)))
+
     def test_splits(self):
         from scripts.engine.market import SPLITS
         self.assertEqual(SPLITS["SOXX"], ((date(2024, 3, 7), 3),))
@@ -459,7 +467,7 @@ class Calendar(unittest.TestCase):
         c, n = X("C"), X("N")
         self.assertEqual(n.needs()["IWM"].minutes, (W.ENTRY["IWM"], W.ENTRY["SPY"]))       # 不开 cal 的档不变
         self.assertEqual(c.needs()["IWM"].minutes, (W.HALF_ENTRY, W.HALF_EXPIRY_CHECK, W.ENTRY["IWM"], W.ENTRY["SPY"]))
-        self.assertEqual(c.needs()["SPY"], n.needs()["SPY"])
+        self.assertEqual(set(c.needs()), {"IWM"})                               # 只做 IWM（fill = False）：不要 SPY / RUTW
         self.assertEqual(c.times(date(2025, 11, 28)), (W.HALF_ENTRY, W.HALF_EXPIRY_CHECK, spec.MARKET_CLOSE))
         self.assertEqual(n.times(date(2025, 11, 28)), n.times(date(2025, 11, 21)))
         self.assertEqual(c.times(date(2025, 11, 21)), n.times(date(2025, 11, 21)))

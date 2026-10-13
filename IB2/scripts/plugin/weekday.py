@@ -207,6 +207,12 @@ def weekend_open(t: date, trading) -> bool:
     return t.weekday() == 3 and (t + timedelta(days=1)) not in trading
 
 
+def iwm_only(tier: Tier) -> bool:
+    """全部流（含替身流）都只开 IWM、不开 RUTW 补位、不改开迷你指数：这样的档只要 IWM 的期权数据。"""
+    names = list(tier.weights) + list((tier.alt or {}).values())
+    return not tier.fill and not tier.index and all(STREAMS[n].sym == "IWM" for n in names)
+
+
 def check_cal(tier: Tier) -> None:
     """Tier.cal 只支持只做 IWM、限价不补单、没有盘中停损与改开仓时刻的档（半天市的时刻只为 IWM 开仓与到期检查定了）。"""
     if not tier.cal:
@@ -541,6 +547,8 @@ class WeekdaySpreads(Strategy):
     def needs(self):
         m = (ENTRY["IWM"], ENTRY["SPY"]) + self._extra_at()
         mi = (HALF_ENTRY, HALF_EXPIRY_CHECK) + m if self.tier.cal else m       # Tier.cal：半天市的开仓、到期检查时刻（只有 IWM）
+        if iwm_only(self.tier):              # 只做 IWM 的档不要 SPY / RUTW 的链：尾部参考价里的 SPY 退回前一日收盘，账上没有它的仓位
+            return {"IWM": Need(14, mi)}
         out = {"IWM": Need(14, mi), "SPY": Need(14, m), "RUTW": Need(10, ())}
         for u in self._xsyms:                 # 开仓与到期日 15:50 的分钟快照；只有 EOD 的标的不要分钟
             out[u] = Need(14, tuple(sorted({ENTRY[u], EXPIRY_CHECK})) if u in ENTRY else (), RAW_DTE.get(u, 50))
