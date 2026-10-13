@@ -19,7 +19,7 @@ from scripts.plugin import registry  # noqa: E402
 from scripts.plugin.weekday import LISTED  # noqa: E402
 
 START = LISTED[1] - timedelta(days=4)                   # 2024-04-19（周五）
-NAMES = ("VS15M5XRS3IM1W2", "VS15M5XRS3IM1W2O", "IWMVT", "IWMV", "IWM")
+NAMES = ("VS15M5XRS3IM1W2", "VS15M5XRS3IM1W2O", "IWMWVT", "IWMWV", "IWMW")
 WINS = {"挂牌起": (START, spec.DATA_END), "挂牌起 IS": (START, spec.IS_END), "OOS": spec.OOS}
 
 

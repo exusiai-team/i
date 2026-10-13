@@ -1,4 +1,4 @@
-"""IWM：现行最优档 VS15M5XRS3IM1W2 去掉与本质无关的部分，只留 IWM 周末波动率溢价这一件事（#41 记录 86）。
+"""IWMW（IWM 周末溢价）：现行最优档 VS15M5XRS3IM1W2 去掉与本质无关的部分，只留 IWM 周末波动率溢价这一件事（#41 记录 86）。
 
 本质（记录 74–83）：周五卖 IWM 周二到期的 put 价差，收周末那两天定价偏高的时间价值；张数由尾部预算决定
 （同跌情景下在场仓位的到期亏损 ≤ 分级上限 × 权益），不由比例决定。
@@ -21,14 +21,14 @@ W = {"iwm_mon1_d25_w2": 0.4115, "iwm_fri2_d25_w2": 0.4864}
 SCEN = tuple((d, d) for d in (0.02, 0.03, 0.04, 0.047, 0.06, 0.08, 0.10, 0.12))      # IWM 同跌（第二个数是 SPY，账上没有 SPY）
 CORE = Tier(W, 0.50, scen=SCEN, entry=(0.5, False), stop=3.0, fill=False)
 
-VARIANTS = {"IWM": CORE,
-            # 记录 86 的逐步拆解：IWMVT = 现行档去掉 SPY 两条流与 iwm_mon2；IWMV = 再换成 IWM 同跌情景；IWM = 再去掉波动倍数
-            "IWMV": replace(CORE, vol=VOL),
-            "IWMVT": replace(CORE, vol=VOL, scen=Tier({}).scen)}
+VARIANTS = {"IWMW": CORE,
+            # 记录 86 的逐步拆解：IWMWVT = 现行档去掉 SPY 两条流与 iwm_mon2；IWMWV = 再换成 IWM 同跌情景；IWMW = 再去掉波动倍数
+            "IWMWV": replace(CORE, vol=VOL),
+            "IWMWVT": replace(CORE, vol=VOL, scen=Tier({}).scen)}
 
 
-class IWM(WeekdaySpreads):
+class IWMW(WeekdaySpreads):
     VARIANTS = VARIANTS
 
 
-STRATEGY = IWM
+STRATEGY = IWMW
