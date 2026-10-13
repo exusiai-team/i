@@ -99,3 +99,44 @@ T097,2026-10-13,同上套到 VS15M1W2I（#41 记录 84 套档）,1,yes,progress,
 T098,2026-10-13,清理拆解 IWMWVT：纯 IWM 再去掉 iwm_mon2（#41 记录 86）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
 T099,2026-10-13,清理拆解 IWMWV：尾部情景换成 IWM 同跌（#41 记录 86）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
 T100,2026-10-13,IWMW（原名 IWM）核心档：只留 iwm_fri2 + iwm_mon1，去掉 SPY、iwm_mon2、混合情景、波动倍数（#41 记录 86，用户要求清理）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T101,2026-10-13,QQQW：周五 → 周二 + 周一 → 周二，宽度、情景 × k（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T102,2026-10-13,QQQWR：同上，原样 2% 宽度、IWM 跌幅（拆解）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T103,2026-10-13,QQQWF1：周五 → 周一 + 周一 → 周二（邻域：周一到期挂牌更早）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T104,2026-10-13,SPYW：周五 → 周二 + 周一 → 周二，宽度、情景 × k（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T105,2026-10-13,SPYWR：同上，原样 2% 宽度、IWM 跌幅（拆解）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T106,2026-10-13,SPYWF1：周五 → 周一 + 周一 → 周二（邻域：周一到期挂牌更早）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T107,2026-10-13,SOXLW：周五 → 下周五，周二收盘平（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T108,2026-10-13,SOXLW5：周五 → 下周五，持有到期（邻域）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T109,2026-10-13,SOXLWR：周五 → 下周五、周二收盘平，原样 2% 宽度、IWM 跌幅（拆解）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T110,2026-10-13,SOXXW：周五 → 下周五，周二收盘平（2025-06 前只有部分周有周五到期）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T111,2026-10-13,SOXXW5：周五 → 下周五，持有到期（邻域）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T112,2026-10-13,GLDW：周五收盘 → 周一到期（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T113,2026-10-13,SLVW：周五收盘 → 周一到期（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T114,2026-10-13,TLTW：周五收盘 → 周一到期（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T115,2026-10-13,EEMW：周五收盘 → 下周五，周二收盘平（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T116,2026-10-13,XLEW：周五收盘 → 下周五，周二收盘平（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T117,2026-10-13,IBITW：周五收盘 → 下周五，周二收盘平（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T118,2026-10-13,NVDAW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T119,2026-10-13,TSLAW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T120,2026-10-13,AAPLW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T121,2026-10-13,AMZNW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T122,2026-10-13,GOOGLW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T123,2026-10-13,METAW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T124,2026-10-13,MSFTW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T125,2026-10-13,QQQW：规则本体：周五 → 周二 + 周一 → 周二，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T126,2026-10-13,SPYW：规则本体：周五 → 周二 + 周一 → 周二，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T127,2026-10-13,SOXLWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T128,2026-10-13,SOXXWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T129,2026-10-13,EEMWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T130,2026-10-13,XLEWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T131,2026-10-13,IBITWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T132,2026-10-13,GLDWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T133,2026-10-13,SLVWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T134,2026-10-13,TLTWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T135,2026-10-13,NVDAWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T136,2026-10-13,TSLAWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T137,2026-10-13,AAPLWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T138,2026-10-13,AMZNWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T139,2026-10-13,GOOGLWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T140,2026-10-13,METAWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T141,2026-10-13,MSFTWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97

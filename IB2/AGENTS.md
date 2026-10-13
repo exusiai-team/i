@@ -170,6 +170,7 @@ IB2/
   .env                 THETADATA_API_KEY 等（不入库）
   AGENTS.md CLAUDE.md  推进规范（本文件；CLAUDE.md 只引用它）
   RESULT.md            策略结果汇总
+  RESULT2.md           IWMW 跨标的检验（#97）
   PERFORMANCE.md       高负载代码规范（剖析、惰性读、memo、策略插件怎么写才快）
   trials.csv           试验登记表（DSR 打折用的变体数）
   scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）；
@@ -189,7 +190,7 @@ IB2/
                        接口试用 notebook 及其样例数据（futu.parquet、ib.parquet）
   sellput/             sell put / put spread 研究：库（margin.py、options.py、spread.py）、notebook、单测、
                        README.md（代码在哪、怎么跑、怎么复现榜单；结果写 RESULT.md）
-    explore/           全部探索（不约束内部）：spread/ soxl_timing/ weekend/ opt/ ab_xasset/ intraday/
+    explore/           全部探索（不约束内部）：spread/ soxl_timing/ weekend/ opt/ ab_xasset/ xasset_w/ intraday/
                        theta_raw_refresh/ theta_benchmark/ theta_value/
 ```
 

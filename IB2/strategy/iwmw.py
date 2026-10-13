@@ -14,17 +14,65 @@
   - 按 IWM、SPY 20 日波动反向定仓：iwm_fri2 的张数 99% 卡在尾部预算，这个倍数对它不起作用（记录 85）。
 比例沿用现行档的数（VS1 × 1.5 后删周四流按比例回填）：只在尾部预算没卡住时起作用，例如周末没有 iwm_fri2 时的 iwm_mon1。"""
 from dataclasses import replace
+from datetime import date
 
-from scripts.plugin.weekday import VOL, Tier, WeekdaySpreads
+from scripts import spec
+from scripts.plugin.weekday import LISTED, VOL, Tier, WeekdaySpreads, xname
 
 W = {"iwm_mon1_d25_w2": 0.4115, "iwm_fri2_d25_w2": 0.4864}
 SCEN = tuple((d, d) for d in (0.02, 0.03, 0.04, 0.047, 0.06, 0.08, 0.10, 0.12))      # IWM 同跌（第二个数是 SPY，账上没有 SPY）
 CORE = Tier(W, 0.50, scen=SCEN, entry=(0.5, False), stop=3.0, fill=False)
+MON, FRI = W["iwm_mon1_d25_w2"], W["iwm_fri2_d25_w2"]
 
-VARIANTS = {"IWMW": CORE,
+# ---- #97：一条规则覆盖各标的，IWMW 是它在 IWM 上的特例（结果见 RESULT2.md）----
+# 和标的有关的量都按 k = 标的 / IWM 截至前一交易日的 20 日已实现波动逐日换算（Tier.adapt，机制在 plugin）：
+#   宽度 = 2% × k，尾部情景里该标的跌幅 = IWM 情景 × k，到期买回带 = 0.25% × k；IWM 的 k ≡ 1。
+#   比例、上限 c 按"每组最大亏损占权益"算：宽度随 k 变，张数自动按 1/k 变，在波动上等风险；
+#   限价按各自盘口价差、停损按各自权利金，本来就随标的变；VIX、VIX / VIX3M、FOMC 是市场状态（IWMW 对 IWM 用的也是 S&P 的 VIX），照用。
+# 到期结构按各标的的挂牌事实：规则本体是"周五 → 周二、周一 → 周二，持有到期"，只在该标的周二每周到期挂牌后开（TUE；
+#   IWM 由 fill = False 按 plugin 的 LISTED 管）。没有周二每周到期的标的不适用本体，另列两种结构扩展（不在 IWMW 的规则里：
+#   套到 IWM 上，挂牌前也会开仓）：只有周五每周到期 → 周五开下周五到期、持有 2 个交易日在周二收盘平（"F"）；
+#   有周一、没有周二 → 周五 → 周一（"M"）。挂牌日 = 到期日清单里"此后每周都有"的起点（sellput/explore/xasset_w/listing.py）。
+# 开仓时刻按数据：IWM / SOXL / SOXX 13:30，SPY / QQQ 15:50（QQQ 只有 15:00–16:00 的分钟报价），只有 EOD 的收盘按 EOD 盘口开。
+TUE = {"IWM": LISTED[1], "QQQ": date(2022, 11, 15), "SPY": date(2022, 11, 15)}
+MON_LISTED = {"GLD": date(2024, 9, 9), "SLV": date(2024, 9, 9), "TLT": date(2024, 9, 9),
+              **dict.fromkeys(("NVDA", "TSLA", "AAPL", "AMZN", "GOOGL", "META", "MSFT"), date(2026, 2, 2))}
+FRI_WEEKLY = {"SOXL": date(2021, 9, 17), "SOXX": date(2025, 6, 20), "EEM": date(2023, 6, 1), "XLE": date(2023, 6, 1),
+              "IBIT": date(2024, 11, 22)}         # EEM / XLE 是 EOD 数据的起点（更早就有每周到期）
+
+
+def rule(u: str, structure: str = "tue", **kw) -> Tier:
+    """跨标的规则：structure = "tue"（本体）/ "fri" / "mon"（扩展）；kw 覆盖 Tier 字段（如 adapt=False 的照搬拆解）。"""
+    if structure == "tue":
+        legs, extra = {(0, 1): MON, (4, 2): FRI}, dict(listed={u: {1: TUE[u]}})
+    elif structure == "fri":
+        legs, extra = {(4, 5): FRI}, dict(hold=2)
+    else:
+        legs, extra = {(4, 1): FRI}, dict(listed={u: {0: MON_LISTED[u]}})
+    return replace(CORE, weights={xname(u, wd, h): w for (wd, h), w in legs.items()}, **{"adapt": True, **extra, **kw})
+
+
+VARIANTS = {"IWMW": rule("IWM"),
             # 记录 86 的逐步拆解：IWMWVT = 现行档去掉 SPY 两条流与 iwm_mon2；IWMWV = 再换成 IWM 同跌情景；IWMW = 再去掉波动倍数
             "IWMWV": replace(CORE, vol=VOL),
             "IWMWVT": replace(CORE, vol=VOL, scen=Tier({}).scen)}
+
+XV, XNOTES, XSTART, XGROUPS = {}, {}, {}, {}
+
+
+def _add(group: str, name: str, tier: Tier, note: str, start: date):
+    XV[name], XNOTES[name], XSTART[name] = tier, note, max(start, spec.S0)
+    XGROUPS.setdefault(group, []).append(name)
+
+
+for u in ("QQQ", "SPY"):
+    _add(u, f"{u}W", rule(u), "规则本体：周五 → 周二 + 周一 → 周二，按 k 动态换算", TUE[u])
+    _add(u, f"{u}WR", rule(u, adapt=False), "同上，照搬 IWMW 的数、不换算（拆解）", TUE[u])
+for u, a in FRI_WEEKLY.items():
+    _add("F", f"{u}WF", rule(u, "fri"), "扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算", a)
+for u, a in MON_LISTED.items():
+    _add("M", f"{u}WM", rule(u, "mon"), "扩展 M：周五 → 周一，按 k 动态换算", a)
+VARIANTS |= XV
 
 
 class IWMW(WeekdaySpreads):
