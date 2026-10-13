@@ -63,6 +63,50 @@ class LongOnly(_Cut):
         return weekend_open(d, self._trading) or d in HALF_DAYS
 
 
+AM, PM, PM_HALF = time(9, 35), time(15, 59), time(12, 59)
+
+
+def mid(market, legs, day: date, at: time) -> float:
+    """价差中间价（短腿 − 长腿，每股，正数 = 卖方的负债）：各腿取截至 at 的最后一笔有效报价（最多回看 15 分钟）；同 audit.py。"""
+    lo = (datetime.combine(day, at) - timedelta(minutes=15)).time()
+    ts, b, a = market.minute_path([x.contract for x in legs], day, lo, at)
+    v = 0.0
+    for i, x in enumerate(legs):
+        ok = np.isfinite(b[i]) & np.isfinite(a[i]) & (a[i] > 0) & (a[i] >= b[i]) if len(ts) else np.array([], bool)
+        if not ok.any():
+            return float("nan")
+        j = np.flatnonzero(ok)[-1]
+        v += -x.ratio * (b[i, j] + a[i, j]) / 2
+    return v
+
+
+def split_pnl(market, cal: list, x: dict) -> dict:
+    """一笔按中间价拆段（$）：开仓→当日收盘 / 跳空（上一收盘→下一个交易日 09:35，含周末与长假）/ 盘中（09:35→收盘，到期日算到结算）/ 出场与费用。
+    开仓价相对开仓那一分钟中间价的多收（+）/ 少收（−）单列 entry。"""
+    legs = parse_legs(x["legs"])
+    d0, E = x["d0"], x["expiration"]
+    days = [d for d in cal if d0 <= d <= E]
+    q = x["qty"] * 100
+    pm = lambda d: PM_HALF if d in HALF_DAYS else PM        # noqa: E731
+    pts = [("open", d0, x["opened"].time()), ("pm", d0, pm(d0))]
+    for d in days[1:]:
+        pts += [("am", d, AM), ("pm", d, pm(d))]
+    v = [mid(market, legs, d, at) for _, d, at in pts]
+    ks, kl = legs[0].contract.strike, legs[1].contract.strike
+    S = market.close("IWM", E)
+    intrinsic = max(ks - S, 0) - max(kl - S, 0)
+    v[-1] = intrinsic
+    seg_ = {"entry": (x["credit"] - v[0]) * q, "D0 开仓→收盘": -(v[1] - v[0]) * q}
+    gap = intra = 0.0
+    for j in range(1, len(days)):
+        i = 2 * j
+        gap += -(v[i] - v[i - 1]) * q
+        intra += -(v[i + 1] - v[i]) * q
+    seg_["跳空"], seg_["盘中"] = gap, intra
+    seg_["出场与费用"] = x["pnl"] - (x["credit"] - intrinsic) * q
+    return seg_
+
+
 def seg(d: date) -> str:
     return "IS" if d <= spec.IS_END else "OOS"
 
@@ -72,7 +116,7 @@ def trades_of(r, cal: list) -> pl.DataFrame:
     tr = (r.trades.group_by("id", maintain_order=True)
           .agg(pl.col("tag").first(), pl.col("opened").first(), pl.col("closed").max(), pl.col("qty").first(),
                pl.col("open_net").first(), pl.col("risk").first(), pl.col("pnl").sum(), pl.col("exit").last(),
-               pl.col("expiration").first())
+               pl.col("expiration").first(), pl.col("legs").first())
           .filter(pl.col("opened") >= pl.datetime(START.year, START.month, START.day)))
     rows = []
     for x in tr.iter_rows(named=True):
@@ -155,6 +199,41 @@ def main():
     for s in ("IS", "OOS"):
         x = ref.filter(pl.col("seg") == s)
         out(f"  对照：IWMW 的 iwm_fri2 {s:3s} {x.height:3d} 笔  单位风险收益 {unit(x):+7.2%}  胜率 {(x['pnl'] > 0).mean():.0%}")
+
+    # ---- 1b. 按持有时段拆（中间价口径）----
+    out("\n按持有时段拆（中间价口径，$；括号内是 Σ / Σ(每组最大亏损 × 张数)）：entry = 成交价相对开仓分钟中间价的多收；跳空 = 收盘 → 下一个交易日 09:35（含周末与长假）；"
+        "盘中 = 09:35 → 收盘（到期日算到结算）；出场与费用 = 买回短腿、佣金相对持有到结算的差")
+    cache = {}
+    rowsplit = []
+    pool = [("IWMWC", x) for x in tr["IWMWC"].iter_rows(named=True) if x["tag"] == FRI and x["kind"] != "平常"] + \
+           [("IWMW", x) for x in tr["IWMW"].iter_rows(named=True) if x["tag"] == FRI]
+    for n, x in pool:
+        sp = split_pnl(market, cal, x)
+        rowsplit.append({"n": n, "kind": x["kind"], "seg": x["seg"], "R": x["R"], "pnl": x["pnl"], **sp})
+    ds = pl.DataFrame(rowsplit)
+    cols = ["entry", "D0 开仓→收盘", "跳空", "盘中", "出场与费用"]
+    for n, k in (("IWMWC", KINDS[0]), ("IWMWC", KINDS[1]), ("IWMWC", KINDS[2]), ("IWMW", "平常")):
+        for s_ in ("IS", "OOS"):
+            x = ds.filter((pl.col("n") == n) & (pl.col("kind") == k) & (pl.col("seg") == s_))
+            if x.height:
+                R = x["R"].sum()
+                out(f"  {k if n == 'IWMWC' else 'IWMW 平常周五':14s} {s_:3s} {x.height:3d} 笔  盈亏 ${x['pnl'].sum():>8,.0f} ({x['pnl'].sum() / R:+6.2%})  "
+                    + "  ".join(f"{c} ${x[c].drop_nans().sum():>7,.0f} ({x[c].drop_nans().sum() / R:+6.2%})" for c in cols))
+    del cache
+
+    # ---- 1c. 最大亏损的 10 笔（IWMWC）----
+    out("\n== 最大亏损的 10 笔（IWMWC）：路径与卡点 ==")
+    w = VARIANTS["IWMWC"].weights
+    eq = res["IWMWC"].equity
+    prev_eq = dict(zip(eq["date"].to_list(), [spec.CAPITAL] + eq["equity"].to_list()[:-1]))
+    for x in tr["IWMWC"].sort("pnl").head(10).iter_rows(named=True):
+        sp = split_pnl(market, cal, x)
+        pe = prev_eq[x["d0"]]
+        prop = int(w[x["tag"]] * pe / x["risk"] + 1e-9)
+        b = kb.get((x["tag"], x["d0"]))
+        out(f"  {x['d0']} {TAGN[x['tag']]:5s} {x['seg']:3s} {x['kind']:10s} {x['qty']:4d} 张（比例张数 {prop}，{'比例' if x['qty'] >= prop else '尾部预算 / 上限'}卡住；风险占权益 {x['R'] / pe:.1%}）"
+            f" 盈亏 ${x['pnl']:>8,.0f}（权益 {x['pnl'] / pe:+.1%}，风险 {x['unit']:+.0%}）{x['exit']}；开仓 {sp['D0 开仓→收盘']:+,.0f} 跳空 {sp['跳空']:+,.0f} 盘中 {sp['盘中']:+,.0f} "
+            f"出场与费用 {sp['出场与费用']:+,.0f}；IWMW 同日：{'${:,.0f}（{} 张）'.format(b['pnl'], b['qty']) if b else '没开'}")
 
     # ---- 2. 候选日历逐日 ----
     out("\n== 2. 候选日历逐日（IWMWC 开没开；没开的原因）==")
