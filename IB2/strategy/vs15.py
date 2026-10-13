@@ -135,6 +135,8 @@ VARIANTS |= {"VS15M5XRS3IM1W2O": replace(VARIANTS["VS15M5XRS3IM1W2"], weights={
 _FB = {"iwm_fri2_d25_w2": "iwm_fri1_d25_w2"}
 VARIANTS |= {"VS15M5XRS3IM1W2FB": replace(VARIANTS["VS15M5XRS3IM1W2"], alt=_FB),
              "VS15M1W2IFB": replace(VARIANTS["VS15M1W2I"], alt=_FB)}
+# #41 记录 84：重测 VSC（平静时跌幅 ≤ 4.7% 的情景上限 × clip(τ / 20 日波动, 1, 1.25)）在现行最优档与 VS15M1W2I 上
+VARIANTS |= {f"{b}C": replace(VARIANTS[b], cap_vol=(0.047, 1.25)) for b in ("VS15M5XRS3IM1W2", "VS15M1W2I")}
 
 
 class VS15(WeekdaySpreads):
