@@ -38,6 +38,9 @@
           Tier.adapt：k = 标的 / IWM 截至前一交易日的 20 日已实现波动（逐日），宽度、尾部情景里该标的的跌幅、到期买回带都 × k；
           IWM 自己 k ≡ 1，所以 IWMW 是这条规则在 IWM 上的特例。比例、上限按每组最大亏损占权益算，宽度随 k 变时张数自动按 1/k 变；
           限价按各自盘口、停损按各自权利金，本来就随标的变；VIX / 期限结构 / FOMC 是市场状态，所有标的照用。
+  日历    Tier.cal（#97 记录 4 P2 / P3，只支持只做 IWM 的档）：周末流（周五 → 周二）的到期改按"周末后的那个周二"定
+          （weekend_expiry）：周一休市的长周末周五 → 周二也开（中间只有 1 个交易日），周五休市时周四开、到下周二（weekend_open）；
+          HALF_DAYS（13:00 收盘）的盘中开仓改 12:30、限价挂到 12:59，到期检查改 12:50。
 
 与设计笔记（.agents/notes/implemented/feature/2026-10-09-*-tiers-*、2026-10-08-b4g-c80g-*、2026-09-29-b3/b4/b4x-*）的差别，#62 记录 12 逐条核过：
   - 盘中开仓的门槛：笔记（R 系、L 口径）是"此刻值或前一交易日收盘值任一通过"；框架没有盘中 VIX，只用前一交易日收盘，更严。
@@ -151,6 +154,7 @@ class Tier:
     adapt: bool = False                   # 按标的动态换算（#97，adapt_k）：宽度、尾部情景跌幅、到期买回带 × k；基准标的 k ≡ 1。False = 照旧
     listed: dict | None = None           # 标的 → {到期星期几: 挂牌日}：到期早于挂牌日不开（listed_ok，#97）。None = 不查
     hold: int | None = None               # 持有这么多个交易日后收盘整组平（hold_due，#97：只有周五到期的标的只吃周末那段）。None = 不设
+    cal: bool = False                     # 日历精细化（#97 记录 4 P2 / P3，weekend_expiry / weekend_open / HALF_DAYS）。False = 照旧
 
 
 STREAM_STOP = "stream"
@@ -187,6 +191,31 @@ def hold_due(i_today: int, i_open: int, hold: int | None) -> bool:
     return hold is not None and i_today - i_open >= hold
 
 
+def weekend_expiry(t: date, trading) -> date | None:
+    """Tier.cal 的周末流（周五 → 周二）到期：t 是周末前最后一个交易日（周五，或周五休市时的周四）时，到期 = 周末后的那个周二；
+    周一休市时它只隔 1 个交易日。周二不开盘、或 t 不是周末前最后一天为 None。trading = 交易日集合。"""
+    if t.weekday() == 3 and not weekend_open(t, trading):
+        return None
+    if t.weekday() not in (3, 4):
+        return None
+    E = t + timedelta(days=(1 - t.weekday()) % 7)
+    return E if E in trading else None
+
+
+def weekend_open(t: date, trading) -> bool:
+    """t 是周四、第二天周五休市：Tier.cal 把周五开的流挪到这天开。"""
+    return t.weekday() == 3 and (t + timedelta(days=1)) not in trading
+
+
+def check_cal(tier: Tier) -> None:
+    """Tier.cal 只支持只做 IWM、限价不补单、没有盘中停损与改开仓时刻的档（半天市的时刻只为 IWM 开仓与到期检查定了）。"""
+    if not tier.cal:
+        return
+    if any(STREAMS[n].sym != "IWM" for n in tier.weights) or (tier.entry is not None and tier.entry[1]) \
+            or tier.xstop is not None or tier.at or tier.index or tier.fill:
+        raise ValueError("Tier.cal supports IWM-only tiers without chase / xstop / at / index / RUTW fill")
+
+
 def check_at(tier: Tier) -> None:
     """限价开仓的挂单时段与补单时刻是按 ENTRY 定的（LIMIT_TILL、CHASE_AT），改了开仓时刻的档暂不能套限价开仓。"""
     if tier.at and tier.entry is not None:
@@ -215,6 +244,13 @@ VOL = (0.1763, 0.5, 1.5)
 # #97：QQQ 只有 15:00–16:00 的分钟报价，同 SPY 15:50 开；SOXL / SOXX 有全天的，同 IWM 13:30；没列的标的只有 EOD，收盘开
 ENTRY = {"IWM": time(13, 30), "SPY": time(15, 50), "QQQ": time(15, 50), "SOXL": time(13, 30), "SOXX": time(13, 30)}
 EXPIRY_CHECK = time(15, 50)
+# #97 记录 4 P3：NYSE 13:00 提前收盘的日子（交易所事先公布，回测里可以看全）。Tier.cal 的档这些天 12:30 开仓、挂到 12:59，
+# 到期日 12:50 看要不要买回短腿；其余档照旧（13:30 的单只能对着收盘前的旧报价挂）。与 IWM 1 分钟报价核过（2021-06 起的 10 天
+# 一一对上）：这些天 14:00 以后的报价一分钟都不再变（ETF 期权 13:15 停止交易），其余交易日没有这种情形
+HALF_DAYS = frozenset(date.fromisoformat(d) for d in (
+    "2020-11-27 2020-12-24 2021-11-26 2022-11-25 2023-07-03 2023-11-24 2024-07-03 2024-11-29 2024-12-24 "
+    "2025-07-03 2025-11-28 2025-12-24 2026-11-27 2026-12-24").split())
+HALF_ENTRY, HALF_EXPIRY_CHECK, HALF_LIMIT_TILL = time(12, 30), time(12, 50), time(12, 59)
 XSTOP_START, XSTOP_END = time(9, 45), time(15, 49)              # Tier.xstop 的条件单时段（开盘头 15 分钟报价最宽，不看）
 LIMIT_TILL = {"IWM": time(13, 59), "SPY": time(15, 59), "QQQ": time(15, 59), "SOXL": time(13, 59), "SOXX": time(13, 59)}
 CHASE_AT = {"IWM": time(14, 0), "SPY": spec.MARKET_CLOSE}        # 没成交时市价补单的时刻（SPY 收盘用 EOD 盘口）；#97 的档不补单
@@ -473,6 +509,7 @@ class WeekdaySpreads(Strategy):
         self.name, self.params = variant, {"variant": variant}
         self.tier = self.VARIANTS[variant]
         check_at(self.tier)
+        check_cal(self.tier)
         if self.tier.alt and self.tier.fill:
             raise ValueError("Tier.alt needs fill=False (the RUTW fill would take the same slot)")
         self.streams = [STREAMS[n] for n in self.tier.weights]
@@ -503,7 +540,8 @@ class WeekdaySpreads(Strategy):
 
     def needs(self):
         m = (ENTRY["IWM"], ENTRY["SPY"]) + self._extra_at()
-        out = {"IWM": Need(14, m), "SPY": Need(14, m), "RUTW": Need(10, ())}
+        mi = (HALF_ENTRY, HALF_EXPIRY_CHECK) + m if self.tier.cal else m       # Tier.cal：半天市的开仓、到期检查时刻（只有 IWM）
+        out = {"IWM": Need(14, mi), "SPY": Need(14, m), "RUTW": Need(10, ())}
         for u in self._xsyms:                 # 开仓与到期日 15:50 的分钟快照；只有 EOD 的标的不要分钟
             out[u] = Need(14, tuple(sorted({ENTRY[u], EXPIRY_CHECK})) if u in ENTRY else (), RAW_DTE.get(u, 50))
         for u, ix in (self.tier.index or {}).items():
@@ -514,6 +552,8 @@ class WeekdaySpreads(Strategy):
         return ("^VIX", "^VIX3M", "^IRX", "^RUT", "IWM", "SPY")
 
     def times(self, day):
+        if self.tier.cal and day in HALF_DAYS:
+            return HALF_ENTRY, HALF_EXPIRY_CHECK, spec.MARKET_CLOSE
         x = (XSTOP_START,) if self.tier.xstop is not None else ()
         if self.tier.entry is not None and self.tier.entry[1]:
             x += (ENTRY["IWM"], CHASE_AT["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
@@ -527,9 +567,14 @@ class WeekdaySpreads(Strategy):
         self._day, self.deferred, self.chase, self._checked = t, [], [], set()
         if self._calendar is None:
             self._calendar = v.calendar()                        # 休市安排事先公布，整段取一次
+            self._trading = frozenset(self._calendar)
         cal = self._calendar
         self._i = bisect_left(cal, t)
         self._prev = cal[self._i - 1] if self._i > 0 else None
+        # Tier.cal：周五休市时周四当周五开（_wd）；半天市开仓、到期检查、限价挂单都提前（_half）
+        self._half = self.tier.cal and t in HALF_DAYS
+        self._wd = 4 if self.tier.cal and weekend_open(t, self._trading) else t.weekday()
+        self._xcheck = HALF_EXPIRY_CHECK if self._half else EXPIRY_CHECK
         rv = v.cached(("weekday.rv",), lambda: self._realized_vol(v, t)) if self.tier.vol is not None else None
         self._mult = vol_mult(self.tier.vol, rv)
         caps = self.caps.get(t.weekday())
@@ -571,6 +616,8 @@ class WeekdaySpreads(Strategy):
 
     def _E(self, s: Stream):
         cal, i = self._calendar, self._i
+        if self.tier.cal and (s.weekday, s.h) == (4, 2):            # 周末流：到期 = 周末后的那个周二（长周末也开）
+            return weekend_expiry(cal[i], self._trading)
         if len(cal) <= i + s.h:
             return None
         E = cal[i + s.h]
@@ -618,10 +665,10 @@ class WeekdaySpreads(Strategy):
         t, at = bt.now.date(), bt.now.time()
         if self._day != t:
             self._start_day(bt)
-        if at == EXPIRY_CHECK:
+        if at == self._xcheck:
             self._expiry(bt, minute=True)
         for s in self.streams:
-            if s.weekday == t.weekday() and entry_at(s, self.tier) == at:
+            if s.weekday == self._wd and self._entry_at(s) == at:
                 self._open(bt, s, None if at == spec.MARKET_CLOSE else at)      # 收盘开 = 用 EOD 盘口
         if self.tier.xstop is not None and at in (XSTOP_START, ENTRY["IWM"]):
             self._xstop(bt, (datetime.combine(t, ENTRY["IWM"]) - timedelta(minutes=1)).time() if at == XSTOP_START else XSTOP_END)
@@ -633,6 +680,11 @@ class WeekdaySpreads(Strategy):
             for s, sym, w in self.deferred:
                 self._open(bt, s, None, sym, w)
             self._exits(bt)
+
+    def _entry_at(self, s: Stream) -> time:
+        """今天这条流的开仓时刻：Tier.cal 的半天市，盘中开的单改到 HALF_ENTRY。"""
+        at = entry_at(s, self.tier)
+        return HALF_ENTRY if self._half and at != spec.MARKET_CLOSE else at
 
     def _open(self, bt, s: Stream, at: time | None, sym: str | None = None, weight: float | None = None):
         """weight：替身流（Tier.alt）用原流的比例；None = 取 Tier.weights[s.name]。"""
@@ -704,7 +756,8 @@ class WeekdaySpreads(Strategy):
             bid, ask = v.quotes([x.contract for x in legs], at)
             lim = entry_limit(legs, bid, ask, k)
             if lim is not None:
-                f = bt.submit(Order(legs, qty, "limit", lim, tag, confirm=self.tier.entry_confirm), good_till=limit_till(self.tier, sym))
+                till = HALF_LIMIT_TILL if self._half else limit_till(self.tier, sym)
+                f = bt.submit(Order(legs, qty, "limit", lim, tag, confirm=self.tier.entry_confirm), good_till=till)
                 if f is not None:
                     self.meta[max(bt.book.positions)] = (s, sym)
                 elif chase and bt.events and bt.events[-1]["kind"] == "limit_unfilled":
@@ -822,9 +875,9 @@ class WeekdaySpreads(Strategy):
             bt.close(pid, kind="xstop", order_kind="stop", limit=lim, good_till=till, trigger=trig)
 
     @staticmethod
-    def _expiry_forward(v, u: str) -> float | None:
-        """到期日 15:50 当天到期那组的平价远期；没有分钟报价或算不出为 None。"""
-        arr = v.chain_arrays(u, EXPIRY_CHECK)
+    def _expiry_forward(v, u: str, at: time = EXPIRY_CHECK) -> float | None:
+        """到期日 15:50（Tier.cal 的半天市 12:50）当天到期那组的平价远期；没有分钟报价或算不出为 None。"""
+        arr = v.chain_arrays(u, at)
         if arr is None:
             return None
         F = _expiry_forward_cols(arr, day_number(v.today), 1.0)
@@ -841,7 +894,7 @@ class WeekdaySpreads(Strategy):
             if u in CASH_INDEX:
                 continue
             if minute:
-                F = bt.view.cached(("weekday.expiry_fwd", u), lambda: self._expiry_forward(bt.view, u))
+                F = bt.view.cached(("weekday.expiry_fwd", u), lambda: self._expiry_forward(bt.view, u, self._xcheck))
                 if F is None:
                     continue
                 self._checked.add(pid)

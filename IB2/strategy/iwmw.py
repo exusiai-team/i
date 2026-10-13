@@ -56,6 +56,8 @@ VARIANTS = {"IWMW": rule("IWM"),
             # 记录 86 的逐步拆解：IWMWVT = 现行档去掉 SPY 两条流与 iwm_mon2；IWMWV = 再换成 IWM 同跌情景；IWMW = 再去掉波动倍数
             "IWMWV": replace(CORE, vol=VOL),
             "IWMWVT": replace(CORE, vol=VOL, scen=Tier({}).scen)}
+# #97 记录 4 P2 / P3：日历精细化（Tier.cal）——长周末周五 → 周二也开、周五休市改周四开到下周二、半天市 12:30 开 / 12:50 到期检查
+VARIANTS["IWMWC"] = replace(VARIANTS["IWMW"], cal=True)
 
 XV, XNOTES, XSTART, XGROUPS = {}, {}, {}, {}
 

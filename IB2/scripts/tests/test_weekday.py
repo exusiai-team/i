@@ -426,5 +426,56 @@ class CrossAsset(unittest.TestCase):
         self.assertEqual(SPLITS["XLE"], ((date(2025, 12, 5), 2),))
 
 
+class Calendar(unittest.TestCase):
+    # #97 记录 4 P2 / P3：Tier.cal，周末流按"周末后的那个周二"定到期、周五休市改周四开、半天市提前开
+    days = {date(2025, 5, 22), date(2025, 5, 23), date(2025, 5, 27),              # 周一 5-26 休市（阵亡将士纪念日）
+            date(2025, 6, 6), date(2025, 6, 9), date(2025, 6, 10),               # 平常的周末
+            date(2025, 7, 2), date(2025, 7, 3), date(2025, 7, 7), date(2025, 7, 8)}   # 周五 7-04 休市，7-03 半天市
+
+    def test_weekend_expiry(self):
+        self.assertEqual(W.weekend_expiry(date(2025, 6, 6), self.days), date(2025, 6, 10))
+        self.assertEqual(W.weekend_expiry(date(2025, 5, 23), self.days), date(2025, 5, 27))   # 周一休市：周五 → 周二，只隔 1 个交易日
+        self.assertEqual(W.weekend_expiry(date(2025, 7, 3), self.days), date(2025, 7, 8))     # 周四开（周五休市）
+        self.assertIsNone(W.weekend_expiry(date(2025, 5, 22), self.days))       # 周四、周五照常开盘：不是周末前最后一天
+        self.assertIsNone(W.weekend_expiry(date(2025, 6, 6), self.days - {date(2025, 6, 10)}))   # 周二休市：不开
+
+    def test_weekend_open(self):
+        self.assertTrue(W.weekend_open(date(2025, 7, 3), self.days))
+        self.assertFalse(W.weekend_open(date(2025, 5, 22), self.days))
+        self.assertFalse(W.weekend_open(date(2025, 7, 2), self.days))
+
+    def test_half_days(self):
+        for d in (date(2024, 11, 29), date(2024, 12, 24), date(2025, 7, 3), date(2025, 11, 28), date(2025, 12, 24)):
+            self.assertIn(d, W.HALF_DAYS)
+        self.assertNotIn(date(2025, 7, 2), W.HALF_DAYS)
+
+    def test_tier_cal_times_and_needs(self):
+        from datetime import time
+        from scripts import spec
+
+        class X(W.WeekdaySpreads):
+            VARIANTS = {"C": W.Tier({"iwm_mon1_d25_w2": 0.4, "iwm_fri2_d25_w2": 0.5}, cal=True, fill=False),
+                        "N": W.Tier({"iwm_mon1_d25_w2": 0.4, "iwm_fri2_d25_w2": 0.5})}
+        c, n = X("C"), X("N")
+        self.assertEqual(n.needs()["IWM"].minutes, (W.ENTRY["IWM"], W.ENTRY["SPY"]))       # 不开 cal 的档不变
+        self.assertEqual(c.needs()["IWM"].minutes, (W.HALF_ENTRY, W.HALF_EXPIRY_CHECK, W.ENTRY["IWM"], W.ENTRY["SPY"]))
+        self.assertEqual(c.needs()["SPY"], n.needs()["SPY"])
+        self.assertEqual(c.times(date(2025, 11, 28)), (W.HALF_ENTRY, W.HALF_EXPIRY_CHECK, spec.MARKET_CLOSE))
+        self.assertEqual(n.times(date(2025, 11, 28)), n.times(date(2025, 11, 21)))
+        self.assertEqual(c.times(date(2025, 11, 21)), n.times(date(2025, 11, 21)))
+        self.assertLess(W.HALF_LIMIT_TILL, time(13, 0))
+
+    def test_tier_cal_rejects_unsupported(self):
+        from datetime import time
+        iwm = {"iwm_fri2_d25_w2": 0.5}
+        W.check_cal(W.Tier(iwm, cal=True, entry=(0.5, False), fill=False))
+        W.check_cal(W.Tier({"spy_fri2_d15_w2": 0.5}))                            # 没开 cal 不查
+        for t in (W.Tier({"spy_fri2_d15_w2": 0.5}, cal=True, fill=False), W.Tier(iwm, cal=True, entry=(0.5, True), fill=False),
+                  W.Tier(iwm, cal=True, xstop=2.0, fill=False), W.Tier(iwm, cal=True),       # 默认 fill = True：挂牌前开 RUTW
+                  W.Tier(iwm, cal=True, fill=False, at={"iwm_fri2_d25_w2": time(10, 0)})):
+            with self.assertRaises(ValueError):
+                W.check_cal(t)
+
+
 if __name__ == "__main__":
     unittest.main()
