@@ -33,8 +33,11 @@
           按对手价整组平（框架的 stop 条件单）。09:45 挂到 13:29，13:30 开完当天新单后再挂到 15:49，开仓看到的在场额度不超前。
           Tier.hold（#97）：开仓后满 hold 个交易日的收盘整组平（只有周五到期的标的用来只吃周末那段），长腿没有买价就只买回短腿；
           FOMC 门槛只看到那天。
-  其它标的（#97，IWMW 跨标的检验）：流的标的可以是 XK 里的任一个。开仓时刻见 ENTRY，没列的只有 EOD、收盘开；
-          尾部情景的参考价另加这些标的，Tier.beta 把它们的跌幅 × k；Tier.listed 按标的给挂牌日。
+  其它标的（#97，IWMW 跨标的检验）：流的标的可以是 XSYMS 里的任一个。开仓时刻见 ENTRY，没列的只有 EOD、收盘开；
+          尾部情景的参考价另加这些标的；Tier.listed 按标的给挂牌日。
+          Tier.adapt：k = 标的 / IWM 截至前一交易日的 20 日已实现波动（逐日），宽度、尾部情景里该标的的跌幅、到期买回带都 × k；
+          IWM 自己 k ≡ 1，所以 IWMW 是这条规则在 IWM 上的特例。比例、上限按每组最大亏损占权益算，宽度随 k 变时张数自动按 1/k 变；
+          限价按各自盘口、停损按各自权利金，本来就随标的变；VIX / 期限结构 / FOMC 是市场状态，所有标的照用。
 
 与设计笔记（.agents/notes/implemented/feature/2026-10-09-*-tiers-*、2026-10-08-b4g-c80g-*、2026-09-29-b3/b4/b4x-*）的差别，#62 记录 12 逐条核过：
   - 盘中开仓的门槛：笔记（R 系、L 口径）是"此刻值或前一交易日收盘值任一通过"；框架没有盘中 VIX，只用前一交易日收盘，更严。
@@ -57,7 +60,7 @@ import polars as pl
 from scripts import spec
 from scripts.engine.contract import Leg, OptionContract, Order, max_loss
 from scripts.engine.fill import executable_net
-from scripts.engine.market import Need, day_number, from_day_number
+from scripts.engine.market import SPLITS, Need, day_number, from_day_number
 from scripts.plugin.base import Strategy
 from scripts.plugin.greeks import expiry_cols, forward_from_cols, implied_vol, put_delta
 
@@ -101,20 +104,19 @@ STREAMS = dict([
     _s("spy_fri1_w", "SPY", 4, 1, 0.40, 0.08), _s("spy_fri5", "SPY", 4, 5, 0.40, 0.02, 0.3),
     _s("spy_thu6", "SPY", 3, 6, 0.30, 0.02, 0.3)])
 
-# #97：IWMW 搬到其它标的。k = 标的 IS 段（2020-12 – 2025-09，不足的从有数据起）20 日已实现波动的中位数 / IWM 的，只由标的行情定；
-# 宽度 = 2% × k（Tier.beta 再把尾部情景的跌幅 × k）。每个标的给周五 → 下一交易日 / 周二 / 下周五、周一 → 周二四种结构，
-# 宽度按 k 换算与原样 2% 各一条；名字 = 标的_星期几h_d25_w宽度%
-XK = {"QQQ": 0.87, "SPY": 0.65, "SOXL": 4.36, "SOXX": 1.46, "GLD": 0.65, "SLV": 1.19, "TLT": 0.72, "EEM": 0.78, "XLE": 1.13,
-      "IBIT": 2.31, "NVDA": 2.24, "TSLA": 2.62, "AAPL": 1.14, "AMZN": 1.38, "GOOGL": 1.33, "META": 1.53, "MSFT": 1.09}
+# #97：IWMW 搬到其它标的。各标的的流都按 IWM 的写（Δ 0.25、宽 2%），Tier.adapt 在开仓时按标的动态换算（adapt_k）；
+# 结构：周五 → 下一交易日 / 周二 / 下周五、周一 → 周二。名字 = 标的_星期几h_d25_w2（IWM 的就是 iwm_fri2_d25_w2 等已有的流）
+XSYMS = ("QQQ", "SPY", "SOXL", "SOXX", "GLD", "SLV", "TLT", "EEM", "XLE", "IBIT", "NVDA", "TSLA", "AAPL", "AMZN", "GOOGL", "META", "MSFT")
 _WD = ("mon", "tue", "wed", "thu", "fri")
+ANCHOR = "IWM"                     # Tier.adapt 的基准标的：k ≡ 1，IWMW 原样
 
 
-def xname(sym: str, wd: int, h: int, k: float) -> str:
-    return f"{sym.lower()}_{_WD[wd]}{h}_d25_w{round(2 * k, 2):g}"
+def xname(sym: str, wd: int, h: int) -> str:
+    return f"{sym.lower()}_{_WD[wd]}{h}_d25_w2"
 
 
-STREAMS |= {xname(u, wd, h, k): Stream(xname(u, wd, h, k), u, wd, h, 0.25, round(0.02 * k, 4), None, 2.0)
-            for u, ku in XK.items() for wd, h in ((4, 1), (4, 2), (4, 5), (0, 1)) for k in (ku, 1.0)}
+STREAMS |= {xname(u, wd, h): Stream(xname(u, wd, h), u, wd, h, 0.25, 0.02, None, 2.0)
+            for u in XSYMS for wd, h in ((4, 1), (4, 2), (4, 5), (0, 1))}
 
 # 尾部情景 (IWM 跌幅, SPY 跌幅)：同跌 2%–12%、IWM / SPY 分开跌（前 11 个，B3 / B4 用），
 # 加 1990 年以来会开仓的窗口里最坏的 5 组真实联合跌幅
@@ -146,8 +148,8 @@ class Tier:
     at: dict | None = None                # 流名 → 盘中开仓时刻，覆盖 ENTRY（entry_at，#41 记录 73）。None = 都按 ENTRY
     fill: bool = True                     # IWM 挂牌前开 RUTW 补位；False = 只做 IWM，挂牌前不开（fill_sym，#41 记录 78）
     alt: dict | None = None               # 流名 → 替身流名：fill = False 时挂牌前改开替身，同比例、同额度位置（alt_of，#41 记录 82）
-    beta: dict | None = None              # 标的 → 倍数：尾部情景里该标的跌幅 = IWM 情景跌幅 × 倍数（#97，用 XK）。None = 照旧
-    listed: dict | None = None            # 标的 → {到期星期几: 挂牌日}：到期早于挂牌日不开（listed_ok，#97）。None = 不查
+    adapt: bool = False                   # 按标的动态换算（#97，adapt_k）：宽度、尾部情景跌幅、到期买回带 × k；基准标的 k ≡ 1。False = 照旧
+    listed: dict | None = None           # 标的 → {到期星期几: 挂牌日}：到期早于挂牌日不开（listed_ok，#97）。None = 不查
     hold: int | None = None               # 持有这么多个交易日后收盘整组平（hold_due，#97：只有周五到期的标的只吃周末那段）。None = 不设
 
 
@@ -162,6 +164,22 @@ def entry_at(s: Stream, tier: Tier) -> time:
 def listed_ok(sym: str, E: date, listed: dict | None) -> bool:
     """Tier.listed：到期 E 那个星期几在 sym 上已挂牌（此后每周都有）；没列的标的、星期几不限。"""
     return E >= (listed or {}).get(sym, {}).get(E.weekday(), date.min)
+
+
+def rv20(dates: list, closes: np.ndarray, splits=()) -> float:
+    """最后 21 个收盘的 20 日已实现波动（年化，ddof = 1，同 _realized_vol）。closes 是还原拆股后的成交价（market.SPLITS），
+    这里按拆股比例换回连续价格，免得拆股那天算成一次暴跌 / 暴涨。"""
+    c = np.asarray(closes[-21:], dtype=float).copy()
+    d = dates[-21:]
+    for day, r in splits:
+        c[[x < day for x in d]] /= r
+    x = np.diff(np.log(c))
+    return float(np.sqrt(np.var(x, ddof=1) * 252))
+
+
+def adapt_k(rv_sym: float, rv_anchor: float) -> float:
+    """Tier.adapt 的换算倍数 k = 标的 / 基准（IWM）截至前一交易日的 20 日已实现波动；基准自己由调用方直接给 1。"""
+    return rv_sym / rv_anchor
 
 
 def hold_due(i_today: int, i_open: int, hold: int | None) -> bool:
@@ -326,7 +344,7 @@ def _shock(u: str, px: float, di: float, ds: float, beta: dict | None) -> float:
 
 
 def tail_qty(legs, spots: dict, book, scen, caps, equity: float, memo: dict | None = None, beta: dict | None = None) -> int | None:
-    """尾部预算允许的最多组数（None = 不受限）。book = [(腿, 组数)]；spots = 标的 → 参考价；beta 见 Tier.beta。
+    """尾部预算允许的最多组数（None = 不受限）。book = [(腿, 组数)]；spots = 标的 → 参考价；beta = 标的 → k（Tier.adapt），该标的跌幅 × k。
     memo：同一 spots 下各持仓在各情景的每组到期价值（id(腿) → (腿, {情景序号: 值})）；同一时刻开几单时，账本里旧仓的值不用重算。
     调用方保证 memo 只在 spots 不变时复用；存腿对象本身并核对 is，id 被回收复用也不会取错。"""
     out = None
@@ -441,8 +459,8 @@ def reserve_leg(geom: tuple, spot: float, E: date, sym: str, budget: float):
     return [(legs, budget / (rf * spot * legs[0].contract.multiplier))]
 
 
-def needs_buyback(Ks: float, Kl: float, F: float) -> bool:
-    return Kl < F < Ks * (1 + EXPIRY_BAND)
+def needs_buyback(Ks: float, Kl: float, F: float, band: float = EXPIRY_BAND) -> bool:
+    return Kl < F < Ks * (1 + band)
 
 
 # ---- 插件 ----
@@ -516,6 +534,22 @@ class WeekdaySpreads(Strategy):
         self._mult = vol_mult(self.tier.vol, rv)
         caps = self.caps.get(t.weekday())
         self._caps = None if caps is None else calm_caps(caps, self.tier, rv, self.tier.scen)    # None = 今天不查尾部预算
+        self._k, self._beta = {}, None
+        if self.tier.adapt:
+            for u in dict.fromkeys(s.sym for s in self.streams):
+                self._k[u] = 1.0 if u == ANCHOR else v.cached(("weekday.k", u), lambda u=u: self._adapt_k(v, t, u))
+            self._beta = {u: k for u, k in self._k.items() if u != ANCHOR} or None
+
+    @staticmethod
+    def _adapt_k(v, t: date, u: str) -> float | None:
+        """Tier.adapt：截至前一交易日，标的与基准的 20 日已实现波动之比；日线不足 21 天为 None（不开）。"""
+        rv = []
+        for x in (u, ANCHOR):
+            h = v.history(x, upto=t - timedelta(days=1))
+            if h.height < 21:
+                return None
+            rv.append(rv20(h["date"].to_list()[-21:], h["close"].to_numpy(), SPLITS.get(x, ())))
+        return adapt_k(*rv)
 
     @staticmethod
     def _realized_vol(v, t: date) -> float:
@@ -624,9 +658,15 @@ class WeekdaySpreads(Strategy):
         Eg = E if self.tier.hold is None else min(E, self._calendar[self._i + self.tier.hold])    # FOMC 只看实际持有到哪天
         if gday is None or not gate_ok(s, t, Eg, v.close("^VIX", gday), v.close("^VIX3M", gday), self.tier.ts):
             return
+        width = s.width
+        if self.tier.adapt and sym != ANCHOR:
+            k = self._k.get(sym)
+            if k is None:
+                return
+            width = s.width * k
         # 选腿只依赖此刻的行情与流的参数（不依赖权益、持仓），按 (标的, 到期, Δ, 宽度) 跨回测、跨策略复用
-        pick = v.cached(("weekday.pick", sym, E, s.delta, s.width, gday),
-                        lambda: self._pick(v, sym, E, s.delta, s.width, at, gday))
+        pick = v.cached(("weekday.pick", sym, E, s.delta, width, gday),
+                        lambda: self._pick(v, sym, E, s.delta, width, at, gday))
         if pick == "defer":
             self.deferred.append((s, sym, weight))       # 当天没有分钟报价：改到收盘用 EOD 盘口
             return
@@ -653,7 +693,7 @@ class WeekdaySpreads(Strategy):
             if self.tier.reserve is not None and s.name == self.tier.reserve[0]:
                 self._geom = reserve_geom(legs, net, spots[sym])
             book_now = self._book(t) + self._reserved(bt, s, E, spots)
-            cap = tail_qty(legs, spots, book_now, self.tier.scen, self._caps, bt.prev_equity, self._tail_memo, self.tier.beta)
+            cap = tail_qty(legs, spots, book_now, self.tier.scen, self._caps, bt.prev_equity, self._tail_memo, self._beta)
             if cap is not None:
                 qty = min(qty, cap)
         if qty < 1:
@@ -809,5 +849,6 @@ class WeekdaySpreads(Strategy):
                 F = bt.view.close(u, t)
                 if F is None:
                     continue
-            if needs_buyback(short.contract.strike, long_.contract.strike, F):
+            k = self._k.get(u) if self.tier.adapt and u != ANCHOR else None
+            if needs_buyback(short.contract.strike, long_.contract.strike, F, EXPIRY_BAND if k is None else EXPIRY_BAND * k):
                 bt.close(pid, kind="buyback" if minute else "buyback_eod", legs=(Leg(short.contract, +1),))

@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import argparse
 import json
+from bisect import bisect_left
 import sys
 from datetime import date
 from pathlib import Path
 
 IB2 = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(IB2))
+import numpy as np  # noqa: E402
 import polars as pl  # noqa: E402
 
 from scripts import spec  # noqa: E402
@@ -21,16 +23,38 @@ from scripts.engine.backtest import backtest  # noqa: E402
 from scripts.evaluate import gate, stress, trials  # noqa: E402
 from scripts.evaluate.metrics import summary  # noqa: E402
 from scripts.plugin import registry  # noqa: E402
-from scripts.plugin.weekday import XK  # noqa: E402
+from scripts.engine.market import SPLITS  # noqa: E402
+from scripts.plugin.weekday import ANCHOR, adapt_k, rv20  # noqa: E402
 from strategy.iwmw import XGROUPS, XNOTES, XSTART  # noqa: E402
 
 OUT = Path(__file__).resolve().parent / "out"
 ISSUE = "https://github.com/silverwolfxai/i/issues/97"
 BASE = "IWMW"
+REGISTERED = {"QQQWR": "T102", "SPYWR": "T105"}     # 照搬拆解与第一版同义，已登记，不重复登记
 
 
 def _num(d: dict) -> dict:
     return {k: v for k, v in d.items() if isinstance(v, (int, float)) or v is None}
+
+
+def k_stats(m, sym: str, a0: date) -> dict:
+    """Tier.adapt 的 k（标的 / IWM 的 20 日已实现波动，前一交易日）在 a0 → DATA_END 的分位数，只作描述。"""
+    if sym == ANCHOR:
+        return {"p10": 1.0, "p50": 1.0, "p90": 1.0}
+    hs = {x: m.history(x, spec.DATA_END) for x in (sym, ANCHOR)}
+    ks = []
+    for d in m.days(a0, spec.DATA_END):
+        rv = []
+        for x, h in hs.items():
+            dd = h["date"].to_list()
+            i = bisect_left(dd, d)                   # date < d：截至前一交易日
+            if i < 21:
+                break
+            rv.append(rv20(dd[i - 21:i], h["close"].to_numpy()[i - 21:i], SPLITS.get(x, ())))
+        if len(rv) == 2:
+            ks.append(adapt_k(*rv))
+    q = np.quantile(ks, [0.1, 0.5, 0.9]) if ks else [None] * 3
+    return dict(zip(("p10", "p50", "p90"), (None if x is None else round(float(x), 3) for x in q)))
 
 
 def streams(res, cut: date) -> list:
@@ -58,10 +82,11 @@ def one(name: str, m, base_live: dict, register: bool) -> dict:
     live = backtest(st, m, spec.CAPITAL, (a0, spec.DATA_END))
     if a0 not in base_live:
         base_live[a0] = summary(backtest(base, m, spec.CAPITAL, (a0, spec.DATA_END)))
-    k = XK[sym]
+    ks = k_stats(m, sym, a0)
+    k = ks["p50"]
     full = v.numbers["runs_new"]["FULL"]
     tail = stress.same_drop(v.numbers["runs_new"]["IS"], m.close, drops=(0.03, 0.12, 0.03 * k, 0.12 * k), window=spec.WINDOWS["IS"])
-    out = dict(name=name, sym=sym, k=k, note=XNOTES[name], start=str(a0), progress=v.progress, reason=v.reason,
+    out = dict(name=name, sym=sym, k=ks, note=XNOTES[name], start=str(a0), progress=v.progress, reason=v.reason,
                highlights=[(n, ok, d) for n, ok, d in v.highlights],
                new={w: _num(s) for w, s in v.numbers["new"].items()}, base={w: _num(s) for w, s in v.numbers["base"].items()},
                live=_num(summary(live)), base_live=_num(base_live[a0]),
@@ -74,7 +99,10 @@ def one(name: str, m, base_live: dict, register: bool) -> dict:
         v.numbers["runs_base"]["FULL"].save(OUT / "runs" / BASE)
     (OUT / f"{name}.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     (OUT / f"{name}.md").write_text(v.markdown(), encoding="utf-8")
-    if register:
+    if register and name in REGISTERED:
+        out["trial"] = REGISTERED[name]
+        (OUT / f"{name}.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    elif register:
         tid = trials.register(f"{name}：{XNOTES[name]}（#97 IWMW 跨标的）", 1, "yes", "progress" if v.progress else "no-progress", ISSUE)
         out["trial"] = tid
         (OUT / f"{name}.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=str), encoding="utf-8")

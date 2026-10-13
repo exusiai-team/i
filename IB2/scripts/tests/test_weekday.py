@@ -351,15 +351,37 @@ class CrossAsset(unittest.TestCase):
         self.assertEqual(W.limit_till(t, "QQQ"), time(15, 59))
         self.assertEqual(W.limit_till(t, "SOXL"), time(13, 59))
 
-    def test_streams_scaled_by_k(self):
-        # 宽度 = 2% × k；同一标的、同一结构另有原样 2% 的一条
-        for sym, k in W.XK.items():
-            s = W.STREAMS[W.xname(sym, 4, 2, k)]
-            self.assertEqual((s.sym, s.weekday, s.h, s.delta), (sym, 4, 2, 0.25))
-            self.assertAlmostEqual(s.width, round(0.02 * k, 4))
-            self.assertEqual(W.STREAMS[W.xname(sym, 4, 2, 1.0)].width, 0.02)
-        self.assertEqual(W.xname("QQQ", 4, 2, 0.87), "qqq_fri2_d25_w1.74")
-        self.assertEqual(W.xname("SOXL", 0, 1, 1.0), "soxl_mon1_d25_w2")
+    def test_streams_written_as_iwm(self):
+        # 各标的的流都按 IWM 的写（Δ 0.25、宽 2%），名字规则与 IWMW 的流相同
+        for sym in W.XSYMS:
+            s = W.STREAMS[W.xname(sym, 4, 2)]
+            self.assertEqual((s.sym, s.weekday, s.h, s.delta, s.width), (sym, 4, 2, 0.25, 0.02))
+        self.assertEqual(W.xname("IWM", 4, 2), "iwm_fri2_d25_w2")
+        self.assertEqual(W.xname("SOXL", 0, 1), "soxl_mon1_d25_w2")
+
+    def test_rv20_and_k(self):
+        from datetime import timedelta
+        rng = np.random.default_rng(0)
+        d = [date(2024, 2, 1) + timedelta(days=i) for i in range(30)]
+        c = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 30)))
+        base = W.rv20(d, c)
+        x = np.diff(np.log(c[-21:]))
+        self.assertAlmostEqual(base, float(np.sqrt(np.var(x, ddof=1) * 252)))
+        # 拆股：生效日以前的成交价 × 3（market.SPLITS 还原后的样子），rv20 换回连续价格，结果不变
+        split = d[20]
+        raw = np.where([x < split for x in d], c * 3, c)
+        self.assertAlmostEqual(W.rv20(d, raw, ((split, 3),)), base)
+        self.assertGreater(W.rv20(d, raw), base * 5)                     # 不还原会算成一次暴跌
+        self.assertAlmostEqual(W.adapt_k(0.40, 0.20), 2.0)
+        self.assertTrue(W.needs_buyback(200.0, 196.0, 200.9, band=0.005))  # 买回带 × k
+        self.assertFalse(W.needs_buyback(200.0, 196.0, 200.9))
+
+    def test_iwmw_is_rule_on_iwm(self):
+        # IWMW = 跨标的规则在 IWM 上的特例：同一个构造函数，基准标的 k ≡ 1
+        from strategy import iwmw
+        self.assertEqual(iwmw.VARIANTS["IWMW"], iwmw.rule("IWM"))
+        self.assertTrue(iwmw.VARIANTS["IWMW"].adapt)
+        self.assertEqual(iwmw.VARIANTS["QQQW"].weights, {"qqq_mon1_d25_w2": 0.4115, "qqq_fri2_d25_w2": 0.4864})
 
     def test_tail_beta(self):
         # 情景跌 1%：不给 beta 时 SOXL 200 → 198，每组亏 200 → 2500 / 200 = 12；beta 2 → 跌 2%，亏 400 → 6
