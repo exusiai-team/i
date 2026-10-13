@@ -174,7 +174,7 @@ IB2/
   trials.csv           试验登记表（DSR 打折用的变体数）
   scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）；
                        results.csv 是 RESULT.md 总览的来源；_cache/（分钟快照、回测结果）不入库
-  strategy/            策略，一个策略一个 py 文件，框架自动发现：按星期几价差各系 vs15.py vsc15.py vc2.py v.py l.py i.py r.py e1.py
+  strategy/            策略，一个策略一个 py 文件，框架自动发现：按星期几价差各系 iwmw.py（IWMW：IWM 周末溢价）vs15.py vsc15.py vc2.py v.py l.py i.py r.py e1.py
                        c80g.py b4g.py planc.py（只给参数，机制在 scripts/plugin/weekday.py）；soxl.py（SOXLF / SOXLCW1）
   download/            全部下载代码（脚本可直接运行，也被研究库导入）
     paths.py           数据根：IB2、DATA、THETA、THETA_EXTRA、THETA_LEGACY、IB_DATA、YF、ENV（唯一定义处）

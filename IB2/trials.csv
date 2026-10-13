@@ -96,3 +96,6 @@ T094,2026-10-13,IWM 周二到期挂牌前 iwm_fri2 改开 iwm_fri1_d25_w2（#41 
 T095,2026-10-13,同上套到 VS15M1W2I（#41 记录 82 套档）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
 T096,2026-10-13,"现行最优档 + 平静时放宽小跌情景上限 cap_vol (0.047, 1.25)（#41 记录 84 主变体）",1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
 T097,2026-10-13,同上套到 VS15M1W2I（#41 记录 84 套档）,1,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T098,2026-10-13,清理拆解 IWMWVT：纯 IWM 再去掉 iwm_mon2（#41 记录 86）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T099,2026-10-13,清理拆解 IWMWV：尾部情景换成 IWM 同跌（#41 记录 86）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T100,2026-10-13,IWMW（原名 IWM）核心档：只留 iwm_fri2 + iwm_mon1，去掉 SPY、iwm_mon2、混合情景、波动倍数（#41 记录 86，用户要求清理）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
