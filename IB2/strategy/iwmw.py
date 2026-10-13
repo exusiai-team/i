@@ -14,7 +14,7 @@
   - 按 IWM、SPY 20 日波动反向定仓：iwm_fri2 的张数 99% 卡在尾部预算，这个倍数对它不起作用（记录 85）。
 比例沿用现行档的数（VS1 × 1.5 后删周四流按比例回填）：只在尾部预算没卡住时起作用，例如周末没有 iwm_fri2 时的 iwm_mon1。"""
 from dataclasses import replace
-from datetime import date
+from datetime import date, time
 
 from scripts import spec
 from scripts.plugin.weekday import LISTED, VOL, Tier, WeekdaySpreads, xname
@@ -58,6 +58,9 @@ VARIANTS = {"IWMW": rule("IWM"),
             "IWMWVT": replace(CORE, vol=VOL, scen=Tier({}).scen)}
 # #97 记录 4 P2 / P3：日历精细化（Tier.cal）——长周末周五 → 周二也开、周五休市改周四开到下周二、半天市 12:30 开 / 12:50 到期检查
 VARIANTS["IWMWC"] = replace(VARIANTS["IWMW"], cal=True)
+# #97 记录 11：限价开仓分段让价（Tier.entry_steps）——先挂中间价，没成交再挂现行的 k = 0.5，挂单总时长不变（13:30–13:59）
+VARIANTS["IWMWS"] = replace(VARIANTS["IWMW"], entry_steps=((0.0, time(13, 44)), (0.5, time(13, 59))))
+VARIANTS["IWMWS3"] = replace(VARIANTS["IWMW"], entry_steps=((0.0, time(13, 39)), (0.25, time(13, 49)), (0.5, time(13, 59))))   # 邻域：三段
 
 XV, XNOTES, XSTART, XGROUPS = {}, {}, {}, {}
 
