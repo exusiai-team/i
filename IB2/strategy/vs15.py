@@ -130,6 +130,12 @@ VARIANTS |= {"VS15M5XRS3IM1W2": _swap(VARIANTS["VS15M5XRS3I"], {_M1: "iwm_mon1_d
 VARIANTS |= {"VS15M5XRS3IM1W2O": replace(VARIANTS["VS15M5XRS3IM1W2"], weights={
     n: w for n, w in VARIANTS["VS15M5XRS3IM1W2"].weights.items() if not n.startswith("spy_")})}
 
+# #41 记录 82：IWM 周二到期挂牌前（2024-04 以前），iwm_fri2 改开 IWM 自己的周五 → 周一（同 Δ0.25、宽 2%、比例与额度位置）。
+# FB = 主变体；VS15M1W2IFB = 套档
+_FB = {"iwm_fri2_d25_w2": "iwm_fri1_d25_w2"}
+VARIANTS |= {"VS15M5XRS3IM1W2FB": replace(VARIANTS["VS15M5XRS3IM1W2"], alt=_FB),
+             "VS15M1W2IFB": replace(VARIANTS["VS15M1W2I"], alt=_FB)}
+
 
 class VS15(WeekdaySpreads):
     VARIANTS = VARIANTS

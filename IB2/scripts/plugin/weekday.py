@@ -7,7 +7,8 @@
           挂到 LIMIT_TILL（IWM 13:59、SPY 15:59），真实报价触及才成交；chase = 没成交时在 CHASE_AT（IWM 14:00、SPY 收盘 EOD）
           按同样的腿和张数市价补单。收盘开仓（RUTW 补位、改到收盘的单）与全部平仓仍是市价。
           IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌，此前 (wd, h) ∈ FILL_SLOTS 的流改开同参数的 RUTW（收盘、EOD）；
-          Tier.fill = False（#41 记录 78）只做 IWM：挂牌前这些流不开。
+          Tier.fill = False（#41 记录 78）只做 IWM：挂牌前这些流不开；Tier.alt（#41 记录 82）给了替身流的，挂牌前改开替身
+          （同一时刻、原流的比例与额度位置，如 iwm_fri2 → IWM 自己的周五 → 周一 iwm_fri1_d25_w2）。
           （周五 → 周三 (4, 3) 是 #41 记录 66 加的，此前没有流用到这个开仓位。）
           Tier.index（#41 记录 54）：IWM 流改开 MRUT、SPY 流改开 XSP（= 指数 / 10、现金交割、到期不买回），该到期星期几挂牌前照旧。
   门槛    VIX ≤ 30；周五开的流另要 VIX / VIX3M < 1（Tier.ts）；持有 ≥ 2 天的流持有期 (开仓日, 到期日] 内没有 FOMC 决议日；
@@ -88,6 +89,7 @@ STREAMS = dict([
     _s("iwm_fri3_d25_w2", "IWM", 4, 3, 0.25, 0.02),                                                  # #41 记录 66：周五 → 周三
     _s("iwm_mon1_d25_w4", "IWM", 0, 1, 0.25, 0.04), _s("iwm_mon2_d10_w2", "IWM", 0, 2, 0.10, 0.02),    # #41 记录 76：周一两条流改窄
     _s("iwm_mon2_d10_w4", "IWM", 0, 2, 0.10, 0.04),
+    _s("iwm_fri1_d25_w2", "IWM", 4, 1, 0.25, 0.02),                                                  # #41 记录 82：iwm_fri2 挂牌前的替身
     # 旧档（C80G / B4G / B4XG / 计划 C）的流：名字不带 Δ，IWM 流 Δ 0.20；停损同上（持有 ≥ 2 天才用得上，L 口径给全部流加的 2 倍）
     _s("iwm_fri1", "IWM", 4, 1, 0.20, 0.08), _s("iwm_mon1", "IWM", 0, 1, 0.20, 0.08),
     _s("iwm_mon2", "IWM", 0, 2, 0.20, 0.02), _s("iwm_fri1_w4", "IWM", 4, 1, 0.20, 0.04),
@@ -124,6 +126,7 @@ class Tier:
     entry_confirm: tuple[int, int] = (0, 1)  # 限价开仓：穿价 tick 数、连续有效报价分钟数
     at: dict | None = None                # 流名 → 盘中开仓时刻，覆盖 ENTRY（entry_at，#41 记录 73）。None = 都按 ENTRY
     fill: bool = True                     # IWM 挂牌前开 RUTW 补位；False = 只做 IWM，挂牌前不开（fill_sym，#41 记录 78）
+    alt: dict | None = None               # 流名 → 替身流名：fill = False 时挂牌前改开替身，同比例、同额度位置（alt_of，#41 记录 82）
 
 
 STREAM_STOP = "stream"
@@ -368,6 +371,12 @@ def fill_sym(s: Stream, sym: str, E: date, fill: bool) -> str | None:
     return sym
 
 
+def alt_of(s: Stream, tier: Tier) -> Stream | None:
+    """Tier.alt：s 的 IWM 到期星期几还没挂牌（fill_sym 为 None）时改开的替身流；没列为 None。"""
+    n = (tier.alt or {}).get(s.name)
+    return None if n is None else STREAMS[n]
+
+
 def spread_cw(legs, net: float) -> float:
     """权利金厚度 = 对手价权利金 / 两腿行权价之差（#41 记录 58）。"""
     return -net / abs(legs[0].contract.strike - legs[1].contract.strike)
@@ -408,6 +417,8 @@ class WeekdaySpreads(Strategy):
         self.name, self.params = variant, {"variant": variant}
         self.tier = self.VARIANTS[variant]
         check_at(self.tier)
+        if self.tier.alt and self.tier.fill:
+            raise ValueError("Tier.alt needs fill=False (the RUTW fill would take the same slot)")
         self.streams = [STREAMS[n] for n in self.tier.weights]
         t = self.tier
         if t.caps is not None:
@@ -543,22 +554,27 @@ class WeekdaySpreads(Strategy):
         if at == spec.MARKET_CLOSE:
             self._expiry(bt, minute=False)
             self._chase(bt, "SPY")
-            for s, sym in self.deferred:
-                self._open(bt, s, None, sym)
+            for s, sym, w in self.deferred:
+                self._open(bt, s, None, sym, w)
             self._exits(bt)
 
-    def _open(self, bt, s: Stream, at: time | None, sym: str | None = None):
+    def _open(self, bt, s: Stream, at: time | None, sym: str | None = None, weight: float | None = None):
+        """weight：替身流（Tier.alt）用原流的比例；None = 取 Tier.weights[s.name]。"""
         v, t = bt.view, bt.now.date()
+        weight = self.tier.weights[s.name] if weight is None else weight
         E = self._E(s)
         if E is None:
             return
         sym0 = trade_sym(self.tier.index, sym or s.sym, E)
         sym = fill_sym(s, sym0, E, self.tier.fill)
         if sym is None:
+            alt = alt_of(s, self.tier)
+            if alt is not None:
+                self._open(bt, alt, at, None, weight)
             return
         if sym != sym0:
             if at is not None:
-                self.deferred.append((s, sym))
+                self.deferred.append((s, sym, weight))
                 return
         gday = self._prev if at is not None else t
         if gday is None or not gate_ok(s, t, E, v.close("^VIX", gday), v.close("^VIX3M", gday), self.tier.ts):
@@ -567,7 +583,7 @@ class WeekdaySpreads(Strategy):
         pick = v.cached(("weekday.pick", sym, E, s.delta, s.width, gday),
                         lambda: self._pick(v, sym, E, s.delta, s.width, at, gday))
         if pick == "defer":
-            self.deferred.append((s, sym))               # 当天没有分钟报价：改到收盘用 EOD 盘口
+            self.deferred.append((s, sym, weight))       # 当天没有分钟报价：改到收盘用 EOD 盘口
             return
         if pick is None:
             return
@@ -580,7 +596,7 @@ class WeekdaySpreads(Strategy):
             if skip:
                 return
         risk = max_loss(legs, net)
-        qty = math.floor(self.tier.weights[s.name] * self._mult * bt.prev_equity / risk + 1e-9)
+        qty = math.floor(weight * self._mult * bt.prev_equity / risk + 1e-9)
         book = bt.book
         qty = min(qty, math.floor((spec.MAX_INPLAY * book.equity() - book.inplay()) / risk + 1e-9))
         if self._caps is not None:

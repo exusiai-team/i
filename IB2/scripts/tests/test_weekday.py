@@ -260,6 +260,19 @@ class Gates(unittest.TestCase):
         self.assertEqual(W.fill_sym(spy, "SPY", tue_old, False), "SPY")            # SPY 不受影响
         self.assertEqual(W.fill_sym(fri2, "MRUT", tue_old, False), "MRUT")         # Tier.index 已换成迷你指数的照旧
 
+    def test_alt_of(self):
+        # #41 记录 82：只做 IWM 的档，IWM 周二到期挂牌前 iwm_fri2 改开 IWM 自己的周五 → 周一（同 Δ、同宽度）
+        fri2, fri1 = W.STREAMS["iwm_fri2_d25_w2"], W.STREAMS["iwm_fri1_d25_w2"]
+        self.assertEqual((fri1.sym, fri1.weekday, fri1.h, fri1.delta, fri1.width), ("IWM", 4, 1, fri2.delta, fri2.width))
+        t = W.Tier({"iwm_fri2_d25_w2": 0.3}, fill=False, alt={"iwm_fri2_d25_w2": "iwm_fri1_d25_w2"})
+        self.assertIs(W.alt_of(fri2, t), fri1)
+        self.assertIsNone(W.alt_of(fri2, W.Tier({"iwm_fri2_d25_w2": 0.3}, fill=False)))     # 默认不设
+        self.assertIsNone(W.alt_of(W.STREAMS["iwm_mon1_d25_w2"], t))                         # 没列的流照旧不开
+        class Fill(W.WeekdaySpreads):
+            VARIANTS = {"X": W.Tier({"iwm_fri2_d25_w2": 0.3}, alt={"iwm_fri2_d25_w2": "iwm_fri1_d25_w2"})}
+        with self.assertRaises(ValueError):
+            Fill("X")                                                                        # 开 RUTW 补位的档不能再设 alt
+
     def test_vol_mult(self):
         self.assertAlmostEqual(W.vol_mult(W.VOL, 0.1763 / 2), 1.5)
         self.assertAlmostEqual(W.vol_mult(W.VOL, 0.1763 * 4), 0.5)
