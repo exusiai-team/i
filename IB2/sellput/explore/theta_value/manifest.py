@@ -8,6 +8,8 @@ python -B IB2/sellput/explore/theta_value/manifest.py        写 manifest.parque
   dte1 每天都含当天到期的合约，到期日之外多下了次日到期的合约。
 - 其余条目与 TODO 一致（用户 2026-10-08：TODO 里要下的全部都要下），包括 SOXL put-eod、五个时点的 at-time。
 - P5 是 TODO 之外、用户 2026-10-12 追加的 SOXX、SOXL，排在已完成的 P0–P4 之后，不改动旧批次的名字。
+- P6–P9 是用户 2026-10-13 交给 agent 自选的补充（宽 dte 的 EOD、更多流动性高的标的、更多全天 1 分钟报价），
+  只跑新批次：`run.py --priority P6 P7 P8 P9`。
 - 盘中块按年分批：每批下完就同步到 HF，磁盘不够时可以释放本地文件。
 """
 from __future__ import annotations
@@ -55,6 +57,32 @@ TASKS = [
     ('P5', 'option-oi', ['SOXX:50', 'SOXL:50'], FIRST, [], False, None),
     ('P5', 'option-quote', ['SOXX:10'], FIRST, ['--window', FULL], True, None),
     ('P5', 'option-at-time', ['SOXX:10', 'SOXL:10'], FIRST, TIMES, True, None),
+    # P6–P9 是用户 2026-10-13 让我自选的补充：订阅只有一个月，趁到期前把流动性高的期权尽量下全，为以后的方向留料。
+    # 2026-10-13 单日实测（2025-10-01）：EOD 全链每个标的 0.3–9 秒；1 分钟全天 dte10 QQQ 7 秒、SPXW 56 秒、TSLA 15 秒、
+    # NVDA 9 秒；SPY dte60 5 分钟 13–28 秒。便宜而用途最广的先下。
+    # P6：EOD 与持仓量。四个指数系标的放宽到 400 天（含一年内的 LEAPS，做期限结构、长 dte），SPX 是 AM 结算的月度合约；
+    # 其余是成交量靠前的 ETF 与个股，dte120。标的价格不在这里：股票、指数订阅都是免费档，用 IB / yfinance。
+    ('P6', 'option-eod', ['SPY:400', 'QQQ:400', 'IWM:400', 'SPXW:400', 'SPX:400', 'VIX:240'], FIRST, [], False, None),
+    ('P6', 'option-oi', ['SPY:400', 'QQQ:400', 'IWM:400', 'SPXW:400', 'SPX:400', 'VIX:240'], FIRST, [], False, None),
+    ('P6', 'option-eod', LIQUID := ['TSLA:120', 'NVDA:120', 'AAPL:120', 'AMD:120', 'AMZN:120', 'META:120', 'MSFT:120',
+                                    'GOOGL:120', 'NFLX:120', 'AVGO:120', 'MU:120', 'INTC:120', 'BAC:120', 'PLTR:120',
+                                    'COIN:120', 'MSTR:120', 'TLT:120', 'GLD:120', 'SLV:120', 'HYG:120', 'EEM:120',
+                                    'FXI:120', 'XLF:120', 'XLE:120', 'SMH:120', 'KRE:120', 'XBI:120', 'GDX:120',
+                                    'TQQQ:120', 'SQQQ:120', 'UVXY:120', 'USO:120', 'ARKK:120', 'DIA:120'],
+     FIRST, [], False, None),
+    ('P6', 'option-oi', LIQUID, FIRST, [], False, None),
+    # P7：已有尾盘的 QQQ、SPXW 补全天 1 分钟（同一份 dte10），IWM 补 2021-06 以前（含 2020-03 疫情急跌）。
+    ('P7', 'option-quote', ['QQQ:10'], FIRST, ['--window', FULL], True, None),
+    ('P7', 'option-quote', ['IWM:10'], FIRST, ['--window', FULL], True, date(2021, 5, 31)),
+    ('P7', 'option-quote', ['SPXW:10'], FIRST, ['--window', FULL], True, None),
+    # P8：个股与非股票 ETF 的全天 1 分钟 dte10（周度到期、财报、0DTE 方向）。标的价格同样走 IB / yfinance。
+    ('P8', 'option-quote', ['TSLA:10', 'NVDA:10', 'AAPL:10', 'AMD:10', 'AMZN:10', 'META:10', 'MSFT:10', 'GOOGL:10'],
+     FIRST, ['--window', FULL], True, None),
+    ('P8', 'option-quote', ['GLD:10', 'TLT:10', 'SLV:10', 'TQQQ:10'], FIRST, ['--window', FULL], True, None),
+    # P9：dte10 以外的盘中路径，给 30–60 天的策略用。按"宁可下宽集合"仍取 1 分钟：5 分钟能从 1 分钟本地派生，反过来不行。
+    # 单日实测 SPY dte60 约 5,500 个合约，是 dte10 的两倍；体积最大，排在最后。
+    ('P9', 'option-quote', ['SPY:60', 'QQQ:60', 'IWM:60', 'VIX:60'], FIRST, ['--window', FULL], True, None),
+    ('P9', 'option-quote', ['SPXW:60'], FIRST, ['--window', FULL], True, None),
 ]
 
 
