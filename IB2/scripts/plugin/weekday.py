@@ -158,6 +158,8 @@ class Tier:
     hold: int | None = None               # 持有这么多个交易日后收盘整组平（hold_due，#97：只有周五到期的标的只吃周末那段）。None = 不设
     cal: bool = False                     # 日历精细化（#97 记录 4 P2 / P3，weekend_expiry / weekend_open / HALF_DAYS）。False = 照旧
     entry_steps: tuple | None = None      # 限价开仓分段让价（#97 记录 11）：((k, 挂到), …)，第一段从开仓时刻起，没成交下一分钟按下一段的 k 重挂。None = 照旧
+    rv_gate: tuple | None = None          # (n, thr)：周五开的流不查现行门槛（VIX、VIX / VIX3M、FOMC），改成 IWM 截至前一交易日的 n 日已实现波动 < thr
+                                          # 才开（rv_gate_ok，#97 记录 14）；周一流照查现行门槛。None = 照旧
 
 
 STREAM_STOP = "stream"
@@ -182,6 +184,25 @@ def rv20(dates: list, closes: np.ndarray, splits=()) -> float:
         c[[x < day for x in d]] /= r
     x = np.diff(np.log(c))
     return float(np.sqrt(np.var(x, ddof=1) * 252))
+
+
+def rv_n(dates: list, closes: np.ndarray, n: int, splits=()) -> float | None:
+    """最后 n + 1 个收盘的 n 日已实现波动（年化，ddof = 1）；拆股处理同 rv20。收盘不够 n + 1 个为 None。"""
+    if len(closes) < n + 1:
+        return None
+    c = np.asarray(closes[-(n + 1):], dtype=float).copy()
+    d = dates[-(n + 1):]
+    for day, r in splits:
+        c[[x < day for x in d]] /= r
+    x = np.diff(np.log(c))
+    return float(np.sqrt(np.var(x, ddof=1) * 252))
+
+
+def rv_gate_ok(s: Stream, tier: Tier, rv: float | None) -> bool | None:
+    """Tier.rv_gate：周五开的流按 IWM 已实现波动 rv 判（< 阈值才开，算不出不开）；其它流或不设的档为 None（照查现行门槛）。"""
+    if tier.rv_gate is None or s.weekday != 4:
+        return None
+    return rv is not None and rv < tier.rv_gate[1]
 
 
 def adapt_k(rv_sym: float, rv_anchor: float) -> float:
@@ -637,6 +658,15 @@ class WeekdaySpreads(Strategy):
             lr.append(float(np.sqrt(np.var(x, ddof=1) * 252)))
         return sum(lr) / len(lr)
 
+    def _gate_rv(self, v, gday: date) -> float | None:
+        """Tier.rv_gate：IWM 截至 gday（含）的 n 日已实现波动。"""
+        n = self.tier.rv_gate[0]
+
+        def f():
+            h = v.history(ANCHOR, upto=gday)
+            return rv_n(h["date"].to_list()[-(n + 1):], h["close"].to_numpy(), n, SPLITS.get(ANCHOR, ()))
+        return v.cached(("weekday.gate_rv", n, gday), f)
+
     @staticmethod
     def _rate(v, day) -> float:
         """day 及以前最后一个 ^IRX 收盘（年化）。"""
@@ -741,7 +771,12 @@ class WeekdaySpreads(Strategy):
             return
         gday = self._prev if at is not None else t
         Eg = E if self.tier.hold is None else min(E, self._calendar[self._i + self.tier.hold])    # FOMC 只看实际持有到哪天
-        if gday is None or not gate_ok(s, t, Eg, v.close("^VIX", gday), v.close("^VIX3M", gday), self.tier.ts):
+        if gday is None:
+            return
+        ok = rv_gate_ok(s, self.tier, self._gate_rv(v, gday) if self.tier.rv_gate else None)
+        if ok is None:
+            ok = gate_ok(s, t, Eg, v.close("^VIX", gday), v.close("^VIX3M", gday), self.tier.ts)
+        if not ok:
             return
         width = s.width
         if self.tier.adapt and sym != ANCHOR:

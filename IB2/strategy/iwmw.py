@@ -61,6 +61,9 @@ VARIANTS["IWMWC"] = replace(VARIANTS["IWMW"], cal=True)
 # #97 记录 11：限价开仓分段让价（Tier.entry_steps）——先挂中间价，没成交再挂现行的 k = 0.5，挂单总时长不变（13:30–13:59）
 VARIANTS["IWMWS"] = replace(VARIANTS["IWMW"], entry_steps=((0.0, time(13, 44)), (0.5, time(13, 59))))
 VARIANTS["IWMWS3"] = replace(VARIANTS["IWMW"], entry_steps=((0.0, time(13, 39)), (0.25, time(13, 49)), (0.5, time(13, 59))))   # 邻域：三段
+# #97 记录 14：周五门槛换成 IWM 已实现波动（Tier.rv_gate）——前一交易日 IWM 20 日 RV ≥ 28% 就不开，周一流照查现行门槛
+VARIANTS["IWMWG"] = replace(VARIANTS["IWMW"], rv_gate=(20, 0.28))
+VARIANTS["IWMWG60"] = replace(VARIANTS["IWMW"], rv_gate=(60, 0.26))      # 同一机制换 60 日窗
 
 XV, XNOTES, XSTART, XGROUPS = {}, {}, {}, {}
 

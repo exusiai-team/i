@@ -525,5 +525,27 @@ class Steps(unittest.TestCase):
                 W.check_steps(t)
 
 
+class RvGate(unittest.TestCase):
+    # #97 记录 14：Tier.rv_gate，周五开的流用 IWM 截至前一交易日的 n 日已实现波动代替现行门槛（VIX、VIX / VIX3M、FOMC）
+    def test_rv_n(self):
+        rng = np.random.default_rng(0)
+        c = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 80)))
+        d = [date(2025, 1, 1)] * 80
+        self.assertAlmostEqual(W.rv_n(d, c, 20), W.rv20(d, c))                      # n = 20 与 rv20 相同
+        x = np.diff(np.log(c[-61:]))
+        self.assertAlmostEqual(W.rv_n(d, c, 60), float(np.sqrt(np.var(x, ddof=1) * 252)))
+        self.assertIsNone(W.rv_n(d[:30], c[:30], 60))                               # 日线不够 n + 1 个收盘
+
+    def test_rv_gate_ok(self):
+        fri, fri1, mon = (W.STREAMS[n] for n in ("iwm_fri2_d25_w2", "iwm_fri1_d25_w2", "iwm_mon1_d25_w2"))
+        t = W.Tier({"iwm_fri2_d25_w2": 0.5}, rv_gate=(20, 0.28))
+        self.assertTrue(W.rv_gate_ok(fri, t, 0.25))
+        self.assertFalse(W.rv_gate_ok(fri, t, 0.28))                                # 达到阈值就不开
+        self.assertFalse(W.rv_gate_ok(fri1, t, None))                               # 算不出不开
+        self.assertTrue(W.rv_gate_ok(fri1, t, 0.10))                                # 替身流也是周五开
+        self.assertIsNone(W.rv_gate_ok(mon, t, 0.50))                               # 周一流照查现行门槛
+        self.assertIsNone(W.rv_gate_ok(fri, W.Tier({"iwm_fri2_d25_w2": 0.5}), 0.50))   # 不设的档照旧
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,11 +39,14 @@ AT = time(13, 30)
 class Gated(WeekdaySpreads):
     """周五开的流按 SKIP（周五日期集合）不开；SKIP 由各候选门槛的规则算出，其余照 IWMW。"""
     SKIP: dict = {}
+    FRI_FREE: frozenset = frozenset()                   # 这些档的周五流不查现行门槛（VIX、FOMC；VIX / VIX3M 由 Tier.ts 关），周一流照查
     VARIANTS = {"now": replace(VARIANTS["IWMW"], alt=ALT), "none": replace(VARIANTS["IWMW"], alt=ALT, ts=False)}
 
     def _open(self, bt, s, at, sym=None, weight=None):
         if s.weekday == 4 and bt.now.date() in self.SKIP.get(self.name, ()):
             return
+        if s.weekday == 4 and self.name in self.FRI_FREE:
+            return no_gates(lambda: super(Gated, self)._open(bt, s, at, sym, weight))
         return super()._open(bt, s, at, sym, weight)
 
 
@@ -342,9 +345,13 @@ def scan():
 
 
 # ---- verify：过关的门槛用框架实跑（不再线性近似），记录 8 同格式 ----
+# 用法："now" = 现行门槛照查再叠加；"fri" = 周五流的现行门槛换成 RV 门槛、周一流照查现行门槛；
+# "none" = 周五、周一都去掉现行门槛（第一次实跑用的；周一 2025-04-07 这类 VIX > 40 的单也会开，见记录 14）
 CANDS = {"现行门槛": ("now", None, None),
-         "替换：rv20 ≥ 28": ("none", "rv20", 28), "替换：rv20 ≥ 26（邻域）": ("none", "rv20", 26),
-         "替换：rv60 ≥ 26": ("none", "rv60", 26), "叠加：现行 + rv20 ≥ 28": ("now", "rv20", 28)}
+         "周五换：rv20 ≥ 28": ("fri", "rv20", 28), "周五换：rv20 ≥ 26（邻域）": ("fri", "rv20", 26),
+         "周五换：rv60 ≥ 26": ("fri", "rv60", 26), "周五换：rv60 ≥ 24（邻域）": ("fri", "rv60", 24),
+         "全换：rv20 ≥ 28": ("none", "rv20", 28), "全换：rv60 ≥ 26": ("none", "rv60", 26),
+         "叠加：现行 + rv20 ≥ 28": ("now", "rv20", 28), "叠加：现行 + rv60 ≥ 26": ("now", "rv60", 26)}
 VCS = (0.3, 0.4, 0.5)
 
 
@@ -373,6 +380,7 @@ def verify():
     class V(Gated):
         VARIANTS = variants
         SKIP = skips
+        FRI_FREE = frozenset(k for k in variants if CANDS[k.split("|")[0]][0] == "fri")
 
     log = (LOGS / "gates_verify.log").open("w", encoding="utf-8")
 
@@ -385,7 +393,7 @@ def verify():
     rows = []
     for name, (g, f, thr) in CANDS.items():
         for c in VCS:
-            run = (lambda fn: fn()) if g == "now" else no_gates
+            run = no_gates if g == "none" else (lambda fn: fn())
             st, sa = V(f"{name}|{c}|False"), V(f"{name}|{c}|True")
             lst = run(lambda: backtest(st, m, spec.CAPITAL, (START, spec.DATA_END)))
             full = run(lambda: backtest(st, m, spec.CAPITAL, "FULL"))
