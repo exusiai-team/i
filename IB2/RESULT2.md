@@ -67,7 +67,7 @@ $25k 起步；年化 / 回撤 / Calmar。"自起点"与"同期 IWMW"用同一个
 
 ## 第一版：照搬 IWMW 的数（已否）
 
-第一版把比例、情景、上限、门槛、限价、停损原样照搬，只按 IS 段的固定倍数换算宽度和情景（T101–T124）。用户指出参数不应照搬、要按标的动态适配，并且规则要能涵盖 IWMW，于是改成上面的动态规则（[#97 记录 2](https://github.com/silverwolfxai/i/issues/97)）。第一版的结论方向与现行一致：SPY、QQQ 赚钱但回撤深，其余全亏。
+第一版把比例、情景、上限、门槛、限价、停损原样照搬，只按 IS 段的固定倍数换算宽度和情景（T101–T124）。用户指出参数不应照搬、要按标的动态适配，并且规则要能涵盖 IWMW，于是改成上面的动态规则（[#97 记录 1](https://github.com/silverwolfxai/i/issues/97#issuecomment-6139557397)、[记录 2](https://github.com/silverwolfxai/i/issues/97#issuecomment-6139557814)）。第一版的结论方向与现行一致：SPY、QQQ 赚钱但回撤深，其余全亏。
 
 ## 局限
 
