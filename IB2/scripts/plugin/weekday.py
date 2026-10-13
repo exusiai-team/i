@@ -31,7 +31,8 @@
           Tier.xstop（#41 记录 63）：到期日是今天、开仓日在今天之前的价差，XSTOP_START（09:45）到 15:49 每一分钟按截至该分钟的
           最后有效报价看平仓成本，越过收盘停损那条线（倍数 = xstop_mult，基准同 stop_basis，判断价同 stop_mid）就在那一分钟
           按对手价整组平（框架的 stop 条件单）。09:45 挂到 13:29，13:30 开完当天新单后再挂到 15:49，开仓看到的在场额度不超前。
-          Tier.hold（#97）：开仓后满 hold 个交易日的收盘整组平（只有周五到期的标的用来只吃周末那段）；FOMC 门槛只看到那天。
+          Tier.hold（#97）：开仓后满 hold 个交易日的收盘整组平（只有周五到期的标的用来只吃周末那段），长腿没有买价就只买回短腿；
+          FOMC 门槛只看到那天。
   其它标的（#97，IWMW 跨标的检验）：流的标的可以是 XK 里的任一个。开仓时刻见 ENTRY，没列的只有 EOD、收盘开；
           尾部情景的参考价另加这些标的，Tier.beta 把它们的跌幅 × k；Tier.listed 按标的给挂牌日。
 
@@ -745,7 +746,9 @@ class WeekdaySpreads(Strategy):
             if s is None or p.expiration <= t or p.opened.date() >= t or len(p.legs) != 2:
                 continue
             if hold_due(self._i, bisect_left(self._calendar, p.opened.date()), self.tier.hold):
-                bt.close(pid, kind="hold")
+                if bt.close(pid, kind="hold") is None:          # 长腿 bid = 0 卖不出：只买回短腿，长腿任其到期作废
+                    short = next(x for x in p.legs if x.ratio < 0)
+                    bt.close(pid, kind="hold_short", legs=(Leg(short.contract, +1),))
                 continue
             bid, ask = bt.view.quotes([x.contract for x in p.legs])
             cost = float(executable_net(tuple(Leg(x.contract, -x.ratio) for x in p.legs), bid, ask))
