@@ -134,7 +134,7 @@
 
 **要知道**：IWMW 的回撤 −8.4% 来自 2024-04 以后的牛市样本，尾部预算从没被打满过。同一套做法放进 2022 年，一个周末就亏掉权益的约 25%（[记录 83](https://github.com/silverwolfxai/i/issues/41#issuecomment-6138310403)）。真实尾部看同跌 12% 那一列。
 
-**换到其它标的**：同一条规则（宽度、尾部情景、买回带按标的 / IWM 的 20 日波动之比逐日换算，IWMW 是它在 IWM 上的特例）在 SPY、QQQ 上赚钱但回撤 −32% / −38%，其余标的都亏，见 [RESULT2.md](RESULT2.md)（[#97](https://github.com/silverwolfxai/i/issues/97)）。
+**换到其它周二挂牌的标的**：同一条规则（宽度、尾部情景、买回带按标的 / IWM 的 20 日波动之比逐日换算，IWMW 是它在 IWM 上的特例）。三者都有周二到期的共同段里，SPYW 120.7% / −16.2%、QQQW 84.6% / −18.6%，都不如 IWMW。见 [RESULT2.md](RESULT2.md)（[#97](https://github.com/silverwolfxai/i/issues/97)）。
 
 ## 各档是什么
 
