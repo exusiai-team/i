@@ -344,6 +344,49 @@ def scan():
     log.close()
 
 
+# ---- scan2（记录 16）：在 IWMWG60 之上再加一道周五门槛，能不能多挡 2022–23 剩下的亏损、又放行赚钱的周 ----
+def scan2():
+    log = (LOGS / "gates_scan2.log").open("w", encoding="utf-8")
+
+    def say(s=""):
+        print(s, flush=True)
+        log.write(s + "\n")
+
+    pct = lambda x: f"{x:+.1%}"
+    bk = Book("replace")
+    u = bk.u
+    bk.base_block = set(u.filter(pl.col("rv60") >= 26)["d0"].to_list())         # IWMWG60：周五 rv60 ≥ 26% 不开，周一照现行门槛
+    bk.mon = Book("add").mon
+    st0 = bk.stats(set())
+    left = u.filter(~pl.col("d0").is_in(list(bk.base_block)))
+    say(f"IWMWG60（线性近似，c = 0.5）：替身段最差周末 {pct(st0['PRE']['worst'])}，挂牌起年化 {st0['LST']['cagr']:.1%}；"
+        f"放行的周五 替身段 {left.filter(pl.col('seg') == 'PRE').height} 个（亏的 {left.filter((pl.col('seg') == 'PRE') & (pl.col('contrib') < 0)).height} 个，"
+        f"合计 {pct(left.filter((pl.col('seg') == 'PRE') & (pl.col('contrib') < 0))['contrib'].sum())}）")
+    rows = []
+    for k, (blk, thr) in gate_sets(left).items():
+        b = left.filter(pl.col("d0").is_in(list(blk)))
+        pre, lst = b.filter(pl.col("seg") == "PRE"), b.filter(pl.col("seg") != "PRE")
+        st = bk.stats(blk)
+        rows.append(dict(gate=f"{k[0]} {k[1]}{'' if k[2] is None else f' {k[2]:.0%}'}", thr=thr, n_pre=pre.height, n_lst=lst.height,
+                         pre_sum=pre["contrib"].sum(), pre_loss=(pre["contrib"] < 0).sum(), pre_win=(pre["contrib"] >= 0).sum(),
+                         lst_sum=lst["contrib"].sum(), worst=st["PRE"]["worst"], lst=st["LST"]["cagr"], is_=st["IS"]["cagr"], oos=st["OOS"]["cagr"],
+                         pre_cagr=st["PRE"]["cagr"]))
+    df = pl.DataFrame(rows, infer_schema_length=None)
+    both = df.filter((pl.col("pre_sum") < 0) & (pl.col("lst_sum") <= 0))
+    say(f"单因子 {df.height} 个；替身段被挡合计亏、挂牌起被挡合计也 ≤ 0（两段都「挡亏放赚」）的 {both.height} 个：")
+    say("| 门槛 | 阈值 | 挡掉 替身段（亏 / 赚）/ 挂牌起 | 替身段被挡合计 | 挂牌起被挡合计 | 替身段年化 / 最差周末 | 挂牌起 / IS / OOS 年化 |")
+    say("|---|---|---|---|---|---|---|")
+    say(f"| （IWMWG60 本身） | | — | — | — | {st0['PRE']['cagr']:.1%} / {pct(st0['PRE']['worst'])} | {st0['LST']['cagr']:.1%} / {st0['IS']['cagr']:.1%} / {st0['OOS']['cagr']:.1%} |")
+    for r in both.sort("pre_sum").iter_rows(named=True):
+        say(f"| {r['gate']} | {'' if r['thr'] is None else f'{r['thr']:.4g}'} | {r['n_pre']}（{r['pre_loss']} / {r['pre_win']}）/ {r['n_lst']} | {pct(r['pre_sum'])} | "
+            f"{pct(r['lst_sum'])} | {r['pre_cagr']:.1%} / {pct(r['worst'])} | {r['lst']:.1%} / {r['is_']:.1%} / {r['oos']:.1%} |")
+    say("\n替身段被挡合计最负的前 10（不要求挂牌起）：")
+    for r in df.sort("pre_sum").head(10).iter_rows(named=True):
+        say(f"| {r['gate']} | {'' if r['thr'] is None else f'{r['thr']:.4g}'} | {r['n_pre']}（{r['pre_loss']} / {r['pre_win']}）/ {r['n_lst']} | {pct(r['pre_sum'])} | "
+            f"{pct(r['lst_sum'])} | {r['pre_cagr']:.1%} / {pct(r['worst'])} | {r['lst']:.1%} / {r['is_']:.1%} / {r['oos']:.1%} |")
+    log.close()
+
+
 # ---- verify：过关的门槛用框架实跑（不再线性近似），记录 8 同格式 ----
 # 用法："now" = 现行门槛照查再叠加；"fri" = 周五流的现行门槛换成 RV 门槛、周一流照查现行门槛；
 # "none" = 周五、周一都去掉现行门槛（第一次实跑用的；周一 2025-04-07 这类 VIX > 40 的单也会开，见记录 14）
@@ -414,4 +457,4 @@ def verify():
 
 
 if __name__ == "__main__":
-    {"data": build, "scan": scan, "verify": verify}[sys.argv[1]]()
+    {"data": build, "scan": scan, "scan2": scan2, "verify": verify}[sys.argv[1]]()
