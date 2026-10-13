@@ -485,5 +485,45 @@ class Calendar(unittest.TestCase):
                 W.check_cal(t)
 
 
+class Steps(unittest.TestCase):
+    # #97 记录 11：Tier.entry_steps，限价开仓分段让价（先挂中间价，没成交再按下一段的 k 重新挂）
+    def test_step_starts(self):
+        from datetime import time
+        st = ((0.0, time(13, 44)), (0.5, time(13, 59)))
+        self.assertEqual(W.step_starts(st), (time(13, 45),))
+        st3 = ((0.0, time(13, 39)), (0.25, time(13, 49)), (0.5, time(13, 59)))
+        self.assertEqual(W.step_starts(st3), (time(13, 40), time(13, 50)))
+        self.assertEqual(W.step_starts(None), ())
+
+    def test_times_and_needs(self):
+        from datetime import time
+        iwm = {"iwm_mon1_d25_w2": 0.4, "iwm_fri2_d25_w2": 0.5}
+        st = ((0.0, time(13, 44)), (0.5, time(13, 59)))
+
+        class X(W.WeekdaySpreads):
+            VARIANTS = {"S": W.Tier(iwm, entry=(0.5, False), fill=False, entry_steps=st),
+                        "N": W.Tier(iwm, entry=(0.5, False), fill=False)}
+        s, n = X("S"), X("N")
+        d = date(2025, 11, 21)
+        self.assertIn(time(13, 45), s.times(d))
+        self.assertNotIn(time(13, 45), n.times(d))
+        self.assertIn(time(13, 45), s.needs()["IWM"].minutes)
+        self.assertEqual(n.needs()["IWM"].minutes, (W.ENTRY["IWM"], W.ENTRY["SPY"]))     # 不设的档不变
+
+    def test_check_steps(self):
+        from datetime import time
+        iwm = {"iwm_fri2_d25_w2": 0.5}
+        st = ((0.0, time(13, 44)), (0.5, time(13, 59)))
+        W.check_steps(W.Tier(iwm, entry=(0.5, False), fill=False, entry_steps=st))
+        W.check_steps(W.Tier(iwm))                                                # 不设不查
+        for t in (W.Tier(iwm, fill=False, entry_steps=st),                        # 要限价开仓
+                  W.Tier(iwm, entry=(0.5, True), fill=False, entry_steps=st),     # 不能和补单同用
+                  W.Tier(iwm, entry=(0.5, False), fill=False, cal=True, entry_steps=st),
+                  W.Tier({"spy_fri2_d15_w2": 0.5}, entry=(0.5, False), fill=False, entry_steps=st),
+                  W.Tier(iwm, entry=(0.5, False), fill=False, entry_steps=((0.0, time(13, 50)), (0.5, time(13, 45))))):
+            with self.assertRaises(ValueError):
+                W.check_steps(t)
+
+
 if __name__ == "__main__":
     unittest.main()

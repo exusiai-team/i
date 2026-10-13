@@ -41,6 +41,8 @@
   日历    Tier.cal（#97 记录 4 P2 / P3，只支持只做 IWM 的档）：周末流（周五 → 周二）的到期改按"周末后的那个周二"定
           （weekend_expiry）：周一休市的长周末周五 → 周二也开（中间只有 1 个交易日），周五休市时周四开、到下周二（weekend_open）；
           HALF_DAYS（13:00 收盘）的盘中开仓改 12:30、限价挂到 12:59，到期检查改 12:50。
+  让价    Tier.entry_steps（#97 记录 11，只支持只做 IWM、限价不补单的档）：限价开仓分段，第一段按 (k0, 挂到 t0) 在开仓时刻挂；
+          没成交就在 t0 的下一分钟按那一刻的报价与下一段的 k 重算限价，挂到下一段结束（腿与张数不变），直到最后一段。
 
 与设计笔记（.agents/notes/implemented/feature/2026-10-09-*-tiers-*、2026-10-08-b4g-c80g-*、2026-09-29-b3/b4/b4x-*）的差别，#62 记录 12 逐条核过：
   - 盘中开仓的门槛：笔记（R 系、L 口径）是"此刻值或前一交易日收盘值任一通过"；框架没有盘中 VIX，只用前一交易日收盘，更严。
@@ -155,6 +157,7 @@ class Tier:
     listed: dict | None = None           # 标的 → {到期星期几: 挂牌日}：到期早于挂牌日不开（listed_ok，#97）。None = 不查
     hold: int | None = None               # 持有这么多个交易日后收盘整组平（hold_due，#97：只有周五到期的标的只吃周末那段）。None = 不设
     cal: bool = False                     # 日历精细化（#97 记录 4 P2 / P3，weekend_expiry / weekend_open / HALF_DAYS）。False = 照旧
+    entry_steps: tuple | None = None      # 限价开仓分段让价（#97 记录 11）：((k, 挂到), …)，第一段从开仓时刻起，没成交下一分钟按下一段的 k 重挂。None = 照旧
 
 
 STREAM_STOP = "stream"
@@ -211,6 +214,22 @@ def iwm_only(tier: Tier) -> bool:
     """全部流（含替身流）都只开 IWM、不开 RUTW 补位、不改开迷你指数：这样的档只要 IWM 的期权数据。"""
     names = list(tier.weights) + list((tier.alt or {}).values())
     return not tier.fill and not tier.index and all(STREAMS[n].sym == "IWM" for n in names)
+
+
+def step_starts(steps) -> tuple:
+    """Tier.entry_steps 第二段起各段的开始时刻（上一段挂到的下一分钟）。"""
+    return tuple((datetime.combine(date.min, till) + timedelta(minutes=1)).time() for _, till in (steps or ())[:-1])
+
+
+def check_steps(tier: Tier) -> None:
+    """Tier.entry_steps 只用于只做 IWM、限价开仓不补单、不开 cal 的档；各段挂到的时刻要递增且不早于开仓时刻。"""
+    st = tier.entry_steps
+    if not st:
+        return
+    tills = [t for _, t in st]
+    if tier.entry is None or tier.entry[1] or tier.cal or any(STREAMS[n].sym != "IWM" for n in tier.weights) \
+            or tills != sorted(set(tills)) or tills[0] < ENTRY["IWM"]:
+        raise ValueError("Tier.entry_steps needs IWM-only limit entry without chase / cal, increasing step ends")
 
 
 def check_cal(tier: Tier) -> None:
@@ -516,6 +535,7 @@ class WeekdaySpreads(Strategy):
         self.tier = self.VARIANTS[variant]
         check_at(self.tier)
         check_cal(self.tier)
+        check_steps(self.tier)
         if self.tier.alt and self.tier.fill:
             raise ValueError("Tier.alt needs fill=False (the RUTW fill would take the same slot)")
         self.streams = [STREAMS[n] for n in self.tier.weights]
@@ -534,6 +554,7 @@ class WeekdaySpreads(Strategy):
         self.deferred: list = []
         self.chase: list = []                    # Tier.entry 没成交、等 CHASE_AT 市价补的单
         self._checked: set = set()               # 当天 15:50 已用分钟报价判断过到期买回的持仓
+        self.pending: list = []                  # Tier.entry_steps：没成交、等下一段重挂的单
         self._day = None
         self._calendar = None
         self._tail_at, self._tail_memo = None, {}
@@ -547,6 +568,7 @@ class WeekdaySpreads(Strategy):
     def needs(self):
         m = (ENTRY["IWM"], ENTRY["SPY"]) + self._extra_at()
         mi = (HALF_ENTRY, HALF_EXPIRY_CHECK) + m if self.tier.cal else m       # Tier.cal：半天市的开仓、到期检查时刻（只有 IWM）
+        mi = tuple(sorted(set(mi) | set(step_starts(self.tier.entry_steps)))) if self.tier.entry_steps else mi   # 各段重挂时的报价
         if iwm_only(self.tier):              # 只做 IWM 的档不要 SPY / RUTW 的链：尾部参考价里的 SPY 退回前一日收盘，账上没有它的仓位
             return {"IWM": Need(14, mi)}
         out = {"IWM": Need(14, mi), "SPY": Need(14, m), "RUTW": Need(10, ())}
@@ -567,12 +589,13 @@ class WeekdaySpreads(Strategy):
             x += (ENTRY["IWM"], CHASE_AT["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
         else:
             x += (ENTRY["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
-        return tuple(sorted(set(x + self._extra_at())))
+        return tuple(sorted(set(x + self._extra_at() + step_starts(self.tier.entry_steps))))
 
     # ---- 当天的公共量（只依赖行情的走 view.cached，跨回测、跨策略复用）----
     def _start_day(self, bt):
         v, t = bt.view, bt.now.date()
         self._day, self.deferred, self.chase, self._checked = t, [], [], set()
+        self.pending = []                                        # Tier.entry_steps：没成交、等下一段重挂的单
         if self._calendar is None:
             self._calendar = v.calendar()                        # 休市安排事先公布，整段取一次
             self._trading = frozenset(self._calendar)
@@ -680,6 +703,8 @@ class WeekdaySpreads(Strategy):
                 self._open(bt, s, None if at == spec.MARKET_CLOSE else at)      # 收盘开 = 用 EOD 盘口
         if self.tier.xstop is not None and at in (XSTOP_START, ENTRY["IWM"]):
             self._xstop(bt, (datetime.combine(t, ENTRY["IWM"]) - timedelta(minutes=1)).time() if at == XSTOP_START else XSTOP_END)
+        if self.pending and at in step_starts(self.tier.entry_steps):
+            self._restep(bt, at)
         if at == CHASE_AT["IWM"] and self.chase:
             self._chase(bt, "IWM")
         if at == spec.MARKET_CLOSE:
@@ -761,15 +786,20 @@ class WeekdaySpreads(Strategy):
         tag = s.name if sym == s.sym else f"{s.name}~{sym.lower()}"
         if self.tier.entry is not None and at is not None:
             k, chase = self.tier.entry
+            till = HALF_LIMIT_TILL if self._half else limit_till(self.tier, sym)
+            if self.tier.entry_steps:
+                k, till = self.tier.entry_steps[0]
             bid, ask = v.quotes([x.contract for x in legs], at)
             lim = entry_limit(legs, bid, ask, k)
             if lim is not None:
-                till = HALF_LIMIT_TILL if self._half else limit_till(self.tier, sym)
                 f = bt.submit(Order(legs, qty, "limit", lim, tag, confirm=self.tier.entry_confirm), good_till=till)
+                unfilled = f is None and bt.events and bt.events[-1]["kind"] == "limit_unfilled"
                 if f is not None:
                     self.meta[max(bt.book.positions)] = (s, sym)
-                elif chase and bt.events and bt.events[-1]["kind"] == "limit_unfilled":
+                elif chase and unfilled:
                     self.chase.append((s, sym, legs, qty, tag))
+                elif unfilled and self.tier.entry_steps and len(self.tier.entry_steps) > 1:
+                    self.pending.append((s, sym, legs, qty, tag, 1))
                 return
         f = bt.submit(Order(legs, qty, tag=tag))
         if f is not None:
@@ -795,6 +825,25 @@ class WeekdaySpreads(Strategy):
         if u is None or spots[u] is None:
             return []
         return reserve_leg(self._geom, spots[u], E1, u, frac * self.tier.weights[name] * self._mult * bt.prev_equity)
+
+    def _restep(self, bt, at: time):
+        """Tier.entry_steps：上一段没成交的单，在这一段开始时按此刻报价与这一段的 k 重算限价、挂到这一段结束（腿与张数不变）。"""
+        keep = []
+        for s, sym, legs, qty, tag, i in self.pending:
+            if step_starts(self.tier.entry_steps)[i - 1] != at:
+                keep.append((s, sym, legs, qty, tag, i))
+                continue
+            k, till = self.tier.entry_steps[i]
+            bid, ask = bt.view.quotes([x.contract for x in legs], at)
+            lim = entry_limit(legs, bid, ask, k)
+            if lim is None:
+                continue
+            f = bt.submit(Order(legs, qty, "limit", lim, tag, confirm=self.tier.entry_confirm), good_till=till)
+            if f is not None:
+                self.meta[max(bt.book.positions)] = (s, sym)
+            elif i + 1 < len(self.tier.entry_steps) and bt.events and bt.events[-1]["kind"] == "limit_unfilled":
+                keep.append((s, sym, legs, qty, tag, i + 1))
+        self.pending = keep
 
     def _chase(self, bt, sym: str):
         """Tier.entry 的限价单没成交：在 CHASE_AT 按同样的腿和张数下市价单（在场上限照常由框架查）。"""
