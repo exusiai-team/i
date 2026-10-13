@@ -24,7 +24,9 @@ RESULT.md 的榜单由 `s26_spec.csv` 与 `e6_cap1m.csv` 逐格生成，不手�
 
 ## 实盘执行
 
-`explore/opt/plan.py`，一天两次，默认档 VS15（`strategy.DEFAULT_TIER`）：
+默认档已换成 **IWMWG60**（用户 2026-10-13 定，见 RESULT.md）。它的出单与对账用 `explore/i97/paper.py`（`ticket 日期 --equity 权益` 列出当天会下的单，`compare 成交.csv` 与回测对账；与回测同一套代码）。
+
+下面是旧链的出单工具 `explore/opt/plan.py`，只覆盖 VS15 及更早各档，一天两次，`strategy.DEFAULT_TIER` 仍是 VS15：
 - 美东 13:30 `plan(..., mode="open")`：开 IWM 流的新仓（`strategy.ENTRY_TIME`）和止盈 GTC 单。门槛用"此刻的 VIX、VIX3M 或前一交易日收盘值任一通过"，要传 `vix`、`vix3m`、`vix_prev`、`vix3m_prev`；尾部预算的 `spots` 传此刻的 IWM、SPY 价。
 - 美东 15:50–15:55 `plan(..., mode="close")`：到期日处理——现价在两行权价之间或离短腿不到 0.25% 的价差只买回短腿（`close_before_expiry`），两腿都价内的任其行权对冲（`settle_at_expiry`）；
   收盘停损（`stop_close`，持仓要带开仓日 `opened`，开仓日之后、到期前买回成本 ≥ 3 × 权利金就整组平）；以及 SPY 流的新仓（SPY 分钟报价 2022-01 起，开仓越早越差，13:30 在选参段与向前滚动 3 折都输 15:50，S14）。
