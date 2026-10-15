@@ -34,6 +34,7 @@ PATH_VERSION = 2            # minute_path 按天缓存的格式版本，进目�
 _PATH_COLS = ["date", "minute", "expiration", "strike", "right", "bid", "ask"]
 _PATH_ORDER = ["expiration", "strike", "right", "minute"]
 EOD_VERSION = 1             # EOD 链缓存的格式版本，进文件名（_eod_chain）；改了这里的读法或 thetadl 的研究视图就加 1
+PATH_MEMO = 20000           # minute_path 进程内 memo 的条数上限（一条是几条腿 × 几十分钟，约几 KB）
 PATH_ROW_GROUP = 4096      # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
 RIGHT = pl.Enum(["C", "P"])     # 链的 right 列：Enum 每行 1–4 字节，String 约 16 字节（全段 1700 万行差 200 MB 以上）；== "C" / "P" 照常用
 _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, RIGHT, pl.Float64, pl.Float64))))
@@ -133,6 +134,7 @@ class Market:
         self._mfull = minute_snap if minute_raw is None else {}
         self._cal = sorted(self._close.get(CAL_TICKER, {}))
         self.memo: dict = {}             # MarketView.cached 的存处：(时刻, 键…) → 策略的派生量，跨回测复用
+        self._paths: dict = {}           # minute_path 的 memo
 
     # ---- 构造 ----
     @classmethod
@@ -208,7 +210,20 @@ class Market:
         return c.arrays(day if minute is None else (day, minute), cols) if c else None
 
     def minute_path(self, contracts, day: date, start: time, end: time):
-        """[start, end] 内逐分钟的 bid / ask（腿 × 时刻），只含至少一条腿有报价的分钟。"""
+        """[start, end] 内逐分钟的 bid / ask（腿 × 时刻），只含至少一条腿有报价的分钟。返回的数组只读。
+        按 (腿, 天, 时段) memo（上限 PATH_MEMO 条，满了清空）：每次查询约 1.5 ms，几乎全是打开文件、解析行组元数据，
+        evaluate 的 FULL / OOS / $1M 与新方案 / 对照会反复查同一单（#107 记录 6）。"""
+        k = (tuple(contracts), day, start, end)
+        hit = self._paths.get(k)
+        if hit is None:
+            if len(self._paths) >= PATH_MEMO:
+                self._paths.clear()
+            times, bid, ask = self._minute_path(contracts, day, start, end)
+            bid.flags.writeable = ask.flags.writeable = False
+            hit = self._paths[k] = (tuple(times), bid, ask)
+        return list(hit[0]), hit[1], hit[2]
+
+    def _minute_path(self, contracts, day: date, start: time, end: time):
         syms = {c.underlying for c in contracts}
         if len(syms) != 1:
             raise ValueError("minute_path needs contracts on one underlying")
