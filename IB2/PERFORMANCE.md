@@ -63,7 +63,7 @@
 - 链表加载时 `rechunk` 成单块，`right` 是 `Enum(["C", "P"])`；整列 numpy 只转一次，`view.chain_arrays(sym, minute, cols)` 给当前这条链的视图：
   到期是距 1970-01-01 的天数（用 `market.day_number(E)` 比），`right` 给"是否 call"，可加 `Need.extra` 声明的列（如 `volume`）。
 - `view.quotes` 用整列视图，先比行权价一列，再在命中的几行里核对到期与方向。
-- `view.history(t, upto=)` 按日期二分切片。
+- `view.history(t, upto=)` 按日期二分切片；只要收盘价时用 `view.closes(t, upto=)`（numpy 视图，不经 polars）。要最后几行先 `.tail(n)` 再 `to_list`。
 - `view.cached(key, fn)`：只依赖行情的派生量，按 (时刻, 键) 跨回测复用。FULL、OOS、$1M、新方案和对照共用同一个 `Market`，选腿、远期、IV 只在第一遍算。
 - `Result.until(end)`：IS 与 FULL 同起点同本金，evaluate 直接从 FULL 截出 IS，不再单独跑。
 - `fill.executable_net` 一维报价走标量循环。

@@ -5,6 +5,7 @@ import unittest
 from datetime import date, datetime, time
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 
 from scripts import spec
@@ -201,6 +202,13 @@ class View(unittest.TestCase):
         v2 = MarketView(frames(), datetime.combine(D2, spec.MARKET_CLOSE))
         self.assertEqual(v2.close("IWM", D2), 201.0)
         self.assertEqual(v2.history("IWM").height, 2)                       # 只到今天
+
+    def test_closes_match_history(self):
+        """closes = history(...)["close"].to_numpy()，可见性相同（#107 记录 8）。"""
+        for now in (datetime(2026, 10, 13, 13, 30), datetime.combine(D2, spec.MARKET_CLOSE)):
+            v = MarketView(frames(), now)
+            for upto in (None, D1, D2):
+                self.assertTrue(np.array_equal(v.closes("IWM", upto), v.history("IWM", upto)["close"].to_numpy()))
 
     def test_today(self):
         v = MarketView(frames(), datetime(2026, 10, 13, 13, 30))

@@ -145,6 +145,7 @@ class Market:
         self._daily = {k: v.sort("date") for k, v in daily.items()}
         self._dates = {k: v["date"].to_list() for k, v in self._daily.items()}
         self._close = {k: dict(zip(self._dates[k], v["close"].to_list())) for k, v in self._daily.items()}
+        self._close_np = {k: v["close"].to_numpy() for k, v in self._daily.items()}
         self._eod = {s: _Chains(df, ["date"]) for s, df in eod.items()}
         self._snap = {s: _Chains(df, ["date", "minute"]) for s, df in minute_snap.items()}
         self._raw = minute_raw           # (sym, day) -> LazyFrame 原始分钟报价；测试里为 None 时用 minute_snap
@@ -191,6 +192,10 @@ class Market:
     def history(self, ticker: str, upto: date) -> pl.DataFrame:
         """date ≤ upto 的日线：按已排序的日期二分后切片（零拷贝），不对整表 filter。"""
         return self._daily[ticker].slice(0, bisect_right(self._dates[ticker], upto))
+
+    def closes(self, ticker: str, upto: date) -> np.ndarray:
+        """date ≤ upto 的收盘价（numpy 视图，= history(...)["close"].to_numpy()）：回调里每天算已实现波动时不走 polars（每次约 20 µs）。"""
+        return self._close_np[ticker][:bisect_right(self._dates[ticker], upto)]
 
     def eod_chain(self, sym: str, day: date) -> pl.DataFrame:
         c = self._eod.get(sym)
@@ -291,6 +296,11 @@ class MarketView:
         """此刻已收盘的日线；给 upto 时再截到 date ≤ upto（不要在返回的帧上再 filter 日期，按日期二分已经做了）。"""
         vis = self.today if self._closed(self.today) else self.today - timedelta(days=1)
         return self.market.history(ticker, vis if upto is None else min(upto, vis))
+
+    def closes(self, ticker: str, upto: date | None = None) -> np.ndarray:
+        """= history(ticker, upto)["close"].to_numpy()，不经 polars；返回共享视图，不要原地改。"""
+        vis = self.today if self._closed(self.today) else self.today - timedelta(days=1)
+        return self.market.closes(ticker, vis if upto is None else min(upto, vis))
 
     def eod_chain(self, sym: str, day: date | None = None) -> pl.DataFrame:
         day = day or self.today
