@@ -34,7 +34,8 @@ PATH_VERSION = 2            # minute_path 按天缓存的格式版本，进目�
 _PATH_COLS = ["date", "minute", "expiration", "strike", "right", "bid", "ask"]
 _PATH_ORDER = ["expiration", "strike", "right", "minute"]
 EOD_VERSION = 1             # EOD 链缓存的格式版本，进文件名（_eod_chain）；改了这里的读法或 thetadl 的研究视图就加 1
-PATH_MEMO = 20000           # minute_path 进程内 memo 的条数上限（一条是几条腿 × 几十分钟，约几 KB）
+QUOTE_MEMO = 200_000        # quotes 进程内 memo 的条数上限（一条约 200 B）
+PATH_MEMO = 20000          # minute_path 进程内 memo 的条数上限（一条是几条腿 × 几十分钟，约几 KB）
 PATH_ROW_GROUP = 4096      # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
 RIGHT = pl.Enum(["C", "P"])     # 链的 right 列：Enum 每行 1–4 字节，String 约 16 字节（全段 1700 万行差 200 MB 以上）；== "C" / "P" 照常用
 _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, RIGHT, pl.Float64, pl.Float64))))
@@ -123,6 +124,22 @@ class _Chains:
         return tuple(self._col(c)[a:a + n] for c in cols)
 
 
+_NO_QUOTE = (np.nan, np.nan)
+
+
+def _quote(arr, c) -> tuple:
+    """链（chain_arrays）上合约 c 的 (bid, ask)；没有为 NaN。重复键取最后一行。
+    先只比行权价（一遍整列比较），再在命中的几行里核对到期与方向：与三列都整列比较再求与的结果相同，快约 3 倍，
+    也不用另存一列合约键（全段约 135 MB）。"""
+    if arr is None:
+        return _NO_QUOTE
+    exp, strike, call, b, a = arr
+    hit = np.flatnonzero(strike == c.strike)
+    if len(hit):
+        hit = hit[(exp[hit] == day_number(c.expiration)) & (call[hit] == (c.right == "C"))]
+    return (b[hit[-1]], a[hit[-1]]) if len(hit) else _NO_QUOTE
+
+
 class Market:
     def __init__(self, daily: dict, eod: dict, minute_snap: dict, minute_raw=None):
         self._daily = {k: v.sort("date") for k, v in daily.items()}
@@ -135,6 +152,7 @@ class Market:
         self._cal = sorted(self._close.get(CAL_TICKER, {}))
         self.memo: dict = {}             # MarketView.cached 的存处：(时刻, 键…) → 策略的派生量，跨回测复用
         self._paths: dict = {}           # minute_path 的 memo
+        self._quotes: dict = {}          # quotes 的 memo：(合约, 天, 时刻) → (bid, ask)
 
     # ---- 构造 ----
     @classmethod
@@ -183,24 +201,22 @@ class Market:
         return c.get((day, minute)) if c else None
 
     def quotes(self, contracts, day: date, minute: time | None):
-        """各合约在某一时刻（None = EOD）的 bid / ask 数组，缺的为 NaN。"""
+        """各合约在某一时刻（None = EOD）的 bid / ask 数组，缺的为 NaN。
+        按 (合约, 天, 时刻) memo（上限 QUOTE_MEMO 条，满了清空）：盯市、平仓、下单反复查同一批合约，
+        evaluate VS15 对 VS1 共 1 万次调用只落在 1600 条链上（#107 记录 7）。"""
         bid = np.full(len(contracts), np.nan)
         ask = np.full(len(contracts), np.nan)
-        for sym in {c.underlying for c in contracts}:
-            arr = self.chain_arrays(sym, day, minute)
-            if arr is None:
-                continue
-            exp, strike, call, b, a = arr
-            for i, c in enumerate(contracts):
-                if c.underlying != sym:
-                    continue
-                # 先只比行权价（一遍整列比较），再在命中的几行里核对到期与方向：与三列都整列比较再求与的结果相同，快约 3 倍，
-                # 也不用另存一列合约键（全段约 135 MB）
-                hit = np.flatnonzero(strike == c.strike)
-                if len(hit):
-                    hit = hit[(exp[hit] == day_number(c.expiration)) & (call[hit] == (c.right == "C"))]
-                if len(hit):
-                    bid[i], ask[i] = b[hit[-1]], a[hit[-1]]       # 重复键取最后一行
+        memo, arrs = self._quotes, {}
+        if len(memo) >= QUOTE_MEMO:
+            memo.clear()
+        for i, c in enumerate(contracts):
+            k = (c, day, minute)
+            v = memo.get(k)
+            if v is None:
+                if c.underlying not in arrs:
+                    arrs[c.underlying] = self.chain_arrays(c.underlying, day, minute)
+                v = memo[k] = _quote(arrs[c.underlying], c)
+            bid[i], ask[i] = v
         return bid, ask
 
     def chain_arrays(self, sym: str, day: date, minute: time | None,
