@@ -15,22 +15,39 @@ def black76(F, K, T, sig, is_call):
 
 
 def implied_vol(price, F, K, T, is_call, lo=1e-3, hi=5.0, iters=60):
-    """未贴现价格下的 IV；低于内在价值或无效 → NaN。"""
+    """未贴现价格下的 IV；低于内在价值或无效 → NaN。
+    回测里每次只有约 100 个元素、要调近千次，耗时主要是 60 步 × 十几个 ufunc 的调度开销：只对有效元素迭代，
+    全是 put / 全是 call 时不再每步 where，中间量原地算（out=）。逐元素的运算与顺序不变，结果逐位相同
+    （#107：evaluate VS15 对 VS1 的 958 次调用；随机输入另比过）。"""
     price, F, K, T, is_call = np.broadcast_arrays(*(np.asarray(x, float) for x in (price, F, K, T)), np.asarray(is_call))
     intrinsic = np.where(is_call, np.maximum(F - K, 0), np.maximum(K - F, 0))
     ok = (price > intrinsic + 1e-9) & (T > 0) & (price > 0)
+    iv = np.full(price.shape, np.nan)
+    if not ok.any():
+        return iv
+    price, F, K, T, call = price[ok], F[ok], K[ok], T[ok], is_call[ok]
     sq, lnFK, FK = np.sqrt(T), np.log(F / K), F - K
     a, b = np.full(price.shape, lo), np.full(price.shape, hi)
+    m, s, d1, d2 = (np.empty(price.shape) for _ in range(4))
+    up, dn = np.empty(price.shape, bool), np.empty(price.shape, bool)
+    allc, allp = bool(call.all()), not call.any()
     for _ in range(iters):
-        m = 0.5 * (a + b)
-        s = m * sq
-        d1 = (lnFK + 0.5 * s * s) / s
-        c = F * ndtr(d1) - K * ndtr(d1 - s)
-        up = np.where(is_call, c, c - FK) > price
-        b = np.where(up, m, b)
-        a = np.where(up, a, m)
-    iv = 0.5 * (a + b)
-    iv[~ok | (iv >= hi * 0.999)] = np.nan
+        np.multiply(np.add(a, b, out=m), 0.5, out=m)                         # m = 0.5 * (a + b)
+        np.multiply(m, sq, out=s)
+        np.divide(np.add(lnFK, np.multiply(np.multiply(s, 0.5, out=d1), s, out=d1), out=d1), s, out=d1)   # (lnFK + 0.5·s·s) / s
+        np.subtract(d1, s, out=d2)
+        c = np.subtract(np.multiply(F, ndtr(d1, out=d1), out=d1), np.multiply(K, ndtr(d2, out=d2), out=d2), out=d1)
+        if allc:
+            np.greater(c, price, out=up)
+        elif allp:
+            np.greater(np.subtract(c, FK, out=c), price, out=up)
+        else:
+            np.greater(np.where(call, c, c - FK), price, out=up)
+        np.copyto(b, m, where=up)
+        np.copyto(a, m, where=np.logical_not(up, out=dn))
+    v = 0.5 * (a + b)
+    v[v >= hi * 0.999] = np.nan
+    iv[ok] = v
     return iv
 
 
@@ -48,7 +65,23 @@ def parity_forward(K, call_mid, put_mid, df: float) -> float:
         return float("nan")
     K, cp = K[ok], (c - p)[ok]
     i = np.argsort(np.abs(cp), kind="stable")[:5]
-    return float(np.median(K[i] + cp[i] / df))
+    return _median(K[i] + cp[i] / df)
+
+
+def _median(x) -> float:
+    """= np.median（最多几个元素：中间一个，偶数个时中间两个从 0.0 起相加再除以 2，同 numpy 的求和与 mean），快约 10 倍。"""
+    v = np.sort(x)
+    n = len(v)
+    if n == 0:
+        return float("nan")
+    h = n // 2
+    return float(v[h]) if n % 2 else float((0.0 + v[h - 1] + v[h]) / 2)
+
+
+def _first_rows(K):
+    """K 不降时 = np.unique(K, return_index=True)：各值与它第一次出现的位置。"""
+    st = np.flatnonzero(np.concatenate(([True], K[1:] != K[:-1]))) if len(K) else np.zeros(0, np.intp)
+    return K[st], st
 
 
 # ---- 链上的工具（输入是 MarketView 给的链：expiration / strike / right / bid / ask）----
@@ -69,12 +102,16 @@ def forward_from_cols(K, call, b, a, df: float) -> float:
     等价于按 right 透视再丢掉缺一边的行权价，但不走 pivot。"""
     ok = (b > 0) & (a > b)
     K, call, mid = K[ok], call[ok], ((b + a) / 2)[ok]
-    uk, first = np.unique(K, return_index=True)
+    srt = bool(np.all(K[1:] >= K[:-1]))           # 分钟快照按行权价排好：不用 unique / argsort（结果相同）
+    uniq = _first_rows if srt else (lambda x: np.unique(x, return_index=True))
+    uk, first = uniq(K)
     side = {}
     for name, m in (("C", call), ("P", ~call)):
-        ks, j = np.unique(K[m], return_index=True)
+        ks, j = uniq(K[m])
         v = np.full(len(uk), np.nan)
         v[np.searchsorted(uk, ks)] = mid[m][j]
         side[name] = v
+    if srt:
+        return parity_forward(uk, side["C"], side["P"], df)
     order = np.argsort(first, kind="stable")
     return parity_forward(uk[order], side["C"][order], side["P"][order], df)

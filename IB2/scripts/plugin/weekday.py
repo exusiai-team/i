@@ -366,8 +366,11 @@ def put_greeks(K, call, b, a, T: float, df: float):
     F = forward_from_cols(K, call, b, a, df)
     if not np.isfinite(F):
         return None
-    o = np.argsort(K[~call], kind="stable")                   # put 按行权价排
-    K, b, a = K[~call][o], b[~call][o], a[~call][o]
+    p = ~call
+    K, b, a = K[p], b[p], a[p]
+    if not np.all(K[1:] >= K[:-1]):                           # put 按行权价排（分钟快照已排好，稳定排序即原样）
+        o = np.argsort(K, kind="stable")
+        K, b, a = K[o], b[o], a[o]
     good = (b > 0) & (a > b)
     iv = np.full(len(K), np.nan)
     if good.any():
