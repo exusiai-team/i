@@ -143,6 +143,26 @@ pyinstrument 下 evaluate 全套 50.7 s → 26.7 s，痛点与改法：
 - 核对：第 1 步在 64 个变体 × (FULL, OOS, $1M) 上与改前逐位相同（回测用到的 1040 天，缓存与直接读原始文件逐天 `DataFrame.equals`；改前已跑的 89 份结果逐表相同）。第 2 步抽 VS15M5、VS15XE 的 FULL 与第 1 步逐表相同。
 - 没做的：进程内按天 memo。按腿读每单约 1–2 ms，再 memo 收益不大。
 
+### 第四轮：升级 polars 2.0（2026-10-15）
+
+polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结果逐值不变，但加载变慢 2–3 倍：几十个月文件的 `concat` 在流式引擎里慢 6–10 倍。来由、核对与被否方案见[polars 2.0 升级笔记](../.agents/notes/implemented/process/2026-10-15-polars-2-engine-by-query-shape.md)。
+
+| 操作 | 1.44.2 旧代码 | 2.0 旧代码 | 2.0 新代码 |
+|---|---|---|---|
+| `python -m scripts run IWMWG60` | 1.9 s / 0.69 GB | 3.3–4.0 s / 0.56 GB | 1.7–1.8 s / 0.76 GB |
+| `python -m scripts run VS15` | 3.0 s / 1.60 GB | 8.1–9.1 s / 1.27 GB | 2.8–2.9 s / 1.84 GB |
+| 分钟快照建一个月（SPY 2026-04，4 个时刻） | 4.89 s / 2.63 GB | 7.5–8.0 s | 1.49 s / 1.71 GB |
+| 快照月文件读入（SPY 全段） | 0.06 s | 0.21 s | 0.04 s |
+
+改法（都在 `scripts/engine/market.py`）：
+- EOD 链 `collect(engine="in-memory")`；
+- 快照月文件一个 `scan_parquet(文件列表)` 读入；
+- 快照构建改成整月一次 `load_cached`、单遍 `asof_snapshot_lazy`（`max_by` + `int_ranges` 铺开），用 `collect(engine="streaming")`；
+- `_raw_minutes` 冷构建用 `sink_parquet`；
+- `bitcheck` 的 `hash_rows` 只给 `seed`。
+
+剖析 evaluate 时 polars 已不是主要矛盾：回测回调占一半以上（`weekday._open` → `put_greeks` → `implied_vol`）。
+
 ## 四、ThetaData 下载（`download/`）
 
 理由与实测见[换掉官方 SDK 的逐值解码](../.agents/notes/implemented/process/2026-10-11-thetadata-fast-decode-network-first.md)。

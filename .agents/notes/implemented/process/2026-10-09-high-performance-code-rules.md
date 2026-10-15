@@ -17,7 +17,7 @@ Status: implemented
 规则现写在 `IB2/PERFORMANCE.md`（2026-10-10 从 `IB2/AGENTS.md` 拆出；触发 → 必须 → 不要），这里只记来由和旧链上的实测；`IB2/scripts` 框架的两轮实测见 PERFORMANCE.md 三与[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。要点：
 
 - **先剖析**：统一用 pyinstrument（本机 5.1.3，已在 `requirements.txt`），按调用树里最大的几块下手，改完再剖一遍（用户 2026-10-09 指定）。
-- **先查文档**：写或改 polars 代码前，先确认当前版本（本机 1.44.2）、查 docs.pola.rs，优先用现成的惰性 / 流式接口，再用 `explain()` 确认过滤确实下推了。
+- **先查文档**：写或改 polars 代码前，先确认当前版本（本机 2026-10-15 起 2.0.0，默认流式引擎，按查询形状选引擎见 [polars 2.0 升级](2026-10-15-polars-2-engine-by-query-shape.md)）、查 docs.pola.rs，优先用现成的惰性 / 流式接口，再用 `explain()` 确认过滤确实下推了。
 - **惰性读、过滤下推**：`thetadl.load_cached(..., lazy=True)` 返回不排序的研究视图 LazyFrame。研究视图函数（`_slim_*`）有 `sort` 开关，因为排序会挡住下推。外部映射用 `replace_strict` 变成列，不用 join，这样过滤只依赖本表的列，才能推到读文件那一步。日期过滤写成原始时间列的上下界（`thetadl._day_between`），不先取 `.dt.date()`。
 - **分块 + 流式**：数据上 GB 时按时间分块，块内 `collect(engine="streaming")`。块的大小做成参数（`IQ_CHUNK_DAYS`），并写明实测的时间和内存曲线。
 - **索引代替重复扫描**：先 `partition_by` 或建 dict，再在循环里取；按组循环改成"算一次分组边界 + 一次性写入二维数组 / 切片"；反复查询的派生结构在构建时预计算或按键 memo（有上限）。
