@@ -32,7 +32,6 @@ PATH_VERSION = 2            # minute_path 按天缓存的格式版本，进目�
 _PATH_COLS = ["date", "minute", "expiration", "strike", "right", "bid", "ask"]
 _PATH_ORDER = ["expiration", "strike", "right", "minute"]
 PATH_ROW_GROUP = 4096       # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
-SNAP_CHUNK_DAYS = 5
 RIGHT = pl.Enum(["C", "P"])     # 链的 right 列：Enum 每行 1–4 字节，String 约 16 字节（全段 1700 万行差 200 MB 以上）；== "C" / "P" 照常用
 _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, RIGHT, pl.Float64, pl.Float64))))
 
@@ -153,7 +152,9 @@ class Market:
                  .filter((pl.col("date") >= start) & (pl.col("date") <= end)
                          & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= n.eod_max_dte))
                  .select("date", *_CHAIN_COLS, *n.extra).with_columns(pl.col("right").cast(RIGHT)))
-            eod[s] = q.collect().rechunk()                  # 单块（见 _Chains）；多块的那份随即释放
+            # 单块（见 _Chains）；多块的那份随即释放。几十个月文件的 concat 用内存引擎：各文件并行读、各自下推；
+            # polars 2.0 默认的流式引擎在这里慢 6–10 倍（RUTW 全段 0.34 s → 2.7 s，2026-10-15）
+            eod[s] = q.collect(engine="in-memory").rechunk()
         snap = {s: _minute_snapshots(s, n.minutes, start, end) for s, n in needs.items() if n.minutes}
         m = cls(daily, eod, snap, minute_raw=_raw_minutes)
         m._cal = m.days(start, end)
@@ -383,7 +384,7 @@ def _raw_minutes(sym: str, day: date, window=()) -> pl.LazyFrame:
     if not f.exists() or f.stat().st_mtime < max(r.stat().st_mtime for r in raws):
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".tmp")
-        raw().select(_PATH_COLS).sort(_PATH_ORDER).collect().write_parquet(tmp, row_group_size=PATH_ROW_GROUP)
+        raw().select(_PATH_COLS).sort(_PATH_ORDER).sink_parquet(tmp, row_group_size=PATH_ROW_GROUP)
         tmp.replace(f)
     return pl.scan_parquet(f)
 
@@ -394,21 +395,33 @@ def asof_snapshot(raw: pl.LazyFrame, minutes) -> pl.DataFrame:
 
 def asof_snapshot_lazy(raw: pl.LazyFrame, minutes) -> pl.LazyFrame:
     """每个时刻取各合约当天截至该分钟的最后一笔有效报价（ask > 0 且 ask ≥ bid ≥ 0）。
-    组内按 minute 排序后 last() 即时间上最后一笔。结果按 _SNAP_ORDER 排序：group_by 的输出行序随哈希变，
-    不排的话同一个月建两次行序不同，而策略（如平价远期的并列）可能依赖链的行序，回测就不可复现。"""
-    ok = raw.filter((pl.col("ask") > 0) & (pl.col("bid") >= 0) & (pl.col("ask") >= pl.col("bid")))
+    单遍：每行归到"第一个 ≥ 它的时刻"桶 b，(合约, 桶) 用 max_by 取 minute 最大的一行（(合约, 分钟) 唯一，即时间上最后一笔；
+    max_by 走流式快速路径，get(arg_max) / sort_by().last() 会退回整表物化），再把每桶的报价铺到该合约下一个有报价的桶之前。
+    早先每个时刻各 filter → sort → group_by 一遍，SPY 一月 4.9 s / 2.6 GB，现在 1.5 s / 1.7 GB（_minute_snapshots，逐值相同）。
+    结果按 _SNAP_ORDER 排序：group_by 的输出行序随哈希变，不排的话同一个月建两次行序不同，
+    而策略（如平价远期的并列）可能依赖链的行序，回测就不可复现。"""
+    ms = sorted(minutes)
     keys = ["date", "expiration", "strike", "right"]
-    parts = [ok.filter(pl.col("minute") <= m).sort("minute").group_by(keys).agg(pl.col("bid").last(), pl.col("ask").last())
-             .with_columns(pl.lit(m).alias("minute")) for m in sorted(minutes)]
-    return pl.concat(parts).select("date", "minute", *_CHAIN_COLS).sort(_SNAP_ORDER)
+    b = pl.when(pl.col("minute") <= ms[0]).then(0)
+    for j, m in enumerate(ms[1:], 1):
+        b = b.when(pl.col("minute") <= m).then(j)
+    ok = (raw.filter((pl.col("ask") > 0) & (pl.col("bid") >= 0) & (pl.col("ask") >= pl.col("bid")) & (pl.col("minute") <= ms[-1]))
+          .with_columns(b.cast(pl.Int64).alias("b")))
+    last = ok.group_by(*keys, "b").agg(pl.col("bid", "ask").max_by("minute"))
+    return (last.sort(*keys, "b")
+            .with_columns(pl.col("b").shift(-1, fill_value=len(ms)).over(keys).alias("nb"))
+            .with_columns(pl.int_ranges("b", "nb").alias("j")).explode("j", empty_as_null=False)     # nb > b，没有空列表
+            .with_columns(pl.col("j").replace_strict(list(range(len(ms))), ms, return_dtype=pl.Time).alias("minute"))
+            .select("date", "minute", *_CHAIN_COLS).sort(_SNAP_ORDER))
 
 
-def _minute_snapshots(sym: str, minutes, start: date, end: date, chunk_days: int = SNAP_CHUNK_DAYS) -> pl.DataFrame:
+def _minute_snapshots(sym: str, minutes, start: date, end: date) -> pl.DataFrame:
     """按月缓存：某标的在指定时刻的整条链。原始文件比缓存新就重建。
-    每 chunk_days 个工作日的逐天查询并成一次 collect，polars 并行跑各天（大头是解码原始报价，每天约 110 万行）。
-    SPY 2026-04（12.1 万行快照）实测：1 天 6.6 s / 峰值 1.1 GB，2 天 3.9 s / 1.4 GB，3 天 3.1 s / 1.7 GB，
-    5 天 2.4 s / 2.1 GB，整月 2.2 s / 2.5 GB；默认 5。试过不更快的：按区间一次 load_cached（单个扫描不并行，6.3 s），
-    流式引擎（9.8 s），单遍 group_by 组内取各分钟点（5.5 s / 0.7 GB，组内 filter / get 走不了快速路径）。"""
+    整月一次 load_cached（日期界写进原始时间列，能下推）、单遍 asof_snapshot_lazy、流式引擎 collect（按行组并行解码）。
+    2026-10-15 polars 2.0.0 实测 SPY 2026-04（4 个时刻，24.2 万行快照）：现写法 1.5 s / 峰值 1.7 GB；
+    旧写法（每天一个查询、每 5 天并成一次 collect、每个时刻各 group_by 一遍）在 1.44.2 是 4.9 s / 2.6 GB，在 2.0 是 7.5–8.0 s。
+    试过不更快的：单遍 + 逐天查询（1.44 内存引擎 2.1 s，2.0 流式 6.1 s：几十个分支的 concat 在流式引擎里不并行）；
+    整月 + 内存引擎（7.1 s / 5.7 GB）。"""
     import thetadl
     p = _quote_params(sym, minutes)
     if p is None:
@@ -417,24 +430,23 @@ def _minute_snapshots(sym: str, minutes, start: date, end: date, chunk_days: int
     tag = "-".join(f"{m:%H%M}" for m in sorted(minutes))
     out_dir = CACHE / "minute"
     out_dir.mkdir(parents=True, exist_ok=True)
-    parts, a = [], start.replace(day=1)
+    files, a = [], start.replace(day=1)
     while a <= end:
         z = _month_end(a)
         raws = list((THETA_EXTRA / sym).glob(f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{a:%Y%m}*.parquet"))
         if raws:
             f = out_dir / f"{sym}_{tag}_v{SNAP_VERSION}_{a:%Y%m}.parquet"
             if not f.exists() or f.stat().st_mtime < max(r.stat().st_mtime for r in raws):
-                days = [a + timedelta(days=i) for i in range((z - a).days + 1) if (a + timedelta(days=i)).weekday() < 5]
-                # 逐天调 load_cached：日期界写进原始时间列才能下推到读文件；整月读一次再按派生的 date 列过滤推不下去，
-                # 实测每天都读整月（SPY 一月 57 s、峰值 22 GB）
-                plans = [asof_snapshot_lazy(thetadl.load_cached("option-quote", sym, p, d, d, cache=THETA_EXTRA, lazy=True)
-                                            .filter((pl.col("date") == d) & (pl.col("minute") <= max(minutes))), minutes)
-                         for d in days]
-                q = pl.concat([pl.concat(plans[i:i + chunk_days]).collect() for i in range(0, len(plans), chunk_days)])
+                # 月界经 load_cached 写进原始时间列才能下推到读文件；不要整段读一次再按派生的 date 列过滤
+                # （推不下去，实测每月都读整段：SPY 一月 57 s、峰值 22 GB）
+                raw = thetadl.load_cached("option-quote", sym, p, a, z, cache=THETA_EXTRA, lazy=True).filter(pl.col("minute") <= max(minutes))
                 tmp = f.with_suffix(".tmp")
-                q.write_parquet(tmp)
+                asof_snapshot_lazy(raw, minutes).collect(engine="streaming").write_parquet(tmp)
                 tmp.replace(f)
-            parts.append(pl.scan_parquet(f).filter((pl.col("date") >= start) & (pl.col("date") <= end))
-                         .with_columns(pl.col("right").cast(RIGHT)))
+            files.append(f)
         a = z + timedelta(days=1)
-    return pl.concat(parts).collect().rechunk() if parts else _minute_snapshots(sym, (), start, end)
+    if not files:
+        return _minute_snapshots(sym, (), start, end)
+    # 一个 scan_parquet 读全部月文件：比几十个 scan 的 concat 快（2.0 流式 0.21 s → 0.04 s，内存引擎 0.06 → 0.04 s，SPY 全段）
+    return (pl.scan_parquet(files).filter((pl.col("date") >= start) & (pl.col("date") <= end))
+            .with_columns(pl.col("right").cast(RIGHT)).collect().rechunk())

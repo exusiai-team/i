@@ -233,6 +233,30 @@ class Asof(unittest.TestCase):
         snap = asof_snapshot(raw.lazy(), (time(13, 30),))
         self.assertEqual((snap["bid"][0], snap["ask"][0]), (0.0, 0.05))
 
+    def test_matches_brute_force(self):
+        """单遍分桶 + 铺开 与 逐时刻"截至该分钟最后一笔有效报价"逐值相同：报价稀疏、跨几个时刻才有一笔、晚于最后时刻的、无效的。"""
+        import random
+        rnd = random.Random(7)
+        rows = []
+        for d in (D1, D2):
+            for k in (100.0, 101.0, 102.0, 103.0):
+                for r in ("C", "P"):
+                    for mi in sorted(rnd.sample(range(570, 960), rnd.randint(0, 12))):
+                        b = rnd.choice([0.0, 1.0, 2.0, 3.0])
+                        rows.append((d, time(mi // 60, mi % 60), E, k, r, b, b + rnd.choice([-0.5, 0.0, 0.1, 0.2])))
+        raw = pl.DataFrame(rows, schema=["date", "minute", "expiration", "strike", "right", "bid", "ask"], orient="row")
+        mins = (time(9, 45), time(10, 30), time(13, 30), time(15, 50))
+        got = asof_snapshot(raw.lazy(), mins)
+        ok = raw.filter((pl.col("ask") > 0) & (pl.col("bid") >= 0) & (pl.col("ask") >= pl.col("bid")))
+        want = []
+        for m in mins:
+            for (d, e, k, r), g in ok.filter(pl.col("minute") <= m).group_by("date", "expiration", "strike", "right"):
+                row = g.sort("minute").row(-1, named=True)
+                want.append((d, m, e, k, r, row["bid"], row["ask"]))
+        want = pl.DataFrame(want, schema=got.schema, orient="row").sort("date", "minute", "expiration", "strike", "right")
+        self.assertGreater(got.height, 20)
+        self.assertTrue(got.equals(want))
+
 
 IB2 = Path(__file__).resolve().parents[2]
 

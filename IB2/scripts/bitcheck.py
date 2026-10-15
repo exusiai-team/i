@@ -36,7 +36,7 @@ RUNS = (("FULL", "CAPITAL"), ("OOS", "CAPITAL"), ("FULL", "CAPITAL_BIG"))
 TABLES = ("equity", "trades", "events")
 CODE_DIRS = ("scripts", "strategy", "download")      # 影响回测结果的代码；base 树只导出这些
 LINKS = ("data", "scripts/_cache/minute", "scripts/_cache/minute_path")   # base 树联接回本树的数据与缓存
-VERSION = 1                                          # 摘要的算法；改了就升，旧缓存自动作废
+VERSION = 2                                          # 摘要的算法；改了就升，旧缓存自动作废（2 = hash_rows 只给 seed）
 
 
 # ---- 纯函数（单测覆盖）----
@@ -46,7 +46,7 @@ def frame_digest(df) -> str:
     h.update(repr(list(df.schema.items())).encode())
     h.update(str(df.height).encode())
     if df.height and df.width:
-        h.update(df.hash_rows(seed=0, seed_1=1, seed_2=2, seed_3=3).to_numpy().tobytes())
+        h.update(df.hash_rows(seed=0).to_numpy().tobytes())     # polars 2.0 起只有 seed 一个参数
     return h.hexdigest()
 
 

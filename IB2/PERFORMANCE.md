@@ -12,7 +12,9 @@
 | 写或优化 polars 代码之前 | 查当前版本（`python -c "import polars; print(polars.__version__)"`）和最新文档 docs.pola.rs，先找有没有现成的惰性 / 流式接口（`scan_*`、`sink_parquet`、`collect(engine="streaming")`、`collect_batches`、`partition_by`、`rle_id`、`replace_strict` 等），用 `LazyFrame.explain()` 看过滤有没有下推 | 凭记忆写旧 API；手写 Python 循环去做 polars 一个表达式能做的事 |
 | 读 Parquet / ThetaData 原始数据后要过滤、选列 | `pl.scan_parquet` 或 `thetadl.load_cached(..., lazy=True)`，先接 `filter` / `select` 再 `collect`；过滤只引用这张表自己的列，外部映射（收盘价等）用 `replace_strict` 变成列，保证条件能下推到读文件；排序放在过滤之后 | `read_parquet` / 先 `collect` 整月再过滤；先 `join` 再按 join 进来的列过滤（挡住下推）；在过滤之前排序（排序挡住下推，整段数据先排一遍） |
 | 一次要处理的数据可能上 GB（如 SPY 1 分钟报价一个月） | 按时间分块读（块大小做成参数，docstring 写实测的时间 / 峰值内存），块内 `collect(engine="streaming")`；块按时间先后拼接，块内排序即全局有序 | 整月一次读进来再全局排序 |
-| 很多个小的惰性查询（如逐日建快照） | 每几个合成一次 `collect`，让 polars 并行跑；合并的个数做成参数，写明实测（`engine.market.SNAP_CHUNK_DAYS`） | 逐个 `collect`（单线程排队） |
+| polars 2.0 的 `collect()`（默认流式引擎） | 查询是几十个 `scan` 的 `concat`（每个文件各自过滤）时显式 `collect(engine="in-memory")`；文件同构、过滤相同就合成一个 `pl.scan_parquet(文件列表)`，两个引擎都快；单个大扫描 + `group_by` 用流式（按行组并行）。改了引擎要实测两种，结果逐值核对 | 不看查询形状就用默认引擎（几十个分支的 `concat` 在流式里慢 6–10 倍，见本文三 第四轮） |
+| 组内按某列取最后 / 最前一行（as-of 快照） | `pl.col(...).max_by("minute")` / `min_by`（走流式快速路径）；多个时刻一次算完：按"第一个 ≥ 它的时刻"分桶、一次 `group_by`、`int_ranges` + `explode` 铺开（`engine.market.asof_snapshot_lazy`） | 每个时刻各 `filter → sort → group_by().last()` 一遍；`get(arg_max())`、`sort_by().last()`（流式里退回整表物化，峰值 5 GB） |
+| 很多个小的惰性查询（如逐日查询） | 能并成一个扫描就并（日期界写进原始时间列、保住下推）；并不了的每几个合成一次 `collect`，合并的个数做成参数，写明实测 | 逐个 `collect`（单线程排队） |
 | 循环里按日期 / 键取子集 | 先 `partition_by(..., as_dict=True)` 或 dict 建索引，循环里 O(1) 取；已排序的按二分切片（`df.slice`，零拷贝） | 每次循环对整表 `filter`（O(次数 × 行数)） |
 | 按组逐个 Python 循环填数组 | 一次算分组边界，向量化写进二维数组（`arr[gid, col] = ...`），前向填充等也按矩阵做 | 每组 `np.full` + 逐组赋值 |
 | 同一派生结构被反复查询（行权价列表、到期列表、某天某到期的链、逐腿盘口） | 构建时预计算一次（如 `engine.market._Chains.arrays`：整列一次转好 numpy、按链取视图），或按键 memo（设上限，如 `opt.bt.Book._cached`），返回值只读 | 每次调用重新扫描全部键 / 重新过滤整天的表；上限很小的 memo 被多遍回测反复冲掉 |
@@ -65,7 +67,7 @@
 - `view.cached(key, fn)`：只依赖行情的派生量，按 (时刻, 键) 跨回测复用。FULL、OOS、$1M、新方案和对照共用同一个 `Market`，选腿、远期、IV 只在第一遍算。
 - `Result.until(end)`：IS 与 FULL 同起点同本金，evaluate 直接从 FULL 截出 IS，不再单独跑。
 - `fill.executable_net` 一维报价走标量循环。
-- 分钟快照按 (date, minute, expiration, strike, right) 排序落盘，文件名带版本号（`SNAP_VERSION`）；每 5 天的逐天查询并成一次 collect（`SNAP_CHUNK_DAYS`，实测见 docstring）。
+- 分钟快照按 (date, minute, expiration, strike, right) 排序落盘，文件名带版本号（`SNAP_VERSION`）；每月一次扫描、单遍 as-of、流式引擎建（实测见 docstring），读时一个 `scan_parquet` 读全部月文件。
 - `plugin/weekday.py`：链级的 IV / Δ / 远期（`put_greeks`）按 (标的, 到期) 缓存，各流只在上面挑腿（`pick_strikes`）；尾部预算 `tail_qty` 同一时刻按 (持仓, 情景) memo。
 
 ### 3. 写策略时
