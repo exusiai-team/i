@@ -5,6 +5,8 @@
   EOD 盘口与日线收盘在 spec.MARKET_CLOSE 起可见。"""
 from __future__ import annotations
 
+import hashlib
+import os
 import re
 import sys
 from bisect import bisect_right
@@ -31,7 +33,8 @@ SNAP_VERSION = 2            # 分钟快照的格式版本，进文件名；2 = �
 PATH_VERSION = 2            # minute_path 按天缓存的格式版本，进目录名（_raw_minutes）；2 = 按合约排序、小行组
 _PATH_COLS = ["date", "minute", "expiration", "strike", "right", "bid", "ask"]
 _PATH_ORDER = ["expiration", "strike", "right", "minute"]
-PATH_ROW_GROUP = 4096       # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
+EOD_VERSION = 1             # EOD 链缓存的格式版本，进文件名（_eod_chain）；改了这里的读法或 thetadl 的研究视图就加 1
+PATH_ROW_GROUP = 4096      # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
 RIGHT = pl.Enum(["C", "P"])     # 链的 right 列：Enum 每行 1–4 字节，String 约 16 字节（全段 1700 万行差 200 MB 以上）；== "C" / "P" 照常用
 _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, RIGHT, pl.Float64, pl.Float64))))
 
@@ -148,13 +151,7 @@ class Market:
             if n.eod_minute is not None:
                 eod[s] = _eod_from_minute(_minute_snapshots(s, (n.eod_minute,), start, end), n.eod_minute, n.eod_max_dte).rechunk()
                 continue
-            q = (thetadl.load_cached("option-eod", s, {"max_dte": n.raw_dte}, start, end, lazy=True)
-                 .filter((pl.col("date") >= start) & (pl.col("date") <= end)
-                         & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= n.eod_max_dte))
-                 .select("date", *_CHAIN_COLS, *n.extra).with_columns(pl.col("right").cast(RIGHT)))
-            # 单块（见 _Chains）；多块的那份随即释放。几十个月文件的 concat 用内存引擎：各文件并行读、各自下推；
-            # polars 2.0 默认的流式引擎在这里慢 6–10 倍（RUTW 全段 0.34 s → 2.7 s，2026-10-15）
-            eod[s] = q.collect(engine="in-memory").rechunk()
+            eod[s] = _eod_chain(s, n, start, end)
         snap = {s: _minute_snapshots(s, n.minutes, start, end) for s, n in needs.items() if n.minutes}
         m = cls(daily, eod, snap, minute_raw=_raw_minutes)
         m._cal = m.days(start, end)
@@ -329,6 +326,41 @@ def _read_daily(ticker: str, yf: Path = YF, splits: dict = SPLITS) -> pl.DataFra
     return df.select("date", *(pl.col(c) * k for c in ("open", "high", "low", "close")))
 
 
+def _eod_fingerprint(sym: str) -> tuple:
+    """该标的原始 EOD 文件（两个原始目录里名字带 eod 的 parquet / .nodata / 水位）的 (名字, mtime_ns, 大小)：下载、续传、改写都会变。"""
+    out = []
+    for root in (THETA, THETA_EXTRA):
+        d = root / sym
+        if d.is_dir():
+            out += [(e.name, e.stat().st_mtime_ns, e.stat().st_size) for e in os.scandir(d) if "eod" in e.name]
+    return tuple(sorted(out))
+
+
+def _eod_chain(sym: str, n: Need, start: date, end: date) -> pl.DataFrame:
+    """[start, end] 的 EOD 链（date + _CHAIN_COLS + Need.extra，行序同原始文件），单块。
+    按 (标的, raw_dte, eod_max_dte, 附加列, 窗口, 原始文件指纹) 缓存到 scripts/_cache/eod/：每次都从 zstd-19 原始文件现解码、
+    把字符串列转成日期要 0.3–0.7 s（VS15 + VS1 的 IWM / SPY），缓存命中读一个 lz4 文件约 0.05 s（#107 记录 4）。原始文件有变就重建。
+    几十个月文件的 concat 用内存引擎：各文件并行读、各自下推；polars 2.0 默认的流式引擎在这里慢 6–10 倍（RUTW 全段 0.34 s → 2.7 s，2026-10-15）。"""
+    import thetadl
+    key = repr((EOD_VERSION, sym, n.raw_dte, n.eod_max_dte, n.extra, start, end, _eod_fingerprint(sym)))
+    head = f"{sym}_dte{n.raw_dte}-{n.eod_max_dte}_{start:%Y%m%d}-{end:%Y%m%d}_v{EOD_VERSION}_"
+    f = CACHE / "eod" / f"{head}{hashlib.sha1(key.encode()).hexdigest()[:16]}.parquet"
+    if f.exists():
+        return pl.read_parquet(f).rechunk()
+    q = (thetadl.load_cached("option-eod", sym, {"max_dte": n.raw_dte}, start, end, lazy=True)
+         .filter((pl.col("date") >= start) & (pl.col("date") <= end)
+                 & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= n.eod_max_dte))
+         .select("date", *_CHAIN_COLS, *n.extra).with_columns(pl.col("right").cast(RIGHT)))
+    df = q.collect(engine="in-memory").rechunk()        # 单块（见 _Chains）；多块的那份随即释放
+    f.parent.mkdir(parents=True, exist_ok=True)
+    for old in f.parent.glob(f"{head}*.parquet"):        # 同一键的旧指纹作废
+        old.unlink(missing_ok=True)
+    tmp = f.with_suffix(".tmp")
+    df.write_parquet(tmp, compression="lz4")
+    tmp.replace(f)
+    return df
+
+
 def _eod_from_minute(snap: pl.DataFrame, minute: time, max_dte: int) -> pl.DataFrame:
     """分钟快照里 minute 那一刻的链当 EOD 链（列同 option-eod 读出的标准列），到期截到 max_dte 天。"""
     return (snap.filter((pl.col("minute") == minute) & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= max_dte))
@@ -433,7 +465,8 @@ def _minute_snapshots(sym: str, minutes, start: date, end: date) -> pl.DataFrame
     files, a = [], start.replace(day=1)
     while a <= end:
         z = _month_end(a)
-        raws = list((THETA_EXTRA / sym).glob(f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{a:%Y%m}*.parquet"))
+        head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{a:%Y%m}"     # 目录只列一次（逐月 glob 约 0.1 s）
+        raws = [THETA_EXTRA / sym / x for x in _quote_files(THETA_EXTRA, sym) if x.startswith(head)]
         if raws:
             f = out_dir / f"{sym}_{tag}_v{SNAP_VERSION}_{a:%Y%m}.parquet"
             if not f.exists() or f.stat().st_mtime < max(r.stat().st_mtime for r in raws):
