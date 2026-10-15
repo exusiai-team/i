@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from scipy import stats as st
 
 from scripts import spec
 from scripts.evaluate.metrics import weekly_returns
@@ -23,6 +22,7 @@ def block_boot(x: np.ndarray) -> np.ndarray:
 
 
 def dsr(x: np.ndarray, n: int) -> float:
+    from scipy import stats as st         # 导入要 0.5–0.6 s：只在用到时导入，run / build / bitcheck 不付（#107 记录 5）
     T = len(x)
     sr = x.mean() / x.std(ddof=1)
     g3, g4 = st.skew(x), st.kurtosis(x, fisher=False)
