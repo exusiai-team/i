@@ -85,8 +85,23 @@ polars 2.0.0（2026-10-06 发布）把 `LazyFrame.collect()` 的默认引擎改�
   - 2.0 内存引擎下加载的峰值比 1.44 高约 0.1–0.25 GB（VS15 1.60 → 1.81–1.87 GB）；
   - 全量快照重建时，单进程 RSS 会涨到约 4.7 GB（分配器留着内存）；
   - 改 polars 查询时必须看形状选引擎，不能信默认。
+- **已发现的性能瓶颈**（pyinstrument，2.0 + 新代码；`evaluate VS15 对 VS1` 共 4.81 s、`run IWMWG60` 1.8 s；时间是 inclusive），按占比排：
+
+  | # | 瓶颈 | 耗时 | 在哪 | 候选改法 |
+  |---|---|---|---|---|
+  | 1 | 开仓选腿 | `on_time` 2.35 s（49%），其中 `_open` 1.79 s | `plugin/weekday.py` `_open` → `_pick` → `_greeks` | 见 2、3 |
+  | 2 | 链上 IV / Δ（60 步二分） | `put_greeks` 0.83 s，其中 `implied_vol` 0.68 s | `weekday.put_greeks` → `greeks.implied_vol` | 加载时对整段链一次向量化算好，算法和累加顺序不变以保证逐位相同 |
+  | 3 | 平价远期 | `forward_from_cols` 0.29 s、`_expiry_forward_cols` 0.20 s | `greeks.py`、`weekday.py` | 与 2 一起预算 |
+  | 4 | 加载 | `load_market` 1.23 s：EOD `collect` 0.65 s、`load_cached` 拼计划 0.31 s（`_sources` 列目录 0.15 s）、快照读入 0.18 s | `Market.load`、`thetadl.load_cached` | `_sources` 按进程 memo；EOD 链落一份已过滤的单块缓存 |
+  | 5 | scipy.stats 导入 | 0.61–0.82 s，每次 `run` / `evaluate` 都付 | `evaluate/stats.py` 顶层导入，经 `gate` 被 `__main__` 带进来 | 移到用到的函数里导入 |
+  | 6 | 限价 / 停损单的分钟路径 | IWMWG60 里 `minute_path` 0.46 s（25%） | `Market.minute_path` | 每单 1–2 ms，量大的档再考虑按 (标的, 天) memo |
+  | 7 | 尾部预算与账本 | `tail_qty` 0.30 s、`quotes` 0.28 s、`end_of_day` 0.23 s、`submit` / `_exits` 各 0.20 s | `weekday.py`、`market.py`、`engine/backtest.py` | `tail_qty` 要再快得换 numpy 求和（不再逐位相同），暂不动 |
+  | 8 | 已实现波动门槛与标的价 | `_spots` 0.18 s、`_start_day` 0.19 s、`_gate_rv` 0.18 s | `weekday.py` | 整段日线一次算好 RV 序列 |
+  | 9 | 全部变体 × 3 遍 | 120 变体约 92 s（4 进程），没单独剖析 | `bitcheck` / 全量评估 | 先剖 vs15.py 一组，看 `view.cached` 跨变体命中率 |
+  | 10 | 分钟快照全量重建 | 每组 13–82 s、全部约 10 分钟，单进程 RSS 涨到 4.7 GB | `_minute_snapshots` | 只在原始数据更新后跑；要降内存就按月开子进程 |
+
 - **还没做（todo）**：
-  1. 主要矛盾已经转到 Python 回调：`weekday._open` → `put_greeks` → `implied_vol`。候选做法是加载时把整段链的 IV / Δ 一次向量化算好，算法和累加顺序不变以保证逐位相同。需要单开 issue。
+  1. 上表 1–5 是下一轮的主要矛盾，需要单开 issue。
   2. 分钟快照剩下的 SPY_1030-1330-1550、SPY_1330-1550 两组没有核对，下次重建这两组时顺手比一次。
   3. 2.0 下 `download/`（`thetadl` 下载写盘、`thetadecode`、ThetaData SDK 的 `dataframe_type='polars'`）只跑了单测，没有做真实下载核对；下次下载时用 PERFORMANCE.md 四的方法比一次。
   4. 根目录 `requirements.txt` 的 `polars[pyarrow]` 没有锁版本；`polars_talib` 与 2.0 的兼容性没有验证。
