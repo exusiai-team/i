@@ -140,6 +140,42 @@ def _quote(arr, c) -> tuple:
     return (b[hit[-1]], a[hit[-1]]) if len(hit) else _NO_QUOTE
 
 
+def _ns(t: time) -> int:
+    """时刻 → 当天零点起的纳秒（polars Time 的物理存储）。"""
+    return (((t.hour * 60 + t.minute) * 60 + t.second) * 1_000_000 + t.microsecond) * 1000
+
+
+def _leg_rows(src: pl.LazyFrame, contracts) -> tuple:
+    """src 里这几条腿的报价：(分钟纳秒, 腿序号, bid, ask) 四个 numpy 数组（只读）。
+    先按腿的到期 / 行权价过滤（按天缓存按合约排序、小行组，这一步能下推到读文件），再按完整的键配腿（行内表达式，
+    不逐行 Python）；(合约, 分钟) 唯一，结果与按键 join 相同。同一合约重复出现时取最后一条腿，与早先的 dict 一致。"""
+    idx = pl.lit(None, pl.Int64)
+    for i, c in enumerate(contracts):                    # 后面的腿包在外层，先匹配
+        idx = pl.when((pl.col("expiration") == c.expiration) & (pl.col("strike") == c.strike)
+                      & (pl.col("right") == c.right)).then(pl.lit(i, pl.Int64)).otherwise(idx)
+    q = (src.filter(pl.col("expiration").is_in(list({c.expiration for c in contracts}))
+                    & pl.col("strike").is_in(list({c.strike for c in contracts})))
+         .select(pl.col("minute").to_physical(), idx.alias("leg"), "bid", "ask").drop_nulls("leg").collect())
+    out = tuple(q[c].to_numpy() for c in ("minute", "leg", "bid", "ask"))
+    for a in out:
+        a.flags.writeable = False
+    return out
+
+
+def _path_matrix(day: date, n: int, mm, li, bb, aa):
+    """(分钟纳秒, 腿序号, bid, ask) → (时刻列表, bid[腿, 时刻], ask[腿, 时刻])，只含至少一条腿有报价的分钟。"""
+    u = np.unique(mm)
+    pos = np.searchsorted(u, mm)
+    bid = np.full((n, len(u)), np.nan)
+    ask = np.full_like(bid, np.nan)
+    bid[li, pos], ask[li, pos] = bb, aa
+    times = []
+    for x in u.tolist():
+        s, ns = divmod(x, 1_000_000_000)
+        times.append(datetime.combine(day, time(s // 3600, s // 60 % 60, s % 60, ns // 1000)))
+    return times, bid, ask
+
+
 class Market:
     def __init__(self, daily: dict, eod: dict, minute_snap: dict, minute_raw=None):
         self._daily = {k: v.sort("date") for k, v in daily.items()}
@@ -153,6 +189,7 @@ class Market:
         self._cal = sorted(self._close.get(CAL_TICKER, {}))
         self.memo: dict = {}             # MarketView.cached 的存处：(时刻, 键…) → 策略的派生量，跨回测复用
         self._paths: dict = {}           # minute_path 的 memo
+        self._day_paths: dict = {}       # _minute_path 读原始缓存的 memo：(腿, 天, 文件组) → 当天整段
         self._quotes: dict = {}          # quotes 的 memo：(合约, 天, 时刻) → (bid, ask)
 
     # ---- 构造 ----
@@ -249,26 +286,25 @@ class Market:
         if len(syms) != 1:
             raise ValueError("minute_path needs contracts on one underlying")
         sym = syms.pop()
-        leg = {(c.expiration, c.strike, c.right): i for i, c in enumerate(contracts)}
         if self._raw is None:
             if sym not in self._mfull:
                 return [], np.empty((len(contracts), 0)), np.empty((len(contracts), 0))
             src = self._mfull[sym].filter(pl.col("date") == day).lazy()
         else:
-            src = self._raw(sym, day, (start, end))
-        # 先按腿的到期 / 行权价过滤（按天缓存按合约排序、小行组，这一步能下推到读文件），再在 Python 里按完整的键配腿；
-        # (合约, 分钟) 唯一，结果与按键 join 相同
-        q = (src.filter(pl.col("expiration").is_in(list({k[0] for k in leg})) & pl.col("strike").is_in(list({k[1] for k in leg}))
-                        & (pl.col("minute") >= start) & (pl.col("minute") <= end))
-             .select("expiration", "strike", "right", "minute", "bid", "ask").collect())
-        rows = [(m, leg[(e, k, r)], b, a) for e, k, r, m, b, a in q.iter_rows() if (e, k, r) in leg]
-        mins = sorted({m for m, *_ in rows})
-        pos = {m: j for j, m in enumerate(mins)}
-        bid = np.full((len(contracts), len(mins)), np.nan)
-        ask = np.full_like(bid, np.nan)
-        for m, i, b, a in rows:
-            bid[i, pos[m]], ask[i, pos[m]] = b, a
-        return [datetime.combine(day, m) for m in mins], bid, ask
+            # 同一单当天的整段报价按 (腿, 天, 文件组) memo，不同时段（限价 13:30–13:59、停损 13:30–15:00、到期日 15:50–15:59）
+            # 在内存里切：bitcheck 一个子进程 30 个变体 × 3 遍，读文件 1318 次 → 992 次（每次约 2.5 ms，#107 记录 9）
+            p = _raw_params(sym, (start, end))
+            k = (tuple(contracts), day, tuple(sorted(p.items())) if p else None)
+            day_rows = self._day_paths.get(k)
+            if day_rows is None:
+                if len(self._day_paths) >= PATH_MEMO:
+                    self._day_paths.clear()
+                day_rows = self._day_paths[k] = _leg_rows(self._raw(sym, day, (start, end)), contracts)
+            mm, li, bb, aa = day_rows
+            sel = (mm >= _ns(start)) & (mm <= _ns(end))
+            return _path_matrix(day, len(contracts), mm[sel], li[sel], bb[sel], aa[sel])
+        mm, li, bb, aa = _leg_rows(src.filter((pl.col("minute") >= start) & (pl.col("minute") <= end)), contracts)
+        return _path_matrix(day, len(contracts), mm, li, bb, aa)
 
 
 class MarketView:
