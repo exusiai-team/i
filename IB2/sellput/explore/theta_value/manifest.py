@@ -39,6 +39,10 @@ TIER1 = ['TSLA', 'NVDA', 'AAPL', 'AMD', 'AMZN', 'META', 'MSFT', 'GOOGL', 'AVGO',
 TIER2 = ['BAC', 'SOFI', 'HOOD', 'ORCL', 'BABA', 'LLY', 'UNH', 'MARA', 'PFE', 'NKE', 'SNAP', 'NIO', 'GME', 'MRNA', 'PYPL',
          'WMT', 'JPM', 'XOM', 'BA', 'EEM', 'FXI', 'EWZ', 'GDX', 'SMH', 'XBI', 'XLF', 'XLE', 'ARKK', 'SQQQ', 'UVXY', 'KRE',
          'USO', 'TSLL']
+# 用户 2026-10-16 的 D1–D4（P10 起）：原有 7 个核心标的（VIX 的 EOD 已是 dte120，单独处理）与月选 root。
+CORE = ['SPY', 'QQQ', 'IWM', 'SPXW', 'RUTW', 'SOXL', 'SOXX']
+MONTHLY = ['SPX', 'RUT']
+SNAP = ['--window', '1530-1600', '--interval', '5m']
 
 # (优先级, thetadl 子命令, 目标 SYM:DTE, 起点, 额外参数, 是否从近往远, 终点；None 为最近一个完整交易日)
 TASKS = [
@@ -77,6 +81,23 @@ TASKS = [
     # P8、P9：全天 1 分钟 dte10，先下成交量最大的一档，保证到期前它们完整落地。
     ('P8', 'option-quote', [f'{s}:10' for s in TIER1], FIRST, ['--window', FULL], True, None),
     ('P9', 'option-quote', [f'{s}:10' for s in TIER2], FIRST, ['--window', FULL], True, None),
+    # P10–P15 是用户 2026-10-16 文件「ThetaData Value 下載與精簡規格」的 D1–D4 缺口（PR #112）。
+    # 探针：EOD / 持仓量 dte120 与 dte50 同一个月耗时相同（SPY 38s vs 41s），所以整批按 dte120 重抓，不拼增量。
+    # META 2022-06 以前的期权挂在 FB 名下，FB 只补到 2022-06。SPX、RUT 是月选 root（AM 结算），与 SPXW、RUTW 分开。
+    ('P10', 'option-eod', [f'{s}:120' for s in CORE + TIER1 + TIER2 + MONTHLY], FIRST, [], False, None),
+    ('P10', 'option-eod', ['FB:120'], FIRST, [], False, date(2022, 6, 30)),
+    ('P11', 'option-oi', [f'{s}:120' for s in CORE + ['VIX'] + TIER1 + TIER2 + MONTHLY], FIRST, [], False, None),
+    ('P11', 'option-oi', ['FB:120'], FIRST, [], False, date(2022, 6, 30)),
+    # D4 补洞：RUTW 只有尾盘与 dte1 全天，补全天 dte10；SPX、RUT 月选；META 全天从 2021-07 起，FB 补之前。
+    ('P12', 'option-quote', ['RUTW:10'], date(2021, 1, 1), ['--window', FULL], True, None),
+    ('P12', 'option-quote', [f'{s}:10' for s in MONTHLY], FIRST, ['--window', FULL], True, None),
+    ('P12', 'option-quote', ['FB:10'], FIRST, ['--window', FULL], True, date(2021, 6, 30)),
+    # D3：收盘时段快照 dte60。at-time 逐日每个时点一次请求（SPY 24.7s）；quote 5m 15:30–16:00 一次拿 7 个时点
+    # （含现有 1530/1545/1550/1555/1600），SPY 8.8s，所以用 quote 5m。核心标的先下，再 TIER1、TIER2。
+    ('P13', 'option-quote', [f'{s}:60' for s in CORE + ['VIX'] + MONTHLY], FIRST, SNAP, True, None),
+    ('P13', 'option-quote', ['FB:60'], FIRST, SNAP, True, date(2022, 6, 30)),
+    ('P14', 'option-quote', [f'{s}:60' for s in TIER1], FIRST, SNAP, True, None),
+    ('P15', 'option-quote', [f'{s}:60' for s in TIER2], FIRST, SNAP, True, None),
 ]
 
 
