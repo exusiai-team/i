@@ -25,7 +25,7 @@ HERE = Path(__file__).resolve().parent
 IB2 = HERE.parents[2]
 sys.path.insert(0, str(IB2 / 'download'))
 import thetadl as T  # noqa: E402
-from paths import THETA_EXTRA  # noqa: E402
+from paths import EXTRA, THETA_EXTRA  # noqa: E402
 
 FIRST = T.TIERS['value'][1]
 MANIFEST = HERE / 'manifest.parquet'
@@ -39,10 +39,15 @@ TIER1 = ['TSLA', 'NVDA', 'AAPL', 'AMD', 'AMZN', 'META', 'MSFT', 'GOOGL', 'AVGO',
 TIER2 = ['BAC', 'SOFI', 'HOOD', 'ORCL', 'BABA', 'LLY', 'UNH', 'MARA', 'PFE', 'NKE', 'SNAP', 'NIO', 'GME', 'MRNA', 'PYPL',
          'WMT', 'JPM', 'XOM', 'BA', 'EEM', 'FXI', 'EWZ', 'GDX', 'SMH', 'XBI', 'XLF', 'XLE', 'ARKK', 'SQQQ', 'UVXY', 'KRE',
          'USO', 'TSLL']
-# 用户 2026-10-16 的 D1–D4（P10 起）：原有 7 个核心标的（VIX 的 EOD 已是 dte120，单独处理）与月选 root。
-CORE = ['SPY', 'QQQ', 'IWM', 'SPXW', 'RUTW', 'SOXL', 'SOXX']
-MONTHLY = ['SPX', 'RUT']
-SNAP = ['--window', '1530-1600', '--interval', '5m']
+# 用户 2026-10-16 的需求（PR #112，P10 起）：新文件直接放 data/extra/<SYM>/（HF bucket 的 extra/<SYM>/）。
+INDEX = ['SPX', 'SPXW', 'RUT', 'RUTW', 'VIX']            # 指数期权，交易到 16:15
+OTHER = ['SPY', 'QQQ', 'IWM', 'SOXL', 'SOXX']            # 原有的非指数核心标的
+ALL = OTHER + INDEX + TIER1 + TIER2
+# 快照时点（用户）：09:45 开盘定价、12:00 盘中、15:45 主要执行点、16:00 收盘；指数另加 16:15。
+# 一天一个 15m quote 请求覆盖这些时点：2026-10-16 实测 SPY、SPXW 在 09:45/12:00/15:45/16:00/16:15 与 at-time 逐值相同。
+SNAP = ['--window', '0945-1600', '--interval', '15m']
+SNAP_INDEX = ['--window', '0945-1615', '--interval', '15m']
+INDEX_1M = ['--window', '0930-1615']
 
 # (优先级, thetadl 子命令, 目标 SYM:DTE, 起点, 额外参数, 是否从近往远, 终点；None 为最近一个完整交易日)
 TASKS = [
@@ -81,23 +86,21 @@ TASKS = [
     # P8、P9：全天 1 分钟 dte10，先下成交量最大的一档，保证到期前它们完整落地。
     ('P8', 'option-quote', [f'{s}:10' for s in TIER1], FIRST, ['--window', FULL], True, None),
     ('P9', 'option-quote', [f'{s}:10' for s in TIER2], FIRST, ['--window', FULL], True, None),
-    # P10–P15 是用户 2026-10-16 文件「ThetaData Value 下載與精簡規格」的 D1–D4 缺口（PR #112）。
-    # 探针：EOD / 持仓量 dte120 与 dte50 同一个月耗时相同（SPY 38s vs 41s），所以整批按 dte120 重抓，不拼增量。
-    # META 2022-06 以前的期权挂在 FB 名下，FB 只补到 2022-06。SPX、RUT 是月选 root（AM 结算），与 SPXW、RUTW 分开。
-    ('P10', 'option-eod', [f'{s}:120' for s in CORE + TIER1 + TIER2 + MONTHLY], FIRST, [], False, None),
+    # P10–P14：用户 2026-10-16（PR #112）。EOD / 持仓量 dte120 与 dte50 同一个月耗时相同（SPY 38s vs 41s），整批重抓。
+    # META 2022-06 以前的期权挂在 FB 名下。SPX、RUT 是月选 root（AM 结算），与 SPXW、RUTW 分开。
+    ('P10', 'option-eod', [f'{s}:120' for s in ALL], FIRST, [], False, None),
     ('P10', 'option-eod', ['FB:120'], FIRST, [], False, date(2022, 6, 30)),
-    ('P11', 'option-oi', [f'{s}:120' for s in CORE + ['VIX'] + TIER1 + TIER2 + MONTHLY], FIRST, [], False, None),
+    ('P11', 'option-oi', [f'{s}:120' for s in ALL], FIRST, [], False, None),
     ('P11', 'option-oi', ['FB:120'], FIRST, [], False, date(2022, 6, 30)),
-    # D4 补洞：RUTW 只有尾盘与 dte1 全天，补全天 dte10；SPX、RUT 月选；META 全天从 2021-07 起，FB 补之前。
-    ('P12', 'option-quote', ['RUTW:10'], date(2021, 1, 1), ['--window', FULL], True, None),
-    ('P12', 'option-quote', [f'{s}:10' for s in MONTHLY], FIRST, ['--window', FULL], True, None),
-    ('P12', 'option-quote', ['FB:10'], FIRST, ['--window', FULL], True, date(2021, 6, 30)),
-    # D3：收盘时段快照 dte60。at-time 逐日每个时点一次请求（SPY 24.7s）；quote 5m 15:30–16:00 一次拿 7 个时点
-    # （含现有 1530/1545/1550/1555/1600），SPY 8.8s，所以用 quote 5m。核心标的先下，再 TIER1、TIER2。
-    ('P13', 'option-quote', [f'{s}:60' for s in CORE + ['VIX'] + MONTHLY], FIRST, SNAP, True, None),
-    ('P13', 'option-quote', ['FB:60'], FIRST, SNAP, True, date(2022, 6, 30)),
-    ('P14', 'option-quote', [f'{s}:60' for s in TIER1], FIRST, SNAP, True, None),
-    ('P15', 'option-quote', [f'{s}:60' for s in TIER2], FIRST, SNAP, True, None),
+    # 快照 dte60：先核心与指数，再 TIER1、TIER2。
+    ('P12', 'option-quote', [f'{s}:60' for s in OTHER], FIRST, SNAP, True, None),
+    ('P12', 'option-quote', [f'{s}:60' for s in INDEX], FIRST, SNAP_INDEX, True, None),
+    ('P12', 'option-quote', ['FB:60'], FIRST, SNAP, True, date(2022, 6, 30)),
+    ('P13', 'option-quote', [f'{s}:60' for s in TIER1], FIRST, SNAP, True, None),
+    ('P13', 'option-quote', [f'{s}:60' for s in TIER2], FIRST, SNAP, True, None),
+    # 指数 1 分钟 NBBO dte45，09:30–16:15。实测 2025-03-12 一天：SPXW 520 万行 65s、RUTW 23s、SPX 18s、VIX 1.5s。
+    ('P14', 'option-quote', [f'{s}:45' for s in INDEX], FIRST, INDEX_1M, True, None),
+    ('P14', 'option-quote', ['FB:10'], FIRST, ['--window', FULL], True, date(2021, 6, 30)),
 ]
 
 
@@ -116,11 +119,16 @@ def batches(end: date | None = None):
 
 
 def argv(row) -> list[str]:
-    """该批次的 thetadl 命令行参数（缓存根固定为 data/extra/theta/raw）。
+    """该批次的 thetadl 命令行参数（缓存根见 cache()）。
     batches() 的行里 targets / extra 是列表，manifest.parquet 的行里是空格连接的字符串，两种都接受。"""
     targets, extra = (v.split() if isinstance(v, str) else v for v in (row['targets'], row['extra']))
     return [row['endpoint'], *targets, *extra, '--tier', 'value', '--start', str(row['start']),
-            '--end', str(row['end']), '--cache', str(THETA_EXTRA)]
+            '--end', str(row['end']), '--cache', str(cache(row['priority']))]
+
+
+def cache(priority: str) -> Path:
+    """P0–P9 在 data/extra/theta/raw/<SYM>/；用户 2026-10-16 起的 P10+ 直接放 data/extra/<SYM>/。"""
+    return EXTRA if int(priority[1:]) >= 10 else THETA_EXTRA
 
 
 def plan_jobs(row) -> list[T.Job]:

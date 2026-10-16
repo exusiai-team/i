@@ -1,5 +1,5 @@
-"""ThetaData 参考资料（D6）→ data/extra/theta/raw/ref/：利率 EOD、交易日历、期权到期日清单。
-python download/thetaref.py [--rates] [--calendar] [--expirations SPY SPXW ...] [--cache data/extra/theta/raw]
+"""ThetaData 参考资料（D6）→ data/extra/ref/：利率 EOD、交易日历、期权到期日清单。
+python download/thetaref.py [--rates] [--calendar] [--expirations SPY SPXW ...] [--cache data/extra]
 
 - 全部是小请求（每个代号 / 年份 / root 一次），每次运行整份重下、原子覆盖，不做续传。
 - 帐号的利率订阅是 FREE：2024-01-01 以前的利率被服务端拒绝（2026-10-16 探针），所以利率从 2024-01-01 起。
@@ -18,7 +18,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from paths import THETA_EXTRA
+from paths import EXTRA
 import thetadl as T
 
 RATES = ['SOFR', 'TREASURY_M1', 'TREASURY_M3', 'TREASURY_M6', 'TREASURY_Y1', 'TREASURY_Y2', 'TREASURY_Y3',
@@ -57,7 +57,7 @@ def main(argv=None):
     ap.add_argument('--calendar', action='store_true')
     ap.add_argument('--expirations', nargs='*', default=None, help='要列到期日的 root')
     ap.add_argument('--tier', default=T.TIER, choices=list(T.TIERS))
-    ap.add_argument('--cache', type=Path, default=THETA_EXTRA)
+    ap.add_argument('--cache', type=Path, default=EXTRA)
     a = ap.parse_args(argv)
     log = lambda s: print(s, flush=True)
     out = a.cache / 'ref'
