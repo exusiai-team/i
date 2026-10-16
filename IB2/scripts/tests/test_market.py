@@ -183,6 +183,38 @@ class RawGroup(unittest.TestCase):
                 mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
                 self.assertEqual(len(calls), 2)                              # 原始文件更新 → 重建
 
+    def test_leg_rows_on_disk(self):
+        """_day_leg_rows = _leg_rows(_raw_minutes(...))；第二次只读落盘结果，不碰当天缓存；原始文件更新就重算（#107 第 2 轮）。"""
+        import os
+        from unittest import mock
+        from scripts.engine import market as mk
+        raw = pl.DataFrame({"date": [D2] * 4, "minute": [time(13, 30), time(13, 31), time(13, 30), time(13, 31)],
+                            "expiration": [E] * 4, "strike": [200.0, 200.0, 196.0, 190.0], "right": ["P"] * 4,
+                            "bid": [1.0, 1.1, 0.3, 0.1], "ask": [1.2, 1.3, 0.4, 0.2]})
+        legs = [OptionContract("IWM", E, 196.0, "P"), OptionContract("IWM", E, 200.0, "P")]
+        win = (time(13, 30), time(13, 59))
+        with tempfile.TemporaryDirectory() as d:
+            root, cache = Path(d) / "raw", Path(d) / "cache"
+            (root / "IWM").mkdir(parents=True)
+            src = root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet"
+            src.touch()
+            with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+                    mock.patch("thetadl.load_cached", lambda *a, **k: raw.lazy()):
+                want = mk._leg_rows(mk._raw_minutes("IWM", D2, win), legs)
+                reads = []
+                with mock.patch.object(mk, "_raw_minutes", lambda *a: reads.append(a) or mk.pl.scan_parquet(next((cache / "minute_path").rglob("*.parquet")))):
+                    got = mk._day_leg_rows("IWM", D2, win, legs)
+                    again = mk._day_leg_rows("IWM", D2, win, legs)
+                    self.assertEqual(len(reads), 1)                          # 第二次只读 .npy
+                    t = src.stat().st_mtime + 10
+                    os.utime(src, (t, t))
+                    mk._day_leg_rows("IWM", D2, win, legs)
+                    self.assertEqual(len(reads), 2)                          # 原始文件更新 → 重算
+                for x in (got, again):
+                    for a, b in zip(x, want):
+                        self.assertTrue(np.array_equal(a, b) and a.dtype == b.dtype)
+                self.assertFalse(got[2].flags.writeable)
+
 
 class View(unittest.TestCase):
     def test_blocks_future_minutes_and_eod(self):

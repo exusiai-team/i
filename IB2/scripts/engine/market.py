@@ -37,6 +37,8 @@ _PATH_ORDER = ["expiration", "strike", "right", "minute"]
 EOD_VERSION = 1             # EOD 链缓存的格式版本，进文件名（_eod_chain）；改了这里的读法或 thetadl 的研究视图就加 1
 QUOTE_MEMO = 200_000        # quotes 进程内 memo 的条数上限（一条约 200 B）
 PATH_MEMO = 20000          # minute_path 进程内 memo 的条数上限（一条是几条腿 × 几十分钟，约几 KB）
+LEGS_VERSION = 1           # _day_leg_rows 落盘结果的格式版本，进键；改了 _leg_rows 的输出就加 1
+_LEGS_DTYPE = np.dtype([("m", np.int64), ("leg", np.int64), ("bid", np.float64), ("ask", np.float64)])
 PATH_ROW_GROUP = 4096      # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
 RIGHT = pl.Enum(["C", "P"])     # 链的 right 列：Enum 每行 1–4 字节，String 约 16 字节（全段 1700 万行差 200 MB 以上）；== "C" / "P" 照常用
 _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, RIGHT, pl.Float64, pl.Float64))))
@@ -300,7 +302,8 @@ class Market:
             if day_rows is None:
                 if len(self._day_paths) >= PATH_MEMO:
                     self._day_paths.clear()
-                day_rows = self._day_paths[k] = _leg_rows(self._raw(sym, day, (start, end)), contracts)
+                day_rows = self._day_paths[k] = (_day_leg_rows(sym, day, (start, end), contracts) if self._raw is _raw_minutes
+                                                 else _leg_rows(self._raw(sym, day, (start, end)), contracts))
             mm, li, bb, aa = day_rows
             sel = (mm >= _ns(start)) & (mm <= _ns(end))
             return _path_matrix(day, len(contracts), mm[sel], li[sel], bb[sel], aa[sel])
@@ -477,6 +480,45 @@ def _raw_params(sym: str, window=()) -> dict | None:
     return p if all(lo <= x <= hi for x in window) else (_quote_params(sym, window) or p)
 
 
+def _raw_files(sym: str, day: date, p: dict | None) -> list[Path]:
+    """文件组 p 里覆盖 day 那个月的原始文件（完整月或 _partial）。"""
+    if not p:
+        return []
+    head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{day:%Y%m}"
+    return [THETA_EXTRA / sym / n for n in _quote_files(THETA_EXTRA, sym) if n.startswith(head)]
+
+
+def _day_leg_rows(sym: str, day: date, window, contracts) -> tuple:
+    """= _leg_rows(_raw_minutes(sym, day, window), contracts)，结果按 (腿, 天, 文件组, 原始文件指纹) 落盘到 scripts/_cache/legs/。
+    一单的结果只取决于数据，而每次 run / evaluate / bitcheck 查的都是同一批单：IWMWG60 一遍回测 162 单落在 162 天上，
+    进程内 memo 一次也命不中，每单都要打开当天缓存、解析一百多个行组的元数据（约 1.8 ms，pyarrow 直读也要 1.2 ms）。
+    落盘后命中只读一个几 KB 的 .npy（约 0.1 ms），也不再检查、重建当天缓存。原始文件一变指纹就变，旧结果不再命中（#107 第 2 轮）。"""
+    p = _raw_params(sym, window)
+    raws = _raw_files(sym, day, p)
+    if not raws:
+        return _leg_rows(_raw_minutes(sym, day, window), contracts)
+    fp = tuple((r.name, s.st_mtime_ns, s.st_size) for r in raws for s in (r.stat(),))
+    key = repr((LEGS_VERSION, PATH_VERSION, sym, day, tuple(sorted(p.items())),
+                tuple((c.expiration, c.strike, c.right) for c in contracts), fp))
+    f = CACHE / "legs" / sym / f"{day:%Y%m%d}" / f"{hashlib.sha1(key.encode()).hexdigest()[:20]}.npy"
+    try:
+        a = np.load(f)
+    except FileNotFoundError:
+        mm, li, bb, aa = _leg_rows(_raw_minutes(sym, day, window), contracts)
+        a = np.empty(len(mm), _LEGS_DTYPE)
+        a["m"], a["leg"], a["bid"], a["ask"] = mm, li, bb, aa
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f"{f.stem}.{os.getpid()}.tmp")
+        with open(tmp, "wb") as fh:
+            np.save(fh, a)
+        try:
+            tmp.replace(f)
+        except PermissionError:                          # Windows：别的进程正写 / 读同一键，内容相同
+            tmp.unlink(missing_ok=True)
+    a.flags.writeable = False
+    return a["m"], a["leg"], a["bid"], a["ask"]
+
+
 def _raw_minutes(sym: str, day: date, window=()) -> pl.LazyFrame:
     """minute_path 用的当天原始分钟报价（_PATH_COLS）。
     按天瘦身缓存到 scripts/_cache/minute_path/：原始文件是 zstd-19 的 13 列，每次限价 / 停损单现读一天要解码约 44 万行
@@ -485,8 +527,7 @@ def _raw_minutes(sym: str, day: date, window=()) -> pl.LazyFrame:
     （一天 63 万行的 IWM 文件，读整天再过滤约 4.5 ms，下推约 1.4 ms）。行序因此不同于原始文件；(合约, 分钟) 唯一，minute_path 不依赖行序。"""
     import thetadl
     p = _raw_params(sym, window)
-    head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{day:%Y%m}" if p else None
-    raws = [THETA_EXTRA / sym / n for n in _quote_files(THETA_EXTRA, sym) if n.startswith(head)] if p else []
+    raws = _raw_files(sym, day, p)
     raw = lambda: thetadl.load_cached("option-quote", sym, p, day, day, cache=THETA_EXTRA, lazy=True).filter(pl.col("date") == day)
     if not raws:
         return raw()
