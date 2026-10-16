@@ -29,7 +29,8 @@ CAL_TICKER = "^GSPC"
 _SETTLE = {"RUTW": "^RUT", "SPXW": "^GSPC", "MRUT": "^RUT/10", "XSP": "^GSPC/10"}     # "<TICKER>/<k>" = 日线 ÷ k
 _CHAIN_COLS = ["expiration", "strike", "right", "bid", "ask"]
 _SNAP_ORDER = ["date", "minute", "expiration", "strike", "right"]
-SNAP_VERSION = 2            # 分钟快照的格式版本，进文件名；2 = 按 _SNAP_ORDER 排序（1 的行序随哈希变）
+SNAP_MONTHS_PER_PROC = 1   # 分钟快照要建多个月时，每个子进程建几个月就退出（见 _minute_snapshots；SPY 8 个月峰值 1 → 2.1 GB、2 → 2.9 GB、6 → 3.3 GB）
+SNAP_VERSION = 2           # 分钟快照的格式版本，进文件名；2 = 按 _SNAP_ORDER 排序（1 的行序随哈希变）
 PATH_VERSION = 2            # minute_path 按天缓存的格式版本，进目录名（_raw_minutes）；2 = 按合约排序、小行组
 _PATH_COLS = ["date", "minute", "expiration", "strike", "right", "bid", "ask"]
 _PATH_ORDER = ["expiration", "strike", "right", "minute"]
@@ -524,6 +525,17 @@ def asof_snapshot_lazy(raw: pl.LazyFrame, minutes) -> pl.LazyFrame:
             .select("date", "minute", *_CHAIN_COLS).sort(_SNAP_ORDER))
 
 
+def _snapshot_month(sym: str, p: dict, minutes: tuple, a: date, z: date, f: Path) -> None:
+    """建一个月 [a, z] 的分钟快照写到 f（_minute_snapshots 用；可在子进程里跑，所以只用参数，不读模块里可改的全局）。"""
+    import thetadl
+    # 月界经 load_cached 写进原始时间列才能下推到读文件；不要整段读一次再按派生的 date 列过滤
+    # （推不下去，实测每月都读整段：SPY 一月 57 s、峰值 22 GB）
+    raw = thetadl.load_cached("option-quote", sym, p, a, z, cache=THETA_EXTRA, lazy=True).filter(pl.col("minute") <= max(minutes))
+    tmp = f.with_suffix(".tmp")
+    asof_snapshot_lazy(raw, minutes).collect(engine="streaming").write_parquet(tmp)
+    tmp.replace(f)
+
+
 def _minute_snapshots(sym: str, minutes, start: date, end: date) -> pl.DataFrame:
     """按月缓存：某标的在指定时刻的整条链。原始文件比缓存新就重建。
     整月一次 load_cached（日期界写进原始时间列，能下推）、单遍 asof_snapshot_lazy、流式引擎 collect（按行组并行解码）。
@@ -531,7 +543,6 @@ def _minute_snapshots(sym: str, minutes, start: date, end: date) -> pl.DataFrame
     旧写法（每天一个查询、每 5 天并成一次 collect、每个时刻各 group_by 一遍）在 1.44.2 是 4.9 s / 2.6 GB，在 2.0 是 7.5–8.0 s。
     试过不更快的：单遍 + 逐天查询（1.44 内存引擎 2.1 s，2.0 流式 6.1 s：几十个分支的 concat 在流式引擎里不并行）；
     整月 + 内存引擎（7.1 s / 5.7 GB）。"""
-    import thetadl
     p = _quote_params(sym, minutes)
     if p is None:
         return pl.DataFrame(schema={"date": pl.Date, "minute": pl.Time, **{c: t for c, t in zip(
@@ -539,7 +550,7 @@ def _minute_snapshots(sym: str, minutes, start: date, end: date) -> pl.DataFrame
     tag = "-".join(f"{m:%H%M}" for m in sorted(minutes))
     out_dir = CACHE / "minute"
     out_dir.mkdir(parents=True, exist_ok=True)
-    files, a = [], start.replace(day=1)
+    files, todo, a = [], [], start.replace(day=1)
     while a <= end:
         z = _month_end(a)
         head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{a:%Y%m}"     # 目录只列一次（逐月 glob 约 0.1 s）
@@ -547,14 +558,18 @@ def _minute_snapshots(sym: str, minutes, start: date, end: date) -> pl.DataFrame
         if raws:
             f = out_dir / f"{sym}_{tag}_v{SNAP_VERSION}_{a:%Y%m}.parquet"
             if not f.exists() or f.stat().st_mtime < max(r.stat().st_mtime for r in raws):
-                # 月界经 load_cached 写进原始时间列才能下推到读文件；不要整段读一次再按派生的 date 列过滤
-                # （推不下去，实测每月都读整段：SPY 一月 57 s、峰值 22 GB）
-                raw = thetadl.load_cached("option-quote", sym, p, a, z, cache=THETA_EXTRA, lazy=True).filter(pl.col("minute") <= max(minutes))
-                tmp = f.with_suffix(".tmp")
-                asof_snapshot_lazy(raw, minutes).collect(engine="streaming").write_parquet(tmp)
-                tmp.replace(f)
+                todo.append((sym, p, tuple(minutes), a, z, f))
             files.append(f)
         a = z + timedelta(days=1)
+    if len(todo) == 1:                                   # 日常增量：只差一个月，进程内建，省掉子进程启动
+        _snapshot_month(*todo[0])
+    elif todo:
+        # 多个月交给 spawn 的子进程，每个子进程建 SNAP_MONTHS_PER_PROC 个月就退出：polars 的分配器不把内存还给系统，
+        # 单进程连续建几十个月 RSS 涨到 4.7 GB；子进程退出时全部归还，主进程不涨，每月多付约 0.15 s 启动（#107 记录 10）
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(1, mp_context=mp.get_context("spawn"), max_tasks_per_child=SNAP_MONTHS_PER_PROC) as ex:
+            list(ex.map(_snapshot_month, *zip(*todo)))
     if not files:
         return _minute_snapshots(sym, (), start, end)
     # 一个 scan_parquet 读全部月文件：比几十个 scan 的 concat 快（2.0 流式 0.21 s → 0.04 s，内存引擎 0.06 → 0.04 s，SPY 全段）
