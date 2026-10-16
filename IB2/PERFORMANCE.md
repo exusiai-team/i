@@ -163,6 +163,23 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
 
 剖析 evaluate 时 polars 已不是主要矛盾：回测回调占一半以上（`weekday._open` → `put_greeks` → `implied_vol`）。
 
+### 第五轮：回调热点（#107，2026-10-16）
+
+剖了两个不同插件的策略（`run IWMWG60` 走 weekday、`run SOXLCW1` 走 soxl）找公共瓶颈，放开"必须逐位相同"——有数值变化就逐条说明量级并跑 `bitcheck` 确认不改选腿与成交（AGENTS 七.1）。详见 #107 记录 11–12。
+
+| 操作 | 改前（r1 收尾） | 改后 |
+|---|---|---|
+| `evaluate VS15 对 VS1` | 1.53 s | 1.20 s |
+| `evaluate SOXLCW1 对 SOXLF` | 1.49 s | 0.79 s |
+| `run SOXLCW1` backtest | 1.35 s | 0.53 s |
+| `run IWMWG60` backtest（热） | 0.68 s | 0.21 s |
+
+1. **`implied_vol` 二分 60 步 → Newton**（`scripts/plugin/greeks.py`）。公共最大热点；SOXL 每天只反解 1 个 ATM 价也要跑满 60 步。从 Manaster–Koehler 拐点起步、对虚值一侧反解，一般 4–8 步到机器精度，30 步没收敛的退回二分。与二分差 ≤ 3e-11（3115 次真实调用），不改选腿。**试过但不采用**：Halley（三次收敛）与 Newton 等速——迭代数被最慢的深虚值元素经 `all()` 栅栏卡住，每步成本在 2 次 `ndtr`；剔除工作集破栅栏，但 ~100 元素上 gather 开销反超（慢 2×）。显式闭式精度不够（选腿要 IV 准）。
+2. **`minute_path` 配腿结果落盘**（`_day_leg_rows`，`scripts/_cache/legs/`）。进程内 memo（第三轮第 6/9 项）跨进程不命中：IWMWG60 一遍 162 单落在 162 天，每单都要打开当天缓存、解析一百多个行组元数据配腿。配腿结果（四个 numpy 数组）按 (腿, 天, 文件组, 原始文件指纹) 存一个 .npy，命中只读几 KB（约 0.1 ms），run / evaluate / bitcheck 共用。原始文件一变指纹就变。
+   - 瓶颈量清楚再改：162 次查询里 polars scan 0.27 s、pyarrow 只读元数据 0.08 s、读整天 0.59 s——**慢在每单的文件打开 + 元数据解析，不是解码量**，所以落盘整条配腿结果而非换读法。
+
+没再往下挖的：`forward_from_cols` 全程仅 0.084 s（3189 次、26 µs 每次）；`cached` 自身开销极小（profile 里是含 `fn()` 的 inclusive）。单次 `run` 的固定开销（scipy / polars 导入 ~0.36 s）已反超回测，但那在 evaluate / bitcheck 的重负载里摊薄。
+
 ## 四、ThetaData 下载（`download/`）
 
 理由与实测见[换掉官方 SDK 的逐值解码](../.agents/notes/implemented/process/2026-10-11-thetadata-fast-decode-network-first.md)。
