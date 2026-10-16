@@ -2,6 +2,8 @@
 IV 区间 [1e-3, 5]，Newton 反解（早先与旧 opt/chain.py、intraday/iq.py 同为二分 60 次，结果差 1e-13 量级）；远期 = |C − P| 最小的 5 个行权价上 K + (C − P)/df 的中位数。"""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import polars as pl
 from scipy.special import ndtr
@@ -16,6 +18,7 @@ def black76(F, K, T, sig, is_call):
 
 NEWTON_ITERS = 30
 _INV_SQRT_2PI = 1 / np.sqrt(2 * np.pi)
+_INV_SQRT_2PI_F, _INV_SQRT2 = 1 / math.sqrt(2 * math.pi), 1 / math.sqrt(2.0)    # 标量路径用 Python float
 
 
 def implied_vol(price, F, K, T, is_call, lo=1e-3, hi=5.0, iters=60):
@@ -23,7 +26,14 @@ def implied_vol(price, F, K, T, is_call, lo=1e-3, hi=5.0, iters=60):
     Newton 迭代总波动 s = σ√T，从价格对 s 的拐点 s* = √(2|ln F/K|) 出发（Manaster–Koehler：拐点左凸右凹，
     从这里出发单调收敛；夹到 [lo, hi] 后仍单调），一般 4–8 步到机器精度。早先是 60 步二分，每步十几个 ufunc，
     SOXL 每天只反解 1 个 ATM 价也要跑满 60 步（#107 第 2 轮：与二分相差 1e-13 量级）。
-    NEWTON_ITERS 步内没收敛的元素（vega 下溢的极深虚值）退回 iters 步二分。"""
+    NEWTON_ITERS 步内没收敛的元素（vega 下溢的极深虚值）退回 iters 步二分。
+    只有一个元素时走标量的 _iv_one（#107 第 3 轮：SOXL 每天只反解 1 个 ATM 价，numpy 路径的 ufunc 调度约 50–90 µs，
+    标量约 3–6 µs）。标量每个元素约 5 µs，与 numpy 的分界在 15–20 个元素，回测里的调用不是 1 个就是 ≥ 17 个。"""
+    if np.size(price) == 1 and np.size(F) == 1 and np.size(K) == 1 and np.size(T) == 1 and np.size(is_call) == 1:
+        shape = np.broadcast_shapes(np.shape(price), np.shape(F), np.shape(K), np.shape(T), np.shape(is_call))
+        v = _iv_one(float(np.ravel(price)[0]), float(np.ravel(F)[0]), float(np.ravel(K)[0]), float(np.ravel(T)[0]),
+                    bool(np.ravel(is_call)[0]), lo, hi, iters)
+        return np.full(shape, v)
     price, F, K, T, is_call = np.broadcast_arrays(*(np.asarray(x, float) for x in (price, F, K, T)), np.asarray(is_call))
     intrinsic = np.where(is_call, np.maximum(F - K, 0), np.maximum(K - F, 0))
     ok = (price > intrinsic + 1e-9) & (T > 0) & (price > 0)
@@ -56,6 +66,50 @@ def implied_vol(price, F, K, T, is_call, lo=1e-3, hi=5.0, iters=60):
     v[v >= hi * 0.999] = np.nan
     iv[ok] = v
     return iv
+
+
+def _ndtr1(z: float) -> float:
+    return 0.5 * math.erfc(-z * _INV_SQRT2)
+
+
+def _iv_one(p: float, f: float, k: float, t: float, c: bool, lo: float, hi: float, iters: int) -> float:
+    """implied_vol 的单元素版：同样的有效性、区间、NaN 规则与 Newton 迭代（起点、夹边界、收敛判据），只是用 Python float
+    逐步算，省掉 numpy 每个 ufunc 约 1 µs 的调度。N 用 math.erfc，与 scipy ndtr 差几个 ulp，IV 差 ≤ 1e-14。
+    试过 Jäckel《Let's Be Rational》的四阶 Householder（高阶导都是 vega 的倍数，3.3 vs 4.4 µs），但在 σ√T > 7、价格贴近上限的
+    病态区与 numpy 路径给出不同的 NaN 判定；为 1 µs 不值得让两条路径语义分叉。"""
+    intr = (f - k if f > k else 0.0) if c else (k - f if k > f else 0.0)
+    if not (p > intr + 1e-9 and t > 0 and p > 0):
+        return math.nan
+    sq, x = math.sqrt(t), math.log(f / k)
+    slo, shi = lo * sq, hi * sq
+    tv, q = p - intr, (1.0 if x <= 0 else -1.0)
+    s = math.sqrt(2 * abs(x)) or math.sqrt(2 * math.pi) * tv / f
+    s = min(max(s, slo), shi)
+    for _ in range(NEWTON_ITERS):
+        d1 = x / s + 0.5 * s
+        b = q * (f * _ndtr1(q * d1) - k * _ndtr1(q * (d1 - s)))
+        v = f * math.exp(-0.5 * d1 * d1) * _INV_SQRT_2PI_F
+        if v:
+            nxt = s - (b - tv) / v
+        else:                                                        # vega 下溢：同 numpy 路径的 ±inf 夹到边界、0/0 原地不动
+            nxt = s if b == tv else (-math.inf if b > tv else math.inf)
+        nxt = min(max(s if nxt != nxt else nxt, slo), shi)
+        if abs(nxt - s) <= 1e-11 * nxt:
+            iv = nxt / sq
+            return math.nan if iv >= hi * 0.999 else iv
+        s = nxt
+    a, b_ = lo, hi                                                   # 二分后备，同 _iv_bisect
+    for _ in range(iters):
+        m = 0.5 * (a + b_)
+        sm = m * sq
+        d1 = (x + 0.5 * sm * sm) / sm
+        pr = f * _ndtr1(d1) - k * _ndtr1(d1 - sm)
+        if (pr if c else pr - (f - k)) > p:
+            b_ = m
+        else:
+            a = m
+    iv = 0.5 * (a + b_)
+    return math.nan if iv >= hi * 0.999 else iv
 
 
 def _iv_bisect(price, F, K, T, call, lo, hi, iters):

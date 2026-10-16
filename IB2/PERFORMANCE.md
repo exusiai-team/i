@@ -178,6 +178,13 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
 2. **`minute_path` 配腿结果落盘**（`_day_leg_rows`，`scripts/_cache/legs/`）。进程内 memo（第三轮第 6/9 项）跨进程不命中：IWMWG60 一遍 162 单落在 162 天，每单都要打开当天缓存、解析一百多个行组元数据配腿。配腿结果（四个 numpy 数组）按 (腿, 天, 文件组, 原始文件指纹) 存一个 .npy，命中只读几 KB（约 0.1 ms），run / evaluate / bitcheck 共用。原始文件一变指纹就变。
    - 瓶颈量清楚再改：162 次查询里 polars scan 0.27 s、pyarrow 只读元数据 0.08 s、读整天 0.59 s——**慢在每单的文件打开 + 元数据解析，不是解码量**，所以落盘整条配腿结果而非换读法。
 
+3. **`implied_vol` 单元素走标量 Python**（`_iv_one`，#107 记录 13）。在真实回测调用上量（3115 次：1459 次单元素、其余 ≥ 17 个元素）：numpy 路径每次调用的 ufunc 调度约 50–90 µs，与元素数几乎无关；同一 Newton 迭代用 Python float 逐步算约 4 µs。标量约 5 µs/元素，分界在 15–20 个元素，所以只给单元素开路径。与 numpy 路径差 ≤ 1e-14（真实调用）/ 2e-12（随机输入、σ√T < 7）。evaluate SOXLCW1 里 IV 0.195 → 0.115 s；VS15 等 weekday 档不受影响。
+   - **试过但不采用**：
+     - numba 逐元素内核：重放快 6.6×（0.28 → 0.042 s），但每个进程要付导入约 0.2 s + 首次加载缓存内核约 0.15 s，单次 evaluate 里净慢（IWMWG60 IV 0.04 → 0.17 s）；
+     - Jäckel《Let's Be Rational》的四阶 Householder：高阶导都是 vega 的倍数、不多算 N，numpy 里迭代 7 → 4.6 步但每步 ufunc 多约 60%，打平；标量里 3.3 vs 4.4 µs，但在 σ√T > 7 的病态区与 numpy 路径 NaN 判定不同，不值得分叉；
+     - Jäckel 的低价区目标 1/ln b：要配套有理初值，从拐点起步会冲出定义域；
+     - numpy 迭代到只剩 ≤ m 个未收敛元素时交给标量收尾（破栅栏只 gather 一次）：与只做单元素路径相比无可测收益。
+
 没再往下挖的：`forward_from_cols` 全程仅 0.084 s（3189 次、26 µs 每次）；`cached` 自身开销极小（profile 里是含 `fn()` 的 inclusive）。单次 `run` 的固定开销（scipy / polars 导入 ~0.36 s）已反超回测，但那在 evaluate / bitcheck 的重负载里摊薄。
 
 ## 四、ThetaData 下载（`download/`）
