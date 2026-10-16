@@ -85,7 +85,7 @@ polars 2.0.0（2026-10-06 发布）把 `LazyFrame.collect()` 的默认引擎改�
   - 2.0 内存引擎下加载的峰值比 1.44 高约 0.1–0.25 GB（VS15 1.60 → 1.81–1.87 GB）；
   - 全量快照重建时，单进程 RSS 会涨到约 4.7 GB（分配器留着内存）；
   - 改 polars 查询时必须看形状选引擎，不能信默认。
-- **已发现的性能瓶颈**（pyinstrument，2.0 + 新代码；`evaluate VS15 对 VS1` 共 4.81 s、`run IWMWG60` 1.8 s；时间是 inclusive），按占比排：
+- **已发现的性能瓶颈**（已在 #107 逐项处理，见[回测性能第二阶段](2026-10-15-backtest-callback-perf-relax-bit-exact.md)）（pyinstrument，2.0 + 新代码；`evaluate VS15 对 VS1` 共 4.81 s、`run IWMWG60` 1.8 s；时间是 inclusive），按占比排：
 
   | # | 瓶颈 | 耗时 | 在哪 | 候选改法 |
   |---|---|---|---|---|
