@@ -67,7 +67,7 @@
 
 **要知道**：
 - **只有一个熊市**：好处全来自 2022。阈值 26% 是看过 2022 之后选的；2024–26 的大亏（2026-05-15、08-14、09-11、2025-12-26）都在平静期，没有门槛能挡（283 个单因子都试过，[#97 记录 13](https://github.com/silverwolfxai/i/issues/97#issuecomment-6144389367)、[16](https://github.com/silverwolfxai/i/issues/97#issuecomment-6144967828)）。
-- **容量**：$1M 不可执行（张数中位是开仓那一分钟最优一档盘口量的 25 倍）；$25k 限价单要穿过 1 个价位才算成交时挂牌起约 135%。实盘先用 `sellput/explore/i97/paper.py` 出单与对账（[#97 记录 9](https://github.com/silverwolfxai/i/issues/97#issuecomment-6141337171)）。
+- **容量**：$1M 不可执行（张数中位是开仓那一分钟最优一档盘口量的 25 倍）；$25k 限价单要穿过 1 个价位才算成交时挂牌起约 135%。实盘先用 `sellput/explore/i97/paper.py` 出单与对账，手动下单步骤见 [LIVE.md](sellput/explore/i97/LIVE.md)（[#97 记录 9](https://github.com/silverwolfxai/i/issues/97#issuecomment-6141337171)）。
 - **抽样区间**：挂牌起只有 2.4 年牛市，按 4 周分块自助抽样，IWMW 挂牌起年化 90% 区间 131%–223%。
 - **规则细节都试过**：开仓时点 10:00–15:30（13:30 最好）、长周末 / 半天市（IWMWC 变差）、分段让价、没成交补单、周一单设上限、挂牌前改周四开，都不如现行（[#97 记录 5–11、16](https://github.com/silverwolfxai/i/issues/97)）。
 - 全程复盘：[IWMW 独立评审笔记](../.agents/notes/implemented/testing/2026-10-13-iwmw-independent-review-c-and-rv-gate.md)。

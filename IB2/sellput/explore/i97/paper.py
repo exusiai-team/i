@@ -2,12 +2,15 @@
   ticket  某一天 IWMW 会下的单：时刻、腿、张数、限价（与回测同一套代码，scripts.live 的 PlanBroker）。
           要的数据：该天 IWM 的 1 分钟报价与日线（data/extra 的 hive 分区）；实盘当天先下载当天数据再跑。
   compare 把实际成交（CSV）和回测同一天同一条流的成交对比：每张少收多少、占权利金多少，以及成交率。
+  size    实盘当场手算张数：输入权益、IWM 现价、两条腿与权利金（不读数据、不下载），公式与回测 _open 相同。
 在 IB2/ 下运行：
   python -B sellput/explore/i97/paper.py ticket 2026-09-18 --equity 25000 [--c 0.3] [--variant IWMW]
+  python -B sellput/explore/i97/paper.py size --equity 25000 --spot 283.5 --ks 281 --kl 275 --credit 0.58 [--monday --book 281,275,10]
   python -B sellput/explore/i97/paper.py compare my_fills.csv [--c 0.3] [--variant IWMW]
 实际成交 CSV 的列（模板 paper_fills_template.csv）：date,tag,qty,net,filled_at。net 是组合净价、卖出收钱为负（同框架约定），
 没成交的单 qty 写 0。--c 是尾部预算上限（记录 17 的风险上限表），默认 0.5。"""
 import argparse
+import math
 import sys
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -61,6 +64,27 @@ def ticket(day: date, equity: float, c: float, variant: str = DEFAULT) -> list[d
     return out
 
 
+def size(equity: float, spot: float, ks: float, kl: float, credit: float, c: float = 0.5, monday: bool = False,
+         book: list[tuple[float, float, int]] = ()) -> int:
+    """实盘手算张数（与回测 _open 同一套公式）：比例上限、在场上限、尾部预算三者取小。credit 是每组收的权利金（正数），
+    book = 账上还没到期的同一 IWM 价差 [(短腿, 长腿, 组数)]（周一单要把周五那组填进来）。"""
+    from scripts.engine.contract import max_loss
+    from scripts.plugin.weekday import cap_table, legs_of, tail_qty
+    from strategy.iwmw import SCEN, W
+    E = date(2099, 1, 1)
+    legs = legs_of("IWM", E, ks, kl)
+    risk = max_loss(legs, -credit)
+    held = [(legs_of("IWM", E, a, b), q) for a, b, q in book]
+    inplay = sum(q * (a - b) * 100 for a, b, q in book)
+    w = W["iwm_mon1_d25_w2" if monday else "iwm_fri2_d25_w2"]
+    q_w = math.floor(w * equity / risk + 1e-9)
+    q_in = math.floor((spec.MAX_INPLAY * equity - inplay) / risk + 1e-9)
+    q_tail = tail_qty(legs, {"IWM": spot, "SPY": spot}, held, SCEN, cap_table(c, SCEN), equity)
+    q = min(q_w, q_in, q_tail if q_tail is not None else q_w)
+    print(f"每组最大亏损 ${risk:.0f}；比例上限 {q_w} 组、在场上限 {q_in} 组、尾部预算 {q_tail} 组 → 下 {max(q, 0)} 组")
+    return max(q, 0)
+
+
 def compare(path: Path, c: float, variant: str = DEFAULT) -> pl.DataFrame:
     me = pl.read_csv(path, try_parse_dates=True)
     st = strategy(c, variant)
@@ -93,9 +117,21 @@ def main():
     k.add_argument("csv", type=Path)
     k.add_argument("--c", type=float, default=0.5)
     k.add_argument("--variant", default=DEFAULT)
+    z = sub.add_parser("size")
+    z.add_argument("--equity", type=float, required=True)
+    z.add_argument("--spot", type=float, required=True)
+    z.add_argument("--ks", type=float, required=True)
+    z.add_argument("--kl", type=float, required=True)
+    z.add_argument("--credit", type=float, required=True)
+    z.add_argument("--c", type=float, default=0.5)
+    z.add_argument("--monday", action="store_true")
+    z.add_argument("--book", nargs="*", default=[], help="账上未到期的价差，每个写 短腿,长腿,组数，如 270,264,12")
     a = ap.parse_args()
     if a.cmd == "ticket":
         ticket(a.day, a.equity, a.c, a.variant)
+    elif a.cmd == "size":
+        size(a.equity, a.spot, a.ks, a.kl, a.credit, a.c, a.monday,
+             [(float(x), float(y), int(q)) for x, y, q in (b.split(",") for b in a.book)])
     else:
         compare(a.csv, a.c, a.variant)
 
