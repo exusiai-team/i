@@ -137,7 +137,7 @@ class IntradayTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for target, value in (('REQUEST_LOCK', self.root / 'request.lock'),
+        for target, value in (('REQUEST_LOCK', self.root / 'request.lock'), ('OVERSUB', 1),
                               ('SingleSession', lambda cache=self.root, s=T.SingleSession: s(cache))):
             p = patch.object(T, target, value)
             p.start()

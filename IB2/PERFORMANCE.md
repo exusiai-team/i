@@ -199,5 +199,6 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
 | 改收流或解码代码 | 先收完整条流再解码，收完立刻放请求槽（`thetadecode.install(client, received)`） | 在收流循环里逐值做 Python 工作（会占住 HTTP/2 窗口，流被拉长、更容易断） |
 | 改 `thetadecode.py`，或升级 `thetadata` SDK | 跑 `test/test_thetadecode.py`；录一次真实请求的 `ResponseData`，同一份字节分别用 SDK 与 `thetadecode.decode` 解，比较 `DataFrame.equals(null_equal=True)` 和 zstd19 parquet 字节 | 只看"跑得通"；换解码后不核对就继续下载 |
 | `Stream removed (End of TCP stream)` | 链路断开，`_kind` 为 `dropped`，1 s 后重发（`DROP_RETRIES` 次）；断得频繁就换代理节点或给 `thetadata.us` 单独配路由 | 给断流加长退避；把它当成会话失效重新登录 |
+| 执行者（网络线程、盘中子进程）个数 | 槽数 × `thetadl.OVERSUB`（2）：收完响应流就放槽，解码、拼接、写分片在槽外做，由另一个执行者顶上槽。2026-10-16 实测 RUTW 1m dte45 五天 84.5s → 68.3s、三天 50.3s → 35.3s，输出逐值相同；EOD / 持仓量卡在服务端出数据（SPY 一个月收流 0.3–0.5 MB/s，同一代理拉 HF 约 20 MB/s），没有变化 | 执行者只开槽数那么多（解码的时候槽空着，1m 端点约 30%） |
 | 想更快 | 按研究需要收紧 `--max-dte`、`--right`、`--window`；先下宽的超集，窄的由本地推导；Value 两个槽已用满 | 加 `--strike-range`（实测更慢）；预投超过账户并发的请求；指望 flat file / Bulk Quote（分别要 Pro / Standard） |
 | 比较快慢 | 同一天成对交替、每次新连接、至少 2 对；墙钟波动大时比进程 CPU 时间；核对两边内容按键排序后相等（服务端每次请求的原始行序不同） | 单次墙钟定结论；要求两次请求的原始行序相同 |

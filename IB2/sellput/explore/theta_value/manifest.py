@@ -43,10 +43,6 @@ TIER2 = ['BAC', 'SOFI', 'HOOD', 'ORCL', 'BABA', 'LLY', 'UNH', 'MARA', 'PFE', 'NK
 INDEX = ['SPX', 'SPXW', 'RUT', 'RUTW', 'VIX']            # 指数期权，交易到 16:15
 OTHER = ['SPY', 'QQQ', 'IWM', 'SOXL', 'SOXX']            # 原有的非指数核心标的
 ALL = OTHER + INDEX + TIER1 + TIER2
-# 快照时点（用户）：09:45 开盘定价、12:00 盘中、15:45 主要执行点、16:00 收盘；指数另加 16:15。
-# 一天一个 15m quote 请求覆盖这些时点：2026-10-16 实测 SPY、SPXW 在 09:45/12:00/15:45/16:00/16:15 与 at-time 逐值相同。
-SNAP = ['--window', '0945-1600', '--interval', '15m']
-SNAP_INDEX = ['--window', '0945-1615', '--interval', '15m']
 INDEX_1M = ['--window', '0930-1615']
 
 # (优先级, thetadl 子命令, 目标 SYM:DTE, 起点, 额外参数, 是否从近往远, 终点；None 为最近一个完整交易日)
@@ -92,12 +88,7 @@ TASKS = [
     ('P10', 'option-eod', ['FB:120'], FIRST, [], False, date(2022, 6, 30)),
     ('P11', 'option-oi', [f'{s}:120' for s in ALL], FIRST, [], False, None),
     ('P11', 'option-oi', ['FB:120'], FIRST, [], False, date(2022, 6, 30)),
-    # 快照 dte60：先核心与指数，再 TIER1、TIER2。
-    ('P12', 'option-quote', [f'{s}:60' for s in OTHER], FIRST, SNAP, True, None),
-    ('P12', 'option-quote', [f'{s}:60' for s in INDEX], FIRST, SNAP_INDEX, True, None),
-    ('P12', 'option-quote', ['FB:60'], FIRST, SNAP, True, date(2022, 6, 30)),
-    ('P13', 'option-quote', [f'{s}:60' for s in TIER1], FIRST, SNAP, True, None),
-    ('P13', 'option-quote', [f'{s}:60' for s in TIER2], FIRST, SNAP, True, None),
+    # 时点快照（D3）用户 2026-10-16 取消：事后自己拟合。
     # 指数 1 分钟 NBBO dte45，09:30–16:15。实测 2025-03-12 一天：SPXW 520 万行 65s、RUTW 23s、SPX 18s、VIX 1.5s。
     ('P14', 'option-quote', [f'{s}:45' for s in INDEX], FIRST, INDEX_1M, True, None),
     ('P14', 'option-quote', ['FB:10'], FIRST, ['--window', FULL], True, date(2021, 6, 30)),

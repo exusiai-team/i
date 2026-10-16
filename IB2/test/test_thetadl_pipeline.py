@@ -40,6 +40,10 @@ class DownloaderTests(unittest.TestCase):
         p = patch.object(T, 'SingleSession', lambda cache=self.root: session(cache))
         p.start()
         self.addCleanup(p.stop)
+        # 停队列、学块长这些用例按"执行者数 = 槽数"数请求；多出的执行者另由 test_oversubscribed_executors_never_exceed_slots 测
+        p = patch.object(T, 'OVERSUB', 1)
+        p.start()
+        self.addCleanup(p.stop)
 
     def job(self, a=date(2024, 1, 1), b=date(2024, 1, 8), partial=False, name='chunk'):
         return T.Job('option-eod', 'QQQ', a, b, self.root / f'{name}.parquet', {'max_dte': 7}, partial)
@@ -155,6 +159,27 @@ for _ in range(3):
         self.assertEqual(state['peak'], 2)
         self.assertEqual((result['ok'], result['requests']), (12, 12))
         self.assertTrue(all(j.done() for j in jobs))
+
+    def test_oversubscribed_executors_never_exceed_slots(self):
+        # 执行者 = 槽数 × 2：多出的执行者只在槽外做事（解码、写盘），在途请求仍不超过槽数
+        state = {'active': 0, 'peak': 0}
+        guard = threading.Lock()
+        class Client(Fake):
+            def option_history_eod(inner, *args, **kwargs):
+                with guard:
+                    state['active'] += 1
+                    state['peak'] = max(state['peak'], state['active'])
+                try:
+                    time.sleep(0.05)
+                    return super().option_history_eod(*args, **kwargs)
+                finally:
+                    with guard:
+                        state['active'] -= 1
+        jobs = [self.job(name=f'o{i}') for i in range(12)]
+        with patch.object(T, 'OVERSUB', 2):
+            result = self.dl(Client(), slots=2).run(jobs, workers=4)
+        self.assertEqual(state['peak'], 2)
+        self.assertEqual((result['ok'], result['requests']), (12, 12))
 
     def test_denied_stops_all_slots(self):
         fake = Fake()

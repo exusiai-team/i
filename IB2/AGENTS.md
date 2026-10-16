@@ -88,7 +88,7 @@ Git 约定：
 - 下载规则：
   - 本机只开一个 ThetaData 下载进程，在后台跑；
   - `--max-dte` 设成研究实际要的最长到期，宁可一次下一个宽集合（call+put、最大 dte），小集合就能从本地派生；
-  - 不为提速加 `--strike-range` 或 `--workers`，前者实测更慢；
+  - 不为提速加 `--strike-range`（实测更慢）；`--workers` 默认已是槽数 × `OVERSUB`，不用再调；
   - 股票 EOD 用 `--chunk year`。
   - 下载器的设计见[下载器笔记](../.agents/notes/implemented/process/2026-09-29-thetadata-free-serial-pipeline.md)；提速与排查按 [PERFORMANCE.md](PERFORMANCE.md) 四。
 

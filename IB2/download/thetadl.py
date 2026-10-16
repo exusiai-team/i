@@ -425,6 +425,10 @@ SESSION_PAUSE = 3
 MAX_DAYS = {"stock-eod": 365, "index-eod": 365}   # 单次请求最多跨的日历天数（服务端限制；实测 stock EOD 365 天）
 # 标的日线（股票、指数）：没有到期日 / 行权价 / right，文件按自然年。帐号的股票、指数订阅都是 FREE（2026-10-16 探针）。
 UNDERLYING = {"stock-eod", "index-eod"}
+# 执行者（网络线程 / 盘中子进程）数 = 请求槽数 × OVERSUB。收完响应流就放槽（_stream_received），解码、拼接、写分片
+# 都在槽外做；执行者只有槽数那么多时，它解码的这段时间槽是空的。2026-10-16 实测 RUTW 1m dte45 一天：收流 22.6s、
+# 解码 9.5s，槽空着约 30%。多一倍执行者，槽外的工作由另一个执行者顶上，在途请求数仍由 request_slot 的 N 个槽封顶。
+OVERSUB = 2
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
@@ -1201,11 +1205,11 @@ class Downloader:
                 pool.submit(self._finish, job, df, started).add_done_callback(lambda f, job=job: written(job, f))
         if self.client_factory and self.slots > 1 and any(j.endpoint in DAILY for j in todo):
             import multiprocessing
-            self._processes = ProcessPoolExecutor(self.slots, mp_context=multiprocessing.get_context('spawn'))
+            self._processes = ProcessPoolExecutor(self.slots * OVERSUB, mp_context=multiprocessing.get_context('spawn'))
         try:
             with ThreadPoolExecutor(max_workers=1, thread_name_prefix='theta-write') as pool:
                 fetchers = [threading.Thread(target=fetcher, args=(pool,), name=f'theta-net-{i}')
-                            for i in range(min(self.slots, len(todo)))]
+                            for i in range(min(self.slots * OVERSUB, len(todo)))]
                 for thread in fetchers:
                     thread.start()
                 for thread in fetchers:
@@ -1390,7 +1394,8 @@ def main(argv=None):
     ap.add_argument('--window', default='0930-1600', help='option-quote 的美东时间窗 HHMM-HHMM，含两端')
     ap.add_argument('--times', type=_hhmm, nargs='+', default=None, help='option-at-time 的美东时点 HHMM，每个时点一套文件')
     ap.add_argument('--newest-first', action='store_true', help='从近往远下载（时间不够时先保住最近几年）')
-    ap.add_argument('--workers', type=int, default=2, help='已下载待写盘的结果上限，默认 2；网络并发见 --slots')
+    ap.add_argument('--workers', type=int, default=None,
+                    help='已下载待写盘的结果上限，默认 槽数 × OVERSUB（让解码与下一个请求重叠）；网络并发见 --slots')
     ap.add_argument('--rpm', type=float, default=DEFAULT_RPM, help='默认 0，不主动节流；可设置每分钟请求上限')
     ap.add_argument('--retries', type=int, default=4, help='每个分片的瞬时错误重试次数')
     ap.add_argument("--cache", type=Path, default=CACHE, help='原始数据根，Value 订阅期补下的数据用 data/extra/theta/raw')
@@ -1403,6 +1408,7 @@ def main(argv=None):
     if not 1 <= slots <= tier_slots:
         ap.error(f'slots 必须在 1..{tier_slots}（{a.tier} 档账户并发）')
     a.start = a.start or first
+    a.workers = slots * OVERSUB if a.workers is None else a.workers
     if a.workers < 1 or a.retries < 0 or not math.isfinite(a.rpm) or a.rpm < 0:
         ap.error('workers >= 1、retries >= 0、rpm 必须是有限非负数')
     if a.max_dte is not None and a.max_dte <= 0:
