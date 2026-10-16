@@ -20,7 +20,7 @@
 | 同一派生结构被反复查询（行权价列表、到期列表、某天某到期的链、逐腿盘口） | 构建时预计算一次（如 `engine.market._Chains.arrays`：整列一次转好 numpy、按链取视图），或按键 memo（设上限，如 `engine.market.Market.quotes`），返回值只读 | 每次调用重新扫描全部键 / 重新过滤整天的表；上限很小的 memo 被多遍回测反复冲掉 |
 | 要把 polars 列转成 numpy 反复用 | 表先是单块（`collect().rechunk()`），没有空值的数值列 `to_numpy` 就是零拷贝；只有两三种取值的字符串列用 `Enum`（UInt8） | 多块表整列 `to_numpy`（每列一份拷贝）；String 列存方向、类别（每行约 16 B） |
 | 缓存 / 快照里用了 `group_by`、`unique`、`partition_by(maintain_order=False)` | 落盘前按键排序（或 `maintain_order=True`）；格式变了在文件名里升版本号，旧缓存自动作废 | 不排序就落盘：行序随哈希变，下游按行序取并列值时，同一份数据建两次缓存回测结果不同 |
-| 逐元素数值迭代作用在上百万元素（IV 二分、Black-76） | 不随迭代变的量提到循环外；超过约 2^18 个元素分块交给 `ThreadPoolExecutor`（numpy / scipy ufunc 放开 GIL）；热循环里直接写公式（`norm.pdf` → `np.exp(-x**2/2.0)/√(2π)`）；换收敛更快的算法（如 IV 二分 → Newton）可以，但要在真实调用上报与旧算法的最大差，并用 `bitcheck --only <代表档>` 确认回测表逐表相同 | 不量差异就换算法；热循环里调 `scipy.stats` 分布对象；不量就把小数组循环并成大矩阵（会出缓存变慢） |
+| 逐元素数值迭代作用在上百万元素（IV 二分、Black-76） | 不随迭代变的量提到循环外；超过约 2^18 个元素分块交给 `ThreadPoolExecutor`（numpy / scipy ufunc 放开 GIL）；热循环里直接写公式（`norm.pdf` → `np.exp(-x**2/2.0)/√(2π)`）；换收敛更快的算法（如 IV 二分 → Newton）可以，但要在真实调用上报与旧算法的最大差，并按 AGENTS 七.1 先比汇总指标、不一致再用 `bitcheck` 逐表查 | 不量差异就换算法；热循环里调 `scipy.stats` 分布对象；不量就把小数组循环并成大矩阵（会出缓存变慢） |
 | 逐元素迭代被调几千次、每次只有几个元素（如 SOXL 每天反解 1 个 ATM 价） | 先录下真实调用的元素数分布；少于分界（实测 15–20 个元素）的走 Python float 标量循环，同一迭代式；在真实框架负载（新进程里 `load_market` + `gate.evaluate`）上量端到端 | 只看重放基准就上 numba（每进程导入 + 加载缓存内核约 0.35 s，单次 evaluate 里净慢） |
 | 只有两三个元素的数组运算被调几十万次 | 写成标量循环，累加顺序与原来一致（numpy 对少于 8 个元素的求和是 0.0 起逐个加），用随机输入逐位核对 | 两条腿也走 numpy（固定开销比计算大）；把 Python `sum` 换成 numpy 求和（3.12 起 `sum` 对浮点数是补偿求和，最后几位不同） |
 | 面板 / 缓存是 dict 套 dict 的大 pickle，消费方只用其中几格 | 存列式 Parquet（一行一条记录，数组用 List 列，按键排序、带原行号列保序），按键惰性读，读过的留在进程里（`ab_xasset/panel_io.py`） | 每个进程 `pickle.loads` 整份 |
@@ -37,8 +37,8 @@ bitcheck 一次几十个变体 × 3 遍。所以回调里的每一步都要便�
 
 - 峰值内存用一个后台线程每 20 ms 读 `psutil.Process().memory_info().rss` 取最大值；分阶段看时在加载后、每遍回测后各打一次 RSS。
 - 和旧代码比耗时：在 `IB2/temp/` 建旧 commit 的 worktree，`IB2/data` 用目录联接指回原始数据，复制 `scripts/_cache/minute/`，两边用同一份缓存、依次（不并行）跑。
-- 逐位核对：`python -m scripts bitcheck --base <改前的引用> --only <代表档…>`（[scripts/README](scripts/README.md)）。不要再手写核对脚本。
-  默认只跑代表档（AGENTS 七.1）；全量（不加 `--only`）要先向用户说明理由、经同意再跑。
+- 核对按 AGENTS 七.1 两步走：先重跑、比各档汇总指标（年化、回撤、Calmar、Sharpe、成交笔数）与 `scripts/results.csv` 是否一致，一致就断言没问题；
+  有不一致才逐位核对交易记录：`python -m scripts bitcheck --base <改前的引用>`（[scripts/README](scripts/README.md)）。不要再手写核对脚本。
   它对每张表只算摘要（schema + 行数 + `hash_rows`），按"代码内容 + data 指纹 + 版本"缓存，所以改前那棵树通常直接命中；
   变体按文件排序后切成几个连续块多进程跑。2026-10-12 实测（74 个变体 × 3 遍）：
 

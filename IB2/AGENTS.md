@@ -143,14 +143,15 @@ RESULT.md 的总览按全段 Calmar 排。评估方法与公式见[评估规范]
   同一机制再加一档只写参数（`Tier`）；机制本身要变，改 plugin 并说明对哪些档有影响。
 - **数据需求**：策略在 `needs()` 里用 `Need(eod_max_dte, minutes, raw_dte, extra)` 声明要的链、分钟时刻、原始文件的 dte 与附加列（如 `volume`），在 `tickers()` 里声明另要的日线；回调里只经 `bt.view` 取数。
 - **单测**：策略的单测放 `scripts/tests/test_<文件名>.py`，plugin 的放 `test_<模块名>.py`。新代码按 TDD：先写测试、跑红，再写实现、跑绿，每层完成就 commit。
-- **改框架、plugin 或数据读取后，默认只核对代表档**（用户 2026-10-22）：`python -m scripts bitcheck --base <改前的引用> --only <代表档…>`，
-  代表档挑能覆盖改动所涉插件与数据路径的几档（如 IWMWG60、VS15、SOXLF、QQQW），equity / trades / events 与改前逐表相同；有变化要能逐条说明原因，写进 PR 与 issue 记录。
-  **全量 bitcheck（全部变体）不是默认步骤**：只有确有必要（代表档覆盖不到的共用逻辑，如成交、账户、到期）时，先向用户说明理由、经同意再跑。不另写核对脚本。
+- **核对回测结果：先比汇总指标，不一致才逐笔查**（用户 2026-10-16）。改框架或 plugin 后、实盘前确认结果时，一律分两步：
+  1. 先重跑，直接比策略的汇总指标（全段 / IS / OOS / $1M 的年化、最大回撤、Calmar、Sharpe、成交笔数）与 `scripts/results.csv` / RESULT.md 是否一致；**全部一致就断言没问题，到此为止**，不跑 bitcheck。
+  2. 只有某项不一致时，才查交易记录：`python -m scripts bitcheck --base <改前的引用>` 逐表核对 equity / trades / events，定位第一处不同，逐条说明原因，写进 PR 与 issue 记录。
+  默认档的第 1 步脚本：`python -B sellput/explore/i97/verify.py`。不另写逐笔核对脚本。
 - 口径常量只从 `scripts/spec.py` 取。`sellput/explore/` 是旧链，只读参考。
 
 ### 2. 高负载代码（降复杂度、控内存、提速度）
 
-读大数据、建缓存 / 面板、跑回测（含策略插件）的代码，写之前、改之前读 [PERFORMANCE.md](PERFORMANCE.md) 并照做：先 pyinstrument 剖析，改完逐位核对。
+读大数据、建缓存 / 面板、跑回测（含策略插件）的代码，写之前、改之前读 [PERFORMANCE.md](PERFORMANCE.md) 并照做：先 pyinstrument 剖析，改完按七.1 核对（先比汇总指标，不一致才逐笔查）。
 
 ## 八、目录规范
 

@@ -14,7 +14,7 @@ IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──�
 | `python -m scripts run VS15 [--window IS] [--capital 1000000]` | 跑一次回测，结果存 `scripts/_cache/results/`，打印指标、各流成交与事件 |
 | `python -m scripts evaluate VS15 --vs VS1 [--status 默认] [--register --issue 链接 [--note 说明]]` | 新方案对对照：跑 FULL / IS / OOS 与 $1M，先判硬规矩、再逐条点名亮点；写 `scripts/results.csv`、重写 RESULT.md 总览；`--register` 登记 `IB2/trials.csv`（要给 issue 链接；说明默认"新 对 对照"） |
 | `python -m scripts result` | 只按 `results.csv` 重写 RESULT.md 总览 |
-| `python -m scripts bitcheck --base HEAD --only IWMWG60 VS15 SOXLF QQQW [--workers 4]` | 逐位核对（AGENTS 七.1，默认只给代表档；不加 `--only` 的全量要经用户同意）：两边都有的所选变体 × (FULL, OOS, $1M) 的三张表与 base 相同。摘要按代码内容 + data 指纹缓存在 `scripts/_cache/bitcheck/`，没变的树不重跑；有差异时把差异变体两边重跑、存到 `_cache/bitcheck/diff/` 并打印每张表第一处不同的行。退出码 0 = 全相同 |
+| `python -m scripts bitcheck --base HEAD [--only VS15 VS1] [--workers 4]` | 逐位核对交易记录（AGENTS 七.1 第 2 步：只在汇总指标与 `results.csv` 不一致时才跑）：两边都有的全部变体 × (FULL, OOS, $1M) 的三张表与 base 相同。摘要按代码内容 + data 指纹缓存在 `scripts/_cache/bitcheck/`，没变的树不重跑；有差异时把差异变体两边重跑、存到 `_cache/bitcheck/diff/` 并打印每张表第一处不同的行。退出码 0 = 全相同 |
 | `python -m unittest discover -s scripts/tests -t .` | 全部单测 |
 
 ## 目录
