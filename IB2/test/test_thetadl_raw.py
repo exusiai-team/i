@@ -36,6 +36,9 @@ class Client:
     def stock_history_eod(self, sym, a, b):
         return self.option_history_eod(a, b)
 
+    def index_history_eod(self, sym, a, b):
+        return self.option_history_eod(a, b)
+
 
 class RawTests(unittest.TestCase):
     def setUp(self):

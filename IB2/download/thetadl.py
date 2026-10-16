@@ -310,6 +310,10 @@ def fetch_stock_eod(client, sym, a, b, p):
     return client.stock_history_eod(sym, a, b)
 
 
+def fetch_index_eod(client, sym, a, b, p):
+    return client.index_history_eod(sym, a, b)
+
+
 def fetch_option_oi(client, sym, a, b, p):
     return client.option_history_open_interest(symbol=sym, expiration="*", start_date=a, end_date=b,
                                                right=p.get("right", "both"), max_dte=p.get("max_dte"))
@@ -411,25 +415,28 @@ def fetch_option_quote(client, sym, d, p, expiration, right=None, strike=None):
 
 
 ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod, "stock-eod": fetch_stock_eod,
+             "index-eod": fetch_index_eod,
              "events": fetch_option_eod, "option-oi": fetch_option_oi, "option-at-time": fetch_option_at_time,
              "option-quote": fetch_option_quote}
 DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快速重发次数与间隔，用完再按瞬时错误退避
 # 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
 # 占了两个槽约 27% 的时间：短暂失效隔几秒就好，真失效等多久都没用，早点失败让 run.py 重新登录更省。
 SESSION_PAUSE = 3
-MAX_DAYS = {"stock-eod": 365}      # 单次请求最多跨的日历天数（服务端限制；实测 stock EOD 365 天）
+MAX_DAYS = {"stock-eod": 365, "index-eod": 365}   # 单次请求最多跨的日历天数（服务端限制；实测 stock EOD 365 天）
+# 标的日线（股票、指数）：没有到期日 / 行权价 / right，文件按自然年。帐号的股票、指数订阅都是 FREE（2026-10-16 探针）。
+UNDERLYING = {"stock-eod", "index-eod"}
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
 # 默认切块：stock-eod 一年一请求（贴近 365 天上限）；期权按月，与 data.py、sellput/options.py 的缓存名兼容。
-DEFAULT_CHUNK = {"stock-eod": "year"}
+DEFAULT_CHUNK = {"stock-eod": "year", "index-eod": "year"}
 
 
 # ------------------------------------------------------------------ 任务
 
 # 研究视图只在读取时投影，绝不用于写入原始缓存。
 TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True: _slim_option(raw, sort).drop('right'),
-              'stock-eod': _slim_stock, 'events': _slim_option, 'option-oi': _slim_oi,
+              'stock-eod': _slim_stock, 'index-eod': _slim_stock, 'events': _slim_option, 'option-oi': _slim_oi,
               'option-at-time': _slim_quote, 'option-quote': _slim_quote}
 _OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
                   'ask': pl.Float64, 'close': pl.Float64, 'volume': pl.Int64, 'bid_size': pl.Int64, 'ask_size': pl.Int64}
@@ -437,6 +444,8 @@ _QUOTE_SCHEMA = {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'str
                  'bid': pl.Float64, 'ask': pl.Float64, 'bid_size': pl.Int64, 'ask_size': pl.Int64}
 SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SCHEMA.items() if k != 'right'},
            'stock-eod': {'date': pl.Date, 'open': pl.Float64, 'high': pl.Float64, 'low': pl.Float64,
+                         'close': pl.Float64, 'volume': pl.Int64},
+           'index-eod': {'date': pl.Date, 'open': pl.Float64, 'high': pl.Float64, 'low': pl.Float64,
                          'close': pl.Float64, 'volume': pl.Int64},
            'option-oi': {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String,
                          'open_interest': pl.Int64},
@@ -666,7 +675,8 @@ def plan_series(endpoint, syms, start, end, chunk, params, cache: Path, first: d
                 name = f"{sym}_{_intraday_kind(endpoint, params)}_dte{params.get('max_dte')}_{_tag(a, b, chunk, whole)}.parquet"
             else:
                 # 当年水位变化不能改变文件身份，否则每天都从年初重下。
-                name = f"{sym}_stock_eod_{_tag(a, nominal_end if partial else b, chunk, whole)}.parquet"
+                kind = 'index' if endpoint == 'index-eod' else 'stock'
+                name = f"{sym}_{kind}_eod_{_tag(a, nominal_end if partial else b, chunk, whole)}.parquet"
             jobs.append(Job(endpoint, sym, a, b, cache / sym / name, params, partial=partial))
     return jobs
 
@@ -702,7 +712,7 @@ def plan_events(file: Path, params, out: Path) -> list[Job]:
 
 _RIGHTS = {'both': frozenset('CP'), 'put': frozenset('P'), 'call': frozenset('C')}
 _SORT = {'option-eod': ['date', 'expiration', 'right', 'strike'], 'put-eod': ['date', 'expiration', 'strike'],
-         'stock-eod': ['date'], 'option-oi': ['date', 'expiration', 'right', 'strike'],
+         'stock-eod': ['date'], 'index-eod': ['date'], 'option-oi': ['date', 'expiration', 'right', 'strike'],
          'option-at-time': ['date', 'minute', 'expiration', 'right', 'strike'],
          'option-quote': ['date', 'minute', 'expiration', 'right', 'strike']}
 
@@ -719,7 +729,7 @@ def _parse_name(sym: str, stem: str):
     tag = r'(?P<tag>\d{6}|\d{8}_\d{8})(?P<partial>_partial)?'
     s = re.escape(sym)
     tail = rf'(?:_sr(?P<sr>\d+))?(?:_(?P<right>call|put))?_dte(?P<dte>\d+|None)_{tag}'
-    for endpoint, pattern in (('stock-eod', rf'{s}_stock_eod_{tag}'),
+    for endpoint, pattern in (('stock-eod', rf'{s}_stock_eod_{tag}'), ('index-eod', rf'{s}_index_eod_{tag}'),
                               ('put-eod', rf'{s}_put_eod_dte(?P<dte>\d+|None)_{tag}'),
                               ('option-eod', rf'{s}_eod{tail}'),
                               ('option-oi', rf'{s}_oi{tail}'),
@@ -732,9 +742,9 @@ def _parse_name(sym: str, stem: str):
         return None
     g = m.groupdict()
     params = {}
-    if endpoint != 'stock-eod':
+    if endpoint not in UNDERLYING:
         params['max_dte'] = None if g['dte'] == 'None' else int(g['dte'])
-    if endpoint not in ('stock-eod', 'put-eod'):
+    if endpoint not in UNDERLYING | {'put-eod'}:
         params.update(right=g['right'] or 'both', strike_range=int(g['sr']) if g['sr'] else None)
     params.update({k: g[k] for k in ('time', 'interval', 'start', 'end') if g.get(k)})
     return endpoint, params, _tag_span(g['tag']), bool(g['partial'])
@@ -747,7 +757,7 @@ def _rights(endpoint: str, params: dict) -> frozenset:
 def _superset(endpoint: str, params: dict, job: Job) -> bool:
     if endpoint == job.endpoint and _norm(params) == _norm(job.params):
         return True
-    if job.endpoint == 'stock-eod' or endpoint == 'stock-eod':
+    if job.endpoint in UNDERLYING or endpoint in UNDERLYING:
         return job.endpoint == endpoint
     if job.endpoint in INTRADAY or endpoint in INTRADAY:
         # 盘中：同端点、同 interval / 时点、同行权价段；max_dte 大的 ⊇ 小的，call+put ⊇ 单边，长时间窗 ⊇ 短时间窗。
@@ -827,7 +837,7 @@ def _subset(job: Job, used, raw: bool = False, lazy: bool = False):
         if path is None:
             continue
         df = pl.scan_parquet(path).filter(_day_between(job.endpoint, lo, hi, _schema(path)))
-        if job.endpoint != 'stock-eod':
+        if job.endpoint not in UNDERLYING:
             if job.params.get('max_dte') is not None:
                 df = df.filter((pl.col('expiration').str.to_date() - day).dt.total_days() <= job.params['max_dte'])
             df = df.filter(pl.col('right').str.slice(0, 1).is_in(sorted(_rights(job.endpoint, job.params))))
@@ -1438,7 +1448,7 @@ def main(argv=None):
             for variant in variants:
                 p = dict(variant)
                 if dte:
-                    if a.endpoint in ('stock-eod',) or not dte.isdigit() or int(dte) <= 0:
+                    if a.endpoint in UNDERLYING or not dte.isdigit() or int(dte) <= 0:
                         ap.error(f'{target}：只有期权端点可写 SYM:DTE，且 DTE 为正整数')
                     p['max_dte'] = int(dte)
                 if a.endpoint == 'put-eod' and p['max_dte'] is None:
