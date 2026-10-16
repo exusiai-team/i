@@ -5,6 +5,8 @@
   EOD 盘口与日线收盘在 spec.MARKET_CLOSE 起可见。"""
 from __future__ import annotations
 
+import hashlib
+import os
 import re
 import sys
 from bisect import bisect_right
@@ -27,12 +29,17 @@ CAL_TICKER = "^GSPC"
 _SETTLE = {"RUTW": "^RUT", "SPXW": "^GSPC", "MRUT": "^RUT/10", "XSP": "^GSPC/10"}     # "<TICKER>/<k>" = 日线 ÷ k
 _CHAIN_COLS = ["expiration", "strike", "right", "bid", "ask"]
 _SNAP_ORDER = ["date", "minute", "expiration", "strike", "right"]
-SNAP_VERSION = 2            # 分钟快照的格式版本，进文件名；2 = 按 _SNAP_ORDER 排序（1 的行序随哈希变）
+SNAP_MONTHS_PER_PROC = 1   # 分钟快照要建多个月时，每个子进程建几个月就退出（见 _minute_snapshots；SPY 8 个月峰值 1 → 2.1 GB、2 → 2.9 GB、6 → 3.3 GB）
+SNAP_VERSION = 2           # 分钟快照的格式版本，进文件名；2 = 按 _SNAP_ORDER 排序（1 的行序随哈希变）
 PATH_VERSION = 2            # minute_path 按天缓存的格式版本，进目录名（_raw_minutes）；2 = 按合约排序、小行组
 _PATH_COLS = ["date", "minute", "expiration", "strike", "right", "bid", "ask"]
 _PATH_ORDER = ["expiration", "strike", "right", "minute"]
-PATH_ROW_GROUP = 4096       # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
-SNAP_CHUNK_DAYS = 5
+EOD_VERSION = 1             # EOD 链缓存的格式版本，进文件名（_eod_chain）；改了这里的读法或 thetadl 的研究视图就加 1
+QUOTE_MEMO = 200_000        # quotes 进程内 memo 的条数上限（一条约 200 B）
+PATH_MEMO = 20000          # minute_path 进程内 memo 的条数上限（一条是几条腿 × 几十分钟，约几 KB）
+LEGS_VERSION = 1           # _day_leg_rows 落盘结果的格式版本，进键；改了 _leg_rows 的输出就加 1
+_LEGS_DTYPE = np.dtype([("m", np.int64), ("leg", np.int64), ("bid", np.float64), ("ask", np.float64)])
+PATH_ROW_GROUP = 4096      # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
 RIGHT = pl.Enum(["C", "P"])     # 链的 right 列：Enum 每行 1–4 字节，String 约 16 字节（全段 1700 万行差 200 MB 以上）；== "C" / "P" 照常用
 _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, RIGHT, pl.Float64, pl.Float64))))
 
@@ -120,17 +127,73 @@ class _Chains:
         return tuple(self._col(c)[a:a + n] for c in cols)
 
 
+_NO_QUOTE = (np.nan, np.nan)
+
+
+def _quote(arr, c) -> tuple:
+    """链（chain_arrays）上合约 c 的 (bid, ask)；没有为 NaN。重复键取最后一行。
+    先只比行权价（一遍整列比较），再在命中的几行里核对到期与方向：与三列都整列比较再求与的结果相同，快约 3 倍，
+    也不用另存一列合约键（全段约 135 MB）。"""
+    if arr is None:
+        return _NO_QUOTE
+    exp, strike, call, b, a = arr
+    hit = np.flatnonzero(strike == c.strike)
+    if len(hit):
+        hit = hit[(exp[hit] == day_number(c.expiration)) & (call[hit] == (c.right == "C"))]
+    return (b[hit[-1]], a[hit[-1]]) if len(hit) else _NO_QUOTE
+
+
+def _ns(t: time) -> int:
+    """时刻 → 当天零点起的纳秒（polars Time 的物理存储）。"""
+    return (((t.hour * 60 + t.minute) * 60 + t.second) * 1_000_000 + t.microsecond) * 1000
+
+
+def _leg_rows(src: pl.LazyFrame, contracts) -> tuple:
+    """src 里这几条腿的报价：(分钟纳秒, 腿序号, bid, ask) 四个 numpy 数组（只读）。
+    先按腿的到期 / 行权价过滤（按天缓存按合约排序、小行组，这一步能下推到读文件），再按完整的键配腿（行内表达式，
+    不逐行 Python）；(合约, 分钟) 唯一，结果与按键 join 相同。同一合约重复出现时取最后一条腿，与早先的 dict 一致。"""
+    idx = pl.lit(None, pl.Int64)
+    for i, c in enumerate(contracts):                    # 后面的腿包在外层，先匹配
+        idx = pl.when((pl.col("expiration") == c.expiration) & (pl.col("strike") == c.strike)
+                      & (pl.col("right") == c.right)).then(pl.lit(i, pl.Int64)).otherwise(idx)
+    q = (src.filter(pl.col("expiration").is_in(list({c.expiration for c in contracts}))
+                    & pl.col("strike").is_in(list({c.strike for c in contracts})))
+         .select(pl.col("minute").to_physical(), idx.alias("leg"), "bid", "ask").drop_nulls("leg").collect())
+    out = tuple(q[c].to_numpy() for c in ("minute", "leg", "bid", "ask"))
+    for a in out:
+        a.flags.writeable = False
+    return out
+
+
+def _path_matrix(day: date, n: int, mm, li, bb, aa):
+    """(分钟纳秒, 腿序号, bid, ask) → (时刻列表, bid[腿, 时刻], ask[腿, 时刻])，只含至少一条腿有报价的分钟。"""
+    u = np.unique(mm)
+    pos = np.searchsorted(u, mm)
+    bid = np.full((n, len(u)), np.nan)
+    ask = np.full_like(bid, np.nan)
+    bid[li, pos], ask[li, pos] = bb, aa
+    times = []
+    for x in u.tolist():
+        s, ns = divmod(x, 1_000_000_000)
+        times.append(datetime.combine(day, time(s // 3600, s // 60 % 60, s % 60, ns // 1000)))
+    return times, bid, ask
+
+
 class Market:
     def __init__(self, daily: dict, eod: dict, minute_snap: dict, minute_raw=None):
         self._daily = {k: v.sort("date") for k, v in daily.items()}
         self._dates = {k: v["date"].to_list() for k, v in self._daily.items()}
         self._close = {k: dict(zip(self._dates[k], v["close"].to_list())) for k, v in self._daily.items()}
+        self._close_np = {k: v["close"].to_numpy() for k, v in self._daily.items()}
         self._eod = {s: _Chains(df, ["date"]) for s, df in eod.items()}
         self._snap = {s: _Chains(df, ["date", "minute"]) for s, df in minute_snap.items()}
         self._raw = minute_raw           # (sym, day) -> LazyFrame 原始分钟报价；测试里为 None 时用 minute_snap
         self._mfull = minute_snap if minute_raw is None else {}
         self._cal = sorted(self._close.get(CAL_TICKER, {}))
         self.memo: dict = {}             # MarketView.cached 的存处：(时刻, 键…) → 策略的派生量，跨回测复用
+        self._paths: dict = {}           # minute_path 的 memo
+        self._day_paths: dict = {}       # _minute_path 读原始缓存的 memo：(腿, 天, 文件组) → 当天整段
+        self._quotes: dict = {}          # quotes 的 memo：(合约, 天, 时刻) → (bid, ask)
 
     # ---- 构造 ----
     @classmethod
@@ -149,11 +212,7 @@ class Market:
             if n.eod_minute is not None:
                 eod[s] = _eod_from_minute(_minute_snapshots(s, (n.eod_minute,), start, end), n.eod_minute, n.eod_max_dte).rechunk()
                 continue
-            q = (thetadl.load_cached("option-eod", s, {"max_dte": n.raw_dte}, start, end, lazy=True)
-                 .filter((pl.col("date") >= start) & (pl.col("date") <= end)
-                         & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= n.eod_max_dte))
-                 .select("date", *_CHAIN_COLS, *n.extra).with_columns(pl.col("right").cast(RIGHT)))
-            eod[s] = q.collect().rechunk()                  # 单块（见 _Chains）；多块的那份随即释放
+            eod[s] = _eod_chain(s, n, start, end)
         snap = {s: _minute_snapshots(s, n.minutes, start, end) for s, n in needs.items() if n.minutes}
         m = cls(daily, eod, snap, minute_raw=_raw_minutes)
         m._cal = m.days(start, end)
@@ -174,6 +233,10 @@ class Market:
         """date ≤ upto 的日线：按已排序的日期二分后切片（零拷贝），不对整表 filter。"""
         return self._daily[ticker].slice(0, bisect_right(self._dates[ticker], upto))
 
+    def closes(self, ticker: str, upto: date) -> np.ndarray:
+        """date ≤ upto 的收盘价（numpy 视图，= history(...)["close"].to_numpy()）：回调里每天算已实现波动时不走 polars（每次约 20 µs）。"""
+        return self._close_np[ticker][:bisect_right(self._dates[ticker], upto)]
+
     def eod_chain(self, sym: str, day: date) -> pl.DataFrame:
         c = self._eod.get(sym)
         return c.get(day, _EMPTY_CHAIN) if c else _EMPTY_CHAIN
@@ -183,24 +246,22 @@ class Market:
         return c.get((day, minute)) if c else None
 
     def quotes(self, contracts, day: date, minute: time | None):
-        """各合约在某一时刻（None = EOD）的 bid / ask 数组，缺的为 NaN。"""
+        """各合约在某一时刻（None = EOD）的 bid / ask 数组，缺的为 NaN。
+        按 (合约, 天, 时刻) memo（上限 QUOTE_MEMO 条，满了清空）：盯市、平仓、下单反复查同一批合约，
+        evaluate VS15 对 VS1 共 1 万次调用只落在 1600 条链上（#107 记录 7）。"""
         bid = np.full(len(contracts), np.nan)
         ask = np.full(len(contracts), np.nan)
-        for sym in {c.underlying for c in contracts}:
-            arr = self.chain_arrays(sym, day, minute)
-            if arr is None:
-                continue
-            exp, strike, call, b, a = arr
-            for i, c in enumerate(contracts):
-                if c.underlying != sym:
-                    continue
-                # 先只比行权价（一遍整列比较），再在命中的几行里核对到期与方向：与三列都整列比较再求与的结果相同，快约 3 倍，
-                # 也不用另存一列合约键（全段约 135 MB）
-                hit = np.flatnonzero(strike == c.strike)
-                if len(hit):
-                    hit = hit[(exp[hit] == day_number(c.expiration)) & (call[hit] == (c.right == "C"))]
-                if len(hit):
-                    bid[i], ask[i] = b[hit[-1]], a[hit[-1]]       # 重复键取最后一行
+        memo, arrs = self._quotes, {}
+        if len(memo) >= QUOTE_MEMO:
+            memo.clear()
+        for i, c in enumerate(contracts):
+            k = (c, day, minute)
+            v = memo.get(k)
+            if v is None:
+                if c.underlying not in arrs:
+                    arrs[c.underlying] = self.chain_arrays(c.underlying, day, minute)
+                v = memo[k] = _quote(arrs[c.underlying], c)
+            bid[i], ask[i] = v
         return bid, ask
 
     def chain_arrays(self, sym: str, day: date, minute: time | None,
@@ -210,31 +271,44 @@ class Market:
         return c.arrays(day if minute is None else (day, minute), cols) if c else None
 
     def minute_path(self, contracts, day: date, start: time, end: time):
-        """[start, end] 内逐分钟的 bid / ask（腿 × 时刻），只含至少一条腿有报价的分钟。"""
+        """[start, end] 内逐分钟的 bid / ask（腿 × 时刻），只含至少一条腿有报价的分钟。返回的数组只读。
+        按 (腿, 天, 时段) memo（上限 PATH_MEMO 条，满了清空）：每次查询约 1.5 ms，几乎全是打开文件、解析行组元数据，
+        evaluate 的 FULL / OOS / $1M 与新方案 / 对照会反复查同一单（#107 记录 6）。"""
+        k = (tuple(contracts), day, start, end)
+        hit = self._paths.get(k)
+        if hit is None:
+            if len(self._paths) >= PATH_MEMO:
+                self._paths.clear()
+            times, bid, ask = self._minute_path(contracts, day, start, end)
+            bid.flags.writeable = ask.flags.writeable = False
+            hit = self._paths[k] = (tuple(times), bid, ask)
+        return list(hit[0]), hit[1], hit[2]
+
+    def _minute_path(self, contracts, day: date, start: time, end: time):
         syms = {c.underlying for c in contracts}
         if len(syms) != 1:
             raise ValueError("minute_path needs contracts on one underlying")
         sym = syms.pop()
-        leg = {(c.expiration, c.strike, c.right): i for i, c in enumerate(contracts)}
         if self._raw is None:
             if sym not in self._mfull:
                 return [], np.empty((len(contracts), 0)), np.empty((len(contracts), 0))
             src = self._mfull[sym].filter(pl.col("date") == day).lazy()
         else:
-            src = self._raw(sym, day, (start, end))
-        # 先按腿的到期 / 行权价过滤（按天缓存按合约排序、小行组，这一步能下推到读文件），再在 Python 里按完整的键配腿；
-        # (合约, 分钟) 唯一，结果与按键 join 相同
-        q = (src.filter(pl.col("expiration").is_in(list({k[0] for k in leg})) & pl.col("strike").is_in(list({k[1] for k in leg}))
-                        & (pl.col("minute") >= start) & (pl.col("minute") <= end))
-             .select("expiration", "strike", "right", "minute", "bid", "ask").collect())
-        rows = [(m, leg[(e, k, r)], b, a) for e, k, r, m, b, a in q.iter_rows() if (e, k, r) in leg]
-        mins = sorted({m for m, *_ in rows})
-        pos = {m: j for j, m in enumerate(mins)}
-        bid = np.full((len(contracts), len(mins)), np.nan)
-        ask = np.full_like(bid, np.nan)
-        for m, i, b, a in rows:
-            bid[i, pos[m]], ask[i, pos[m]] = b, a
-        return [datetime.combine(day, m) for m in mins], bid, ask
+            # 同一单当天的整段报价按 (腿, 天, 文件组) memo，不同时段（限价 13:30–13:59、停损 13:30–15:00、到期日 15:50–15:59）
+            # 在内存里切：bitcheck 一个子进程 30 个变体 × 3 遍，读文件 1318 次 → 992 次（每次约 2.5 ms，#107 记录 9）
+            p = _raw_params(sym, (start, end))
+            k = (tuple(contracts), day, tuple(sorted(p.items())) if p else None)
+            day_rows = self._day_paths.get(k)
+            if day_rows is None:
+                if len(self._day_paths) >= PATH_MEMO:
+                    self._day_paths.clear()
+                day_rows = self._day_paths[k] = (_day_leg_rows(sym, day, (start, end), contracts) if self._raw is _raw_minutes
+                                                 else _leg_rows(self._raw(sym, day, (start, end)), contracts))
+            mm, li, bb, aa = day_rows
+            sel = (mm >= _ns(start)) & (mm <= _ns(end))
+            return _path_matrix(day, len(contracts), mm[sel], li[sel], bb[sel], aa[sel])
+        mm, li, bb, aa = _leg_rows(src.filter((pl.col("minute") >= start) & (pl.col("minute") <= end)), contracts)
+        return _path_matrix(day, len(contracts), mm, li, bb, aa)
 
 
 class MarketView:
@@ -262,6 +336,11 @@ class MarketView:
         """此刻已收盘的日线；给 upto 时再截到 date ≤ upto（不要在返回的帧上再 filter 日期，按日期二分已经做了）。"""
         vis = self.today if self._closed(self.today) else self.today - timedelta(days=1)
         return self.market.history(ticker, vis if upto is None else min(upto, vis))
+
+    def closes(self, ticker: str, upto: date | None = None) -> np.ndarray:
+        """= history(ticker, upto)["close"].to_numpy()，不经 polars；返回共享视图，不要原地改。"""
+        vis = self.today if self._closed(self.today) else self.today - timedelta(days=1)
+        return self.market.closes(ticker, vis if upto is None else min(upto, vis))
 
     def eod_chain(self, sym: str, day: date | None = None) -> pl.DataFrame:
         day = day or self.today
@@ -328,6 +407,41 @@ def _read_daily(ticker: str, yf: Path = YF, splits: dict = SPLITS) -> pl.DataFra
     return df.select("date", *(pl.col(c) * k for c in ("open", "high", "low", "close")))
 
 
+def _eod_fingerprint(sym: str) -> tuple:
+    """该标的原始 EOD 文件（两个原始目录里名字带 eod 的 parquet / .nodata / 水位）的 (名字, mtime_ns, 大小)：下载、续传、改写都会变。"""
+    out = []
+    for root in (THETA, THETA_EXTRA):
+        d = root / sym
+        if d.is_dir():
+            out += [(e.name, e.stat().st_mtime_ns, e.stat().st_size) for e in os.scandir(d) if "eod" in e.name]
+    return tuple(sorted(out))
+
+
+def _eod_chain(sym: str, n: Need, start: date, end: date) -> pl.DataFrame:
+    """[start, end] 的 EOD 链（date + _CHAIN_COLS + Need.extra，行序同原始文件），单块。
+    按 (标的, raw_dte, eod_max_dte, 附加列, 窗口, 原始文件指纹) 缓存到 scripts/_cache/eod/：每次都从 zstd-19 原始文件现解码、
+    把字符串列转成日期要 0.3–0.7 s（VS15 + VS1 的 IWM / SPY），缓存命中读一个 lz4 文件约 0.05 s（#107 记录 4）。原始文件有变就重建。
+    几十个月文件的 concat 用内存引擎：各文件并行读、各自下推；polars 2.0 默认的流式引擎在这里慢 6–10 倍（RUTW 全段 0.34 s → 2.7 s，2026-10-15）。"""
+    import thetadl
+    key = repr((EOD_VERSION, sym, n.raw_dte, n.eod_max_dte, n.extra, start, end, _eod_fingerprint(sym)))
+    head = f"{sym}_dte{n.raw_dte}-{n.eod_max_dte}_{start:%Y%m%d}-{end:%Y%m%d}_v{EOD_VERSION}_"
+    f = CACHE / "eod" / f"{head}{hashlib.sha1(key.encode()).hexdigest()[:16]}.parquet"
+    if f.exists():
+        return pl.read_parquet(f).rechunk()
+    q = (thetadl.load_cached("option-eod", sym, {"max_dte": n.raw_dte}, start, end, lazy=True)
+         .filter((pl.col("date") >= start) & (pl.col("date") <= end)
+                 & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= n.eod_max_dte))
+         .select("date", *_CHAIN_COLS, *n.extra).with_columns(pl.col("right").cast(RIGHT)))
+    df = q.collect(engine="in-memory").rechunk()        # 单块（见 _Chains）；多块的那份随即释放
+    f.parent.mkdir(parents=True, exist_ok=True)
+    for old in f.parent.glob(f"{head}*.parquet"):        # 同一键的旧指纹作废
+        old.unlink(missing_ok=True)
+    tmp = f.with_suffix(".tmp")
+    df.write_parquet(tmp, compression="lz4")
+    tmp.replace(f)
+    return df
+
+
 def _eod_from_minute(snap: pl.DataFrame, minute: time, max_dte: int) -> pl.DataFrame:
     """分钟快照里 minute 那一刻的链当 EOD 链（列同 option-eod 读出的标准列），到期截到 max_dte 天。"""
     return (snap.filter((pl.col("minute") == minute) & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= max_dte))
@@ -366,6 +480,45 @@ def _raw_params(sym: str, window=()) -> dict | None:
     return p if all(lo <= x <= hi for x in window) else (_quote_params(sym, window) or p)
 
 
+def _raw_files(sym: str, day: date, p: dict | None) -> list[Path]:
+    """文件组 p 里覆盖 day 那个月的原始文件（完整月或 _partial）。"""
+    if not p:
+        return []
+    head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{day:%Y%m}"
+    return [THETA_EXTRA / sym / n for n in _quote_files(THETA_EXTRA, sym) if n.startswith(head)]
+
+
+def _day_leg_rows(sym: str, day: date, window, contracts) -> tuple:
+    """= _leg_rows(_raw_minutes(sym, day, window), contracts)，结果按 (腿, 天, 文件组, 原始文件指纹) 落盘到 scripts/_cache/legs/。
+    一单的结果只取决于数据，而每次 run / evaluate / bitcheck 查的都是同一批单：IWMWG60 一遍回测 162 单落在 162 天上，
+    进程内 memo 一次也命不中，每单都要打开当天缓存、解析一百多个行组的元数据（约 1.8 ms，pyarrow 直读也要 1.2 ms）。
+    落盘后命中只读一个几 KB 的 .npy（约 0.1 ms），也不再检查、重建当天缓存。原始文件一变指纹就变，旧结果不再命中（#107 第 2 轮）。"""
+    p = _raw_params(sym, window)
+    raws = _raw_files(sym, day, p)
+    if not raws:
+        return _leg_rows(_raw_minutes(sym, day, window), contracts)
+    fp = tuple((r.name, s.st_mtime_ns, s.st_size) for r in raws for s in (r.stat(),))
+    key = repr((LEGS_VERSION, PATH_VERSION, sym, day, tuple(sorted(p.items())),
+                tuple((c.expiration, c.strike, c.right) for c in contracts), fp))
+    f = CACHE / "legs" / sym / f"{day:%Y%m%d}" / f"{hashlib.sha1(key.encode()).hexdigest()[:20]}.npy"
+    try:
+        a = np.load(f)
+    except FileNotFoundError:
+        mm, li, bb, aa = _leg_rows(_raw_minutes(sym, day, window), contracts)
+        a = np.empty(len(mm), _LEGS_DTYPE)
+        a["m"], a["leg"], a["bid"], a["ask"] = mm, li, bb, aa
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f"{f.stem}.{os.getpid()}.tmp")
+        with open(tmp, "wb") as fh:
+            np.save(fh, a)
+        try:
+            tmp.replace(f)
+        except PermissionError:                          # Windows：别的进程正写 / 读同一键，内容相同
+            tmp.unlink(missing_ok=True)
+    a.flags.writeable = False
+    return a["m"], a["leg"], a["bid"], a["ask"]
+
+
 def _raw_minutes(sym: str, day: date, window=()) -> pl.LazyFrame:
     """minute_path 用的当天原始分钟报价（_PATH_COLS）。
     按天瘦身缓存到 scripts/_cache/minute_path/：原始文件是 zstd-19 的 13 列，每次限价 / 停损单现读一天要解码约 44 万行
@@ -374,8 +527,7 @@ def _raw_minutes(sym: str, day: date, window=()) -> pl.LazyFrame:
     （一天 63 万行的 IWM 文件，读整天再过滤约 4.5 ms，下推约 1.4 ms）。行序因此不同于原始文件；(合约, 分钟) 唯一，minute_path 不依赖行序。"""
     import thetadl
     p = _raw_params(sym, window)
-    head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{day:%Y%m}" if p else None
-    raws = [THETA_EXTRA / sym / n for n in _quote_files(THETA_EXTRA, sym) if n.startswith(head)] if p else []
+    raws = _raw_files(sym, day, p)
     raw = lambda: thetadl.load_cached("option-quote", sym, p, day, day, cache=THETA_EXTRA, lazy=True).filter(pl.col("date") == day)
     if not raws:
         return raw()
@@ -383,7 +535,7 @@ def _raw_minutes(sym: str, day: date, window=()) -> pl.LazyFrame:
     if not f.exists() or f.stat().st_mtime < max(r.stat().st_mtime for r in raws):
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".tmp")
-        raw().select(_PATH_COLS).sort(_PATH_ORDER).collect().write_parquet(tmp, row_group_size=PATH_ROW_GROUP)
+        raw().select(_PATH_COLS).sort(_PATH_ORDER).sink_parquet(tmp, row_group_size=PATH_ROW_GROUP)
         tmp.replace(f)
     return pl.scan_parquet(f)
 
@@ -394,22 +546,44 @@ def asof_snapshot(raw: pl.LazyFrame, minutes) -> pl.DataFrame:
 
 def asof_snapshot_lazy(raw: pl.LazyFrame, minutes) -> pl.LazyFrame:
     """每个时刻取各合约当天截至该分钟的最后一笔有效报价（ask > 0 且 ask ≥ bid ≥ 0）。
-    组内按 minute 排序后 last() 即时间上最后一笔。结果按 _SNAP_ORDER 排序：group_by 的输出行序随哈希变，
-    不排的话同一个月建两次行序不同，而策略（如平价远期的并列）可能依赖链的行序，回测就不可复现。"""
-    ok = raw.filter((pl.col("ask") > 0) & (pl.col("bid") >= 0) & (pl.col("ask") >= pl.col("bid")))
+    单遍：每行归到"第一个 ≥ 它的时刻"桶 b，(合约, 桶) 用 max_by 取 minute 最大的一行（(合约, 分钟) 唯一，即时间上最后一笔；
+    max_by 走流式快速路径，get(arg_max) / sort_by().last() 会退回整表物化），再把每桶的报价铺到该合约下一个有报价的桶之前。
+    早先每个时刻各 filter → sort → group_by 一遍，SPY 一月 4.9 s / 2.6 GB，现在 1.5 s / 1.7 GB（_minute_snapshots，逐值相同）。
+    结果按 _SNAP_ORDER 排序：group_by 的输出行序随哈希变，不排的话同一个月建两次行序不同，
+    而策略（如平价远期的并列）可能依赖链的行序，回测就不可复现。"""
+    ms = sorted(minutes)
     keys = ["date", "expiration", "strike", "right"]
-    parts = [ok.filter(pl.col("minute") <= m).sort("minute").group_by(keys).agg(pl.col("bid").last(), pl.col("ask").last())
-             .with_columns(pl.lit(m).alias("minute")) for m in sorted(minutes)]
-    return pl.concat(parts).select("date", "minute", *_CHAIN_COLS).sort(_SNAP_ORDER)
+    b = pl.when(pl.col("minute") <= ms[0]).then(0)
+    for j, m in enumerate(ms[1:], 1):
+        b = b.when(pl.col("minute") <= m).then(j)
+    ok = (raw.filter((pl.col("ask") > 0) & (pl.col("bid") >= 0) & (pl.col("ask") >= pl.col("bid")) & (pl.col("minute") <= ms[-1]))
+          .with_columns(b.cast(pl.Int64).alias("b")))
+    last = ok.group_by(*keys, "b").agg(pl.col("bid", "ask").max_by("minute"))
+    return (last.sort(*keys, "b")
+            .with_columns(pl.col("b").shift(-1, fill_value=len(ms)).over(keys).alias("nb"))
+            .with_columns(pl.int_ranges("b", "nb").alias("j")).explode("j", empty_as_null=False)     # nb > b，没有空列表
+            .with_columns(pl.col("j").replace_strict(list(range(len(ms))), ms, return_dtype=pl.Time).alias("minute"))
+            .select("date", "minute", *_CHAIN_COLS).sort(_SNAP_ORDER))
 
 
-def _minute_snapshots(sym: str, minutes, start: date, end: date, chunk_days: int = SNAP_CHUNK_DAYS) -> pl.DataFrame:
-    """按月缓存：某标的在指定时刻的整条链。原始文件比缓存新就重建。
-    每 chunk_days 个工作日的逐天查询并成一次 collect，polars 并行跑各天（大头是解码原始报价，每天约 110 万行）。
-    SPY 2026-04（12.1 万行快照）实测：1 天 6.6 s / 峰值 1.1 GB，2 天 3.9 s / 1.4 GB，3 天 3.1 s / 1.7 GB，
-    5 天 2.4 s / 2.1 GB，整月 2.2 s / 2.5 GB；默认 5。试过不更快的：按区间一次 load_cached（单个扫描不并行，6.3 s），
-    流式引擎（9.8 s），单遍 group_by 组内取各分钟点（5.5 s / 0.7 GB，组内 filter / get 走不了快速路径）。"""
+def _snapshot_month(sym: str, p: dict, minutes: tuple, a: date, z: date, f: Path) -> None:
+    """建一个月 [a, z] 的分钟快照写到 f（_minute_snapshots 用；可在子进程里跑，所以只用参数，不读模块里可改的全局）。"""
     import thetadl
+    # 月界经 load_cached 写进原始时间列才能下推到读文件；不要整段读一次再按派生的 date 列过滤
+    # （推不下去，实测每月都读整段：SPY 一月 57 s、峰值 22 GB）
+    raw = thetadl.load_cached("option-quote", sym, p, a, z, cache=THETA_EXTRA, lazy=True).filter(pl.col("minute") <= max(minutes))
+    tmp = f.with_suffix(".tmp")
+    asof_snapshot_lazy(raw, minutes).collect(engine="streaming").write_parquet(tmp)
+    tmp.replace(f)
+
+
+def _minute_snapshots(sym: str, minutes, start: date, end: date) -> pl.DataFrame:
+    """按月缓存：某标的在指定时刻的整条链。原始文件比缓存新就重建。
+    整月一次 load_cached（日期界写进原始时间列，能下推）、单遍 asof_snapshot_lazy、流式引擎 collect（按行组并行解码）。
+    2026-10-15 polars 2.0.0 实测 SPY 2026-04（4 个时刻，24.2 万行快照）：现写法 1.5 s / 峰值 1.7 GB；
+    旧写法（每天一个查询、每 5 天并成一次 collect、每个时刻各 group_by 一遍）在 1.44.2 是 4.9 s / 2.6 GB，在 2.0 是 7.5–8.0 s。
+    试过不更快的：单遍 + 逐天查询（1.44 内存引擎 2.1 s，2.0 流式 6.1 s：几十个分支的 concat 在流式引擎里不并行）；
+    整月 + 内存引擎（7.1 s / 5.7 GB）。"""
     p = _quote_params(sym, minutes)
     if p is None:
         return pl.DataFrame(schema={"date": pl.Date, "minute": pl.Time, **{c: t for c, t in zip(
@@ -417,24 +591,28 @@ def _minute_snapshots(sym: str, minutes, start: date, end: date, chunk_days: int
     tag = "-".join(f"{m:%H%M}" for m in sorted(minutes))
     out_dir = CACHE / "minute"
     out_dir.mkdir(parents=True, exist_ok=True)
-    parts, a = [], start.replace(day=1)
+    files, todo, a = [], [], start.replace(day=1)
     while a <= end:
         z = _month_end(a)
-        raws = list((THETA_EXTRA / sym).glob(f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{a:%Y%m}*.parquet"))
+        head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{a:%Y%m}"     # 目录只列一次（逐月 glob 约 0.1 s）
+        raws = [THETA_EXTRA / sym / x for x in _quote_files(THETA_EXTRA, sym) if x.startswith(head)]
         if raws:
             f = out_dir / f"{sym}_{tag}_v{SNAP_VERSION}_{a:%Y%m}.parquet"
             if not f.exists() or f.stat().st_mtime < max(r.stat().st_mtime for r in raws):
-                days = [a + timedelta(days=i) for i in range((z - a).days + 1) if (a + timedelta(days=i)).weekday() < 5]
-                # 逐天调 load_cached：日期界写进原始时间列才能下推到读文件；整月读一次再按派生的 date 列过滤推不下去，
-                # 实测每天都读整月（SPY 一月 57 s、峰值 22 GB）
-                plans = [asof_snapshot_lazy(thetadl.load_cached("option-quote", sym, p, d, d, cache=THETA_EXTRA, lazy=True)
-                                            .filter((pl.col("date") == d) & (pl.col("minute") <= max(minutes))), minutes)
-                         for d in days]
-                q = pl.concat([pl.concat(plans[i:i + chunk_days]).collect() for i in range(0, len(plans), chunk_days)])
-                tmp = f.with_suffix(".tmp")
-                q.write_parquet(tmp)
-                tmp.replace(f)
-            parts.append(pl.scan_parquet(f).filter((pl.col("date") >= start) & (pl.col("date") <= end))
-                         .with_columns(pl.col("right").cast(RIGHT)))
+                todo.append((sym, p, tuple(minutes), a, z, f))
+            files.append(f)
         a = z + timedelta(days=1)
-    return pl.concat(parts).collect().rechunk() if parts else _minute_snapshots(sym, (), start, end)
+    if len(todo) == 1:                                   # 日常增量：只差一个月，进程内建，省掉子进程启动
+        _snapshot_month(*todo[0])
+    elif todo:
+        # 多个月交给 spawn 的子进程，每个子进程建 SNAP_MONTHS_PER_PROC 个月就退出：polars 的分配器不把内存还给系统，
+        # 单进程连续建几十个月 RSS 涨到 4.7 GB；子进程退出时全部归还，主进程不涨，每月多付约 0.15 s 启动（#107 记录 10）
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(1, mp_context=mp.get_context("spawn"), max_tasks_per_child=SNAP_MONTHS_PER_PROC) as ex:
+            list(ex.map(_snapshot_month, *zip(*todo)))
+    if not files:
+        return _minute_snapshots(sym, (), start, end)
+    # 一个 scan_parquet 读全部月文件：比几十个 scan 的 concat 快（2.0 流式 0.21 s → 0.04 s，内存引擎 0.06 → 0.04 s，SPY 全段）
+    return (pl.scan_parquet(files).filter((pl.col("date") >= start) & (pl.col("date") <= end))
+            .with_columns(pl.col("right").cast(RIGHT)).collect().rechunk())

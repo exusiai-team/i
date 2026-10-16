@@ -5,6 +5,7 @@ import unittest
 from datetime import date, datetime, time
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 
 from scripts import spec
@@ -182,6 +183,38 @@ class RawGroup(unittest.TestCase):
                 mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
                 self.assertEqual(len(calls), 2)                              # 原始文件更新 → 重建
 
+    def test_leg_rows_on_disk(self):
+        """_day_leg_rows = _leg_rows(_raw_minutes(...))；第二次只读落盘结果，不碰当天缓存；原始文件更新就重算（#107 第 2 轮）。"""
+        import os
+        from unittest import mock
+        from scripts.engine import market as mk
+        raw = pl.DataFrame({"date": [D2] * 4, "minute": [time(13, 30), time(13, 31), time(13, 30), time(13, 31)],
+                            "expiration": [E] * 4, "strike": [200.0, 200.0, 196.0, 190.0], "right": ["P"] * 4,
+                            "bid": [1.0, 1.1, 0.3, 0.1], "ask": [1.2, 1.3, 0.4, 0.2]})
+        legs = [OptionContract("IWM", E, 196.0, "P"), OptionContract("IWM", E, 200.0, "P")]
+        win = (time(13, 30), time(13, 59))
+        with tempfile.TemporaryDirectory() as d:
+            root, cache = Path(d) / "raw", Path(d) / "cache"
+            (root / "IWM").mkdir(parents=True)
+            src = root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet"
+            src.touch()
+            with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+                    mock.patch("thetadl.load_cached", lambda *a, **k: raw.lazy()):
+                want = mk._leg_rows(mk._raw_minutes("IWM", D2, win), legs)
+                reads = []
+                with mock.patch.object(mk, "_raw_minutes", lambda *a: reads.append(a) or mk.pl.scan_parquet(next((cache / "minute_path").rglob("*.parquet")))):
+                    got = mk._day_leg_rows("IWM", D2, win, legs)
+                    again = mk._day_leg_rows("IWM", D2, win, legs)
+                    self.assertEqual(len(reads), 1)                          # 第二次只读 .npy
+                    t = src.stat().st_mtime + 10
+                    os.utime(src, (t, t))
+                    mk._day_leg_rows("IWM", D2, win, legs)
+                    self.assertEqual(len(reads), 2)                          # 原始文件更新 → 重算
+                for x in (got, again):
+                    for a, b in zip(x, want):
+                        self.assertTrue(np.array_equal(a, b) and a.dtype == b.dtype)
+                self.assertFalse(got[2].flags.writeable)
+
 
 class View(unittest.TestCase):
     def test_blocks_future_minutes_and_eod(self):
@@ -201,6 +234,13 @@ class View(unittest.TestCase):
         v2 = MarketView(frames(), datetime.combine(D2, spec.MARKET_CLOSE))
         self.assertEqual(v2.close("IWM", D2), 201.0)
         self.assertEqual(v2.history("IWM").height, 2)                       # 只到今天
+
+    def test_closes_match_history(self):
+        """closes = history(...)["close"].to_numpy()，可见性相同（#107 记录 8）。"""
+        for now in (datetime(2026, 10, 13, 13, 30), datetime.combine(D2, spec.MARKET_CLOSE)):
+            v = MarketView(frames(), now)
+            for upto in (None, D1, D2):
+                self.assertTrue(np.array_equal(v.closes("IWM", upto), v.history("IWM", upto)["close"].to_numpy()))
 
     def test_today(self):
         v = MarketView(frames(), datetime(2026, 10, 13, 13, 30))
@@ -232,6 +272,30 @@ class Asof(unittest.TestCase):
                             "strike": [150.0] * 2, "right": ["P"] * 2, "bid": [0.0, 0.0], "ask": [0.05, 0.0]})
         snap = asof_snapshot(raw.lazy(), (time(13, 30),))
         self.assertEqual((snap["bid"][0], snap["ask"][0]), (0.0, 0.05))
+
+    def test_matches_brute_force(self):
+        """单遍分桶 + 铺开 与 逐时刻"截至该分钟最后一笔有效报价"逐值相同：报价稀疏、跨几个时刻才有一笔、晚于最后时刻的、无效的。"""
+        import random
+        rnd = random.Random(7)
+        rows = []
+        for d in (D1, D2):
+            for k in (100.0, 101.0, 102.0, 103.0):
+                for r in ("C", "P"):
+                    for mi in sorted(rnd.sample(range(570, 960), rnd.randint(0, 12))):
+                        b = rnd.choice([0.0, 1.0, 2.0, 3.0])
+                        rows.append((d, time(mi // 60, mi % 60), E, k, r, b, b + rnd.choice([-0.5, 0.0, 0.1, 0.2])))
+        raw = pl.DataFrame(rows, schema=["date", "minute", "expiration", "strike", "right", "bid", "ask"], orient="row")
+        mins = (time(9, 45), time(10, 30), time(13, 30), time(15, 50))
+        got = asof_snapshot(raw.lazy(), mins)
+        ok = raw.filter((pl.col("ask") > 0) & (pl.col("bid") >= 0) & (pl.col("ask") >= pl.col("bid")))
+        want = []
+        for m in mins:
+            for (d, e, k, r), g in ok.filter(pl.col("minute") <= m).group_by("date", "expiration", "strike", "right"):
+                row = g.sort("minute").row(-1, named=True)
+                want.append((d, m, e, k, r, row["bid"], row["ask"]))
+        want = pl.DataFrame(want, schema=got.schema, orient="row").sort("date", "minute", "expiration", "strike", "right")
+        self.assertGreater(got.height, 20)
+        self.assertTrue(got.equals(want))
 
 
 IB2 = Path(__file__).resolve().parents[2]

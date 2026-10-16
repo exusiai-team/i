@@ -366,8 +366,11 @@ def put_greeks(K, call, b, a, T: float, df: float):
     F = forward_from_cols(K, call, b, a, df)
     if not np.isfinite(F):
         return None
-    o = np.argsort(K[~call], kind="stable")                   # put 按行权价排
-    K, b, a = K[~call][o], b[~call][o], a[~call][o]
+    p = ~call
+    K, b, a = K[p], b[p], a[p]
+    if not np.all(K[1:] >= K[:-1]):                           # put 按行权价排（分钟快照已排好，稳定排序即原样）
+        o = np.argsort(K, kind="stable")
+        K, b, a = K[o], b[o], a[o]
     good = (b > 0) & (a > b)
     iv = np.full(len(K), np.nan)
     if good.any():
@@ -642,10 +645,10 @@ class WeekdaySpreads(Strategy):
         """Tier.adapt：截至前一交易日，标的与基准的 20 日已实现波动之比；日线不足 21 天为 None（不开）。"""
         rv = []
         for x in (u, ANCHOR):
-            h = v.history(x, upto=t - timedelta(days=1))
+            h = v.history(x, upto=t - timedelta(days=1)).tail(21)
             if h.height < 21:
                 return None
-            rv.append(rv20(h["date"].to_list()[-21:], h["close"].to_numpy(), SPLITS.get(x, ())))
+            rv.append(rv20(h["date"].to_list(), h["close"].to_numpy(), SPLITS.get(x, ())))
         return adapt_k(*rv)
 
     @staticmethod
@@ -653,7 +656,7 @@ class WeekdaySpreads(Strategy):
         """IWM、SPY 截至前一交易日的 20 日已实现波动（年化）的平均。"""
         lr = []
         for u in ("IWM", "SPY"):
-            c = v.history(u, upto=t - timedelta(days=1))["close"].to_numpy()[-21:]     # date < t
+            c = v.closes(u, upto=t - timedelta(days=1))[-21:]     # date < t
             x = np.diff(np.log(c))
             lr.append(float(np.sqrt(np.var(x, ddof=1) * 252)))
         return sum(lr) / len(lr)
@@ -663,8 +666,8 @@ class WeekdaySpreads(Strategy):
         n = self.tier.rv_gate[0]
 
         def f():
-            h = v.history(ANCHOR, upto=gday)
-            return rv_n(h["date"].to_list()[-(n + 1):], h["close"].to_numpy(), n, SPLITS.get(ANCHOR, ()))
+            h = v.history(ANCHOR, upto=gday).tail(n + 1)         # 只转最后 n + 1 行（整段 to_list 是 O(历史长度)）
+            return rv_n(h["date"].to_list(), h["close"].to_numpy(), n, SPLITS.get(ANCHOR, ()))
         return v.cached(("weekday.gate_rv", n, gday), f)
 
     @staticmethod
