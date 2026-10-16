@@ -1,5 +1,5 @@
 """策略用的定价工具（不是框架规矩）：Black-76、向量化二分反解 IV、put Δ、put-call 平价远期，以及在链上算远期。
-与旧 opt/chain.py、intraday/iq.py 同一算法：IV 二分 60 次、区间 [1e-3, 5]；远期 = |C − P| 最小的 5 个行权价上 K + (C − P)/df 的中位数。"""
+IV 区间 [1e-3, 5]，Newton 反解（早先与旧 opt/chain.py、intraday/iq.py 同为二分 60 次，结果差 1e-13 量级）；远期 = |C − P| 最小的 5 个行权价上 K + (C − P)/df 的中位数。"""
 from __future__ import annotations
 
 import numpy as np
@@ -14,11 +14,16 @@ def black76(F, K, T, sig, is_call):
     return np.where(is_call, c, c - (F - K)) if np.ndim(c) else (c if is_call else c - (F - K))
 
 
+NEWTON_ITERS = 30
+_INV_SQRT_2PI = 1 / np.sqrt(2 * np.pi)
+
+
 def implied_vol(price, F, K, T, is_call, lo=1e-3, hi=5.0, iters=60):
-    """未贴现价格下的 IV；低于内在价值或无效 → NaN。
-    回测里每次只有约 100 个元素、要调近千次，耗时主要是 60 步 × 十几个 ufunc 的调度开销：只对有效元素迭代，
-    全是 put / 全是 call 时不再每步 where，中间量原地算（out=）。逐元素的运算与顺序不变，结果逐位相同
-    （#107：evaluate VS15 对 VS1 的 958 次调用；随机输入另比过）。"""
+    """未贴现价格下的 IV，区间 [lo, hi]；低于内在价值、无效或 ≥ 0.999·hi → NaN，真值低于 lo 给 lo。
+    Newton 迭代总波动 s = σ√T，从价格对 s 的拐点 s* = √(2|ln F/K|) 出发（Manaster–Koehler：拐点左凸右凹，
+    从这里出发单调收敛；夹到 [lo, hi] 后仍单调），一般 4–8 步到机器精度。早先是 60 步二分，每步十几个 ufunc，
+    SOXL 每天只反解 1 个 ATM 价也要跑满 60 步（#107 第 2 轮：与二分相差 1e-13 量级）。
+    NEWTON_ITERS 步内没收敛的元素（vega 下溢的极深虚值）退回 iters 步二分。"""
     price, F, K, T, is_call = np.broadcast_arrays(*(np.asarray(x, float) for x in (price, F, K, T)), np.asarray(is_call))
     intrinsic = np.where(is_call, np.maximum(F - K, 0), np.maximum(K - F, 0))
     ok = (price > intrinsic + 1e-9) & (T > 0) & (price > 0)
@@ -26,6 +31,35 @@ def implied_vol(price, F, K, T, is_call, lo=1e-3, hi=5.0, iters=60):
     if not ok.any():
         return iv
     price, F, K, T, call = price[ok], F[ok], K[ok], T[ok], is_call[ok]
+    sq, x = np.sqrt(T), np.log(F / K)
+    slo, shi = lo * sq, hi * sq
+    # 对虚值一侧反解：时间价值 = 价格 − 内在价值（平价下 call / put 相同），实值期权不必在"内在价值 + 一点时间价值"上相减，
+    # 否则 s 在 1e-13 上抖、判不了收敛
+    tv, q = price - intrinsic[ok], np.where(x <= 0, 1.0, -1.0)
+    s = np.sqrt(2 * np.abs(x))
+    s = np.clip(np.where(s > 0, s, np.sqrt(2 * np.pi) * tv / F), slo, shi)        # 平值时拐点在 0：用 Brenner–Subrahmanyam 近似起步
+    conv = np.zeros(len(s), bool)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        for _ in range(NEWTON_ITERS):
+            d1 = x / s + 0.5 * s
+            f = q * (F * ndtr(q * d1) - K * ndtr(q * (d1 - s)))
+            nxt = s - (f - tv) / (F * np.exp(-0.5 * d1 * d1) * _INV_SQRT_2PI)
+            nxt = np.clip(np.where(np.isnan(nxt), s, nxt), slo, shi)                  # vega 下溢 → ±inf 夹到边界，0/0 原地不动
+            conv = np.abs(nxt - s) <= 1e-11 * nxt                                      # 二次收敛：步长 < 1e-11 时误差已到 1e-22
+            s = nxt
+            if conv.all():
+                break
+    v = s / sq
+    if not conv.all():
+        bad = ~conv
+        v[bad] = _iv_bisect(price[bad], F[bad], K[bad], T[bad], call[bad], lo, hi, iters)
+    v[v >= hi * 0.999] = np.nan
+    iv[ok] = v
+    return iv
+
+
+def _iv_bisect(price, F, K, T, call, lo, hi, iters):
+    """implied_vol 的二分后备（输入已是有效元素）：[lo, hi] 上二分 iters 次取中点。"""
     sq, lnFK, FK = np.sqrt(T), np.log(F / K), F - K
     a, b = np.full(price.shape, lo), np.full(price.shape, hi)
     m, s, d1, d2 = (np.empty(price.shape) for _ in range(4))
@@ -45,10 +79,7 @@ def implied_vol(price, F, K, T, is_call, lo=1e-3, hi=5.0, iters=60):
             np.greater(np.where(call, c, c - FK), price, out=up)
         np.copyto(b, m, where=up)
         np.copyto(a, m, where=np.logical_not(up, out=dn))
-    v = 0.5 * (a + b)
-    v[v >= hi * 0.999] = np.nan
-    iv[ok] = v
-    return iv
+    return 0.5 * (a + b)
 
 
 def put_delta(F, K, T, iv):
