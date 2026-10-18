@@ -204,7 +204,9 @@ class SingleSession:
         self._file.seek(0)
         raw = self._file.read().strip()
         pid = int(raw) if raw.isdigit() else 0
-        if pid and pid != os.getpid() and _pid_alive(pid):
+        # OS 文件锁已能挡住所有新版进程；这里只为挡旧版（不持锁、只写 PID）。
+        # 容器重启后 PID 会被别的进程复用，所以必须确认该 PID 的命令行真是下载进程，否则视为陈旧锁。
+        if pid and pid != os.getpid() and _is_legacy_downloader(pid):
             self._lock.__exit__(None, None, None)
             raise SystemExit(f'另一个旧版下载进程正在运行（pid {pid}）。')
         self._file.seek(0)
@@ -231,6 +233,24 @@ def _pid_alive(pid: int) -> bool:
             return True
         except OSError:
             return False
+
+
+def _is_legacy_downloader(pid: int) -> bool:
+    """PID 存活且命令行含 theta，才算一个正在下载的旧进程。"""
+    if not _pid_alive(pid):
+        return False
+    try:
+        import psutil
+        cmd = ' '.join(psutil.Process(pid).cmdline())
+    except ImportError:
+        try:
+            cmd = (Path(f'/proc/{pid}/cmdline').read_bytes()
+                   .replace(b'\0', b' ').decode('utf-8', 'ignore'))
+        except OSError:
+            return False
+    except Exception:
+        return False
+    return 'theta' in cmd.lower()
 
 
 # ------------------------------------------------------------------ 错误分类

@@ -1,6 +1,7 @@
 """thetadl 离线测试：假客户端，不联网。python IB2/test/test_thetadl.py"""
 from __future__ import annotations
 
+import subprocess
 import sys
 import tempfile
 from datetime import date, datetime, timedelta
@@ -112,6 +113,25 @@ def test_lock(tmp: Path):
     (tmp / ".thetadl.lock").write_text("999999")       # 死进程留下的旧锁自动清理
     with T.SingleSession(tmp):
         pass
+    # PID 被别的进程复用（存活但不是下载进程）时不误拦
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        (tmp / ".thetadl.lock").write_text(str(other.pid))
+        with T.SingleSession(tmp):
+            pass
+    finally:
+        other.kill()
+    # 旧版下载进程（命令行含 theta）仍然拦住
+    old = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "theta"])
+    try:
+        (tmp / ".thetadl.lock").write_text(str(old.pid))
+        try:
+            with T.SingleSession(tmp):
+                raise AssertionError("legacy downloader must block")
+        except SystemExit:
+            pass
+    finally:
+        old.kill()
 
 
 def test_rate_limiter():
