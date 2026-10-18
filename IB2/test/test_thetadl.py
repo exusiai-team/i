@@ -4,6 +4,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -114,15 +115,17 @@ def test_lock(tmp: Path):
     with T.SingleSession(tmp):
         pass
     # PID 被别的进程复用（存活但不是下载进程）时不误拦
-    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "sellput/explore/theta_value/run.py"])
+    time.sleep(0.5)                     # 等子进程 exec 完，免得读到父进程的命令行
     try:
         (tmp / ".thetadl.lock").write_text(str(other.pid))
-        with T.SingleSession(tmp):
+        with T.SingleSession(tmp):      # 新版 run.py（或其子进程）不拦
             pass
     finally:
         other.kill()
-    # 旧版下载进程（命令行含 theta）仍然拦住
-    old = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "theta"])
+    # 旧版 thetadl 下载进程（命令行含 thetadl）仍然拦住
+    old = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "thetadl.py"])
+    time.sleep(0.5)
     try:
         (tmp / ".thetadl.lock").write_text(str(old.pid))
         try:

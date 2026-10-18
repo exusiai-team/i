@@ -236,7 +236,8 @@ def _pid_alive(pid: int) -> bool:
 
 
 def _is_legacy_downloader(pid: int) -> bool:
-    """PID 存活且命令行含 theta，才算一个正在下载的旧进程。"""
+    """PID 存活且命令行含 thetadl（旧版 thetadl.py / baseline_thetadl.py），才算旧进程。
+    run.py 等新版进程的子进程命令行含 theta 但持有 OS 文件锁，由锁本身挡住，不在这里误拦。"""
     if not _pid_alive(pid):
         return False
     try:
@@ -250,7 +251,7 @@ def _is_legacy_downloader(pid: int) -> bool:
             return False
     except Exception:
         return False
-    return 'theta' in cmd.lower()
+    return 'thetadl' in cmd.lower()
 
 
 # ------------------------------------------------------------------ 错误分类
