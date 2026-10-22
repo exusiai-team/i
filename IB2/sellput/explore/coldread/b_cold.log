@@ -1,0 +1,5 @@
+load_market 49.69s  backtest 4.16s  total 53.86s  peak 1.79 GB  trades 221
+EXIT_CODE=0
+equity (1459, 5) same
+trades (221, 13) same
+events (44, 4) same

@@ -1,0 +1,5 @@
+bitcheck: working tree vs e57d477 (e57d47774): 6 variants
+  E:\GithubProject\i\IB2\scripts\_cache\bitcheck\tree\e57d477743cfa0759c01e9bbbe0b13b66bc338f6\IB2: cached (cbed3981fdf89c7919ddbb27.json)
+  E:\GithubProject\i\IB2: ran 6 variants × 3 in 2s (4 processes)
+54 tables equal  (6s)
+EXIT_CODE=0
