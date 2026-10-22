@@ -48,6 +48,7 @@ from zoneinfo import ZoneInfo
 import polars as pl
 
 from paths import ENV, THETA as CACHE, THETA_EXTRA, THETA_LEGACY
+import hive
 
 HERE = Path(__file__).resolve().parent
 # 订阅档 → (SDK options_subscription 代码, 期权历史起点, 账户并发请求数)。
@@ -804,12 +805,16 @@ def _superset(endpoint: str, params: dict, job: Job) -> bool:
 
 def _sources(job: Job) -> list[tuple[date, date, Path | None]]:
     """同目录里能推出 job 的已完成数据段：(起, 止, parquet 路径；None 表示该段确认无数据)。
-    目标在默认缓存 data/theta/raw 时，同标的的 data/extra/theta/raw（Value 订阅期补下的）也算来源。"""
+    目标在默认缓存 data/theta/raw 时，同标的的 data/extra/theta/raw（Value 订阅期补下的）也算来源；
+    目标在这两处之一时，data/extra 的 hive 分区目录（#113，文件保留原名）也算来源。"""
     out = []
     folder = job.path.parent
     if job.endpoint not in _SORT:
         return out
     folders = [folder] + ([THETA_EXTRA / job.sym] if folder.parent == CACHE else [])
+    if folder.parent in (CACHE, THETA_EXTRA) and job.endpoint in hive.ENDPOINT_DATASET:
+        # hive 根 = data/extra（THETA_EXTRA = data/extra/theta/raw）；随 THETA_EXTRA 一起被单测替换
+        folders += hive.dirs(hive.ENDPOINT_DATASET[job.endpoint], job.sym, THETA_EXTRA.parents[1])
     for p in (p for f in folders if f.is_dir() for p in f.iterdir()):
         if p.suffix not in ('.parquet', '.nodata'):
             continue

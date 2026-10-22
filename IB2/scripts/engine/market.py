@@ -23,6 +23,7 @@ from scripts import spec
 IB2 = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(IB2 / "download"))
 from paths import THETA, THETA_EXTRA, YF  # noqa: E402
+import hive  # noqa: E402
 
 CACHE = IB2 / "scripts" / "_cache"
 CAL_TICKER = "^GSPC"
@@ -408,12 +409,12 @@ def _read_daily(ticker: str, yf: Path = YF, splits: dict = SPLITS) -> pl.DataFra
 
 
 def _eod_fingerprint(sym: str) -> tuple:
-    """该标的原始 EOD 文件（两个原始目录里名字带 eod 的 parquet / .nodata / 水位）的 (名字, mtime_ns, 大小)：下载、续传、改写都会变。"""
-    out = []
-    for root in (THETA, THETA_EXTRA):
-        d = root / sym
+    """该标的原始 EOD 文件（两个原始目录与 data/extra 的 hive option_eod 分区里名字带 eod 的 parquet / .nodata / 水位）的
+    (名字, mtime_ns, 大小)：下载、续传、改写都会变。同名文件（hive 里是旧路径的硬链接）只记一次。"""
+    out = set()
+    for d in (THETA / sym, THETA_EXTRA / sym, *hive.dirs("option_eod", sym, THETA_EXTRA.parents[1])):
         if d.is_dir():
-            out += [(e.name, e.stat().st_mtime_ns, e.stat().st_size) for e in os.scandir(d) if "eod" in e.name]
+            out |= {(e.name, e.stat().st_mtime_ns, e.stat().st_size) for e in os.scandir(d) if "eod" in e.name}
     return tuple(sorted(out))
 
 
@@ -449,10 +450,19 @@ def _eod_from_minute(snap: pl.DataFrame, minute: time, max_dte: int) -> pl.DataF
 
 
 @lru_cache(maxsize=None)
-def _quote_files(root: Path, sym: str) -> tuple:
-    """某标的的 1 分钟报价原始文件名（每个进程列一次目录：minute_path 每单都要挑文件组，逐单 glob 约占回测的 15%）。
+def _quote_paths(root: Path, sym: str) -> dict:
+    """某标的的 1 分钟报价原始文件：文件名 → 路径（root/<SYM>/ 与 data/extra 的 hive option_quote_1m 分区；
+    hive 里是同名硬链接，同名只留一个）。每个进程列一次目录：minute_path 每单都要挑文件组，逐单 glob 约占回测的 15%。
     只缓存文件名；原始文件是否更新仍逐次看 mtime（_raw_minutes）。"""
-    return tuple(sorted(f.name for f in (root / sym).glob(f"{sym}_quote_1m_*.parquet")))
+    out = {}
+    for d in (root / sym, *hive.dirs("option_quote_1m", sym, root.parents[1])):
+        for f in d.glob(f"{sym}_quote_1m_*.parquet"):
+            out.setdefault(f.name, f)
+    return dict(sorted(out.items()))
+
+
+def _quote_files(root: Path, sym: str) -> tuple:
+    return tuple(_quote_paths(root, sym))
 
 
 def _quote_params(sym: str, minutes) -> dict:
@@ -485,7 +495,7 @@ def _raw_files(sym: str, day: date, p: dict | None) -> list[Path]:
     if not p:
         return []
     head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{day:%Y%m}"
-    return [THETA_EXTRA / sym / n for n in _quote_files(THETA_EXTRA, sym) if n.startswith(head)]
+    return [f for n, f in _quote_paths(THETA_EXTRA, sym).items() if n.startswith(head)]
 
 
 def _day_leg_rows(sym: str, day: date, window, contracts) -> tuple:
@@ -595,7 +605,7 @@ def _minute_snapshots(sym: str, minutes, start: date, end: date) -> pl.DataFrame
     while a <= end:
         z = _month_end(a)
         head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{a:%Y%m}"     # 目录只列一次（逐月 glob 约 0.1 s）
-        raws = [THETA_EXTRA / sym / x for x in _quote_files(THETA_EXTRA, sym) if x.startswith(head)]
+        raws = [f for x, f in _quote_paths(THETA_EXTRA, sym).items() if x.startswith(head)]
         if raws:
             f = out_dir / f"{sym}_{tag}_v{SNAP_VERSION}_{a:%Y%m}.parquet"
             if not f.exists() or f.stat().st_mtime < max(r.stat().st_mtime for r in raws):
