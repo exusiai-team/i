@@ -596,6 +596,34 @@ def _schema(path: Path) -> dict:
     return _SCHEMAS[key]
 
 
+_FINGERPRINTS: dict[tuple, str] = {}     # (路径, mtime_ns, 大小) → fingerprint()
+
+
+def fingerprint(path: Path) -> str:
+    """文件内容的指纹，给派生缓存判断失效用（不看修改时间：从 HF 下载、同步、touch、硬链接都不改内容，缓存照样命中）。
+    parquet 取"大小 + footer"的 blake2b：footer 里有每个行组每列的压缩后字节数、行数和 min / max，内容一改几乎必然变；
+    其它文件（.nodata、水位 json）哈希整个内容。读 footer 每个文件约 40 µs（QQQ 164 个文件 6 ms，#114），
+    按 (路径, mtime_ns, 大小) 在进程内 memo。"""
+    st = os.stat(path)
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    h = _FINGERPRINTS.get(key)
+    if h is None:
+        with open(path, 'rb') as f:
+            body = None
+            if st.st_size >= 12 and str(path).endswith('.parquet'):
+                f.seek(-8, 2)
+                tail = f.read(8)
+                n = int.from_bytes(tail[:4], 'little')
+                if tail[4:] == b'PAR1' and n + 12 <= st.st_size:
+                    f.seek(-8 - n, 2)
+                    body = f.read(n)
+            if body is None:
+                f.seek(0)
+                body = f.read()
+        h = _FINGERPRINTS[key] = hashlib.blake2b(st.st_size.to_bytes(8, 'little') + body, digest_size=16).hexdigest()
+    return h
+
+
 def _is_raw(path: Path) -> bool:
     """SDK 原始响应：EOD 带 created，盘中端点带 timestamp；旧 slim 快照两者都没有。"""
     try:

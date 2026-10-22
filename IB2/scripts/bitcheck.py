@@ -76,7 +76,9 @@ def code_fingerprint(root: Path) -> str:
 
 
 def data_fingerprint(data: Path) -> str:
-    """data/ 下全部文件的 (相对路径, 大小, 修改时间)：数据下载、补齐后摘要作废。只读目录，不读文件内容。"""
+    """data/ 下全部文件按内容的指纹：parquet 记 (相对路径, 大小)（zstd 压缩后内容一变大小几乎必变），
+    其它文件（水位 json、.nodata、.gaps.json，都很小）哈希全文。数据下载、补齐后摘要作废；只改修改时间（HF 下载、同步）不作废。
+    不读 parquet 的 footer：4.8 万个文件冷读要 16 s、热 4.7 s，只看大小约 1 s（#114）。"""
     h = hashlib.blake2b(digest_size=16)
     stack = [Path(os.path.realpath(data))]
     base = stack[0]
@@ -87,9 +89,13 @@ def data_fingerprint(data: Path) -> str:
             for e in it:
                 if e.is_dir(follow_symlinks=True):
                     stack.append(Path(e.path))
+                    continue
+                rel = Path(e.path).relative_to(base).as_posix()
+                if e.name.endswith(".parquet"):
+                    rows.append(f"{rel}\t{e.stat().st_size}")
                 else:
-                    st = e.stat()
-                    rows.append(f"{Path(e.path).relative_to(base).as_posix()}\t{st.st_size}\t{st.st_mtime_ns}")
+                    with open(e.path, "rb") as f:
+                        rows.append(f"{rel}\t{hashlib.blake2b(f.read(), digest_size=16).hexdigest()}")
     for r in sorted(rows):
         h.update(r.encode())
         h.update(b"\n")

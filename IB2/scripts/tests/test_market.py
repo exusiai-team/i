@@ -181,7 +181,7 @@ class RawGroup(unittest.TestCase):
         self.assertEqual((bb.tolist(), aa.tolist()), ([0.3, 1.0, 1.1], [0.4, 1.2, 1.3]))
 
     def test_leg_rows_on_disk(self):
-        """_day_leg_rows = _leg_rows(_raw_day(...))；第二次只读落盘结果，不碰原始文件；原始文件更新就重算（#107 第 2 轮）。"""
+        """_day_leg_rows = _leg_rows(_raw_day(...))；第二次只读落盘结果，不碰原始文件；原始文件内容更新才重算，只改修改时间不重算（#114）。"""
         import os
         from unittest import mock
         from scripts.engine import market as mk
@@ -206,11 +206,51 @@ class RawGroup(unittest.TestCase):
                     t = src.stat().st_mtime + 10
                     os.utime(src, (t, t))
                     mk._day_leg_rows("IWM", D2, win, legs)
-                    self.assertEqual(len(reads), 2)                          # 原始文件更新 → 重算
+                    self.assertEqual(len(reads), 1)                          # 只改修改时间（HF 下载、同步）→ 不重算
+                    src.write_bytes(b"new content")
+                    mk._day_leg_rows("IWM", D2, win, legs)
+                    self.assertEqual(len(reads), 2)                          # 原始文件内容更新 → 重算
                 for x in (got, again):
                     for a, b in zip(x, want):
                         self.assertTrue(np.array_equal(a, b) and a.dtype == b.dtype)
                 self.assertFalse(got[2].flags.writeable)
+
+
+class Snapshots(unittest.TestCase):
+    def test_one_file_per_minute_shared_and_content_keyed(self):
+        """分钟快照按 (标的, 时刻, 月) 存：时刻组合有重叠的共用文件，只建缺的时刻；指纹不变不重建，变了换名重建、删旧文件（#114）。"""
+        from unittest import mock
+        from scripts.engine import market as mk
+        raw = pl.DataFrame({"date": [D2] * 5, "minute": [time(13, 29), time(13, 30), time(13, 59), time(15, 49), time(13, 30)],
+                            "expiration": [E] * 5, "strike": [200.0] * 4 + [196.0], "right": ["P"] * 5,
+                            "bid": [1.0, 1.1, 1.2, 1.3, 0.3], "ask": [1.1, 1.2, 1.3, 1.4, 0.4]})
+        import os
+        loads = []
+        with tempfile.TemporaryDirectory() as d:
+            root, cache = Path(d) / "raw", Path(d) / "cache"
+            (root / "IWM").mkdir(parents=True)
+            src = root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet"
+            src.write_bytes(b"v1")
+            mk._quote_paths.cache_clear()
+            mk._quote_params_in.cache_clear()
+            self.addCleanup(mk._quote_paths.cache_clear)
+            self.addCleanup(mk._quote_params_in.cache_clear)
+            with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+                    mock.patch("thetadl.load_cached", lambda *a, **k: loads.append(a) or raw.lazy()):
+                for ms, n in (((time(13, 30), time(15, 50)), 1), ((time(15, 50),), 1), ((time(14, 0), time(13, 30)), 2)):
+                    got = mk._minute_snapshots("IWM", ms, D2, D2)
+                    self.assertEqual(len(loads), n)                          # 15:50 共用；14:00 只建这一个时刻
+                    want = asof_snapshot(raw.lazy(), ms).with_columns(pl.col("right").cast(mk.RIGHT))
+                    self.assertTrue(got.equals(want))
+                self.assertEqual(len(list((cache / "minute").glob("*.parquet"))), 3)
+                t = src.stat().st_mtime + 100
+                os.utime(src, (t, t))                                        # 只改修改时间（HF 同步）→ 不重建
+                mk._minute_snapshots("IWM", (time(13, 30),), D2, D2)
+                self.assertEqual(len(loads), 2)
+                src.write_bytes(b"v2 longer")                                # 原始文件内容变了 → 换名重建
+                mk._minute_snapshots("IWM", (time(13, 30),), D2, D2)
+                self.assertEqual(len(loads), 3)
+                self.assertEqual(len(list((cache / "minute").glob("IWM_1330_*.parquet"))), 1)     # 旧哈希文件删掉
 
 
 class View(unittest.TestCase):

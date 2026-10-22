@@ -69,7 +69,9 @@
 - `view.cached(key, fn)`：只依赖行情的派生量，按 (时刻, 键) 跨回测复用。FULL、OOS、$1M、新方案和对照共用同一个 `Market`，选腿、远期、IV 只在第一遍算。
 - `Result.until(end)`：IS 与 FULL 同起点同本金，evaluate 直接从 FULL 截出 IS，不再单独跑。
 - `fill.executable_net` 一维报价走标量循环。
-- 分钟快照按 (date, minute, expiration, strike, right) 排序落盘，文件名带版本号（`SNAP_VERSION`）；每月一次扫描、单遍 as-of、流式引擎建（实测见 docstring），读时一个 `scan_parquet` 读全部月文件。
+- 分钟快照一个 (标的, 时刻, 月) 一个文件，文件内按 (date, expiration, strike, right) 排序，文件名带版本号（`SNAP_VERSION`）和原始文件内容指纹的哈希；
+  时刻组合有重叠的策略共用文件，缺的时刻每月一次扫描、单遍 as-of、流式引擎建齐（实测见 docstring），`load_market` 把各标的缺的月汇总到一个进程池里建；读时一个 `scan_parquet` 读全部文件。
+- 派生缓存（分钟快照、EOD 链、配腿 `.npy`）按原始文件的内容指纹（`thetadl.fingerprint`：parquet 的大小 + footer）判断失效，不看修改时间：从 HF 下载、同步、touch 后不重建。
 - `plugin/weekday.py`：链级的 IV / Δ / 远期（`put_greeks`）按 (标的, 到期) 缓存，各流只在上面挑腿（`pick_strikes`）；尾部预算 `tail_qty` 同一时刻按 (持仓, 情景) memo。
 
 ### 3. 写策略时
@@ -219,7 +221,54 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
 - 每天的缓存改 lz4：写快约 40%，但缓存大 50%（3.9 → 约 5.8 GB）；
 - 按目录 mtime memo 目录列表：NTFS 改名、删除文件时不更新目录 mtime，会读到旧列表。
 
-剩下的冷路径大头是每天第一次建 `minute_path` 缓存（QQQW 约 20 s，主要是解码当天的行组）和旧路径目录的逐文件检查（约 4 s，旧路径按 #113 删掉后自然消失）。
+本轮之后剩下的冷路径大头是每天第一次建 `minute_path` 缓存和旧路径目录的逐文件检查；第七轮已处理。
+
+### 第七轮：冷读三个痛点、按内容判断失效（#114 续，2026-10-22）
+
+冷启动（全新缓存；或 HF 同步后原始文件的修改时间全变、缓存按 mtime 判断全部作废）下，QQQW 一次 `load_market` + FULL 回测
+（`sellput/explore/coldread/profile_cold.py QQQW <空缓存目录> --noprof`，本机 NVMe、16 核）：
+
+| | 冷：load_market | 冷：backtest | 冷：合计 | 热：合计 |
+|---|---|---|---|---|
+| 改前 62c5d0b | 46.5 s | 25.3 s | 71.8 s | 0.75 s |
+| 1–2 项（5b67b3e） | 49.7 s | 4.2 s | 53.9 s | — |
+| 1–4 项 | 36.2 s | 4.1 s | 40.3 s | 0.87 s |
+
+热缓存另用 `warm_pair.py` 与改前（3410ba9）交替成对量 4 轮，两边相同（合计 1.52–1.59 s 对 1.52–1.60 s；与上表测法不同，含策略导入）。
+
+改前剖析（pyinstrument，本进程、冷启动）：分钟快照 42.5 s（IWM / SPY / QQQ 各 70 个月）、`minute_path` 每天建缓存 26.4 s（265 天，其中 `sink_parquet` 21.2 s）、`thetadl._sources` 6.5 s。
+
+1. **`minute_path` 不建按天缓存**，直接对原始月文件按腿读（`_raw_day`）。QQQ 一天 87.5 万行：建缓存（排序 + 4096 行一组写 zstd）76 ms，而 QQQW 只用 15:50–16:00（全天的 2.8%）；
+   腿的 `strike.is_in` 和日期界都下推到 parquet 扫描（`explain()` 里有 SELECTION），研究视图只算命中的几百行：一单 87.5 → 8.1 ms，逐值相同。QQQW 冷回测的配腿 25.3 → 4.2 s。
+2. **研究视图的美东墙钟改整数换算**（`thetadl._ny(span=…)`）：每段 (lo, hi) 内至多一两次夏令时切换，写成 when 链加偏移，1990–2040 每一分钟与逐行换时区相同。快照一月 SPY 0.33 → 0.25 s。
+   **`_sources` 用 `os.scandir` 的名字字符串**，命中的才建 Path，`_partial` 的水位按 (mtime_ns, 大小) 在进程内 memo：每次 4.6 → 1.3 ms。
+3. **分钟快照一个 (标的, 时刻, 月) 一个文件**（`SNAP_VERSION` 3，`_snapshot_plan`）。as-of 快照里各时刻的结果互不相干，按单个时刻存后，时刻组合有重叠的策略共用文件、缺的时刻一遍建齐。
+   早先按整组时刻存，IWM 7 组、SPY 4 组时刻各把同一份原始月文件整月扫一遍：SPY 4 组共约 60 s，现在一遍 17.8 s；5 个标的全部 350 个月 54.7 s。
+   `load_market` 先汇总各标的缺的月，一个进程池建完（子进程启动每次 0.25–0.35 s：SPY / QQQ / IWM 全段在子进程里建比本进程慢 1.5–2 s，两轮成对量一致），
+   每个子进程建 36 个月（SPY 70 个月 12 / 35 / 70 个月每进程 17.8 / 16.8 / 16.5 s，子进程峰值 3.0–3.5 / 3.5–3.8 / 3.6–4.3 GB）。
+   `_Chains` 按 (日, 时刻) 切片，文件按 (月, 时刻) 排、文件内按 (日, 合约) 排即可，不用全局排序；每条链内的行序同改前。
+4. **按内容判断失效**（`thetadl.fingerprint`）：parquet 取"大小 + footer"的 blake2b（footer 里有每个行组每列的压缩字节数、行数、min / max），
+   其它文件哈希全文，按 (路径, mtime_ns, 大小) 在进程内 memo，每个文件约 40 µs，不需要落盘的索引。EOD 链、配腿 `.npy` 的键和快照文件名里，
+   原来的 (名字, mtime, 大小) 换成 (名字, 指纹)。键里不放路径，缓存拷到别的机器、数据挪进 hive 分区（同名硬链接）都照样命中。
+   - 指纹列的是文件超集（EOD：该标的名字带 eod 的全部文件；快照：该标的该月全部 1 分钟报价文件），不按 load_cached 实际读哪几个剪：
+     先试过用 `_sources` 挑出实际读的段，但挑来源要读每个文件的 schema（`_is_raw`，约 0.6 ms 一个），热跑 QQQW 0.75 → 1.2 s，不采用；
+   - `bitcheck.data_fingerprint`：parquet 记 (路径, 大小)、其它文件哈希全文，0.96 s（全读 4.8 万个 footer 冷 16 s、热 4.7 s，不采用）。
+
+核对：
+- v3 快照与已有的 v2 逐月逐时刻比（含行序）、再比整表每条链：IWM / SPY / QQQ / SOXX 全部相同（`check_snap.py`）。
+  SOXL 的 v2 是 2026-10-13 按当时的 dte30 文件组建的，现在该组只剩 1 个文件、选中 dte10，v2 已过期；用改前的代码重建 SOXL v2，与 v3 的 140 个时刻 × 月文件全部相同（`old_snap.py`）。
+- QQQW 从全新空缓存冷跑，三张表与改前（62c5d0b）相同；`bitcheck --base 3410ba9 --only IWMWG60 VS15 SOXLF QQQW VS15M5 VS15XE`：54 张表相同。
+
+试过但不采用：
+- 全段夏令时切换表上 `search_sorted` + `gather`（流式里慢 8 倍）、按年 `gather` / `replace_strict`；
+- `_sources` 按日期剔掉 end < job.a 的来源：来源全被剔掉时 `load_cached` 会抛 FileNotFoundError（原来返回空表），改变语义；
+- 快照在原始列上分组后再转研究列（只快 15%，要复制一份视图逻辑）、right 先转 Enum 再分组（不变快）、5 列键打包成 Int64（打包比省下的贵）；
+- 利用原始文件 (日, 合约, 分钟) 的行序免哈希分组：依赖行序，太脆；
+- 快照全在本进程建：RSS 涨到 4.7 GB 不还；
+- 分钟快照、EOD 缓存传 HF：按内容判断失效后，同步原始数据不再作废派生缓存，暂不需要。
+
+剩下的冷路径：分钟快照每月是 CPU 瓶颈（SPY 一月墙钟 0.26 s、CPU 3.3 s：解码原始列约 0.6、视图约 1.7、as-of 约 1.6 CPU·s），单月再提速空间不大；
+QQQW 也建 IWM / SPY 的快照（尾部情景要两边该分钟的远期），属于策略语义。
 
 ## 四、ThetaData 下载（`download/`）
 

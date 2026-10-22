@@ -236,6 +236,30 @@ class DeriveTests(unittest.TestCase):
         assert_frame_equal(got, self.view('put-eod', {'max_dte': 10}), check_exact=True)
         self.assertEqual(before, self.hashes())
 
+    def test_fingerprint_follows_content_not_mtime(self):
+        """派生缓存的失效看内容：只改修改时间（HF 下载、同步、touch）、换路径（硬链接、拷贝）指纹不变，改写内容就变。"""
+        import os
+        import shutil
+        self.download(self.jobs('option-eod', {'max_dte': 50}))
+        files = sorted(self.root.rglob('QQQ_eod_dte50_*.parquet'))
+        first = [T.fingerprint(f) for f in files]
+        self.assertEqual(len(set(first)), len(files))
+        for f in files:
+            t = f.stat().st_mtime + 100
+            os.utime(f, (t, t))
+        self.assertEqual([T.fingerprint(f) for f in files], first)
+        copy = self.root / 'copy.parquet'
+        shutil.copyfile(files[0], copy)
+        self.assertEqual(T.fingerprint(copy), first[0])
+        pl.read_parquet(files[0]).head(5).write_parquet(files[0], **T.PARQUET)
+        self.assertNotEqual(T.fingerprint(files[0]), first[0])
+        self.assertEqual(T.fingerprint(files[1]), first[1])
+        other = self.root / 'x.json'
+        other.write_text('{"a": 1}')
+        h = T.fingerprint(other)
+        other.write_text('{"a": 22}')
+        self.assertNotEqual(T.fingerprint(other), h)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
