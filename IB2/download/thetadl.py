@@ -296,9 +296,54 @@ def _exp() -> pl.Expr:
     return pl.col("expiration").str.to_date("%Y-%m-%d")
 
 
-def _ny(name: str = "timestamp") -> pl.Expr:
-    """美东墙钟（不带时区）：盘中端点的交易日与钟点从这里取。"""
-    return pl.col(name).dt.convert_time_zone("America/New_York").dt.replace_time_zone(None)
+def _ny(name: str = "timestamp", span: tuple | None = None) -> pl.Expr:
+    """美东墙钟（不带时区）：盘中端点的交易日与钟点从这里取。
+    span = (起, 止, 时间单位)，起止是 UTC 的该单位整数：列带时区、行都落在 [起, 止) 内时（_clock），改成 UTC 整数加上
+    区间内的偏移（区间里至多一两次夏令时切换，写成 when 链），不再逐行查时区表。2026-10-22 SPY 2026-03 一个月 2366 万行
+    取日期 + 钟点 0.125 → 0.030 s；与不给 span 的写法逐值相同（1990–2040 每一分钟、真实文件）。
+    不要换成全段切换表上的 search_sorted / gather：流式引擎里反而慢 1.5–8 倍。"""
+    if span is None:
+        return pl.col(name).dt.convert_time_zone("America/New_York").dt.replace_time_zone(None)
+    a, b, unit = span
+    k = {"ms": 1, "us": 1000, "ns": 1_000_000}[unit]
+    first, switches = _tz_switches("America/New_York", a // k, -(-b // k))
+    t = pl.col(name).dt.epoch(unit)                     # 带时区列的物理值就是 UTC
+    off = pl.lit(first * k, pl.Int64)
+    for at, o in switches:                               # 后面的切换包在外层
+        off = pl.when(t >= at * k).then(pl.lit(o * k, pl.Int64)).otherwise(off)
+    return (t + off).cast(pl.Datetime(unit))
+
+
+@lru_cache(maxsize=4096)
+def _tz_switches(tz: str, a_ms: int, b_ms: int) -> tuple[int, tuple]:
+    """tz 在 UTC 毫秒 [a, b) 内的 (起点偏移毫秒, ((切换时刻毫秒, 切换后偏移毫秒), …))。
+    逐小时取样，偏移变了再二分到毫秒（同一小时里切换两次的时区不支持；美东都在整点切换）。"""
+    z = ZoneInfo(tz)
+    off = lambda ms: round(datetime.fromtimestamp(ms / 1000, z).utcoffset().total_seconds() * 1000)
+    pts = [*range(a_ms, b_ms, 3_600_000), b_ms - 1]
+    first = cur = off(pts[0])
+    out = []
+    for p, q in zip(pts, pts[1:]):
+        o = off(q)
+        if o != cur:
+            lo, hi = p, q                                # off(lo) == cur，off(hi) == o
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                lo, hi = (mid, hi) if off(mid) == cur else (lo, mid)
+            out.append((hi, o))
+            cur = o
+    return first, tuple(out)
+
+
+def _clock(schema: dict, lo: date, hi: date) -> pl.Expr | None:
+    """_subset 一段（交易日 lo..hi，已按 _day_between 过滤）的美东墙钟：timestamp 带时区时用 _ny 的整数写法，
+    区间前后各放宽一天；没有带时区的 timestamp 列（EOD、单测手写的表）为 None，视图照旧逐行换算。"""
+    dt = schema.get('timestamp')
+    if not isinstance(dt, pl.Datetime) or dt.time_zone is None:
+        return None
+    k = {"ms": 1, "us": 1000, "ns": 1_000_000}[dt.time_unit]
+    a, b = (datetime.combine(d, datetime.min.time(), ZoneInfo('UTC')) for d in (lo - timedelta(days=1), hi + timedelta(days=2)))
+    return _ny(span=(round(a.timestamp() * 1000) * k, round(b.timestamp() * 1000) * k, dt.time_unit))
 
 
 # 视图函数的 sort=False 给惰性读用：排序挡住调用方过滤的下推，整段数据都得先排一遍，由调用方在过滤后自己排。
@@ -309,7 +354,8 @@ def _view(v, keys: tuple, sort: bool, where):
     return v.sort(*keys) if sort else v
 
 
-def _slim_option(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFrame:
+# ny：美东墙钟表达式（_clock 给的整数写法），None 用 _ny()；EOD 视图的时间列是 created，不用它。
+def _slim_option(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     v = raw.select(
         pl.col("created").dt.date().alias("date"), _exp(), "strike",
         pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "close", "volume", "bid_size", "ask_size",
@@ -317,14 +363,14 @@ def _slim_option(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFra
     return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
-def _slim_stock(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFrame:
+def _slim_stock(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     v = raw.select(pl.col("created").dt.date().alias("date"), "open", "high", "low", "close", "volume")
     return _view(v, ("date",), sort, where)
 
 
-def _slim_quote(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFrame:
+def _slim_quote(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     """盘中报价视图：timestamp 已是 America/New_York，minute 为该行的美东钟点（每行 = 该时刻最后一笔 NBBO）。"""
-    ts = _ny()
+    ts = _ny() if ny is None else ny
     v = raw.select(
         ts.dt.date().alias("date"), ts.dt.time().alias("minute"), _exp(), "strike",
         pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "bid_size", "ask_size",
@@ -332,10 +378,10 @@ def _slim_quote(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFram
     return _view(v, ("date", "minute", "expiration", "right", "strike"), sort, where)
 
 
-def _slim_oi(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFrame:
+def _slim_oi(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     """持仓量视图：每天 06:30 ET 前后发布，反映前一交易日收盘的持仓；date 取发布日。"""
     v = raw.select(
-        _ny().dt.date().alias("date"),
+        (_ny() if ny is None else ny).dt.date().alias("date"),
         _exp(), "strike", pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
     )
     return _view(v, ("date", "expiration", "right", "strike"), sort, where)
@@ -484,7 +530,7 @@ DEFAULT_CHUNK = {"stock-eod": "year", "index-eod": "year"}
 # ------------------------------------------------------------------ 任务
 
 # 研究视图只在读取时投影，绝不用于写入原始缓存。
-TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True, where=None: _slim_option(raw, sort, where).drop('right'),
+TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True, where=None, ny=None: _slim_option(raw, sort, where).drop('right'),
               'stock-eod': _slim_stock, 'index-eod': _slim_stock, 'events': _slim_option, 'option-oi': _slim_oi,
               'option-at-time': _slim_quote, 'option-quote': _slim_quote}
 _OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
@@ -501,10 +547,10 @@ SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SC
            'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA}
 
 
-def research_view(raw, endpoint='option-eod', sort: bool = True, where=None):
+def research_view(raw, endpoint='option-eod', sort: bool = True, where=None, ny=None):
     """按需生成研究列；支持 DataFrame/LazyFrame，不修改文件或输入。sort=False 不排序（惰性读，调用方过滤后自己排）。
-    where：视图列上的条件列表（排序前过滤）。"""
-    view = TRANSFORMS[endpoint](raw, sort, where)
+    where：视图列上的条件列表（排序前过滤）。ny：盘中端点的美东墙钟表达式（_clock），None 逐行换算时区。"""
+    view = TRANSFORMS[endpoint](raw, sort, where, ny)
     return view.cast(SCHEMAS['option-eod' if endpoint == 'events' else endpoint])
 
 
@@ -841,25 +887,58 @@ def _sources(job: Job) -> list[tuple[date, date, Path | None]]:
     if folder.parent in (CACHE, THETA_EXTRA) and job.endpoint in hive.ENDPOINT_DATASET:
         # hive 根 = data/extra（THETA_EXTRA = data/extra/theta/raw）；随 THETA_EXTRA 一起被单测替换
         folders += hive.dirs(hive.ENDPOINT_DATASET[job.endpoint], job.sym, THETA_EXTRA.parents[1], job.a, job.b)
-    for p in (p for f in folders if f.is_dir() for p in f.iterdir()):
-        if p.suffix not in ('.parquet', '.nodata'):
+    # 逐项只用文件名字符串（os.scandir），命中的才建 Path：旧路径目录有六七百项，pathlib 的 iterdir / suffix / stem
+    # 占这里一大半（QQQ 一天的任务 4.6 ms/次，冷回测每单、每个快照月都要调，#114 第 2 轮）
+    for f in folders:
+        try:
+            with os.scandir(f) as it:
+                names = [e.name for e in it]
+        except OSError:                                  # 目录不存在
             continue
-        parsed = _parse_name(job.sym, p.stem)
-        if not parsed or not _superset(parsed[0], parsed[1], job):
-            continue
-        endpoint, params, (a, b), partial = parsed
-        if p.suffix == '.nodata':
-            if not partial:
-                out.append((a, b, None))
-        elif not partial and _is_raw(p):
-            out.append((a, b, p))
-        elif partial:
-            # _partial 只信水位以内的日期；水位文件记录的身份必须与文件名推出的参数一致。
-            source = Job(endpoint, job.sym, a, date.max, p.with_name(p.stem[:-len('_partial')] + '.parquet'), params, True)
-            state = source.coverage()
-            if state:
-                out.append((a, date.fromisoformat(state['through']), p if state['rows'] else None))
+        for name in names:
+            if name.endswith('.parquet'):
+                stem, nodata = name[:-8], False
+            elif name.endswith('.nodata'):
+                stem, nodata = name[:-7], True
+            else:
+                continue
+            parsed = _parse_name(job.sym, stem)
+            if not parsed or not _superset(parsed[0], parsed[1], job):
+                continue
+            endpoint, params, (a, b), partial = parsed
+            p = f / name
+            if nodata:
+                if not partial:
+                    out.append((a, b, None))
+            elif not partial and _is_raw(p):
+                out.append((a, b, p))
+            elif partial:
+                # _partial 只信水位以内的日期；水位文件记录的身份必须与文件名推出的参数一致。
+                source = Job(endpoint, job.sym, a, date.max, f / (stem[:-len('_partial')] + '.parquet'), params, True)
+                state = _coverage(source)
+                if state:
+                    out.append((a, date.fromisoformat(state['through']), p if state['rows'] else None))
     return out
+
+
+_COVERAGE: dict = {}     # (_partial 路径, 水位文件与 _partial 的 (mtime_ns, 大小)) → coverage()；任一被改写，键就变
+
+
+def _stamp(p: Path):
+    try:
+        s = p.stat()
+    except OSError:
+        return None
+    return s.st_mtime_ns, s.st_size
+
+
+def _coverage(source: Job):
+    """= source.coverage()，按两个文件的 (mtime_ns, 大小) 在进程内 memo：_sources 每次都要看所有 _partial 的水位，
+    不 memo 时每个都读一次 json、数一次 parquet 行数（约 1 ms）。返回值共享，不要原地改。"""
+    k = (str(source.partial_path), _stamp(source.progress), _stamp(source.partial_path))
+    if k not in _COVERAGE:
+        _COVERAGE[k] = source.coverage()
+    return _COVERAGE[k]
 
 
 def _cover(sources, a: date, b: date):
@@ -904,14 +983,15 @@ def _subset(job: Job, used, raw: bool = False, lazy: bool = False):
     for lo, hi, path in used:
         if path is None:
             continue
-        df = pl.scan_parquet(path).filter(_day_between(job.endpoint, lo, hi, _schema(path)))
+        schema = _schema(path)
+        df = pl.scan_parquet(path).filter(_day_between(job.endpoint, lo, hi, schema))
         if raw:
             cond = _scope(job, _day(job.endpoint), _exp(), pl.col('right').str.slice(0, 1), _ny().dt.time())
             frames.append(df.filter(pl.all_horizontal(cond)) if cond else df)
         else:
             # 口径条件接在视图之后、用视图的列：交易日、到期日、钟点只算一遍（在原始列上过滤再投影要各算两遍，#114）
             cond = _scope(job, pl.col('date'), pl.col('expiration'), pl.col('right'), pl.col('minute'))
-            frames.append(research_view(df, job.endpoint, sort=not lazy, where=cond))
+            frames.append(research_view(df, job.endpoint, sort=not lazy, where=cond, ny=_clock(schema, lo, hi)))
     if not frames:
         return None
     if lazy:
