@@ -1,0 +1,27 @@
+-- check_snap
+plan 0.15s build 48.83s (979 todo, 350 sym-months, 36/proc) child peak RSS 3.72 GB
+warm read all plans 0.52s
+MONTHS IWM 0945-1330-1550: v2 64 vs v3 70
+MONTHS IWM 1030-1330-1550: v2 64 vs v3 70
+MONTHS IWM 1230-1250-1330-1550: v2 64 vs v3 70
+MONTHS IWM 1330: v2 1 vs v3 70
+MONTHS IWM 1330-1550: v2 71 vs v3 70
+CHAINS DIFF SOXL 1330-1550
+checked 2741 minute-month files + chains: 141 differ
+-- old code SOXL
+old SOXL 713439 E:\GithubProject\i\IB2\scripts\_cache\bitcheck\tree\3410ba95bf3e8194a80af74e551367dc85071147\IB2\scripts\engine\market.py
+old-code v2 vs v3: 140 minute-month files, 0 differ
+-- cold
+load_market 36.21s  backtest 4.13s  total 40.34s  peak 2.19 GB  trades 221
+equity (1459, 5) same
+trades (221, 13) same
+events (44, 4) same
+-- warm
+load_market 0.48s  backtest 0.40s  total 0.88s  peak 1.56 GB  trades 221
+load_market 0.48s  backtest 0.39s  total 0.87s  peak 1.54 GB  trades 221
+-- bitcheck
+bitcheck: working tree vs HEAD (3410ba95b): 6 variants
+  E:\GithubProject\i\IB2\scripts\_cache\bitcheck\tree\3410ba95bf3e8194a80af74e551367dc85071147\IB2: cached (ca01361cefc71a2946c2284c.json)
+  E:\GithubProject\i\IB2: ran 6 variants × 3 in 3s (4 processes)
+54 tables equal  (6s)
+EXIT_CODE=0

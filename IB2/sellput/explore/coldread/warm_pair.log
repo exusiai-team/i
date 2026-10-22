@@ -1,0 +1,9 @@
+base import 0.21s load_market 1.12s backtest 0.47s total 1.59s
+new  import 0.19s load_market 1.16s backtest 0.40s total 1.56s
+base import 0.20s load_market 1.12s backtest 0.40s total 1.52s
+new  import 0.19s load_market 1.14s backtest 0.38s total 1.52s
+base import 0.19s load_market 1.13s backtest 0.39s total 1.52s
+new  import 0.19s load_market 1.15s backtest 0.38s total 1.53s
+base import 0.19s load_market 1.14s backtest 0.38s total 1.52s
+new  import 0.19s load_market 1.21s backtest 0.40s total 1.60s
+EXIT_CODE=0

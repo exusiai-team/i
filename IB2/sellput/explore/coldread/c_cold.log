@@ -1,0 +1,12 @@
+load_market 36.28s  backtest 4.07s  total 40.35s  peak 2.23 GB  trades 221
+equity (1459, 5) same
+trades (221, 13) same
+events (44, 4) same
+-- warm
+load_market 0.81s  backtest 0.38s  total 1.19s  peak 1.55 GB  trades 221
+-- bitcheck
+bitcheck: working tree vs HEAD (3410ba95b): 6 variants
+  E:\GithubProject\i\IB2\scripts\_cache\bitcheck\tree\3410ba95bf3e8194a80af74e551367dc85071147\IB2: ran 6 variants × 3 in 12s (4 processes)
+  E:\GithubProject\i\IB2: ran 6 variants × 3 in 11s (4 processes)
+54 tables equal  (27s)
+EXIT_CODE=0

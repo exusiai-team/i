@@ -1,0 +1,12 @@
+{
+ "strategy": "QQQW",
+ "params": {
+  "variant": "QQQW"
+ },
+ "capital": 25000,
+ "window": [
+  "2020-12-01",
+  "2026-09-23"
+ ],
+ "fallback_eod": false
+}
