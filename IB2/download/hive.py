@@ -2,9 +2,9 @@
 
 旧路径 <SYM>/、theta/raw/<SYM>/ 的文件按原名硬链接到：
   option_eod/underlying=SPY/year=2024/month=04/SPY_eod_dte120_202404.parquet
-  option_oi/…   option_quote_1m/…（同上）   option_at/underlying=SPY/at=1530/year=…/month=…/
-  stock_eod/underlying=SPY/year=2024/…      index_eod/…
-每个（数据类，标的[，时点]）只链一个超集规格（dte 最大、时间窗最宽、call+put）；超集的 .nodata、.gaps.json 原样跟进分区目录。
+  option_oi/…   option_quote_1m/…（同上）
+只收目标表里的这三类；时点（at-time）、股票 EOD、指数 EOD 不进 hive，留在旧路径（build 会清掉曾经建过的这三个目录里的链接）。
+每个（数据类，标的）只链一个超集规格（dte 最大、时间窗最宽、call+put）；超集的 .nodata、.gaps.json 原样跟进分区目录。
 只收整段已完成的文件（--through 月及以前、非 _partial）；当月区间文件、_partial、.progress.json 留在旧路径不动。
 硬链接：内容与旧路径逐字节相同、不占额外空间。本模块只增加 hive 目录里的链接，不删旧路径（删除见 PLAN 步骤 3）。
 
@@ -33,14 +33,12 @@ TAGS = [
     (re.compile(r'put_eod_dte(\d+)'), 'option_eod', lambda m: (int(m[1]), None, None, False)),
     (re.compile(r'oi_dte(\d+)'), 'option_oi', lambda m: (int(m[1]), None, None, True)),
     (re.compile(r'quote_1m_(\d{4})-(\d{4})_dte(\d+)'), 'option_quote_1m', lambda m: (int(m[3]), m[1], m[2], True)),
-    (re.compile(r'at(\d{4})_dte(\d+)'), 'option_at', lambda m: (int(m[2]), None, None, True)),
-    (re.compile(r'stock_eod'), 'stock_eod', lambda m: (None, None, None, True)),
-    (re.compile(r'index_eod'), 'index_eod', lambda m: (None, None, None, True)),
 ]
-DATASETS = ('option_eod', 'option_oi', 'option_quote_1m', 'option_at', 'stock_eod', 'index_eod')
-YEARLY = {'stock_eod', 'index_eod'}
-HIVE_SCHEMA = {'underlying': pl.String, 'at': pl.Int16, 'year': pl.Int16, 'month': pl.Int8}
-NOT_SOURCES = set(DATASETS) | {'ref'}     # data/extra 下这些顶层目录不是旧路径
+DATASETS = ('option_eod', 'option_oi', 'option_quote_1m')           # 目标表（用户 2026-10-22）里的三类
+OUT_OF_TABLE = re.compile(r'(at\d{4}_dte\d+|stock_eod|index_eod)')   # 时点、股票 EOD、指数 EOD 不在目标表里：留在旧路径
+OLD_HIVE = ('option_at', 'stock_eod', 'index_eod')                   # 曾经建过的 hive 目录，build 时清掉其中的链接
+HIVE_SCHEMA = {'underlying': pl.String, 'year': pl.Int16, 'month': pl.Int8}
+NOT_SOURCES = set(DATASETS) | set(OLD_HIVE) | {'ref'}     # data/extra 下这些顶层目录不是旧路径
 
 
 @dataclass
@@ -51,7 +49,6 @@ class Src:
     tag: str
     family: str
     spec: tuple
-    at: int | None
     start: date
     end: date
     partial: bool
@@ -59,7 +56,7 @@ class Src:
 
     @property
     def period(self):
-        return (self.start.year, None) if self.family in YEARLY else (self.start.year, self.start.month)
+        return self.start.year, self.start.month
 
     @property
     def gaps(self) -> Path:
@@ -90,7 +87,7 @@ def parse(path: Path, root: Path) -> Src:
     else:
         start, end = _day(a), _day(b)
     return Src(path, path.relative_to(root).as_posix(), m['sym'], m['tag'], family, spec(t),
-               int(t[1]) if family == 'option_at' else None, start, end, bool(m['partial']), m['ext'] == 'nodata')
+               start, end, bool(m['partial']), m['ext'] == 'nodata')
 
 
 def _covers(a: tuple, b: tuple) -> bool:
@@ -109,19 +106,18 @@ def _superset(specs: set, key) -> tuple:
 
 def dst_of(s: Src) -> str:
     year, month = s.period
-    parts = [s.family, f'underlying={s.sym}'] + ([f'at={s.at}'] if s.at is not None else []) + [f'year={year}']
-    return '/'.join(parts + ([f'month={month:02d}'] if month is not None else []) + [s.path.name])
+    return f'{s.family}/underlying={s.sym}/year={year}/month={month:02d}/{s.path.name}'
 
 
 def sources(root: Path) -> list[Src]:
-    """旧路径 <SYM>/、theta/raw/<SYM>/ 下的数据文件与 .nodata（.progress.json、.gaps.json 不是数据）。"""
+    """旧路径 <SYM>/、theta/raw/<SYM>/ 下目标表里三类的数据文件与 .nodata（.progress.json、.gaps.json 不是数据）。"""
     out = []
     for top in sorted(os.listdir(root)):
         if top in NOT_SOURCES or not (root / top).is_dir():
             continue
         for dp, _, files in os.walk(root / top):
             for f in files:
-                if f.endswith(('.parquet', '.nodata')) and '.parts' not in dp:
+                if f.endswith(('.parquet', '.nodata')) and '.parts' not in dp and not OUT_OF_TABLE.search(f):
                     out.append(parse(Path(dp) / f, root))
     return out
 
@@ -133,7 +129,7 @@ def plan(root: Path, through: tuple[int, int]) -> tuple[dict[str, Path], pl.Data
     links, groups, drop = {}, defaultdict(list), []
     for s in sources(root):
         if not s.partial and s.end <= last:
-            groups[(s.family, s.sym, s.at)].append(s)
+            groups[(s.family, s.sym)].append(s)
     for key, srcs in sorted(groups.items(), key=lambda kv: str(kv[0])):
         best = _superset({s.spec for s in srcs}, key)
         by_period = defaultdict(list)
@@ -154,10 +150,10 @@ def plan(root: Path, through: tuple[int, int]) -> tuple[dict[str, Path], pl.Data
             for s in ps:
                 if s not in keep:
                     kind = 'duplicate' if s.spec == best else 'subset'
-                    drop.append(dict(src=s.rel, kind=kind, dataset=key[0], underlying=key[1], at=key[2],
+                    drop.append(dict(src=s.rel, kind=kind, dataset=key[0], underlying=key[1],
                                      year=period[0], month=period[1], nodata=s.nodata,
                                      superset=[k.rel for k in keep], gaps=s.gaps.exists()))
-    schema = dict(src=pl.String, kind=pl.String, dataset=pl.String, underlying=pl.String, at=pl.Int16, year=pl.Int16,
+    schema = dict(src=pl.String, kind=pl.String, dataset=pl.String, underlying=pl.String, year=pl.Int16,
                   month=pl.Int8, nodata=pl.Boolean, superset=pl.List(pl.String), gaps=pl.Boolean)
     return links, pl.DataFrame(drop, schema=schema)
 
@@ -180,7 +176,7 @@ def build(root: Path = EXTRA, through: tuple[int, int] | None = None) -> pl.Data
     through = through or _last_month()
     links, drop = plan(root, through)
     _check_schemas(links)
-    for ds in DATASETS:
+    for ds in DATASETS + OLD_HIVE:
         for dp, _, files in os.walk(root / ds):
             for f in files:
                 p = Path(dp) / f
@@ -192,7 +188,7 @@ def build(root: Path = EXTRA, through: tuple[int, int] | None = None) -> pl.Data
         if not p.exists():
             p.parent.mkdir(parents=True, exist_ok=True)
             os.link(s, p)
-    for ds in DATASETS:
+    for ds in DATASETS + OLD_HIVE:
         for dp, dirs, files in os.walk(root / ds, topdown=False):
             if not os.listdir(dp):
                 os.rmdir(dp)
@@ -279,31 +275,43 @@ def _last_month() -> tuple[int, int]:
 
 
 ENDPOINT_DATASET = {'option-eod': 'option_eod', 'put-eod': 'option_eod', 'option-oi': 'option_oi',
-                    'option-quote': 'option_quote_1m', 'option-at-time': 'option_at',
-                    'stock-eod': 'stock_eod', 'index-eod': 'index_eod'}
+                    'option-quote': 'option_quote_1m'}
 
 
-def dirs(dataset: str, sym: str, root: Path = EXTRA) -> list[Path]:
-    """某标的在 hive 数据集里的叶子分区目录（月 / 年；at-time 含各时点）。thetadl / market 按目录列原名文件时用。"""
-    out, stack = [], [root / dataset / f'underlying={sym}']
+def dirs(dataset: str, sym: str, root: Path = EXTRA, a: date | None = None, b: date | None = None) -> list[Path]:
+    """某标的在 hive 数据集里的叶子月分区目录。thetadl / market 按目录列原名文件时用。
+    给 a / b 时按目录名剪枝，只进与 [a, b] 相交的 year= / month= 分区：读一天只列 1 个目录，不列全段八十多个
+    （thetadl._sources 每次约 45 → 3 ms，冷回测每单都要调，#114）。"""
+    lo, hi = a or date.min, b or date.max
+    top = root / dataset / f'underlying={sym}'
+    out, stack = [], [(top, None)]
     while stack:
-        d = stack.pop()
+        d, year = stack.pop()
         try:
-            subs = [Path(e.path) for e in os.scandir(d) if e.is_dir()]
+            subs = [e.name for e in os.scandir(d) if e.is_dir()]
         except FileNotFoundError:
             continue
+        kept = []
+        for n in subs:
+            if n.startswith('year='):
+                y = int(n[5:])
+                if lo.year <= y <= hi.year:
+                    kept.append((d / n, y))
+            elif n.startswith('month=') and year is not None:
+                if (lo.year, lo.month) <= (year, int(n[6:])) <= (hi.year, hi.month):
+                    kept.append((d / n, year))
+            else:
+                kept.append((d / n, year))
         if subs:
-            stack.extend(subs)
-        elif d != root / dataset / f'underlying={sym}':
+            stack.extend(kept)
+        elif d != top:
             out.append(d)
     return sorted(out)
 
 
 def scan(dataset: str, root: Path = EXTRA) -> pl.LazyFrame:
-    """读一个数据集；分区键 underlying / [at] / year / [month] 成列，按它们过滤只读命中的分区。"""
-    keys = ['underlying'] + (['at'] if dataset == 'option_at' else []) + ['year'] + ([] if dataset in YEARLY else ['month'])
-    return pl.scan_parquet(root / dataset / '**' / '*.parquet', hive_partitioning=True,
-                           hive_schema={k: HIVE_SCHEMA[k] for k in keys})
+    """读一个数据集；分区键 underlying / year / month 成列，按它们过滤只读命中的分区。"""
+    return pl.scan_parquet(root / dataset / '**' / '*.parquet', hive_partitioning=True, hive_schema=HIVE_SCHEMA)
 
 
 def main():

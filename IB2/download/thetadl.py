@@ -42,6 +42,7 @@ from contextlib import contextmanager
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -285,37 +286,59 @@ def _kind(e: Exception) -> str:
 
 # ------------------------------------------------------------------ 端点
 
+# 读原始列时逐行最贵的两步（#114，IWM 1 分钟报价一年 8000 万行，polars 2.0.0）：
+# - expiration 文本转日期：不给格式时每块先推断格式，0.89 s；写明 %Y-%m-%d 0.13 s。2026-10-22 查遍 47,648 个带 expiration 的
+#   原始文件，每个行组的 min / max 都是 YYYY-MM-DD；格式不符时 strict 报错，不会静默变值。
+# - 美东钟点：tz 列的 .dt.date() / .dt.time() 各自逐行换算一遍时区（各 0.33 s）。先 replace_time_zone(None) 换成美东墙钟、
+#   不带时区，同一个 select 里只算一次（CSE），之后取日期、钟点是整数运算。
+# 两处与原写法逐值相同（2024-01..06 IWM 3770 万行含夏令时切换，DataFrame.equals）。
+def _exp() -> pl.Expr:
+    return pl.col("expiration").str.to_date("%Y-%m-%d")
+
+
+def _ny(name: str = "timestamp") -> pl.Expr:
+    """美东墙钟（不带时区）：盘中端点的交易日与钟点从这里取。"""
+    return pl.col(name).dt.convert_time_zone("America/New_York").dt.replace_time_zone(None)
+
+
 # 视图函数的 sort=False 给惰性读用：排序挡住调用方过滤的下推，整段数据都得先排一遍，由调用方在过滤后自己排。
-def _slim_option(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+# where：作用在视图列上的条件（_scope），在排序之前过滤；与先在原始列上过滤再投影的行与行序相同，但交易日、到期日、钟点只算一遍。
+def _view(v, keys: tuple, sort: bool, where):
+    if where:
+        v = v.filter(pl.all_horizontal(where))
+    return v.sort(*keys) if sort else v
+
+
+def _slim_option(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFrame:
     v = raw.select(
-        pl.col("created").dt.date().alias("date"), pl.col("expiration").str.to_date(), "strike",
+        pl.col("created").dt.date().alias("date"), _exp(), "strike",
         pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "close", "volume", "bid_size", "ask_size",
     )
-    return v.sort("date", "expiration", "right", "strike") if sort else v
+    return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
-def _slim_stock(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+def _slim_stock(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFrame:
     v = raw.select(pl.col("created").dt.date().alias("date"), "open", "high", "low", "close", "volume")
-    return v.sort("date") if sort else v
+    return _view(v, ("date",), sort, where)
 
 
-def _slim_quote(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+def _slim_quote(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFrame:
     """盘中报价视图：timestamp 已是 America/New_York，minute 为该行的美东钟点（每行 = 该时刻最后一笔 NBBO）。"""
-    ts = pl.col("timestamp").dt.convert_time_zone("America/New_York")
+    ts = _ny()
     v = raw.select(
-        ts.dt.date().alias("date"), ts.dt.time().alias("minute"), pl.col("expiration").str.to_date(), "strike",
+        ts.dt.date().alias("date"), ts.dt.time().alias("minute"), _exp(), "strike",
         pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "bid_size", "ask_size",
     )
-    return v.sort("date", "minute", "expiration", "right", "strike") if sort else v
+    return _view(v, ("date", "minute", "expiration", "right", "strike"), sort, where)
 
 
-def _slim_oi(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+def _slim_oi(raw: pl.DataFrame, sort: bool = True, where=None) -> pl.DataFrame:
     """持仓量视图：每天 06:30 ET 前后发布，反映前一交易日收盘的持仓；date 取发布日。"""
     v = raw.select(
-        pl.col("timestamp").dt.convert_time_zone("America/New_York").dt.date().alias("date"),
-        pl.col("expiration").str.to_date(), "strike", pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
+        _ny().dt.date().alias("date"),
+        _exp(), "strike", pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
     )
-    return v.sort("date", "expiration", "right", "strike") if sort else v
+    return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
 def fetch_option_eod(client, sym, a, b, p):
@@ -461,7 +484,7 @@ DEFAULT_CHUNK = {"stock-eod": "year", "index-eod": "year"}
 # ------------------------------------------------------------------ 任务
 
 # 研究视图只在读取时投影，绝不用于写入原始缓存。
-TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True: _slim_option(raw, sort).drop('right'),
+TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True, where=None: _slim_option(raw, sort, where).drop('right'),
               'stock-eod': _slim_stock, 'index-eod': _slim_stock, 'events': _slim_option, 'option-oi': _slim_oi,
               'option-at-time': _slim_quote, 'option-quote': _slim_quote}
 _OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
@@ -478,16 +501,17 @@ SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SC
            'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA}
 
 
-def research_view(raw, endpoint='option-eod', sort: bool = True):
-    """按需生成研究列；支持 DataFrame/LazyFrame，不修改文件或输入。sort=False 不排序（惰性读，调用方过滤后自己排）。"""
-    view = TRANSFORMS[endpoint](raw, sort)
+def research_view(raw, endpoint='option-eod', sort: bool = True, where=None):
+    """按需生成研究列；支持 DataFrame/LazyFrame，不修改文件或输入。sort=False 不排序（惰性读，调用方过滤后自己排）。
+    where：视图列上的条件列表（排序前过滤）。"""
+    view = TRANSFORMS[endpoint](raw, sort, where)
     return view.cast(SCHEMAS['option-eod' if endpoint == 'events' else endpoint])
 
 
 def _day(endpoint: str) -> pl.Expr:
     """原始响应的交易日：EOD 用 created，盘中端点用 timestamp（美东）。"""
     if endpoint in INTRADAY:
-        return pl.col('timestamp').dt.convert_time_zone('America/New_York').dt.date()
+        return _ny().dt.date()
     return pl.col('created').dt.date()
 
 
@@ -750,8 +774,10 @@ def _tag_span(tag: str) -> tuple[date, date]:
     return datetime.strptime(tag[:8], '%Y%m%d').date(), datetime.strptime(tag[9:], '%Y%m%d').date()
 
 
+@lru_cache(maxsize=None)
 def _parse_name(sym: str, stem: str):
-    """文件名 → (端点, 参数, 区间, 是否 _partial)；不是本下载器的命名返回 None。命名规则见 plan_series。"""
+    """文件名 → (端点, 参数, 区间, 是否 _partial)；不是本下载器的命名返回 None。命名规则见 plan_series。
+    纯函数、按 (标的, 文件名) memo：返回的 params 是共享的，调用方不要原地改。"""
     tag = r'(?P<tag>\d{6}|\d{8}_\d{8})(?P<partial>_partial)?'
     s = re.escape(sym)
     tail = rf'(?:_sr(?P<sr>\d+))?(?:_(?P<right>call|put))?_dte(?P<dte>\d+|None)_{tag}'
@@ -806,7 +832,7 @@ def _superset(endpoint: str, params: dict, job: Job) -> bool:
 def _sources(job: Job) -> list[tuple[date, date, Path | None]]:
     """同目录里能推出 job 的已完成数据段：(起, 止, parquet 路径；None 表示该段确认无数据)。
     目标在默认缓存 data/theta/raw 时，同标的的 data/extra/theta/raw（Value 订阅期补下的）也算来源；
-    目标在这两处之一时，data/extra 的 hive 分区目录（#113，文件保留原名）也算来源。"""
+    目标在这两处之一时，data/extra 的 hive 分区目录（#113，文件保留原名）也算来源，只列与 [job.a, job.b] 相交的分区。"""
     out = []
     folder = job.path.parent
     if job.endpoint not in _SORT:
@@ -814,7 +840,7 @@ def _sources(job: Job) -> list[tuple[date, date, Path | None]]:
     folders = [folder] + ([THETA_EXTRA / job.sym] if folder.parent == CACHE else [])
     if folder.parent in (CACHE, THETA_EXTRA) and job.endpoint in hive.ENDPOINT_DATASET:
         # hive 根 = data/extra（THETA_EXTRA = data/extra/theta/raw）；随 THETA_EXTRA 一起被单测替换
-        folders += hive.dirs(hive.ENDPOINT_DATASET[job.endpoint], job.sym, THETA_EXTRA.parents[1])
+        folders += hive.dirs(hive.ENDPOINT_DATASET[job.endpoint], job.sym, THETA_EXTRA.parents[1], job.a, job.b)
     for p in (p for f in folders if f.is_dir() for p in f.iterdir()):
         if p.suffix not in ('.parquet', '.nodata'):
             continue
@@ -857,25 +883,35 @@ def _weekend_only(a: date, b: date) -> bool:
     return a <= b and (b - a).days < 7 and all((a + timedelta(days=i)).weekday() >= 5 for i in range((b - a).days + 1))
 
 
+def _scope(job: Job, day: pl.Expr, exp: pl.Expr, right: pl.Expr, clock: pl.Expr) -> list[pl.Expr]:
+    """job 的口径条件（dte ≤ max_dte、单边、盘中时间窗），列由调用方给：原始列上的表达式或视图里已算好的列。"""
+    cond = []
+    if job.endpoint not in UNDERLYING:
+        if job.params.get('max_dte') is not None:
+            cond.append((exp - day).dt.total_days() <= job.params['max_dte'])
+        cond.append(right.is_in(sorted(_rights(job.endpoint, job.params))))
+    if job.endpoint == 'option-quote':
+        cond.append(clock.is_between(datetime.strptime(job.params['start'], '%H%M').time(),
+                                     datetime.strptime(job.params['end'], '%H%M').time()))
+    return cond
+
+
 def _subset(job: Job, used, raw: bool = False, lazy: bool = False):
     """原始响应只读；所有过滤/投影仅用于本次返回值。
     研究视图在 collect 之前接上，只读视图要的列（原始文件的供应商列不再整列读进内存）；
     lazy=True 返回 LazyFrame，调用方再接自己的过滤后 collect，过滤条件下推到读文件这一步，内存只随结果行数增长。"""
     frames = []
-    day = _day(job.endpoint)
     for lo, hi, path in used:
         if path is None:
             continue
         df = pl.scan_parquet(path).filter(_day_between(job.endpoint, lo, hi, _schema(path)))
-        if job.endpoint not in UNDERLYING:
-            if job.params.get('max_dte') is not None:
-                df = df.filter((pl.col('expiration').str.to_date() - day).dt.total_days() <= job.params['max_dte'])
-            df = df.filter(pl.col('right').str.slice(0, 1).is_in(sorted(_rights(job.endpoint, job.params))))
-        if job.endpoint == 'option-quote':
-            clock = pl.col('timestamp').dt.convert_time_zone('America/New_York').dt.time()
-            df = df.filter(clock.is_between(datetime.strptime(job.params['start'], '%H%M').time(),
-                                            datetime.strptime(job.params['end'], '%H%M').time()))
-        frames.append(df if raw else research_view(df, job.endpoint, sort=not lazy))
+        if raw:
+            cond = _scope(job, _day(job.endpoint), _exp(), pl.col('right').str.slice(0, 1), _ny().dt.time())
+            frames.append(df.filter(pl.all_horizontal(cond)) if cond else df)
+        else:
+            # 口径条件接在视图之后、用视图的列：交易日、到期日、钟点只算一遍（在原始列上过滤再投影要各算两遍，#114）
+            cond = _scope(job, pl.col('date'), pl.col('expiration'), pl.col('right'), pl.col('minute'))
+            frames.append(research_view(df, job.endpoint, sort=not lazy, where=cond))
     if not frames:
         return None
     if lazy:

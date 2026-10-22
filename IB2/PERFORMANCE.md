@@ -20,7 +20,7 @@
 | 同一派生结构被反复查询（行权价列表、到期列表、某天某到期的链、逐腿盘口） | 构建时预计算一次（如 `engine.market._Chains.arrays`：整列一次转好 numpy、按链取视图），或按键 memo（设上限，如 `opt.bt.Book._cached`），返回值只读 | 每次调用重新扫描全部键 / 重新过滤整天的表；上限很小的 memo 被多遍回测反复冲掉 |
 | 要把 polars 列转成 numpy 反复用 | 表先是单块（`collect().rechunk()`），没有空值的数值列 `to_numpy` 就是零拷贝；只有两三种取值的字符串列用 `Enum`（UInt8） | 多块表整列 `to_numpy`（每列一份拷贝）；String 列存方向、类别（每行约 16 B） |
 | 缓存 / 快照里用了 `group_by`、`unique`、`partition_by(maintain_order=False)` | 落盘前按键排序（或 `maintain_order=True`）；格式变了在文件名里升版本号，旧缓存自动作废 | 不排序就落盘：行序随哈希变，下游按行序取并列值时，同一份数据建两次缓存回测结果不同 |
-| 逐元素数值迭代作用在上百万元素（IV 二分、Black-76） | 不随迭代变的量提到循环外；超过约 2^18 个元素分块交给 `ThreadPoolExecutor`（numpy / scipy ufunc 放开 GIL）；热循环里直接写公式（`norm.pdf` → `np.exp(-x**2/2.0)/√(2π)`）；换收敛更快的算法（如 IV 二分 → Newton）可以，但要在真实调用上报与旧算法的最大差，并用 `bitcheck` 确认回测表逐表相同 | 不量差异就换算法；热循环里调 `scipy.stats` 分布对象；不量就把小数组循环并成大矩阵（会出缓存变慢） |
+| 逐元素数值迭代作用在上百万元素（IV 二分、Black-76） | 不随迭代变的量提到循环外；超过约 2^18 个元素分块交给 `ThreadPoolExecutor`（numpy / scipy ufunc 放开 GIL）；热循环里直接写公式（`norm.pdf` → `np.exp(-x**2/2.0)/√(2π)`）；换收敛更快的算法（如 IV 二分 → Newton）可以，但要在真实调用上报与旧算法的最大差，并用 `bitcheck --only <代表档>` 确认回测表逐表相同 | 不量差异就换算法；热循环里调 `scipy.stats` 分布对象；不量就把小数组循环并成大矩阵（会出缓存变慢） |
 | 逐元素迭代被调几千次、每次只有几个元素（如 SOXL 每天反解 1 个 ATM 价） | 先录下真实调用的元素数分布；少于分界（实测 15–20 个元素）的走 Python float 标量循环，同一迭代式；在真实框架负载（新进程里 `load_market` + `gate.evaluate`）上量端到端 | 只看重放基准就上 numba（每进程导入 + 加载缓存内核约 0.35 s，单次 evaluate 里净慢） |
 | 只有两三个元素的数组运算被调几十万次 | 写成标量循环，累加顺序与原来一致（numpy 对少于 8 个元素的求和是 0.0 起逐个加），用随机输入逐位核对 | 两条腿也走 numpy（固定开销比计算大）；把 Python `sum` 换成 numpy 求和（3.12 起 `sum` 对浮点数是补偿求和，最后几位不同） |
 | 面板 / 缓存是 dict 套 dict 的大 pickle，消费方只用其中几格 | 存列式 Parquet（一行一条记录，数组用 List 列，按键排序、带原行号列保序），按键惰性读，读过的留在进程里（`ab_xasset/panel_io.py`） | 每个进程 `pickle.loads` 整份 |
@@ -46,7 +46,8 @@
 怎么量、怎么比：
 - 峰值内存用一个后台线程每 20 ms 读 `psutil.Process().memory_info().rss` 取最大值；分阶段看时在加载后、每遍回测后各打一次 RSS。
 - 和旧代码比耗时：在 `IB2/temp/` 建旧 commit 的 worktree，`IB2/data` 用目录联接指回原始数据，复制 `scripts/_cache/minute/`，两边用同一份缓存、依次（不并行）跑。
-- 逐位核对：`python -m scripts bitcheck --base <改前的引用>`（[scripts/README](scripts/README.md)）。不要再手写核对脚本。
+- 逐位核对：`python -m scripts bitcheck --base <改前的引用> --only <代表档…>`（[scripts/README](scripts/README.md)）。不要再手写核对脚本。
+  默认只跑代表档（AGENTS 七.1）；全量（不加 `--only`）要先向用户说明理由、经同意再跑。
   它对每张表只算摘要（schema + 行数 + `hash_rows`），按"代码内容 + data 指纹 + 版本"缓存，所以改前那棵树通常直接命中；
   变体按文件排序后切成几个连续块多进程跑。2026-10-12 实测（74 个变体 × 3 遍）：
 
@@ -187,6 +188,38 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
      - numpy 迭代到只剩 ≤ m 个未收敛元素时交给标量收尾（破栅栏只 gather 一次）：与只做单元素路径相比无可测收益。
 
 没再往下挖的：`forward_from_cols` 全程仅 0.084 s（3189 次、26 µs 每次）；`cached` 自身开销极小（profile 里是含 `fn()` 的 inclusive）。单次 `run` 的固定开销（scipy / polars 导入 ~0.36 s）已反超回测，但那在 evaluate / bitcheck 的重负载里摊薄。
+
+### 第六轮：hive 新数据路径下的冷读（#114，2026-10-22）
+
+新数据路径或改了原始文件后，第一次回测要从原始 zstd-19 文件建分钟快照与每天的 `minute_path` 缓存（冷启动），热缓存下回测本来就只要 0.6–1.2 s。
+下面是全新空缓存时 `python -m scripts run <变体>`（FULL）的耗时，括号里是热缓存：
+
+| 变体 | 改前 | 改后 |
+|---|---|---|
+| IWMWG60 | 101 s（0.61 s） | 25.9 s（0.58 s） |
+| VS15 | 88 s（1.20 s） | 22.6 s（1.19 s） |
+| QQQW | 139 s（1.13 s） | 44.5 s（1.03 s） |
+| SOXLF | 0.8 s（0.63 s） | 0.8 s（0.60 s） |
+
+1. **读原始列的两个逐行表达式**（`thetadl._exp` / `_ny`）。IWM 1 分钟报价一年 8000 万行：只解码要的列 0.31 s，但研究视图要 3.5 s（49 s CPU）。
+   - `expiration.str.to_date()` 不给格式，每块先推断，0.89 s；写明 `%Y-%m-%d` 0.13 s（查遍 47,648 个原始文件的行组 min / max 都是这个格式）；
+   - 带时区列的 `.dt.date()`、`.dt.time()` 各自逐行换算时区；先 `replace_time_zone(None)` 换成美东墙钟，同一个 select 里只算一次；
+   - dte、单边、时间窗条件改为接在视图后面、用视图的列（`_scope`），不再在原始列上重算一遍交易日与到期日。
+   - 结果：一年快照查询 9.7 s → 1.3 s；`load_cached` / `load_range(raw=True)` 9 类端点 × 3 种读法与改前逐值相同，快 2–15 倍。
+2. **分钟快照每个子进程建 12 个月**（`SNAP_MONTHS_PER_PROC` 1 → 12）。一个月降到约 0.1 s 后，每个子进程约 0.35 s 的启动反成大头：
+   IWM 24 个月 10.9 s → 3.0 s（子进程峰值 2.2 GB），SPY 24 个月 7.3 s / 3.6 GB。
+3. **hive 分区剪枝**（`hive.dirs(…, a, b)`）：`thetadl._sources` 与 EOD 指纹只列与窗口相交的 year / month 分区；读一天只列 1 个目录，不再列全段八十多个。`_parse_name` 按文件名 memo；`_quote_params` 按 (根, 标的, 时刻) memo。
+
+核对：`bitcheck --only IWMWG60 VS15 SOXLF QQQW` 36 张表相同；4 档 FULL 在全新冷缓存上与改前逐表相同。
+
+试过但不采用：
+- 多开快照子进程：IWM 4 个 × 6 个月 2.8 s，但合计峰值 7.9 GB（流式引擎本身已用满多核）；
+- 多个月并成一个流式查询：与逐月同速（CPU 已打满）；
+- 冷路径跳过每天的 `minute_path` 缓存、直接对原始月文件按腿读：0.10–0.26 s 对 0.16–0.36 s，差在噪声里，还失去同天换腿的复用；
+- 每天的缓存改 lz4：写快约 40%，但缓存大 50%（3.9 → 约 5.8 GB）；
+- 按目录 mtime memo 目录列表：NTFS 改名、删除文件时不更新目录 mtime，会读到旧列表。
+
+剩下的冷路径大头是每天第一次建 `minute_path` 缓存（QQQW 约 20 s，主要是解码当天的行组）和旧路径目录的逐文件检查（约 4 s，旧路径按 #113 删掉后自然消失）。
 
 ## 四、ThetaData 下载（`download/`）
 

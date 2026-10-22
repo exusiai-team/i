@@ -87,12 +87,10 @@ class HiveTests(unittest.TestCase):
         self.put('AAPL/AAPL_eod_dte120_202609.parquet')
         self.put('AAPL/AAPL_eod_dte120_20261001_20261015.parquet')
         self.put('theta/raw/AAPL/AAPL_eod_dte50_20261001_20261012.parquet')
-        self.put('AAPL/AAPL_stock_eod_20250101_20251231.parquet')
-        self.put('AAPL/AAPL_stock_eod_20260101_20261231_partial.parquet')
-        self.put('AAPL/AAPL_stock_eod_20260101_20261231.progress.json', '{}')
+        self.put('AAPL/AAPL_eod_dte120_20260901_20260930_partial.parquet')
+        self.put('AAPL/AAPL_eod_dte120_20260901_20260930.progress.json', '{}')
         drop = self.build()
-        self.assertEqual(self.hive_files(), ['option_eod/underlying=AAPL/year=2026/month=09/AAPL_eod_dte120_202609.parquet',
-                                             'stock_eod/underlying=AAPL/year=2025/AAPL_stock_eod_20250101_20251231.parquet'])
+        self.assertEqual(self.hive_files(), ['option_eod/underlying=AAPL/year=2026/month=09/AAPL_eod_dte120_202609.parquet'])
         self.assertEqual(drop.height, 0)
 
     def test_same_name_in_both_old_trees_is_a_duplicate(self):
@@ -102,12 +100,38 @@ class HiveTests(unittest.TestCase):
         self.assertEqual(drop.select('src', 'kind').rows(), [('theta/raw/VIX/VIX_eod_dte120_202001.parquet', 'duplicate')])
         self.assertTrue(os.path.samefile(self.root / self.hive_files()[0], self.root / 'VIX/VIX_eod_dte120_202001.parquet'))
 
-    def test_at_time_keeps_each_time_as_key(self):
-        self.put('theta/raw/IWM/IWM_at1530_dte10_202101.parquet')
-        self.put('theta/raw/IWM/IWM_at1600_dte10_202101.parquet')
+    def test_datasets_outside_the_target_table_stay_in_old_paths(self):
+        """时点、股票 EOD、指数 EOD 不在目标表里：不进 hive、不进删除表，也不报错。"""
+        for rel in ('theta/raw/IWM/IWM_at1530_dte10_202101.parquet', 'theta/raw/IWM/IWM_at1600_dte10_202101.parquet',
+                    'IWM/IWM_stock_eod_20240101_20241231.parquet', 'IWM/IWM_stock_eod_20260101_20261231_partial.parquet',
+                    'SPX/SPX_index_eod_20240101_20241231.parquet'):
+            self.put(rel)
+        self.put('IWM/IWM_stock_eod_20260101_20261231.progress.json', '{}')
+        drop = self.build()
+        self.assertEqual(self.hive_files(), [])
+        self.assertEqual(drop.height, 0)
+        self.assertEqual(H.DATASETS, ('option_eod', 'option_oi', 'option_quote_1m'))
+
+    def test_stale_links_of_dropped_datasets_are_removed(self):
+        old = self.put('IWM/IWM_stock_eod_20240101_20241231.parquet')
+        link = self.root / 'stock_eod/underlying=IWM/year=2024/IWM_stock_eod_20240101_20241231.parquet'
+        link.parent.mkdir(parents=True)
+        os.link(old, link)
         self.build()
-        got = H.scan('option_at', self.root).select('at').unique().sort('at').collect()
-        self.assertEqual(got['at'].to_list(), [1530, 1600])
+        self.assertFalse((self.root / 'stock_eod').exists())
+        self.assertTrue(old.exists())
+
+    def test_dirs_prunes_to_the_requested_window(self):
+        for ym in ('202311', '202312', '202401', '202402', '202403'):
+            self.put(f'IWM/IWM_eod_dte120_{ym}.parquet')
+        self.build()
+        from datetime import date
+        names = lambda ds, *ab: [(p.parent.name, p.name) for p in H.dirs(ds, 'IWM', self.root, *ab)]
+        self.assertEqual(len(names('option_eod')), 5)
+        self.assertEqual(names('option_eod', date(2023, 12, 15), date(2024, 2, 1)),
+                         [('year=2023', 'month=12'), ('year=2024', 'month=01'), ('year=2024', 'month=02')])
+        self.assertEqual(names('option_eod', date(2024, 2, 10), date(2024, 2, 10)), [('year=2024', 'month=02')])
+        self.assertEqual(names('option_eod', date(2025, 1, 1), date(2025, 12, 31)), [])
 
     def test_ref_is_not_touched(self):
         self.put('ref/calendar/calendar_2024.parquet')

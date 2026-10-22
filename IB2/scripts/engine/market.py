@@ -30,7 +30,7 @@ CAL_TICKER = "^GSPC"
 _SETTLE = {"RUTW": "^RUT", "SPXW": "^GSPC", "MRUT": "^RUT/10", "XSP": "^GSPC/10"}     # "<TICKER>/<k>" = 日线 ÷ k
 _CHAIN_COLS = ["expiration", "strike", "right", "bid", "ask"]
 _SNAP_ORDER = ["date", "minute", "expiration", "strike", "right"]
-SNAP_MONTHS_PER_PROC = 1   # 分钟快照要建多个月时，每个子进程建几个月就退出（见 _minute_snapshots；SPY 8 个月峰值 1 → 2.1 GB、2 → 2.9 GB、6 → 3.3 GB）
+SNAP_MONTHS_PER_PROC = 12  # 分钟快照要建多个月时，每个子进程建几个月就退出（见 _minute_snapshots）
 SNAP_VERSION = 2           # 分钟快照的格式版本，进文件名；2 = 按 _SNAP_ORDER 排序（1 的行序随哈希变）
 PATH_VERSION = 2            # minute_path 按天缓存的格式版本，进目录名（_raw_minutes）；2 = 按合约排序、小行组
 _PATH_COLS = ["date", "minute", "expiration", "strike", "right", "bid", "ask"]
@@ -408,11 +408,12 @@ def _read_daily(ticker: str, yf: Path = YF, splits: dict = SPLITS) -> pl.DataFra
     return df.select("date", *(pl.col(c) * k for c in ("open", "high", "low", "close")))
 
 
-def _eod_fingerprint(sym: str) -> tuple:
+def _eod_fingerprint(sym: str, start: date | None = None, end: date | None = None) -> tuple:
     """该标的原始 EOD 文件（两个原始目录与 data/extra 的 hive option_eod 分区里名字带 eod 的 parquet / .nodata / 水位）的
-    (名字, mtime_ns, 大小)：下载、续传、改写都会变。同名文件（hive 里是旧路径的硬链接）只记一次。"""
+    (名字, mtime_ns, 大小)：下载、续传、改写都会变。同名文件（hive 里是旧路径的硬链接）只记一次。
+    hive 分区只列与 [start, end] 相交的月（窗口外的文件不影响结果）。"""
     out = set()
-    for d in (THETA / sym, THETA_EXTRA / sym, *hive.dirs("option_eod", sym, THETA_EXTRA.parents[1])):
+    for d in (THETA / sym, THETA_EXTRA / sym, *hive.dirs("option_eod", sym, THETA_EXTRA.parents[1], start, end)):
         if d.is_dir():
             out |= {(e.name, e.stat().st_mtime_ns, e.stat().st_size) for e in os.scandir(d) if "eod" in e.name}
     return tuple(sorted(out))
@@ -424,7 +425,7 @@ def _eod_chain(sym: str, n: Need, start: date, end: date) -> pl.DataFrame:
     把字符串列转成日期要 0.3–0.7 s（VS15 + VS1 的 IWM / SPY），缓存命中读一个 lz4 文件约 0.05 s（#107 记录 4）。原始文件有变就重建。
     几十个月文件的 concat 用内存引擎：各文件并行读、各自下推；polars 2.0 默认的流式引擎在这里慢 6–10 倍（RUTW 全段 0.34 s → 2.7 s，2026-10-15）。"""
     import thetadl
-    key = repr((EOD_VERSION, sym, n.raw_dte, n.eod_max_dte, n.extra, start, end, _eod_fingerprint(sym)))
+    key = repr((EOD_VERSION, sym, n.raw_dte, n.eod_max_dte, n.extra, start, end, _eod_fingerprint(sym, start, end)))
     head = f"{sym}_dte{n.raw_dte}-{n.eod_max_dte}_{start:%Y%m%d}-{end:%Y%m%d}_v{EOD_VERSION}_"
     f = CACHE / "eod" / f"{head}{hashlib.sha1(key.encode()).hexdigest()[:16]}.parquet"
     if f.exists():
@@ -437,9 +438,12 @@ def _eod_chain(sym: str, n: Need, start: date, end: date) -> pl.DataFrame:
     f.parent.mkdir(parents=True, exist_ok=True)
     for old in f.parent.glob(f"{head}*.parquet"):        # 同一键的旧指纹作废
         old.unlink(missing_ok=True)
-    tmp = f.with_suffix(".tmp")
+    tmp = f.with_name(f"{f.stem}.{os.getpid()}.tmp")      # 多进程（bitcheck）同时建同一键：各写各的临时文件
     df.write_parquet(tmp, compression="lz4")
-    tmp.replace(f)
+    try:
+        tmp.replace(f)
+    except PermissionError:                              # Windows：别的进程正写 / 读同一键，内容相同
+        tmp.unlink(missing_ok=True)
     return df
 
 
@@ -466,11 +470,18 @@ def _quote_files(root: Path, sym: str) -> tuple:
 
 
 def _quote_params(sym: str, minutes) -> dict:
-    """在 data/extra 里找覆盖这些时刻、月份最多的 1 分钟报价文件组。"""
+    """在 data/extra 里找覆盖这些时刻、月份最多的 1 分钟报价文件组。返回值共享，不要原地改。"""
+    return _quote_params_in(THETA_EXTRA, sym, tuple(minutes))
+
+
+@lru_cache(maxsize=None)
+def _quote_params_in(root: Path, sym: str, minutes: tuple) -> dict:
+    """只取决于 _quote_paths 的文件名（每个进程列一次），按 (根, 标的, 时刻) memo：minute_path 每单调两次，
+    每次把几百个文件名过一遍正则（QQQW 一遍回测约 0.09 s，#114）。"""
     best, n_best = None, 0
     pat = re.compile(rf"{sym}_quote_1m_(\d{{4}})-(\d{{4}})_dte(\d+)_\d{{6}}")
     groups: dict = {}
-    for name in _quote_files(THETA_EXTRA, sym):
+    for name in _quote_files(root, sym):
         if m := pat.match(name):
             groups.setdefault(m.groups(), 0)
             groups[m.groups()] += 1
@@ -616,7 +627,10 @@ def _minute_snapshots(sym: str, minutes, start: date, end: date) -> pl.DataFrame
         _snapshot_month(*todo[0])
     elif todo:
         # 多个月交给 spawn 的子进程，每个子进程建 SNAP_MONTHS_PER_PROC 个月就退出：polars 的分配器不把内存还给系统，
-        # 单进程连续建几十个月 RSS 涨到 4.7 GB；子进程退出时全部归还，主进程不涨，每月多付约 0.15 s 启动（#107 记录 10）
+        # 单进程连续建几十个月 RSS 涨到 4.7 GB；子进程退出时全部归还，主进程不涨（#107 记录 10）。
+        # 读原始列改快以后（#114）一个月只要约 0.1 s（IWM），每个子进程启动约 0.35 s 反成大头，所以一个子进程建 12 个月：
+        # 2026-10-22 实测 IWM 24 个月 1 个月/进程 10.9 s → 12 个月/进程 3.0 s（子进程峰值 2.2 GB），SPY 24 个月 7.3 s / 3.6 GB。
+        # 多开子进程不划算：IWM 4 个 × 6 个月 2.8 s 但合计峰值 7.9 GB（流式引擎本身已用满多核）。
         import multiprocessing as mp
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(1, mp_context=mp.get_context("spawn"), max_tasks_per_child=SNAP_MONTHS_PER_PROC) as ex:
