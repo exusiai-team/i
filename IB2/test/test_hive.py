@@ -139,6 +139,18 @@ class HiveTests(unittest.TestCase):
         self.assertEqual(self.hive_files(), [])
         self.assertTrue((self.root / 'ref/calendar/calendar_2024.parquet').exists())
 
+    def test_ohlc_1m_is_its_own_hive_and_scans(self):
+        """富途 1 分钟 K 线由 futudata.py 直接写成 hive：build 不当旧路径扫、不动它，scan 能读。"""
+        a = pl.DataFrame({'code': ['US.SPY'] * 2, 'time_key': ['2024-04-01 04:01:00', '2024-04-01 04:02:00'], 'close': [1.0, 2.0]})
+        p = self.put('ohlc_1m/underlying=SPY/year=2024/month=04/SPY_ohlc_1m_ext_202404.parquet', a)
+        nd = self.put('ohlc_1m/underlying=COIN/year=2020/month=01/COIN_ohlc_1m_ext_202001.nodata')
+        drop = self.build()
+        self.assertEqual(drop.height, 0)
+        self.assertTrue(p.exists() and nd.exists())
+        got = H.scan('ohlc_1m', self.root).collect()
+        assert_frame_equal(got.drop('underlying', 'year', 'month'), a)
+        self.assertEqual(got['underlying'].to_list(), ['SPY', 'SPY'])
+
     def test_rebuild_is_idempotent_and_drops_stale_links(self):
         self.put('AAPL/AAPL_eod_dte120_202608.parquet')
         self.build()

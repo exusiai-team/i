@@ -38,7 +38,8 @@ DATASETS = ('option_eod', 'option_oi', 'option_quote_1m')           # 目标表�
 OUT_OF_TABLE = re.compile(r'(at\d{4}_dte\d+|stock_eod|index_eod)')   # 时点、股票 EOD、指数 EOD 不在目标表里：留在旧路径
 OLD_HIVE = ('option_at', 'stock_eod', 'index_eod')                   # 曾经建过的 hive 目录，build 时清掉其中的链接
 HIVE_SCHEMA = {'underlying': pl.String, 'year': pl.Int16, 'month': pl.Int8}
-NOT_SOURCES = set(DATASETS) | set(OLD_HIVE) | {'ref'}     # data/extra 下这些顶层目录不是旧路径
+DIRECT_HIVE = ('ohlc_1m',)                                           # 下载器直接写成 hive 的数据集（futudata.py），build 不碰
+NOT_SOURCES = set(DATASETS) | set(OLD_HIVE) | set(DIRECT_HIVE) | {'ref'}     # data/extra 下这些顶层目录不是旧路径
 
 
 @dataclass
