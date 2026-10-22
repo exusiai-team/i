@@ -153,38 +153,35 @@ class RawGroup(unittest.TestCase):
                 p = mk._raw_params("RUTW", (time(9, 45), time(13, 29)))
                 self.assertEqual((p["start"], p["max_dte"]), ("0930", 1))
 
-    def test_day_cache_same_rows_built_once(self):
-        """原始分钟报价按天瘦身缓存：行同直接读原始文件（按合约排序）；第二次读不再碰原始文件；原始文件更新就重建。"""
-        import os
+    def test_raw_day_reads_raw_without_day_cache(self):
+        """minute_path 直接对原始月文件按腿读、不建按天缓存；_leg_rows 只留腿的行，按 (到期, 行权价, 方向, 分钟) 排序。"""
         from unittest import mock
         from scripts.engine import market as mk
-        raw = pl.DataFrame({"date": [D2] * 3, "minute": [time(13, 30), time(13, 31), time(13, 30)],
-                            "expiration": [E] * 3, "strike": [200.0, 200.0, 196.0], "right": ["P"] * 3,
-                            "bid": [1.0, 1.1, 0.3], "ask": [1.2, 1.3, 0.4], "bid_size": [5, 6, 7]})
+        raw = pl.DataFrame({"date": [D2] * 4, "minute": [time(13, 31), time(13, 30), time(13, 30), time(13, 30)],
+                            "expiration": [E] * 4, "strike": [200.0, 200.0, 196.0, 190.0], "right": ["P"] * 4,
+                            "bid": [1.1, 1.0, 0.3, 0.1], "ask": [1.3, 1.2, 0.4, 0.2]})
+        legs = [OptionContract("IWM", E, 200.0, "P"), OptionContract("IWM", E, 196.0, "P")]
         calls = []
 
         def fake_load(endpoint, sym, p, a, b, cache=None, lazy=False):
-            calls.append((a, b))
+            calls.append((endpoint, sym, a, b, lazy))
             return raw.lazy()
 
         with tempfile.TemporaryDirectory() as d:
             root, cache = Path(d) / "raw", Path(d) / "cache"
             (root / "IWM").mkdir(parents=True)
-            src = root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet"
-            src.touch()
+            (root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet").touch()
             with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
                     mock.patch("thetadl.load_cached", fake_load):
-                got = mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
-                self.assertTrue(got.equals(raw.select(mk._PATH_COLS).sort(mk._PATH_ORDER)))
-                mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
-                self.assertEqual(len(calls), 1)                              # 第二次走缓存
-                t = src.stat().st_mtime + 10
-                os.utime(src, (t, t))
-                mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
-                self.assertEqual(len(calls), 2)                              # 原始文件更新 → 重建
+                mm, li, bb, aa = mk._leg_rows(mk._raw_day("IWM", D2, (time(13, 30), time(13, 59))), legs)
+            self.assertEqual(calls, [("option-quote", "IWM", D2, D2, True)])
+            self.assertFalse(cache.exists())                                 # 不写按天缓存
+        self.assertEqual(li.tolist(), [1, 0, 0])                             # 196 在前；200 按分钟
+        self.assertEqual(mm.tolist(), [mk._ns(time(13, 30)), mk._ns(time(13, 30)), mk._ns(time(13, 31))])
+        self.assertEqual((bb.tolist(), aa.tolist()), ([0.3, 1.0, 1.1], [0.4, 1.2, 1.3]))
 
     def test_leg_rows_on_disk(self):
-        """_day_leg_rows = _leg_rows(_raw_minutes(...))；第二次只读落盘结果，不碰当天缓存；原始文件更新就重算（#107 第 2 轮）。"""
+        """_day_leg_rows = _leg_rows(_raw_day(...))；第二次只读落盘结果，不碰原始文件；原始文件更新就重算（#107 第 2 轮）。"""
         import os
         from unittest import mock
         from scripts.engine import market as mk
@@ -200,9 +197,9 @@ class RawGroup(unittest.TestCase):
             src.touch()
             with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
                     mock.patch("thetadl.load_cached", lambda *a, **k: raw.lazy()):
-                want = mk._leg_rows(mk._raw_minutes("IWM", D2, win), legs)
+                want = mk._leg_rows(mk._raw_day("IWM", D2, win), legs)
                 reads = []
-                with mock.patch.object(mk, "_raw_minutes", lambda *a: reads.append(a) or mk.pl.scan_parquet(next((cache / "minute_path").rglob("*.parquet")))):
+                with mock.patch.object(mk, "_raw_day", lambda *a: reads.append(a) or raw.lazy()):
                     got = mk._day_leg_rows("IWM", D2, win, legs)
                     again = mk._day_leg_rows("IWM", D2, win, legs)
                     self.assertEqual(len(reads), 1)                          # 第二次只读 .npy

@@ -35,7 +35,7 @@ CACHE = IB2 / "scripts" / "_cache" / "bitcheck"
 RUNS = (("FULL", "CAPITAL"), ("OOS", "CAPITAL"), ("FULL", "CAPITAL_BIG"))
 TABLES = ("equity", "trades", "events")
 CODE_DIRS = ("scripts", "strategy", "download")      # 影响回测结果的代码；base 树只导出这些
-LINKS = ("data", "scripts/_cache/minute", "scripts/_cache/minute_path")   # base 树联接回本树的数据与缓存
+LINKS = ("data", "scripts/_cache/minute", "scripts/_cache/minute_path")   # base 树联接回本树的数据与缓存（minute_path 给旧树用）
 VERSION = 2                                          # 摘要的算法；改了就升，旧缓存自动作废（2 = hash_rows 只给 seed）
 
 
@@ -226,6 +226,7 @@ def check(base: str, workers: int = 4, only: list[str] | None = None, explain: b
     try:
         for x, link in zip(LINKS, links):
             if not os.path.lexists(link):
+                (IB2 / x).mkdir(parents=True, exist_ok=True)     # 本树不再写的缓存（minute_path）也给旧树建好目标
                 _link(Path(os.path.realpath(IB2 / x)), link)
         data_fp = data_fingerprint(IB2 / "data")
         new_names, base_names = tree_names(IB2), tree_names(broot)

@@ -32,15 +32,12 @@ _CHAIN_COLS = ["expiration", "strike", "right", "bid", "ask"]
 _SNAP_ORDER = ["date", "minute", "expiration", "strike", "right"]
 SNAP_MONTHS_PER_PROC = 12  # 分钟快照要建多个月时，每个子进程建几个月就退出（见 _minute_snapshots）
 SNAP_VERSION = 2           # 分钟快照的格式版本，进文件名；2 = 按 _SNAP_ORDER 排序（1 的行序随哈希变）
-PATH_VERSION = 2            # minute_path 按天缓存的格式版本，进目录名（_raw_minutes）；2 = 按合约排序、小行组
-_PATH_COLS = ["date", "minute", "expiration", "strike", "right", "bid", "ask"]
-_PATH_ORDER = ["expiration", "strike", "right", "minute"]
+_LEG_ORDER = ["expiration", "strike", "right", "minute"]     # _leg_rows 的行序（(合约, 分钟) 唯一）
 EOD_VERSION = 1             # EOD 链缓存的格式版本，进文件名（_eod_chain）；改了这里的读法或 thetadl 的研究视图就加 1
 QUOTE_MEMO = 200_000        # quotes 进程内 memo 的条数上限（一条约 200 B）
 PATH_MEMO = 20000          # minute_path 进程内 memo 的条数上限（一条是几条腿 × 几十分钟，约几 KB）
-LEGS_VERSION = 1           # _day_leg_rows 落盘结果的格式版本，进键；改了 _leg_rows 的输出就加 1
+LEGS_VERSION = 2           # _day_leg_rows 落盘结果的格式版本，进键；改了 _leg_rows 的输出或读法就加 1（2 = 直接读原始月文件）
 _LEGS_DTYPE = np.dtype([("m", np.int64), ("leg", np.int64), ("bid", np.float64), ("ask", np.float64)])
-PATH_ROW_GROUP = 4096      # 一天 IWM 约 44–63 万行 → 100–150 个行组；按腿过滤只读命中的几个
 RIGHT = pl.Enum(["C", "P"])     # 链的 right 列：Enum 每行 1–4 字节，String 约 16 字节（全段 1700 万行差 200 MB 以上）；== "C" / "P" 照常用
 _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, RIGHT, pl.Float64, pl.Float64))))
 
@@ -150,8 +147,8 @@ def _ns(t: time) -> int:
 
 
 def _leg_rows(src: pl.LazyFrame, contracts) -> tuple:
-    """src 里这几条腿的报价：(分钟纳秒, 腿序号, bid, ask) 四个 numpy 数组（只读）。
-    先按腿的到期 / 行权价过滤（按天缓存按合约排序、小行组，这一步能下推到读文件），再按完整的键配腿（行内表达式，
+    """src 里这几条腿的报价：(分钟纳秒, 腿序号, bid, ask) 四个 numpy 数组（只读），按 _LEG_ORDER 排序。
+    先按腿的到期 / 行权价过滤（行权价是原始列，条件下推到读文件，研究视图只算命中的几百行），再按完整的键配腿（行内表达式，
     不逐行 Python）；(合约, 分钟) 唯一，结果与按键 join 相同。同一合约重复出现时取最后一条腿，与早先的 dict 一致。"""
     idx = pl.lit(None, pl.Int64)
     for i, c in enumerate(contracts):                    # 后面的腿包在外层，先匹配
@@ -159,7 +156,8 @@ def _leg_rows(src: pl.LazyFrame, contracts) -> tuple:
                       & (pl.col("right") == c.right)).then(pl.lit(i, pl.Int64)).otherwise(idx)
     q = (src.filter(pl.col("expiration").is_in(list({c.expiration for c in contracts}))
                     & pl.col("strike").is_in(list({c.strike for c in contracts})))
-         .select(pl.col("minute").to_physical(), idx.alias("leg"), "bid", "ask").drop_nulls("leg").collect())
+         .with_columns(idx.alias("leg")).drop_nulls("leg").sort(_LEG_ORDER)
+         .select(pl.col("minute").to_physical(), "leg", "bid", "ask").collect())
     out = tuple(q[c].to_numpy() for c in ("minute", "leg", "bid", "ask"))
     for a in out:
         a.flags.writeable = False
@@ -215,7 +213,7 @@ class Market:
                 continue
             eod[s] = _eod_chain(s, n, start, end)
         snap = {s: _minute_snapshots(s, n.minutes, start, end) for s, n in needs.items() if n.minutes}
-        m = cls(daily, eod, snap, minute_raw=_raw_minutes)
+        m = cls(daily, eod, snap, minute_raw=_raw_day)
         m._cal = m.days(start, end)
         return m
 
@@ -273,8 +271,7 @@ class Market:
 
     def minute_path(self, contracts, day: date, start: time, end: time):
         """[start, end] 内逐分钟的 bid / ask（腿 × 时刻），只含至少一条腿有报价的分钟。返回的数组只读。
-        按 (腿, 天, 时段) memo（上限 PATH_MEMO 条，满了清空）：每次查询约 1.5 ms，几乎全是打开文件、解析行组元数据，
-        evaluate 的 FULL / OOS / $1M 与新方案 / 对照会反复查同一单（#107 记录 6）。"""
+        按 (腿, 天, 时段) memo（上限 PATH_MEMO 条，满了清空）：evaluate 的 FULL / OOS / $1M 与新方案 / 对照会反复查同一单（#107 记录 6）。"""
         k = (tuple(contracts), day, start, end)
         hit = self._paths.get(k)
         if hit is None:
@@ -303,7 +300,7 @@ class Market:
             if day_rows is None:
                 if len(self._day_paths) >= PATH_MEMO:
                     self._day_paths.clear()
-                day_rows = self._day_paths[k] = (_day_leg_rows(sym, day, (start, end), contracts) if self._raw is _raw_minutes
+                day_rows = self._day_paths[k] = (_day_leg_rows(sym, day, (start, end), contracts) if self._raw is _raw_day
                                                  else _leg_rows(self._raw(sym, day, (start, end)), contracts))
             mm, li, bb, aa = day_rows
             sel = (mm >= _ns(start)) & (mm <= _ns(end))
@@ -457,7 +454,7 @@ def _eod_from_minute(snap: pl.DataFrame, minute: time, max_dte: int) -> pl.DataF
 def _quote_paths(root: Path, sym: str) -> dict:
     """某标的的 1 分钟报价原始文件：文件名 → 路径（root/<SYM>/ 与 data/extra 的 hive option_quote_1m 分区；
     hive 里是同名硬链接，同名只留一个）。每个进程列一次目录：minute_path 每单都要挑文件组，逐单 glob 约占回测的 15%。
-    只缓存文件名；原始文件是否更新仍逐次看 mtime（_raw_minutes）。"""
+    只缓存文件名；原始文件是否更新仍逐次看（_day_leg_rows 的指纹、_minute_snapshots）。"""
     out = {}
     for d in (root / sym, *hive.dirs("option_quote_1m", sym, root.parents[1])):
         for f in d.glob(f"{sym}_quote_1m_*.parquet"):
@@ -510,22 +507,22 @@ def _raw_files(sym: str, day: date, p: dict | None) -> list[Path]:
 
 
 def _day_leg_rows(sym: str, day: date, window, contracts) -> tuple:
-    """= _leg_rows(_raw_minutes(sym, day, window), contracts)，结果按 (腿, 天, 文件组, 原始文件指纹) 落盘到 scripts/_cache/legs/。
+    """= _leg_rows(_raw_day(sym, day, window), contracts)，结果按 (腿, 天, 文件组, 原始文件指纹) 落盘到 scripts/_cache/legs/。
     一单的结果只取决于数据，而每次 run / evaluate / bitcheck 查的都是同一批单：IWMWG60 一遍回测 162 单落在 162 天上，
-    进程内 memo 一次也命不中，每单都要打开当天缓存、解析一百多个行组的元数据（约 1.8 ms，pyarrow 直读也要 1.2 ms）。
-    落盘后命中只读一个几 KB 的 .npy（约 0.1 ms），也不再检查、重建当天缓存。原始文件一变指纹就变，旧结果不再命中（#107 第 2 轮）。"""
+    进程内 memo 一次也命不中。落盘后命中只读一个几 KB 的 .npy（约 0.1 ms）；没命中直接对原始月文件按腿读（约 8 ms，见 _raw_day）。
+    原始文件一变指纹就变，旧结果不再命中（#107 第 2 轮）。"""
     p = _raw_params(sym, window)
     raws = _raw_files(sym, day, p)
     if not raws:
-        return _leg_rows(_raw_minutes(sym, day, window), contracts)
+        return _leg_rows(_raw_day(sym, day, window), contracts)
     fp = tuple((r.name, s.st_mtime_ns, s.st_size) for r in raws for s in (r.stat(),))
-    key = repr((LEGS_VERSION, PATH_VERSION, sym, day, tuple(sorted(p.items())),
+    key = repr((LEGS_VERSION, sym, day, tuple(sorted(p.items())),
                 tuple((c.expiration, c.strike, c.right) for c in contracts), fp))
     f = CACHE / "legs" / sym / f"{day:%Y%m%d}" / f"{hashlib.sha1(key.encode()).hexdigest()[:20]}.npy"
     try:
         a = np.load(f)
     except FileNotFoundError:
-        mm, li, bb, aa = _leg_rows(_raw_minutes(sym, day, window), contracts)
+        mm, li, bb, aa = _leg_rows(_raw_day(sym, day, window), contracts)
         a = np.empty(len(mm), _LEGS_DTYPE)
         a["m"], a["leg"], a["bid"], a["ask"] = mm, li, bb, aa
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -540,25 +537,14 @@ def _day_leg_rows(sym: str, day: date, window, contracts) -> tuple:
     return a["m"], a["leg"], a["bid"], a["ask"]
 
 
-def _raw_minutes(sym: str, day: date, window=()) -> pl.LazyFrame:
-    """minute_path 用的当天原始分钟报价（_PATH_COLS）。
-    按天瘦身缓存到 scripts/_cache/minute_path/：原始文件是 zstd-19 的 13 列，每次限价 / 停损单现读一天要解码约 44 万行
-    （IWM 约 0.1–0.14 s，VS15M5 全段 500 多单占回测 98%）；缓存只留 7 列，原始月文件比缓存新就重建。
-    缓存按 _PATH_ORDER 排序、每 PATH_ROW_GROUP 行一个行组：一单只要两三条腿，按到期 / 行权价过滤能下推、只读几个行组
-    （一天 63 万行的 IWM 文件，读整天再过滤约 4.5 ms，下推约 1.4 ms）。行序因此不同于原始文件；(合约, 分钟) 唯一，minute_path 不依赖行序。"""
+def _raw_day(sym: str, day: date, window=()) -> pl.LazyFrame:
+    """minute_path 用的当天原始分钟报价（研究视图，惰性；文件组按 _raw_params 挑）。不另建按天缓存：
+    日期界写进原始时间列、腿的行权价是原始列，两者都下推到读文件，研究视图（时区、到期日解析）只算命中的几百行。
+    2026-10-22 实测 QQQ 一天 87.5 万行、两条腿：直接读 8 ms；早先先建按天缓存（解码整天、排序、写 4096 行一组的 parquet）
+    要 88 ms，QQQW 冷回测 265 天占 24 s，缓存还占 3.2 MB 一天（QQQW 只用 15:50–16:00，是全天的 2.8%）。"""
     import thetadl
     p = _raw_params(sym, window)
-    raws = _raw_files(sym, day, p)
-    raw = lambda: thetadl.load_cached("option-quote", sym, p, day, day, cache=THETA_EXTRA, lazy=True).filter(pl.col("date") == day)
-    if not raws:
-        return raw()
-    f = CACHE / "minute_path" / f"v{PATH_VERSION}" / sym / f"{sym}_{p['start']}-{p['end']}_dte{p['max_dte']}_{day:%Y%m%d}.parquet"
-    if not f.exists() or f.stat().st_mtime < max(r.stat().st_mtime for r in raws):
-        f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(".tmp")
-        raw().select(_PATH_COLS).sort(_PATH_ORDER).sink_parquet(tmp, row_group_size=PATH_ROW_GROUP)
-        tmp.replace(f)
-    return pl.scan_parquet(f)
+    return thetadl.load_cached("option-quote", sym, p, day, day, cache=THETA_EXTRA, lazy=True).filter(pl.col("date") == day)
 
 
 def asof_snapshot(raw: pl.LazyFrame, minutes) -> pl.DataFrame:
