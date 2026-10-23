@@ -39,6 +39,7 @@ Git 约定：
 - 仓库只允许 squash 合并，不产生 merge commit；
 - PR 标题写 `type(scope): #N 第k轮——摘要`，type 取 feat / fix / refactor / test / docs / explore / data；
 - `main` 只接受 base 分支的总 PR 和与探索无关的小修（如下载器）；合并由用户决定。
+- commit 只放代码、文档、单测和 RESULT.md 引用的结果表。探索的中间产物——日志（`.log`）、剖析输出（`.txt`）、json 清单 / 进度、中间 parquet / pickle、PR 评论草稿——一律不入库（`.gitignore` 已挡住 `sellput/explore/` 下的这几类），要留的数字写进 issue 记录或 PR 正文（用户 2026-10-23）。`git add` 按文件点名，不用 `git add -A <目录>`。
 
 ## 三、探索方向
 

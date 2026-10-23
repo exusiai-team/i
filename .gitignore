@@ -5,3 +5,10 @@
 __pycache__/
 *.pyc
 /IB2/scripts/_cache/
+# 探索的中间产物不入库（IB2/AGENTS.md 二 Git 约定）：日志、剖析输出、json 清单 / 进度、中间表与 pickle
+/IB2/sellput/explore/**/*.log
+/IB2/sellput/explore/**/*.txt
+/IB2/sellput/explore/**/*.json
+/IB2/sellput/explore/**/*.parquet
+/IB2/sellput/explore/**/*.pkl
+/IB2/temp/
