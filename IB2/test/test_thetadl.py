@@ -46,23 +46,22 @@ class Fake:
 
 
 def test_plan_names_compatible_with_data_py(tmp: Path):
-    jobs = T.plan_series("option-eod", ["SPXW"], date(2023, 6, 1), date(2023, 8, 31), "month",
+    jobs = T.plan_series("option-eod", ["SPXW"], date(2023, 6, 1), date(2023, 8, 31),
                          {"max_dte": 60, "right": "both"}, tmp)
     assert [j.path.name for j in jobs] == [f"SPXW_eod_dte60_2023{m:02d}.parquet" for m in (6, 7, 8)]
-    assert not any(j.partial for j in jobs)
     # strike_range 的文件名不能被 data.load 的 "SPXW_eod_dte60_*" 通配到
-    j2 = T.plan_series("option-eod", ["SPXW"], date(2023, 6, 1), date(2023, 6, 30), "month",
+    j2 = T.plan_series("option-eod", ["SPXW"], date(2023, 6, 1), date(2023, 6, 30),
                        {"max_dte": 60, "strike_range": 40, "right": "both"}, tmp)
     assert j2[0].path.name == "SPXW_eod_sr40_dte60_202306.parquet"
     assert not Path(j2[0].path.name).match("SPXW_eod_dte60_*.parquet")
     # hive 端点写进月分区；被 --end 截断的月、未走完的当月都不下（分区里只有整月）
     assert jobs[0].path.parent == tmp / "option_eod" / "underlying=SPXW" / "year=2023" / "month=06"
-    assert T.plan_series("option-eod", ["SPY"], date(2023, 6, 1), date(2023, 6, 15), "month", {"max_dte": 5}, tmp) == []
-    j4 = T.plan_series("option-eod", ["SPY"], T.last_complete_day().replace(day=1), date(2100, 1, 1), "month",
+    assert T.plan_series("option-eod", ["SPY"], date(2023, 6, 1), date(2023, 6, 15), {"max_dte": 5}, tmp) == []
+    j4 = T.plan_series("option-eod", ["SPY"], T.last_complete_day().replace(day=1), date(2100, 1, 1),
                        {"max_dte": 5}, tmp)
-    assert all(j.b == T._chunk_end(j.a, "month") and not j.partial for j in j4)
-    # 起点取整到月初、--chunk 对 hive 端点无效
-    j5 = T.plan_series("option-eod", ["SPY"], date(2023, 6, 10), date(2023, 7, 31), "quarter", {"max_dte": 5}, tmp)
+    assert all(j.b == T._chunk_end(j.a, "month") for j in j4)
+    # 起点取整到月初
+    j5 = T.plan_series("option-eod", ["SPY"], date(2023, 6, 10), date(2023, 7, 31), {"max_dte": 5}, tmp)
     assert [(j.a, j.b) for j in j5] == [(date(2023, 6, 1), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 7, 31))]
 
 
@@ -89,7 +88,7 @@ def test_quarter_split_retry_nodata(tmp: Path):
 def test_nodata_marker(tmp: Path):
     fake = Fake(nodata={(2023, 6)})
     dl = T.Downloader(fake, rpm=1e9, log=lambda s: None)
-    jobs = T.plan_series("option-eod", ["XYZ"], date(2023, 6, 1), date(2023, 6, 30), "month", {"max_dte": 5}, tmp)
+    jobs = T.plan_series("option-eod", ["XYZ"], date(2023, 6, 1), date(2023, 6, 30), {"max_dte": 5}, tmp)
     dl.run(jobs)
     assert jobs[0].nodata.exists() and not jobs[0].path.exists() and jobs[0].done()
 

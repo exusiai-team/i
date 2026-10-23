@@ -25,7 +25,7 @@ class HiveTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def put(self, ds, sym, ym, name, df=None):
-        p = H.month_dir(self.root, ds, sym, ym // 100, ym % 100) / name
+        p = H.path(ds, sym, name, ym // 100, ym % 100, self.root)
         p.parent.mkdir(parents=True, exist_ok=True)
         if p.suffix == '.parquet':
             (quote() if df is None else df).write_parquet(p)
@@ -34,17 +34,46 @@ class HiveTests(unittest.TestCase):
         return p
 
     def test_dataset_of_endpoints(self):
-        self.assertEqual(H.dataset_of('option-eod', {}), 'option_eod')
-        self.assertEqual(H.dataset_of('put-eod', {'max_dte': 45}), 'option_eod')
-        self.assertEqual(H.dataset_of('option-oi', {}), 'option_oi')
-        self.assertEqual(H.dataset_of('option-quote', {'interval': '1m'}), 'option_quote_1m')
-        for endpoint, params in (('option-quote', {'interval': '5m'}), ('option-at-time', {}), ('stock-eod', {}),
-                                 ('index-eod', {}), ('events', {})):
-            self.assertIsNone(H.dataset_of(endpoint, params), endpoint)
+        cases = {('option-eod', None): 'option_eod', ('put-eod', None): 'option_eod', ('option-oi', None): 'option_oi',
+                 ('option-quote', '1m'): 'option_quote_1m', ('option-quote', '5m'): 'option_quote_5m',
+                 ('option-at-time', None): 'option_at', ('stock-eod', None): 'stock_eod', ('index-eod', None): 'index_eod',
+                 ('events', None): 'option_events'}
+        for (endpoint, iv), ds in cases.items():
+            self.assertEqual(H.dataset_of(endpoint, {'interval': iv} if iv else {}), ds, endpoint)
+            self.assertEqual(H.depth(ds), 'year' if ds == 'option_events' else 'month')
 
-    def test_month_dir(self):
-        self.assertEqual(H.month_dir(Path('/r'), 'option_eod', 'SPY', 2024, 4).as_posix(),
-                         '/r/option_eod/underlying=SPY/year=2024/month=04')
+    def test_path_follows_layout_depth(self):
+        r = Path('/r')
+        self.assertEqual(H.path('option_eod', 'SPY', 'f.parquet', 2024, 4, r).as_posix(),
+                         '/r/option_eod/underlying=SPY/year=2024/month=04/f.parquet')
+        self.assertEqual(H.path('option_events', 'AAPL', 'AAPL_20240131.parquet', 2024, root=r).as_posix(),
+                         '/r/option_events/underlying=AAPL/year=2024/AAPL_20240131.parquet')
+        self.assertEqual(H.path('yf_daily', '_GSPC', '_GSPC.parquet', root=r).as_posix(),
+                         '/r/yf_daily/underlying=_GSPC/_GSPC.parquet')
+        self.assertEqual(H.path('ib_1d', 'SOXL', 'x.parquet', root=r).as_posix(), '/r/ib_1d/underlying=SOXL/x.parquet')
+        self.assertEqual(H.path('yf_earnings', None, 'earnings.parquet', root=r).as_posix(), '/r/yf_earnings/earnings.parquet')
+        with self.assertRaises(KeyError):
+            H.path('nope', 'X', 'x.parquet', root=r)
+
+    def test_write_and_scan_every_depth(self):
+        df = quote(2, 'SPY')
+        H.write(df, 'yf_daily', 'SPY', 'SPY.parquet', root=self.root)
+        H.write(df, 'option_events', 'SPY', 'SPY_20240131.parquet', 2024, root=self.root)
+        H.write(df, 'yf_earnings', None, 'earnings.parquet', root=self.root)
+        self.assertEqual(H.scan('yf_daily', 'SPY', root=self.root).collect().columns, [*df.columns, 'underlying'])
+        self.assertEqual(H.scan('option_events', 'SPY', root=self.root).collect()['year'].to_list(), [2024, 2024])
+        assert_frame_equal(H.scan('yf_earnings', root=self.root).collect(), df)
+        self.assertEqual(list(self.root.rglob('*.tmp')), [])
+        with self.assertRaises(FileNotFoundError):
+            H.scan('yf_daily', 'QQQ', root=self.root)
+
+    def test_scan_with_sym_reads_only_pruned_partitions(self):
+        for ym, n in ((202403, 1), (202404, 2), (202405, 3)):
+            self.put('option_eod', 'SPY', ym, f'SPY_eod_dte120_{ym}.parquet', quote(n, 'SPY'))
+        self.put('option_eod', 'IWM', 202404, 'IWM_eod_dte120_202404.parquet', quote(5, 'IWM'))
+        got = H.scan('option_eod', 'SPY', date(2024, 4, 10), date(2024, 5, 2), root=self.root).collect()
+        self.assertEqual(sorted(set(zip(got['year'], got['month']))), [(2024, 4), (2024, 5)])
+        self.assertEqual((got.height, set(got['underlying'])), (5, {'SPY'}))
 
     def test_scan_reads_hive_keys_and_original_values(self):
         a = quote(2, 'SPY')
@@ -52,7 +81,7 @@ class HiveTests(unittest.TestCase):
         self.put('option_eod', 'SPY', 202404, 'SPY_eod_dte120_202404.parquet', quote(3, 'SPY'))
         self.put('option_eod', 'IWM', 202403, 'IWM_eod_dte120_202403.parquet', quote(1, 'IWM'))
         self.put('option_eod', 'COIN', 202001, 'COIN_eod_dte120_202001.nodata')
-        got = H.scan('option_eod', self.root).filter((pl.col('underlying') == 'SPY') & (pl.col('month') == 3)).collect()
+        got = H.scan('option_eod', root=self.root).filter((pl.col('underlying') == 'SPY') & (pl.col('month') == 3)).collect()
         assert_frame_equal(got.drop('underlying', 'year', 'month'), a)
         self.assertEqual(got.schema['year'], pl.Int16)
 
@@ -60,7 +89,7 @@ class HiveTests(unittest.TestCase):
         a = pl.DataFrame({'code': ['US.SPY'] * 2, 'time_key': ['2024-04-01 04:01:00', '2024-04-01 04:02:00'], 'close': [1.0, 2.0]})
         self.put('ohlc_1m', 'SPY', 202404, 'SPY_ohlc_1m_ext_202404.parquet', a)
         self.put('ohlc_1m', 'COIN', 202001, 'COIN_ohlc_1m_ext_202001.nodata')
-        got = H.scan('ohlc_1m', self.root).collect()
+        got = H.scan('ohlc_1m', root=self.root).collect()
         assert_frame_equal(got.drop('underlying', 'year', 'month'), a)
         self.assertEqual(got['underlying'].to_list(), ['SPY', 'SPY'])
 
@@ -80,7 +109,7 @@ class HiveTests(unittest.TestCase):
         self.put('option_eod', 'SPY', 202404, 'SPY_eod_dte120_202404.parquet')
         self.put('option_eod', 'SPY', 202404, 'SPY_eod_dte50_202404.parquet')
         self.put('option_quote_1m', 'RUTW', 202008, 'RUTW_quote_1m_0930-1615_dte45_202008.parquet')
-        (H.month_dir(self.root, 'option_quote_1m', 'RUTW', 2020, 8) / 'RUTW_quote_1m_0930-1615_dte45_202008.gaps.json').write_text('{}')
+        H.path('option_quote_1m', 'RUTW', 'RUTW_quote_1m_0930-1615_dte45_202008.gaps.json', 2020, 8, self.root).write_text('{}')
         self.put('option_oi', 'COIN', 202001, 'COIN_oi_dte120_202001.nodata')
         bad = H.audit(self.root)
         self.assertEqual([p for p, _ in bad], ['option_eod/underlying=SPY/year=2024/month=04'])

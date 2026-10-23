@@ -147,12 +147,11 @@ class IntradayTests(unittest.TestCase):
         return T.Downloader(client, rpm=0, log=lambda _: None, slots=1, **kwargs)
 
     def plan(self, endpoint, params, a=date(2024, 1, 1), b=date(2024, 1, 31)):
-        return T.plan_series(endpoint, ['SPY'], a, b, 'month', params, self.root, date(2020, 1, 1))
+        return T.plan_series(endpoint, ['SPY'], a, b, params, self.root, date(2020, 1, 1))
 
     def job(self, endpoint, params, b, sym='SPY', a=date(2024, 1, 1), root=None):
         """月内几天的块（plan_series 对 hive 端点只出整月；这里直接建，测下载器本身，少下几十天），放在 a 所在月分区。"""
-        name = f"{sym}_{T._intraday_kind(endpoint, params)}_dte{params['max_dte']}_{T._tag(a, b, 'month', False)}.parquet"
-        return T.Job(endpoint, sym, a, b, T._folder(endpoint, params, root or self.root, sym, a) / name, params)
+        return T.job_at(endpoint, sym, a, b, params, root or self.root)
 
     def test_names_round_trip(self):
         cases = [('option-quote', QUOTE, 'SPY_quote_1m_0930-1600_dte7_202401.parquet'),
@@ -339,17 +338,17 @@ class IntradayTests(unittest.TestCase):
         self.assertIn('SPY_at1550_dte10_202401', out.getvalue())
         self.assertIn('SPY_at1600_dte10_202401', out.getvalue())
         bad = (['option-quote', 'SPY'], ['option-quote', 'SPY:10', '--window', '1600-0930'],
-               ['option-at-time', 'SPY:10'], ['option-quote', 'SPY:10', '--chunk', 'week'],
+               ['option-at-time', 'SPY:10'],
                ['option-oi', 'SPY:10', '--strike-range', '5'], ['option-eod', ':50'])
         for argv in bad:
             with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 T.main(argv + ['--cache', str(self.root), '--plan'])
 
     def test_hive_endpoints_default_to_extra_partitions(self):
-        """不给 cache 时 hive 端点读写 data/extra（EXTRA）的月分区；给了别的根就只看那个根。"""
+        """不给 cache 时读写 data/extra（EXTRA）的 hive 分区；给了别的根就只看那个根。"""
         extra = self.root / 'extra'
         with patch.object(T, 'EXTRA', extra):
-            job = T.plan_series('option-oi', ['SPY'], date(2024, 1, 1), date(2024, 1, 31), 'month', {'max_dte': 7},
+            job = T.plan_series('option-oi', ['SPY'], date(2024, 1, 1), date(2024, 1, 31), {'max_dte': 7},
                                 first=date(2020, 1, 1))[0]
             self.assertEqual(job.path, extra / 'option_oi' / 'underlying=SPY' / 'year=2024' / 'month=01' / 'SPY_oi_dte7_202401.parquet')
             self.dl(Client()).run([job])
@@ -359,9 +358,10 @@ class IntradayTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 T.load_range('option-oi', 'SPY', date(2024, 1, 1), date(2024, 1, 5), {'max_dte': 7},
                              cache=self.root / 'other', download=False)
-            self.assertEqual(T.plan_series('option-at-time', ['SPY'], date(2024, 1, 1), date(2024, 1, 31), 'month',
+            self.assertEqual(T.plan_series('option-at-time', ['SPY'], date(2024, 1, 1), date(2024, 1, 31),
                                            {'max_dte': 7, 'time': '1550'}, first=date(2020, 1, 1))[0].path.parent,
-                             T.CACHE / 'SPY')                                  # hive 外的端点仍在 data/theta/raw/<SYM>/
+                             extra / 'option_at' / 'underlying=SPY' / 'year=2024' / 'month=01')
+
 
 if __name__ == '__main__':
     unittest.main()

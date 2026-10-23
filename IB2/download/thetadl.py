@@ -1,13 +1,12 @@
-"""ThetaData 原始下载器。
-  期权 EOD、put EOD、OI、1 分钟报价 → data/extra 的 hive 月分区 <数据集>/underlying=<SYM>/year=/month=/（只下整月，见 plan_series）；
-  股票 / 指数 EOD、at-time、非 1m 报价 → data/theta/raw/<SYM>/；events → data/theta/raw/earn/。
+"""ThetaData 原始下载器 → data/extra 的 hive 分区（路径由 hive.path 给，数据集由 hive.dataset_of 给）：
+  期权 EOD / put EOD → option_eod，OI → option_oi，报价 → option_quote_<iv>，at-time → option_at，
+  股票 / 指数 EOD → stock_eod / index_eod，均按 underlying=/year=/month= 只下整月；events → option_events（underlying=/year=）。
 
 提速手段（按收益排序）：
   1. 已缓存原始块、.nodata 标记直接跳过；只含周末的区间不请求。绝不落盘派生子集。
   2. 按需过滤：max_dte / right 可减少数据；strike_range 可能反而变慢，不自动启用。
   3. 自适应切块：先按大块请求（减少请求数）；服务端报"请求太大"就自动二分重试。
-     stock-eod 默认按年切（单次上限 365 天），期权默认按月（文件名与研究代码兼容）。
-  4. 增量续传：分片检查点；_partial 按明确的覆盖水位补新日期，水位对各入口的参数写法不敏感。
+  4. 只下整块（整月；events 一事件一块），直接写进 hive 分区；盘中端点逐日分片做检查点，中断后续传。
   5. 有界流水线：网络并发 = 订阅档的请求槽数（FREE 1、VALUE 2）；--workers 只控制在途结果数，请求可与写盘重叠。
 
 订阅档由 --tier 或环境变量 THETADATA_TIER 决定（默认 free），它决定历史起点 FIRST 与请求槽数 SLOTS；
@@ -18,10 +17,10 @@
 跨机器或其它未接入 request_slot 的程序仍需避免同时请求同一账户。
 
 落盘保留 SDK 全部列、类型、值和行序；研究代码用 load_range() 在内存按需生成视图。
-本地超集只在读取时复用；缺块才下载，当期块按水位增量补齐，已覆盖时不联网。
+本地超集只在读取时复用；缺块才下载，已覆盖时不联网；分区里已有能推出整块的超集就不再下子集。
 
 用法（在 IB2 目录运行）：
-  python download/thetadl.py option-eod SPXW QQQ --max-dte 60 [--tier value] [--strike-range 40] [--chunk month] [--plan]
+  python download/thetadl.py option-eod SPXW QQQ --max-dte 60 [--tier value] [--strike-range 40] [--plan]
   python download/thetadl.py option-eod SPXW:60 VIX:120 IWM:50    （每个标的单独的 max_dte）
   python download/thetadl.py put-eod SOXL QQQ --max-dte 45        （sellput 的 put 缓存：<SYM>_put_eod_dte<N>_<YYYYMM>）
   python download/thetadl.py stock-eod SPY QQQ --start 2024-01-01
@@ -50,7 +49,7 @@ from zoneinfo import ZoneInfo
 
 import polars as pl
 
-from paths import ENV, EXTRA, THETA as CACHE, THETA_LEGACY
+from paths import ENV, EXTRA
 import hive
 
 HERE = Path(__file__).resolve().parent
@@ -196,7 +195,7 @@ def _stream_received():
 class SingleSession:
     """进程级 OS 锁，异常退出自动释放；文件保留，兼容旧版活跃 PID 检查。"""
 
-    def __init__(self, cache: Path = THETA_LEGACY):
+    def __init__(self, cache: Path = EXTRA):
         self.path = cache / ".thetadl.lock"
 
     def __enter__(self):
@@ -526,7 +525,6 @@ OVERSUB = 2
 DAILY = {"option-at-time", "option-quote"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
 # 默认切块：stock-eod 一年一请求（贴近 365 天上限）；期权按月，与 data.py、sellput/options.py 的缓存名兼容。
-DEFAULT_CHUNK = {"stock-eod": "year", "index-eod": "year"}
 
 
 # ------------------------------------------------------------------ 任务
@@ -682,21 +680,16 @@ class Job:
     sym: str
     a: date
     b: date
-    path: Path                     # 目标 parquet（整块）
+    path: Path                     # 目标 parquet（整块，在 hive 分区里）
     params: dict = field(default_factory=dict)
-    partial: bool = False          # 区间还没走完：存 _partial，下次从水位后补齐
 
     @property
     def out(self) -> Path:
-        return self.path.with_name(self.path.stem + "_partial.parquet") if self.partial else self.path
+        return self.path
 
     @property
     def nodata(self) -> Path:
         return self.path.with_suffix(".nodata")
-
-    @property
-    def progress(self) -> Path:
-        return self.path.with_suffix('.progress.json')
 
     def identity(self):
         return {'storage': 'sdk-raw-v1', 'endpoint': self.endpoint, 'sym': self.sym,
@@ -707,35 +700,9 @@ class Job:
         key = hashlib.sha256(json.dumps(self.identity(), sort_keys=True).encode()).hexdigest()[:16]
         return self.path.with_suffix('.parts') / key
 
-    @property
-    def partial_path(self) -> Path:
-        return self.path.with_name(self.path.stem + '_partial.parquet')
-
-    def coverage(self):
-        try:
-            state = json.loads(self.progress.read_text(encoding='utf-8'))
-            through = date.fromisoformat(state['through'])
-            recorded = {**state['identity'], 'params': _norm(state['identity']['params'])}
-            if recorded != self.identity() or not self.a <= through <= self.b:
-                return None
-            if state['rows']:
-                if not _is_raw(self.partial_path):
-                    return None
-                rows = pl.scan_parquet(self.partial_path).select(pl.len()).collect().item()
-                if rows != state['rows']:
-                    return None
-            return state
-        except (OSError, ValueError, KeyError, TypeError, pl.exceptions.PolarsError):
-            return None
-
     def done(self) -> bool:
-        """已缓存：文件存在且不是残缺的（旧下载器非原子写入，崩溃时会留下 0 字节文件）。"""
-        if not self.partial:
-            if self.nodata.exists():
-                return True
-            return _is_raw(self.path)
-        state = self.coverage()
-        return bool(state and state['through'] == self.b.isoformat())
+        """已缓存：.nodata，或文件存在且不是残缺的（旧下载器非原子写入，崩溃时会留下 0 字节文件）。"""
+        return self.nodata.exists() or _is_raw(self.path)
 
 
 def _chunks(start: date, end: date, chunk: str):
@@ -761,11 +728,6 @@ def _chunks(start: date, end: date, chunk: str):
         m = nxt
 
 
-def _tag(a: date, b: date, chunk: str, whole: bool) -> str:
-    """整月块（含"被今天截断、之后会补齐"的当月块）用 YYYYMM，与 data.py 的缓存名兼容；其余写明区间。"""
-    return f"{a:%Y%m}" if chunk == "month" and a.day == 1 and whole else f"{a:%Y%m%d}_{b:%Y%m%d}"
-
-
 def _intraday_kind(endpoint: str, params: dict) -> str:
     """盘中文件名里区分数据身份的部分：interval、时间窗、时点、行权价段、单边，都要能从文件名读回（_parse_name）。"""
     if endpoint == 'option-oi':
@@ -780,58 +742,46 @@ def _intraday_kind(endpoint: str, params: dict) -> str:
 
 
 def root_of(endpoint: str, params: dict | None = None, cache: Path | None = None) -> Path:
-    """数据根：显式给了 cache 就用它；否则 hive 端点用 data/extra（EXTRA），其余用 data/theta/raw（THETA）。"""
-    if cache is not None:
-        return cache
-    return EXTRA if hive.dataset_of(endpoint, params) else CACHE
-
-
-def _folder(endpoint: str, params: dict, cache: Path, sym: str, a: date) -> Path:
-    """块文件所在目录：hive 端点是 a 所在月的分区，其余是 <cache>/<SYM>/。"""
-    ds = hive.dataset_of(endpoint, params)
-    return hive.month_dir(cache, ds, sym, a.year, a.month) if ds else cache / sym
+    """数据根：显式给了 cache（单测的临时目录）就用它，否则 data/extra（EXTRA）。"""
+    return EXTRA if cache is None else cache
 
 
 def _root(job: 'Job') -> Path:
-    """由 Job.path 反推数据根（_folder 的逆）。"""
-    return job.path.parents[4] if hive.dataset_of(job.endpoint, job.params) else job.path.parents[1]
+    """由 Job.path 反推数据根（hive.path 的逆：按月分区往上 5 层，按年 4 层）。"""
+    return job.path.parents[4 if hive.depth(hive.dataset_of(job.endpoint, job.params)) == 'month' else 3]
 
 
-def plan_series(endpoint, syms, start, end, chunk, params, cache: Path | None = None,
-                first: date | None = None) -> list[Job]:
-    """option-eod / stock-eod：每个标的按块生成任务。option-eod 按月的文件名与 data.py 缓存兼容。
-    first 是订阅档的历史起点，默认取当前档位 FIRST。
-    hive 端点（hive.dataset_of）只下整月、直接写进月分区：起点取整到月初，未走完的当月与被 --end 截断的月不下
-    （不产生区间文件、_partial），分区里只有整月文件（#113 第十节，用户 2026-10-23）。"""
-    cache = root_of(endpoint, params, cache)
-    to_hive = hive.dataset_of(endpoint, params) is not None
-    today_cut = last_complete_day()
-    end = min(end, today_cut)
-    first = first or FIRST
-    if to_hive:
-        chunk = 'month'
-        start = _chunk_start(max(start, first), 'month')
+def _name(endpoint: str, sym: str, params: dict, a: date, b: date) -> str:
+    """块文件名（与 _parse_name 互逆）：整月 YYYYMM，否则写明区间 YYYYMMDD_YYYYMMDD（只有单测直接建的块会这样）。"""
+    tag = f"{a:%Y%m}" if a.day == 1 and b == _chunk_end(a, 'month') else f"{a:%Y%m%d}_{b:%Y%m%d}"
+    if endpoint == "option-eod":
+        sr = f"_sr{params['strike_range']}" if params.get("strike_range") else ""
+        rt = "" if params.get("right", "both") == "both" else f"_{params['right']}"
+        return f"{sym}_eod{sr}{rt}_dte{params.get('max_dte')}_{tag}.parquet"
+    if endpoint == "put-eod":
+        return f"{sym}_put_eod_dte{params.get('max_dte')}_{tag}.parquet"
+    if endpoint in INTRADAY:
+        return f"{sym}_{_intraday_kind(endpoint, params)}_dte{params.get('max_dte')}_{tag}.parquet"
+    return f"{sym}_{'index' if endpoint == 'index-eod' else 'stock'}_eod_{tag}.parquet"
+
+
+def job_at(endpoint: str, sym: str, a: date, b: date, params: dict, cache: Path | None = None) -> 'Job':
+    """[a, b] 这一块的任务，文件放在 a 所在的 hive 分区（hive.path）。"""
+    name = _name(endpoint, sym, params, a, b)
+    return Job(endpoint, sym, a, b, hive.path(hive.dataset_of(endpoint, params), sym, name, a.year, a.month,
+                                              root_of(endpoint, params, cache)), params)
+
+
+def plan_series(endpoint, syms, start, end, params, cache: Path | None = None, first: date | None = None) -> list[Job]:
+    """每个标的按自然月生成任务，直接写进 hive 月分区（hive.path；#113，用户 2026-10-23）。
+    只下整月：起点取整到月初，未走完的当月与被 --end 截断的月不下，分区里只有整月文件（没有区间文件、_partial、水位）。
+    first 是订阅档的历史起点，默认取当前档位 FIRST。"""
+    end = min(end, last_complete_day())
     jobs = []
     for sym in syms:
-        for a, b in _chunks(start if to_hive else max(start, first), end, chunk):
-            nominal_end = _chunk_end(a, chunk)
-            if to_hive and b != nominal_end:
-                continue
-            partial = b < nominal_end and b >= today_cut      # 被"今天"截断：存 _partial，下次补齐
-            whole = b == nominal_end or partial               # 被 --end 截断的块不是整块，文件名写明区间
-            if endpoint == "option-eod":
-                sr = f"_sr{params['strike_range']}" if params.get("strike_range") else ""
-                rt = "" if params.get("right", "both") == "both" else f"_{params['right']}"
-                name = f"{sym}_eod{sr}{rt}_dte{params.get('max_dte')}_{_tag(a, b, chunk, whole)}.parquet"
-            elif endpoint == "put-eod":
-                name = f"{sym}_put_eod_dte{params.get('max_dte')}_{_tag(a, b, chunk, whole)}.parquet"
-            elif endpoint in INTRADAY:
-                name = f"{sym}_{_intraday_kind(endpoint, params)}_dte{params.get('max_dte')}_{_tag(a, b, chunk, whole)}.parquet"
-            else:
-                # 当年水位变化不能改变文件身份，否则每天都从年初重下。
-                kind = 'index' if endpoint == 'index-eod' else 'stock'
-                name = f"{sym}_{kind}_eod_{_tag(a, nominal_end if partial else b, chunk, whole)}.parquet"
-            jobs.append(Job(endpoint, sym, a, b, _folder(endpoint, params, cache, sym, a) / name, params, partial=partial))
+        for a, b in _chunks(_chunk_start(max(start, first or FIRST), 'month'), end, 'month'):
+            if b == _chunk_end(a, 'month'):
+                jobs.append(job_at(endpoint, sym, a, b, params, cache))
     return jobs
 
 
@@ -850,12 +800,14 @@ def _chunk_start(d: date, chunk: str) -> date:
 
 
 def plan_events(file: Path, params, out: Path) -> list[Job]:
+    """事件表每行一块（entry..exit），写到数据根 out 的 option_events/underlying=<SYM>/year=<entry 年>/。"""
     if not file.exists():
         raise SystemExit(f"事件文件不存在：{file}（财报事件可用 download/earn.py 生成）")
     ev = pl.read_parquet(file) if file.suffix == ".parquet" else pl.read_csv(file, try_parse_dates=True)
     ev = ev.filter(pl.col("exit") <= last_complete_day())
-    return [Job("events", r["sym"], r["entry"], r["exit"], out / f"{r['sym']}_{r['entry']:%Y%m%d}.parquet", params)
-            for r in ev.iter_rows(named=True)]
+    return [Job("events", r["sym"], r["entry"], r["exit"],
+                hive.path('option_events', r["sym"], f"{r['sym']}_{r['entry']:%Y%m%d}.parquet", r["entry"].year, root=out),
+                params) for r in ev.iter_rows(named=True)]
 
 
 # ------------------------------------------------------------------ 读取时复用原始超集（不落盘）
@@ -880,9 +832,9 @@ def _tag_span(tag: str) -> tuple[date, date]:
 
 @lru_cache(maxsize=None)
 def _parse_name(sym: str, stem: str):
-    """文件名 → (端点, 参数, 区间, 是否 _partial)；不是本下载器的命名返回 None。命名规则见 plan_series。
+    """文件名 → (端点, 参数, 区间)；不是本下载器的命名返回 None。命名规则见 _name。
     纯函数、按 (标的, 文件名) memo：返回的 params 是共享的，调用方不要原地改。"""
-    tag = r'(?P<tag>\d{6}|\d{8}_\d{8})(?P<partial>_partial)?'
+    tag = r'(?P<tag>\d{6}|\d{8}_\d{8})'
     s = re.escape(sym)
     tail = rf'(?:_sr(?P<sr>\d+))?(?:_(?P<right>call|put))?_dte(?P<dte>\d+|None)_{tag}'
     for endpoint, pattern in (('stock-eod', rf'{s}_stock_eod_{tag}'), ('index-eod', rf'{s}_index_eod_{tag}'),
@@ -903,7 +855,7 @@ def _parse_name(sym: str, stem: str):
     if endpoint not in UNDERLYING | {'put-eod'}:
         params.update(right=g['right'] or 'both', strike_range=int(g['sr']) if g['sr'] else None)
     params.update({k: g[k] for k in ('time', 'interval', 'start', 'end') if g.get(k)})
-    return endpoint, params, _tag_span(g['tag']), bool(g['partial'])
+    return endpoint, params, _tag_span(g['tag'])
 
 
 def _rights(endpoint: str, params: dict) -> frozenset:
@@ -935,13 +887,12 @@ def _superset(endpoint: str, params: dict, job: Job) -> bool:
 
 def _sources(job: Job) -> list[tuple[date, date, Path | None]]:
     """能推出 job 的已完成数据段：(起, 止, parquet 路径；None 表示该段确认无数据)。
-    hive 端点读同一数据根下该标的与 [job.a, job.b] 相交的月分区；其余读 <根>/<SYM>/。"""
+    读同一数据根下该标的与 [job.a, job.b] 相交的 hive 分区（hive.dirs）。"""
     out = []
     if job.endpoint not in _SORT:
         return out
-    ds = hive.dataset_of(job.endpoint, job.params)
-    folders = hive.dirs(ds, job.sym, _root(job), job.a, job.b) if ds else [job.path.parent]
-    # 逐项只用文件名字符串（os.scandir），命中的才建 Path：旧路径目录有六七百项，pathlib 的 iterdir / suffix / stem
+    folders = hive.dirs(hive.dataset_of(job.endpoint, job.params), job.sym, _root(job), job.a, job.b)
+    # 逐项只用文件名字符串（os.scandir），命中的才建 Path：pathlib 的 iterdir / suffix / stem
     # 占这里一大半（QQQ 一天的任务 4.6 ms/次，冷回测每单、每个快照月都要调，#114 第 2 轮）
     for f in folders:
         try:
@@ -959,40 +910,12 @@ def _sources(job: Job) -> list[tuple[date, date, Path | None]]:
             parsed = _parse_name(job.sym, stem)
             if not parsed or not _superset(parsed[0], parsed[1], job):
                 continue
-            endpoint, params, (a, b), partial = parsed
-            p = f / name
+            endpoint, params, (a, b) = parsed
             if nodata:
-                if not partial:
-                    out.append((a, b, None))
-            elif not partial and _is_raw(p):
-                out.append((a, b, p))
-            elif partial:
-                # _partial 只信水位以内的日期；水位文件记录的身份必须与文件名推出的参数一致。
-                source = Job(endpoint, job.sym, a, date.max, f / (stem[:-len('_partial')] + '.parquet'), params, True)
-                state = _coverage(source)
-                if state:
-                    out.append((a, date.fromisoformat(state['through']), p if state['rows'] else None))
+                out.append((a, b, None))
+            elif _is_raw(f / name):
+                out.append((a, b, f / name))
     return out
-
-
-_COVERAGE: dict = {}     # (_partial 路径, 水位文件与 _partial 的 (mtime_ns, 大小)) → coverage()；任一被改写，键就变
-
-
-def _stamp(p: Path):
-    try:
-        s = p.stat()
-    except OSError:
-        return None
-    return s.st_mtime_ns, s.st_size
-
-
-def _coverage(source: Job):
-    """= source.coverage()，按两个文件的 (mtime_ns, 大小) 在进程内 memo：_sources 每次都要看所有 _partial 的水位，
-    不 memo 时每个都读一次 json、数一次 parquet 行数（约 1 ms）。返回值共享，不要原地改。"""
-    k = (str(source.partial_path), _stamp(source.progress), _stamp(source.partial_path))
-    if k not in _COVERAGE:
-        _COVERAGE[k] = source.coverage()
-    return _COVERAGE[k]
 
 
 def _cover(sources, a: date, b: date):
@@ -1069,34 +992,25 @@ def derive(job: Job, log=None) -> int | None:
     return None
 
 
-def _store(job: Job, df: pl.DataFrame | pl.LazyFrame | None, through: date):
-    """整块写 parquet 或 .nodata；_partial 写数据与水位（through 之前的日期都已确认）。"""
+def _store(job: Job, df: pl.DataFrame | pl.LazyFrame | None):
+    """整块写 parquet，没有数据写 .nodata。"""
     job.path.parent.mkdir(parents=True, exist_ok=True)
     rows = _rows(df)
     if rows:
         _atomic_parquet(df, job.out)
         job.nodata.unlink(missing_ok=True)
-    elif not job.partial:
-        job.nodata.touch()
-    if job.partial:
-        if not rows:
-            job.partial_path.unlink(missing_ok=True)
-        _atomic_json({'identity': job.identity(), 'through': through.isoformat(), 'rows': rows}, job.progress)
     else:
-        job.partial_path.unlink(missing_ok=True)
-        job.progress.unlink(missing_ok=True)
+        job.nodata.touch()
     return rows
 
 
 def _store_gaps(job: Job):
-    """把各日分片记录的损坏片段汇总到 <块>.gaps.json（与 .nodata 一样是覆盖说明，不是数据）；当期块续传时并入旧记录。"""
+    """把各日分片记录的损坏片段汇总到 <块>.gaps.json（与 .nodata 一样是覆盖说明，不是数据）。"""
     path = job.path.with_suffix('.gaps.json')
-    old = json.loads(path.read_text(encoding='utf-8'))['gaps'] if job.partial and path.exists() else []
-    new = [g for f in sorted(job.partdir.glob('*.gaps.json')) for g in json.loads(f.read_text(encoding='utf-8'))['gaps']] \
-        if job.partdir.exists() else []
-    if old or new:
-        _atomic_json({'gaps': old + new}, path)
-    elif not job.partial:
+    new = [g for f in sorted(job.partdir.glob('*.gaps.json')) for g in json.loads(f.read_text(encoding='utf-8'))['gaps']]         if job.partdir.exists() else []
+    if new:
+        _atomic_json({'gaps': new}, path)
+    else:
         path.unlink(missing_ok=True)
 
 
@@ -1302,31 +1216,18 @@ class Downloader:
         return days
 
     def _prepare(self, job):
-        start, frames = job.a, []
-        daily = job.endpoint in DAILY
-        state = job.coverage()
-        if state:
-            through = date.fromisoformat(state['through'])
-            if state['rows']:
-                frames.append(pl.scan_parquet(job.partial_path) if daily else pl.read_parquet(job.partial_path))
-            start = through + timedelta(days=1)
-        if daily:
-            frames += self._daily(job, start) if start <= job.b else []
-            return pl.concat(frames) if frames else None
-        if start <= job.b:
-            df = self._call(job, start, job.b)
-            if df is not None and not df.is_empty():
-                frames.append(df)
-        if not frames:
-            return None
-        return pl.concat(frames)    # 类型改变必须报错，不能静默重写供应商类型
+        if job.endpoint in DAILY:
+            frames = self._daily(job, job.a)
+            return pl.concat(frames) if frames else None    # 类型改变必须报错，不能静默重写供应商类型
+        df = self._call(job, job.a, job.b)
+        return None if df is None or df.is_empty() else df
 
     def _finish(self, job, df, t0):
         with self._measure('write_seconds'):
             return self._save(job, df, t0)
 
     def _save(self, job, df, t0):
-        rows = _store(job, df, job.b)
+        rows = _store(job, df)
         _store_gaps(job)
         # 只清理本任务的成功分片；失败时保留用于下次恢复。
         if job.partdir.exists():
@@ -1480,25 +1381,23 @@ def make_client(tier: str = TIER):
         return check_tier(_CLIENT, tier)
 
 
-def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | None = None, chunk: str | None = None,
+def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | None = None,
                cache: Path | None = None, client=None, log=None, derive_local: bool = True,
                download: bool = True, raw: bool = False) -> pl.DataFrame:
     """读原始缓存，按需生成内存视图；download=False 严格离线，raw=True 保留供应商列。
     原始超集只在内存复用，不写目标子集。缺失数据下载失败即报错，不回退旧 slim 数据。"""
     params = params or {}
-    chunk = chunk or DEFAULT_CHUNK.get(endpoint, "month")
     start, end = max(start, FIRST), min(end, last_complete_day())
     empty = lambda: pl.DataFrame() if raw else pl.DataFrame(schema=SCHEMAS[endpoint])
     if start > end:
         return empty()
-    jobs = plan_series(endpoint, [sym], max(FIRST, _chunk_start(start, chunk)),
-                       _chunk_end(end, chunk), chunk, params, cache)
+    jobs = plan_series(endpoint, [sym], start, _chunk_end(end, 'month'), params, cache)
     frames = []
     for job in jobs:
         lo, hi = max(start, job.a), min(end, job.b)
         sources = _sources(job)
         if not derive_local:
-            sources = [s for s in sources if s[2] in (job.path, job.partial_path, None)]
+            sources = [s for s in sources if s[2] in (job.path, None)]
         through, used = _cover(sources, lo, hi)
         if through < hi:
             if not download:
@@ -1522,7 +1421,8 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
     params = params or {}
     a = start or FIRST
     job = Job(endpoint, sym, a, end or last_complete_day(),
-              _folder(endpoint, params, root_of(endpoint, params, cache), sym, a) / '_read.parquet', params)
+              hive.path(hive.dataset_of(endpoint, params), sym, '_read.parquet', a.year, a.month,
+                        root_of(endpoint, params, cache)), params)
     sources = _sources(job)
     if not sources:
         raise FileNotFoundError(f'no raw cache for {sym}: {params}')
@@ -1584,8 +1484,6 @@ def main(argv=None):
     ap.add_argument('--slots', type=int, default=None, help='网络并发，默认等于订阅档的账户并发，不能超过它')
     ap.add_argument("--start", type=date.fromisoformat, default=None, help='默认订阅档的历史起点')
     ap.add_argument("--end", type=date.fromisoformat, default=None)
-    ap.add_argument("--chunk", default=None, choices=["day", "week", "month", "quarter", "year"],
-                    help="默认 stock-eod 按年、其余按月")
     ap.add_argument("--max-dte", type=int, default=None)
     ap.add_argument("--strike-range", type=int, default=None, help="只要 ATM 附近 N 个行权价（服务端过滤）")
     ap.add_argument("--right", default="both", choices=["both", "call", "put"])
@@ -1597,9 +1495,7 @@ def main(argv=None):
                     help='已下载待写盘的结果上限，默认 槽数 × OVERSUB（让解码与下一个请求重叠）；网络并发见 --slots')
     ap.add_argument('--rpm', type=float, default=DEFAULT_RPM, help='默认 0，不主动节流；可设置每分钟请求上限')
     ap.add_argument('--retries', type=int, default=4, help='每个分片的瞬时错误重试次数')
-    ap.add_argument("--cache", type=Path, default=None,
-                    help='数据根；默认 hive 端点（期权 EOD / OI / 1m 报价）写 data/extra 的月分区，其余写 data/theta/raw/<SYM>/')
-    ap.add_argument("--out", type=Path, default=None, help="events 模式输出目录")
+    ap.add_argument("--cache", type=Path, default=None, help='hive 数据根，默认 data/extra（单测用临时目录）')
     ap.add_argument("--plan", action="store_true", help="只列出要下的块与估算，不联网")
     ap.add_argument("--no-derive", action="store_true", help="兼容旧命令；原始下载始终禁止派生落盘")
     a = ap.parse_args(argv)
@@ -1632,9 +1528,6 @@ def main(argv=None):
         _hhmm(window[1]), _hhmm(window[2])
         if not re.fullmatch(r'\d+[smh]', a.interval):
             ap.error('--interval 形如 1m / 5m / 1h')
-    if a.endpoint in DAILY and (a.chunk or 'month') != 'month':
-        ap.error('盘中逐日端点按月成文件，不接受其它 --chunk')
-    chunk = a.chunk or DEFAULT_CHUNK.get(a.endpoint, "month")
     params = {"max_dte": a.max_dte, "strike_range": a.strike_range, "right": a.right}
     if a.endpoint == 'put-eod':
         params = {"max_dte": a.max_dte}     # 与 sellput/options.py 的任务身份一致，水位可以互认
@@ -1644,7 +1537,7 @@ def main(argv=None):
         params.update(interval=a.interval, start=window[1], end=window[2])
     variants = [{**params, 'time': t} for t in a.times] if a.endpoint == 'option-at-time' else [params]
     if a.endpoint == "events":
-        jobs = plan_events(Path(a.targets[0]), params, a.out or (a.cache or CACHE) / "earn")
+        jobs = plan_events(Path(a.targets[0]), params, root_of(a.endpoint, params, a.cache))
     else:
         jobs = []
         for target in a.targets:
@@ -1661,7 +1554,7 @@ def main(argv=None):
                     ap.error(f'{target}：put-eod 必须给 --max-dte 或写成 SYM:DTE')
                 if a.endpoint in INTRADAY and p['max_dte'] is None:
                     ap.error(f'{target}：{a.endpoint} 必须给 --max-dte 或写成 SYM:DTE（不限到期日的单日全链过大）')
-                jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), chunk, p, a.cache, first)
+                jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), p, a.cache, first)
     if a.newest_first:
         jobs.sort(key=lambda j: j.a, reverse=True)
     todo = [j for j in jobs if not j.done()]

@@ -51,7 +51,7 @@ log = logging.getLogger('futudata')
 
 
 def month_path(sym: str, y: int, m: int, root: Path = EXTRA) -> Path:
-    return hive.month_dir(root, DATASET, sym, y, m) / f'{sym}_ohlc_1m_ext_{y}{m:02d}.parquet'
+    return hive.path(DATASET, sym, f'{sym}_ohlc_1m_ext_{y}{m:02d}.parquet', y, m, root)
 
 
 def months(start: tuple[int, int], through: tuple[int, int]) -> list[tuple[int, int]]:

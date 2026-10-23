@@ -59,16 +59,6 @@ class RawTests(unittest.TestCase):
                 assert_frame_equal(pl.read_parquet(job.out), client.responses[0], check_exact=True)
                 self.assertEqual(pl.read_parquet(job.out)['right'].unique().to_list(), ['PUT'])
 
-    def test_partial_resume_preserves_response_order_and_duplicates(self):
-        client = Client()
-        dl = T.Downloader(client, log=lambda _: None)
-        path = self.root / 'partial.parquet'
-        first = T.Job('option-eod', 'QQQ', date(2024, 1, 1), date(2024, 1, 3), path, {}, True)
-        final = T.Job('option-eod', 'QQQ', first.a, date(2024, 1, 5), path)
-        self.assertEqual(dl.run([first])['fail'], [])
-        self.assertEqual(dl.run([final])['fail'], [])
-        assert_frame_equal(pl.read_parquet(final.out), pl.concat(client.responses), check_exact=True)
-
     def test_split_stock_preserves_sdk_order_and_types(self):
         client = Client()
         job = T.Job('stock-eod', 'QQQ', date(2024, 1, 1), date(2024, 12, 31), self.root / 'year.parquet')
@@ -93,21 +83,6 @@ class RawTests(unittest.TestCase):
         T.research_view(raw).write_parquet(path)
         job = T.Job('option-eod', 'QQQ', date(2024, 1, 1), date(2024, 1, 5), path)
         self.assertFalse(job.done())
-
-    def test_stock_partial_path_is_stable_and_appends_only_new_response(self):
-        client = Client()
-        dl = T.Downloader(client, log=lambda _: None)
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 3)):
-            first = T.plan_series('stock-eod', ['QQQ'], date(2024, 1, 1), date(2024, 12, 31),
-                                  'year', {}, self.root)[0]
-            self.assertEqual(dl.run([first])['fail'], [])
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 5)):
-            later = T.plan_series('stock-eod', ['QQQ'], date(2024, 1, 1), date(2024, 12, 31),
-                                  'year', {}, self.root)[0]
-            self.assertEqual(later.path, first.path)
-            self.assertEqual(dl.run([later])['fail'], [])
-        self.assertEqual(client.responses[-1]['created'].dt.date().min(), date(2024, 1, 4))
-        assert_frame_equal(pl.read_parquet(later.out), pl.concat(client.responses), check_exact=True)
 
 
 if __name__ == '__main__':

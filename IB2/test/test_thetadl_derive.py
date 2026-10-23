@@ -69,8 +69,8 @@ class DeriveTests(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def jobs(self, endpoint, params, a=date(2024, 1, 1), b=date(2024, 2, 29), cache=None, chunk='month'):
-        return T.plan_series(endpoint, ['QQQ'], a, b, chunk, params, cache or self.root)
+    def jobs(self, endpoint, params, a=date(2024, 1, 1), b=date(2024, 2, 29), cache=None):
+        return T.plan_series(endpoint, ['QQQ'], a, b, params, cache or self.root)
 
     def download(self, jobs, server=None, **kwargs):
         server = server or Server()
@@ -128,27 +128,23 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual((len(server.calls), stats['derived']), (2, 0))
 
     def test_overlapping_stock_files_do_not_duplicate_rows(self):
-        folder = self.root / 'QQQ'
-        folder.mkdir()
-        for a, b in ((date(2024, 1, 1), date(2024, 6, 30)), (date(2024, 4, 1), date(2024, 12, 31))):
-            Server().stock_history_eod('QQQ', a, b).write_parquet(folder / f'QQQ_stock_eod_{a:%Y%m%d}_{b:%Y%m%d}.parquet')
+        for a, b in ((date(2024, 1, 1), date(2024, 1, 20)), (date(2024, 1, 10), date(2024, 1, 31))):   # 同一分区里两段重叠
+            T.hive.write(Server().stock_history_eod('QQQ', a, b), 'stock_eod', 'QQQ',
+                         f'QQQ_stock_eod_{a:%Y%m%d}_{b:%Y%m%d}.parquet', 2024, 1, self.root)
         before = self.hashes()
-        df = self.view('stock-eod', {}, b=date(2024, 12, 31))
-        self.assertEqual((df.height, df['date'].n_unique()), (366, 366))
+        df = self.view('stock-eod', {}, b=date(2024, 1, 31))
+        self.assertEqual((df.height, df['date'].n_unique()), (31, 31))
         self.assertEqual(before, self.hashes())
         self.assertEqual(dict(df.schema), T.SCHEMAS['stock-eod'])
 
     def test_legacy_slim_prefix_is_not_used_as_raw(self):
-        folder = self.root / 'QQQ'
-        folder.mkdir()
-        ds = [date(2024, 1, 1) + timedelta(days=i) for i in range(151)]                 # 2024-01-01 .. 05-30
-        pl.DataFrame({'date': ds, 'open': 1.0, 'high': 2.0, 'low': 0.5, 'close': 1.5, 'volume': 1}) \
-            .write_parquet(folder / 'QQQ_stock_eod_20240101_20240530.parquet')
-        jobs = self.jobs('stock-eod', {}, a=date(2024, 1, 1), b=date(2024, 12, 31), chunk='year')
-        server, _ = self.download(jobs)
-        self.assertEqual(server.calls, [(date(2024, 1, 1), date(2024, 12, 30)), (date(2024, 12, 31), date(2024, 12, 31))])
-        self.assertEqual(self.read(jobs).height, 366)
-        self.assertFalse(jobs[0].partial_path.exists() or jobs[0].progress.exists())
+        ds = [date(2024, 1, 1) + timedelta(days=i) for i in range(31)]
+        jobs = self.jobs('stock-eod', {}, a=date(2024, 1, 1), b=date(2024, 1, 31))
+        jobs[0].path.parent.mkdir(parents=True)
+        pl.DataFrame({'date': ds, 'open': 1.0, 'high': 2.0, 'low': 0.5, 'close': 1.5, 'volume': 1}).write_parquet(jobs[0].path)
+        server, _ = self.download(jobs)                                              # 旧 slim 列不是原始响应：重下
+        self.assertEqual(server.calls, [(date(2024, 1, 1), date(2024, 1, 31))])
+        self.assertEqual(self.read(jobs).height, 31)
 
     def test_corrupt_source_falls_back_to_network(self):
         sup = self.jobs('option-eod', {'max_dte': 50, 'right': 'both'})
