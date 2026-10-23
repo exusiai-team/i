@@ -6,7 +6,7 @@ Status: implemented
 
 目标是找到优于 B4/B4X 的策略。[第二轮](2026-09-29-payoff-shapes-credit-information-round2.md)的 N2/N3/N4 没有候选。工作区的 RUTW 数据提供了一个未检验的区别：SPY/QQQ 与 IWM 的风险不同，而 RUTW 与 IWM 同属罗素 2000 因子，它可能降低 [N1](../../rejected/feature/2026-09-30-outside-b4-weekend-vrp-spread-and-design-map.md) 跨标的保护的错配。这个问题有两个方向：买 RUTW 保护 IWM 卖方（N6），以及反过来卖 RUTW、买 IWM 赚相对价格差（N7）。N7 不能把 N6 损益直接乘以负一，那会忽略重新跨价差和资金占用。
 
-同时，[盘中报价提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)一直缺真实可用数据，需要核实现时权限和具体数据需求，不能只凭旧笔记声称数据不可得。
+同时，[盘中报价提案](2026-10-09-intraday-minute-quote-timing.md)一直缺真实可用数据，需要核实现时权限和具体数据需求，不能只凭旧笔记声称数据不可得。
 
 相关：[新周末标的](../../rejected/feature/2026-09-30-new-weekend-underlyings-ibit-rutw.md)已否掉 RUTW 替换 IWM 卖方，本篇检验的是 RUTW 作为保护腿或反向配对；[B7](2026-09-29-b7-ledger-audit-and-frontier-retest.md)的完整台账和同风险纪律在这里沿用，不为保护腿释放额外卖方额度。
 

@@ -8,7 +8,7 @@ Status: implemented
 
 ## Decision
 
-根目录 Git 仓库只跟踪 `.agents/` 与 `IB2/`。根目录 `.gitignore` 默认忽略所有根目录条目，仅放行这两个目录，再单独忽略 `/IB2/data/`；该规则文件本身不跟踪，以保持严格的两目录边界。已跟踪的 `IB2/sellput/explore/.gitignore` 通过 `/_cache/`、`/opt/_enriched/`、`/opt/out/` 与 `/weekend/` 排除本地缓存、丰富化数据和指定研究目录。已入索引的排除目录通过 `git rm -r --cached` 停止跟踪，保留本地文件。历史处理由[仅保留一个干净的初始提交](2026-10-08-git-single-clean-root-commit.md) 接管；本记录的白名单与忽略策略继续适用。
+根目录 Git 仓库只跟踪 `.agents/` 与 `IB2/`。根目录 `.gitignore` 默认忽略所有根目录条目，仅放行这两个目录，再单独忽略 `/IB2/data/`；该规则文件本身不跟踪，以保持严格的两目录边界。已跟踪的 `IB2/sellput/explore/.gitignore` 通过 `/_cache/`、`/opt/_enriched/`、`/opt/out/` 与 `/weekend/` 排除本地缓存、丰富化数据和指定研究目录。已入索引的排除目录通过 `git rm -r --cached` 停止跟踪，保留本地文件。历史处理由仅保留一个干净的初始提交 接管；本记录的白名单与忽略策略继续适用。
 
 ## Alternatives considered
 

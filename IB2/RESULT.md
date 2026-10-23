@@ -135,7 +135,7 @@
 | 闲置现金按 IBKR 规则计息（2026-10-08；K1 利息进权益加仓、K1s 不加仓、K2 全额按 ^IRX、K3 利率 −2pp，另加本金 × 1.01 安慰剂） | K1s 三档都过三关 | [闲置现金利息](../.agents/notes/implemented/testing/2026-10-08-u3-idle-cash-interest.md) |
 | CPI 公布后一天卖 put 价差（2026-10-08；公布当天收盘开、次日到期，0.20Δ / 宽 4%，SPY 或 IWM + RUTW 补位，单笔 2% / 4% / 6% 排最后；另测 FOMC 会后一天） | 维持 | [CPI 后一天（否决）](../.agents/notes/rejected/feature/2026-10-08-post-cpi-day-put-spread-stream.md) |
 | 周末风险拆两个时点开（2026-10-08；iwm_fri1_w4 的 25% / 50% 挪给周四收盘开、周一到期的 iwm_thu2_w4，同 0.20Δ / 宽 4%，总风险不变） | 维持 | [周四 / 周五拆开开仓（否决）](../.agents/notes/rejected/feature/2026-10-08-split-weekend-entry-thu-fri.md) |
-| 1-min 盘口回测（IWM 流） | 已做 | [盘中分钟报价检验](../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md)、[盘中盘口提案](../.agents/notes/proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md) |
+| 1-min 盘口回测（IWM 流） | 已做 | [盘中分钟报价检验](../.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md) |
 | 长 EOD 上改进 R 系（2026-10-09，向前滚动判）：停损 1 / 1.5 / 3 倍、每个开仓位 2 个结构、扩网格单独用、回撤 > 10% 半仓、按 VIX 定仓、200 日均线、新旧档各半、资金效率打分不分级 | 维持 | [在长 EOD 上继续改进](../.agents/notes/implemented/testing/2026-10-09-long-eod-refine.md) |
 | 完整 L 执行上的选法与集成（2026-10-09，`intraday/s16_lsel.py`）：只平均 L 选法各折选择（E_L）、三种选法平均后再 × 1.5 / 2 | L 下做的 | [L 系重选与 E1](../.agents/notes/implemented/feature/2026-10-09-l-tiers-full-l-reselect.md) |
 | L 系按波动定仓（2026-10-09，`intraday/s18_invvol.py`）：当天新单 × clip(τ / X, 0.5, 1.5 或 2.0)，X = 前一交易日 VIX 或 IWM、SPY 20 日已实现波动，τ = 训练段中位数 | 已实现波动、上限 1.5 收为 V 系 | [V 系：按波动反向定仓](../.agents/notes/implemented/feature/2026-10-09-v-tiers-inverse-vol-sizing.md) |

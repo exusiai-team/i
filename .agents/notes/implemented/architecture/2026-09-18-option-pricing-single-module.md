@@ -83,7 +83,7 @@ q.price, q.iv, q.bid_ask(), q.provenance
   [IB 引擎自带一套 r/q，默认引擎返回的价格偏离市场](../../proposed/architecture/2026-09-18-ib-engine-own-r-q-assumptions.md)。
 - **沿用三个旧模块、只新增公共实现** —— 最强理由是零风险，不需要改调用方。
   未选：用户明确要求清理，且两套实现一定会继续漂移；实际处置见
-  [删除三份被取代的定价模块](../simplification/2026-09-18-delete-superseded-option-pricing-modules.md)。
+  删除三份被取代的定价模块。
 
 ## Consequences
 

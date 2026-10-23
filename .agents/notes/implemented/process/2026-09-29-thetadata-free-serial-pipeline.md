@@ -14,7 +14,7 @@ Status: implemented
   `--max-dte 7 --strike-range 60` 反而要 92 秒（3 万行）——服务端的行权价过滤本身更慢。
 
 最初的下载方式（`opt/data.download` + `dl_run.py`、`earn_dl.py`）出过两次事故：一次内存耗尽导致会话崩溃
-（见[回测多进程撑爆内存](../bug-fix/2026-09-28-backtest-workers-oom.md)），`VIX_eod_dte120_202502.parquet` 留成 0 字节，
+（见[回测多进程撑爆内存](2026-10-09-high-performance-code-rules.md)），`VIX_eod_dte120_202502.parquet` 留成 0 字节，
 旧逻辑只看文件是否存在，把它当成已缓存；没有会话锁，调整下载顺序只能手动杀进程。
 之后的多 worker 版本把多个完整下载任务一起发出去，启动间隔不能保证在途请求数为 1；换 cache 目录也会换进程锁；
 每次重跑当月都会请求已下载日期；一个大请求二分后中途失败会丢掉成功子区间；队列和研究函数各有一套限速。

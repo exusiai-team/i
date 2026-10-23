@@ -117,7 +117,7 @@ ThetaData 免费档的限制（单会话、美东日期、`expiration="*"` 最�
 - **先付 $20 买 1-min 盘口，直接做分钟级回测。**
   - 最有力的理由：日内开仓和止盈更贴近实盘。
   - 否掉的原因：用户决定先用免费档 EOD 把框架和结论方向跑通。
-    分钟级拆成了下一篇提案，见 [sell-put-intraday-quote-backtest](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)。
+    分钟级拆成了下一篇提案，见 [sell-put-intraday-quote-backtest](../testing/2026-10-09-intraday-minute-quote-timing.md)。
 - **不买期权数据，用 BS 公式加波动率估算权利金。**
   - 最有力的理由：免费，马上能出曲线。
   - 否掉的原因：这个策略的利润来自 put 的偏斜溢价和买卖价差，BS 都算不出来。

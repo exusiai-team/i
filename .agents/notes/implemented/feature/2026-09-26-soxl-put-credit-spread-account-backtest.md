@@ -185,7 +185,7 @@ SOXL 现价约 $146，价外 25% 的 CSP 一张占用约 $11,000，$25k 的账�
   - VRP 用 17:15 ET 的报价算，实盘要在收盘前用实时报价估算，会有偏差；
   - 成交量是当日成交量，没有 open interest。
 - **不模拟提前行权**：深度价内的短腿可能被提前行权，会临时占用保证金。
-- **重访条件**：用 1-min 盘口重跑时，按 [sell-put-intraday-quote-backtest](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)。另外，每新增约半年数据，重跑 notebook 第 8 节，确认最终参数仍在平台上。
+- **重访条件**：用 1-min 盘口重跑时，按 [sell-put-intraday-quote-backtest](../testing/2026-10-09-intraday-minute-quote-timing.md)。另外，每新增约半年数据，重跑 notebook 第 8 节，确认最终参数仍在平台上。
 
 **测试**
 

@@ -23,11 +23,11 @@ EOD 结果也可能因为成交时点不同而偏乐观。不先用分钟报价�
 
 ### 切分
 
-与[长 EOD 重选](2026-10-08-long-eod-reselect.md)相同：选参段 SEL 2021-10-18 → 2025-09-24（IWM 周一到期挂牌起），保留段 HOLD 2025-09-25 → 2026-09-23，SEL 内 3 折向前滚动（测试 2022-10 → 2023-09、2023-10 → 2024-09、2024-10 → 2025-09-24），训练段从 2021-10-18 起。IWMI = 2021-10-18 → 2026-09-23。
+与[长 EOD 重选](2026-10-09-long-eod-refine.md)相同：选参段 SEL 2021-10-18 → 2025-09-24（IWM 周一到期挂牌起），保留段 HOLD 2025-09-25 → 2026-09-23，SEL 内 3 折向前滚动（测试 2022-10 → 2023-09、2023-10 → 2024-09、2024-10 → 2025-09-24），训练段从 2021-10-18 起。IWMI = 2021-10-18 → 2026-09-23。
 
 ### 结果
 
-**S1 执行核验**（`s1_exec.py`）：10 条 IWM 流逐笔，15:50 盘中选腿与 EOD 选出同一短腿的只有 59%–76%，但每 1 美元风险的收益差在 −0.21% 到 +0.15% 之间，都在 1–2 个标准误内。逐档：旧档（C80G / B4G / B4XG）变差（C80G IWMI 54.2% / −52.6% → 50.3% / −57.4%），第 3 轮三档（[长 EOD 重选](2026-10-08-long-eod-reselect.md)）基本不变。
+**S1 执行核验**（`s1_exec.py`）：10 条 IWM 流逐笔，15:50 盘中选腿与 EOD 选出同一短腿的只有 59%–76%，但每 1 美元风险的收益差在 −0.21% 到 +0.15% 之间，都在 1–2 个标准误内。逐档：旧档（C80G / B4G / B4XG）变差（C80G IWMI 54.2% / −52.6% → 50.3% / −57.4%），第 3 轮三档（[长 EOD 重选](2026-10-09-long-eod-refine.md)）基本不变。
 
 **S3 平仓规则**（`s3_exit.py`，`rules.py`；止损 0.5–5 倍权利金、标的触价 −1% 到 +1%、止盈 50%–95%、到期日 09:35–15:45 定时平、开盘缺口；连续 2 分钟成立才触发）：
 只有 2022 年（F1 训练段）有用。每折在训练段挑每个族最好的参数，F2、F3 测试段全部变差（如止损 sl_5.0 在 F2 年化 / |回撤| −16），选参段整体止损把年化从 2.14 压到 0.4–0.5 倍风险、回撤不浅。全否。
@@ -269,7 +269,7 @@ IWM 网格 4 个开仓位 × 36 格全部在 13:30 开一笔（持有 ≥ 2 天�
 
 ## Verification
 
-- EOD 口径逐位重现：B4G 全段 65.98% / −65.84%、第 3 轮·稳健 23.23% / −12.25%（[长 EOD 重选](2026-10-08-long-eod-reselect.md)）；S8 EOD 列重现改进轮（候选稳健 29.7% / −8.1%，杠杆版 46.4% / −11.5%、59.7% / −15.6%）；S12 包装下 R1 / R15 / R2 的 IWMI 与 S8 相同。
+- EOD 口径逐位重现：B4G 全段 65.98% / −65.84%、第 3 轮·稳健 23.23% / −12.25%（[长 EOD 重选](2026-10-09-long-eod-refine.md)）；S8 EOD 列重现改进轮（候选稳健 29.7% / −8.1%，杠杆版 46.4% / −11.5%、59.7% / −15.6%）；S12 包装下 R1 / R15 / R2 的 IWMI 与 S8 相同。
 - 输出：`IB2/sellput/explore/intraday/out/s1_*.csv` … `s17_*.csv`，S12 在 `ab_xasset/long/u_long_select_r3_wide+eff+stop2+grade_i1330_*`。
 - 复现（`THETADATA_TIER=value`）：先 `ab_xasset/panel.py IWM SPY RUTW`（S8 起加 `--extra`）、`ab_xasset/u2_rebuild_caches.py`，再 `intraday/iq.py prep IWM`（SPY 同理）、`ipaths.py grid|entry|entry2`、`s1_exec.py` … `s6_midday.py`；
   S7 先 `isig.py` 再 `s7_signal.py`、`s7_tiers.py`；S8 按 `s8_cands.py` 的说明每个变体跑一次；S9 / S14 `iq.py prep SPY`（IQ_PROCS=2）后 `s9_spy.py paths|stream|tiers SPYL,SEL,F1,F2,F3,HOLD|stops`；S10 `gex.py` 再 `s10_gex.py`；S11 `s11_r1sig.py`；S13 `s13_exit.py paths` 再 `run`；S17 在 S13 的路径与 `isig.py` 面板之上跑 `s17_exec.py limit|tranche|stream|partial`；S12 按 `s12_resel.py` 的说明 `build` → `u_long_select.py r3` → `compare`。

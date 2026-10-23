@@ -105,7 +105,7 @@ README 试错表的每一行都按 U 重测。README 表的第一列只写试过
 - 全部来自 release 的两个 zip：`data.zip`（解到 `IB2/data/`：ThetaData 原始 EOD、yfinance 日线 / 日内线、财报日期）与 `sellputexploreweekend.zip`（`explore/weekend/` 的 U 报告与 CSV，该目录不入库）。
 - `opt/out/trades/`（B2 各流成交缓存，`lib.CAL` 由它来）与 `opt/out/g14_cells.parquet` 不在 release 里，用 `u2_rebuild_caches.py trades` / `g14` 从原始数据重建，g14 与原表逐格相同。
 - `ab_xasset/out/` 里的 `u2_i1_panel_SPXW.pkl`、`u2_i3_b_pools_<slip>.pkl` 与 A / B4X / C 三档的 `u2_i2_bfront_<档>.pkl` 是中间缓存，不入库，分别由 `u2_i1_spx.py panel`、`u2_i3_b.py pools` 和第一次调用 `u2_i2_bcommon.base` 时生成。
-- 缺的只有财报事件盘口：`data/theta/raw/earn/` 里 1217 个事件只有 206 个（清单 `out/u2_earn_missing.csv`），财报一行的结论只覆盖这 206 个。TQQQ / NVDA / TSLA / SOXL 的原始期权缓存到 2026-08-28（周末报告已注明）。1-min 盘口回测没有数据可做（见[盘中盘口提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)）。
+- 缺的只有财报事件盘口：`data/theta/raw/earn/` 里 1217 个事件只有 206 个（清单 `out/u2_earn_missing.csv`），财报一行的结论只覆盖这 206 个。TQQQ / NVDA / TSLA / SOXL 的原始期权缓存到 2026-08-28（周末报告已注明）。1-min 盘口回测没有数据可做（见[盘中盘口提案](2026-10-09-intraday-minute-quote-timing.md)）。
 
 ## 与已有笔记的关系
 

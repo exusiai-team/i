@@ -29,7 +29,7 @@ Status: implemented
 |---|---|---|
 | IS | 2020-12-01 → 2025-09-24 | 选参数、选变体只用这一段 |
 | OOS | 2025-09-25 → 2026-09-23（1 年） | **永久固定，不滚动、不改日期**（用户 2026-10-09 定）。每个新方案只在准入时看一次；看之前先在 `explore/trials.csv` 登记 |
-| FWD | 2026-09-24 → `DATA_END` | 只报告，不参与判定；2026-10-10 起不再补数据、不再往后推（[不等 FWD 做决定](2026-10-10-strategy-decisions-without-fwd.md)） |
+| FWD | 2026-09-24 → `DATA_END` | 只报告，不参与判定；2026-10-10 起不再补数据、不再往后推（[不等 FWD 做决定](2026-10-10-drop-fwd-segment.md)） |
 
 > 2026-10-10 起 FWD 段整体删除，`DATA_END` = `LAST_OPEN` = OOS 终点，全段曲线不再用 OOS 之后的数据。本节关于 FWD、`DATA_END` / `LAST_OPEN` 的定义和延长步骤，由 [删除 FWD 段](2026-10-10-drop-fwd-segment.md) 取代；IS / OOS、尾部带、配对检验的规则不变。
 
@@ -145,8 +145,8 @@ Status: implemented
   - 各实验脚本 docstring 里事先写下的旧标准不改写。
   - 当场审计（rg "第五名 / 准入线 / 进步标准"）：
     - 2026-10-09 的 V / VS / VSC / L 系 feature 笔记和 4 篇 rejected 笔记，记的是当时按旧标准判出的结果，与本篇无冲突，保留不改；
-    - [开放方向清单](../../proposed/feature/2026-10-08-brainstorm-beyond-weekday-put-spreads.md)的验收说明改指本篇；
+    - 开放方向清单的验收说明改指本篇；
     - [唯一口径 U](../testing/2026-10-08-unified-basis-and-entry-selection.md) 只指向 L，不涉及准入，不改。
 
-[历史快照：sellput 待选按杠杆分档，同档占优直接替换，回撤更深要过 Calmar 余量与放大对照](../../archived/process/2026-10-09-admission-by-leverage-tier.md)
+历史快照：sellput 待选按杠杆分档，同档占优直接替换，回撤更深要过 Calmar 余量与放大对照
 - 2026-10-10 起本规范在 `IB2/scripts/evaluate`（`python -m scripts evaluate`）里实现，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。

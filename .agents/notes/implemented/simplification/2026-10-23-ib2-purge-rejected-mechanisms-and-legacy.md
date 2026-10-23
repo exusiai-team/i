@@ -43,13 +43,15 @@ IB2 经过 #41、#97、#107、#113、#114 多轮探索与重构，核心代码�
 
 ## Testing
 
-- `python -m unittest discover -s IB2/scripts/tests -t IB2`：169 个通过。
-- `python -m unittest discover -s test`（在 `IB2/` 下）：110 个通过。`test_thetadl` 改成 TestCase 后，原先 discover 跑不到的 5 个测试也会运行；quarter split 固定 `OVERSUB=1`，去掉了竞态。
-- sellput 单测：32 个通过。`ruff --select F,E9` 无告警。
+- 清理当时：`python -m unittest discover -s IB2/scripts/tests -t IB2` 169 个通过；随后精简单测（删同义反复的配置断言、已删功能的守卫、计时基准、重复分支），现为 112 个。
+- `python -m unittest discover -s test`（在 `IB2/` 下）：清理当时 110 个通过，精简后 83 个。`test_thetadl` 改成 TestCase 后，原先 discover 跑不到的 5 个测试也会运行；quarter split 固定 `OVERSUB=1`，去掉了竞态。
+- sellput 单测：32 个通过，精简后 26 个。`ruff --select F,E9` 无告警。
 - `python -m scripts bitcheck --base HEAD --only IWMWG60 IWMW VS15 VS15M5 VS15M5MID VS15M5P1 VS15M5XRS3IM1W2 VS15M5XRS3IM1W2FB SOXLF QQQW SOXXWF VSC15 PlanC`：13 档 × 3 段，117 张表相同。代表档覆盖了限价、中间价停损、成交确认、替身流、只做 IWM、跨标的 hold、平静放宽上限、不查期限结构等仍保留的路径。
   - 第一轮有 2 档报差异：base 树的缓存摘要记下的是多进程同时写 `scripts/_cache` 时的 `PermissionError`，不是表的摘要。删掉那份缓存重跑后相同，单进程（`--workers 1`）复跑也相同。
 
 ## Related
+
+- 同批删除 10 篇过时笔记（被取代的中间档位与流程、已落地或已过时的提案、不再成立的一次性记录），入站链接改指向取代它们的笔记；归档篇按封印规则保留。
 
 - [IB2 数据单一 hive 入口](../architecture/2026-10-20-ib2-data-hive-single-entry.md)：stock_eod / index_eod 与 flat 深度由本篇删除。
 - [FREE 单请求流水线](../process/2026-09-29-thetadata-free-serial-pipeline.md)：PID 锁检查与 stock-eod 端点由本篇删除。

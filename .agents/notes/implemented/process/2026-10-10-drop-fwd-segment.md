@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-[评估规范](2026-10-09-evaluation-spec-is-oos-fwd.md)把数据分成 IS / OOS / FWD 三段，FWD 只报不判。同日上午[不等 FWD 做决定](2026-10-10-strategy-decisions-without-fwd.md)已经让策略决定不再参考 FWD，但这一段仍在 `windows.SEGMENTS`、s26 榜的 FWD 列、README 和 `e17_fwd.py` 的并排表里。全段曲线也一直画到 2026-10-07，比 OOS 终点多出两周。
+[评估规范](2026-10-09-evaluation-spec-is-oos-fwd.md)把数据分成 IS / OOS / FWD 三段，FWD 只报不判。同日上午不等 FWD 做决定已经让策略决定不再参考 FWD，但这一段仍在 `windows.SEGMENTS`、s26 榜的 FWD 列、README 和 `e17_fwd.py` 的并排表里。全段曲线也一直画到 2026-10-07，比 OOS 终点多出两周。
 
 结果是 FWD 仍然会被人拿来下判断（issue #58 的策略评估就写了"FWD 只有 2 周 +0.8%"）。用户 2026-10-10 的要求是："彻底删掉 FWD，我们不看 FWD 的情况。"
 
@@ -22,7 +22,7 @@ Status: implemented
   - e1 / e2 / e3 / e4 / e9 / e13–e16 / e18 / `opt/monitor.py` 里的 FWD 段与标签。
 - e13 实盘一致性改为只回放 OOS。
 - README 榜单由 `s26_spec.csv` 与 `e6_cap1m.csv` 逐格生成，$1M 一列全部改在本机同一份数据上跑。此前 README 有几行（L15、I 系、R2、B4G、B4XG）没跟上入库的 `s26_spec.csv`，这次一并对齐。
-- 不再有完全干净的样本段。过拟合靠两道闸挡住：变体登记（`trials.csv` 进 DSR 的 N），以及"改动要有与样本无关的理由"这条底线（见[不等 FWD 做决定](2026-10-10-strategy-decisions-without-fwd.md)）。
+- 不再有完全干净的样本段。过拟合靠两道闸挡住：变体登记（`trials.csv` 进 DSR 的 N），以及"改动要有与样本无关的理由"这条底线（见不等 FWD 做决定）。
 
 ## Alternatives considered
 

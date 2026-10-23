@@ -40,7 +40,7 @@ Status: implemented
 ### 与其他档位的关系
 
 - **结构来源**：C 用的宽 4% IWM 流来自 A4（[开平仓门槛](2026-09-28-weekday-spread-entry-exit-thresholds.md)的第 3 条），开仓门槛里的周五期限结构规则同出该笔记，多天流避开 FOMC 同出 [FOMC 与档位倍数](2026-09-28-weekday-spread-fomc-and-sizing.md)；进取档 B 的定义也在那里。
-- **向上**：[B2](2026-09-28-weekday-spread-tier-b2.md) 在 C 的宽 4% 流上加少量宽 8% 流和 B 的 SPY 流，再由 B3 / B4 加尾部预算。
+- **向上**：[B2](2026-09-29-b3-book-tail-budget.md) 在 C 的宽 4% 流上加少量宽 8% 流和 B 的 SPY 流，再由 B3 / B4 加尾部预算。
 - **向下**：[C80](2026-10-05-c80-weekend-heavy-robust-tier.md) 是 C × 0.80 的可选稳健档（137.8% / −11.0%）；[A5](2026-10-05-a5-iwm-fri2-filler-on-a.md) 是 A 加 iwm_fri2 的默认稳健档。
 - **统一缩放被否**：回撤相近时，"C × 1.24"（281.6% / −17.0%）和"C × 0.84"（147.6% / −11.5%）在点上能胜过 B4 和 A5，但周末浅跌尾部比对应档位的历史最坏深 6–14pp，所以不收，见 [R2 轮否决项](../../rejected/feature/2026-10-05-r2-net-budget-reweight-c-structure.md)。
 - **IWM 周二到期缺口**：IWM 的周二到期 2024-04 才挂牌，回测没见过 2024-02 的周一→周二跳空；用 RUTW 补上后 C 是 179% / −25.3%（$100k / $1M 8 个条件中位），见[跨标的验证](../testing/2026-10-05-ab-cross-asset-robustness-tuesday-gap.md)。

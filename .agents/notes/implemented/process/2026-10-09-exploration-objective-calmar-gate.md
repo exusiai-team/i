@@ -11,7 +11,7 @@ Status: implemented
 | 来源 | 窗口 | 执行 | 条件 |
 |---|---|---|---|
 | U 原定义 | 2023-06 → 2026-09 | EOD 收盘 | $25k / slip 0.5，另报 6 个条件 |
-| [长 EOD 重跑](../testing/2026-10-08-long-eod-2020-rerun.md)、[重选](../testing/2026-10-08-long-eod-reselect.md)、[继续改进](../testing/2026-10-09-long-eod-refine.md) | 2020-12 → 2026-09，另有 3 折向前滚动与保留段 | EOD | 6 个条件 |
+| [长 EOD 重跑](../testing/2026-10-09-long-eod-refine.md)、[重选](../testing/2026-10-09-long-eod-refine.md)、[继续改进](../testing/2026-10-09-long-eod-refine.md) | 2020-12 → 2026-09，另有 3 折向前滚动与保留段 | EOD | 6 个条件 |
 | [盘中分钟报价](../testing/2026-10-09-intraday-minute-quote-timing.md) | 2021-10-18 → 2026-09，另有保留段 | IWM 15:50 / 13:30 | $25k / slip 0.5 |
 | 13:30 执行下的长 EOD（`U_EXEC=i1330`） | 2020-12 → 2026-09 | IWM 13:30，其余 EOD | 6 个条件 |
 
@@ -48,7 +48,7 @@ L 是"用手上全部真实数据、按实盘的下单方式跑一遍"。
 
 ### 排榜与准入
 
-> 本节已被[评估规范：IS / OOS / FWD 三段与尾部带分档](2026-10-09-evaluation-spec-is-oos-fwd.md)取代（中间一版[按杠杆分档准入](../../archived/process/2026-10-09-admission-by-leverage-tier.md)已归档）；L 口径的执行与成交定义仍以本篇为准，窗口改由 `explore/windows.py` 定义。
+> 本节已被[评估规范：IS / OOS / FWD 三段与尾部带分档](2026-10-09-evaluation-spec-is-oos-fwd.md)取代（中间一版[按杠杆分档准入](2026-10-09-evaluation-spec-is-oos-fwd.md)已归档）；L 口径的执行与成交定义仍以本篇为准，窗口改由 `explore/windows.py` 定义。
 
 - README 结论速览只放一张 L 榜，按 Calmar 从高到低排。前五名是待选，默认档由用户在待选里指定。
 - 新策略的 L Calmar **高于当前第五名**才上榜，原第五名掉到对照。
@@ -117,5 +117,5 @@ SOXL 两行由 `IB2/sellput/explore/spread/l_long.py` 按 L 跑出（Value EOD�
   - 旧笔记里的 U 数字作为历史保留，不改写；以后的新数字只报 L。
 - **落地**：
   - README 的"结论速览"换成 L 榜，"共同设定"改写为 L。
-  - [唯一口径 U](../testing/2026-10-08-unified-basis-and-entry-selection.md) 与[开放方向清单](../../proposed/feature/2026-10-08-brainstorm-beyond-weekday-put-spreads.md)加指向本篇的链接。
+  - [唯一口径 U](../testing/2026-10-08-unified-basis-and-entry-selection.md) 与开放方向清单加指向本篇的链接。
 - 2026-10-10 起硬规矩在 `IB2/scripts/evaluate/gate.py` 里实现（`judge`：`hard_rule` 加 2026-10-12 的换回 10 天），按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。

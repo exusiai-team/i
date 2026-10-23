@@ -5,7 +5,7 @@ Status: rejected — 修正 iq 分钟缓存的数据缺口后，VIX 停损在 $1
 ## Problem
 
 [VS15 的 VIX 灾难停损](2026-10-10-vs15-vix-disaster-stop.md)起初只改了默认档，其余档要等 FWD 验证。去掉 iwm_mon1_d25_w8 也留给 FWD 判（issue #41 记录 21）。
-用户在 2026-10-10 说明："不补 FWD 数据，策略考量与 FWD 无关"。等 FWD 这条路因此关闭，两件事都要用已有的 IS / OOS 证据和经济理由当场定下来（[不等 FWD 做决定](../../implemented/process/2026-10-10-strategy-decisions-without-fwd.md)）。
+用户在 2026-10-10 说明："不补 FWD 数据，策略考量与 FWD 无关"。等 FWD 这条路因此关闭，两件事都要用已有的 IS / OOS 证据和经济理由当场定下来（[不等 FWD 做决定](../../implemented/process/2026-10-10-drop-fwd-segment.md)）。
 
 ## Proposal
 
