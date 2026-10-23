@@ -59,6 +59,10 @@ VARIANTS = {"IWMW": rule("IWM"),
 # #97 记录 14：周五门槛换成 IWM 已实现波动（Tier.rv_gate）——前一交易日 IWM 20 日 RV ≥ 28% 就不开，周一流照查现行门槛
 VARIANTS["IWMWG"] = replace(VARIANTS["IWMW"], rv_gate=(20, 0.28))
 VARIANTS["IWMWG60"] = replace(VARIANTS["IWMW"], rv_gate=(60, 0.26))      # 同一机制换 60 日窗
+# #115：全程只开替身流 iwm_fri1（周五 → 周一，同 Δ、同宽度、用 iwm_fri2 的比例），不开周一 → 周二；
+#   IWM 周一到期 2021-10-18 挂牌起就是同一套规则，用来逐年看更长年份（含 2022 熊市）的稳健性。F1 = 只开周五 → 周一
+for _b in ("IWMWG60", "IWMW"):
+    VARIANTS[_b + "F1"] = replace(VARIANTS[_b], weights={"iwm_fri1_d25_w2": FRI})
 
 XV, XNOTES, XSTART, XGROUPS = {}, {}, {}, {}
 
