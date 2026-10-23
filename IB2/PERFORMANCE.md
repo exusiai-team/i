@@ -2,7 +2,7 @@
 
 适用于 IB2 里所有读大数据、建缓存 / 面板、跑回测（含 `scripts/` 的框架、`scripts/plugin/` 与 `strategy/` 的策略）的代码，新写的和改动的都按这里做。
 推进流程、口径和其它代码规范在 [AGENTS.md](AGENTS.md)。理由与早期实测见
-[高负载代码规范笔记](../.agents/notes/implemented/process/2026-10-09-high-performance-code-rules.md)；`scripts/` 的两轮实测在本文三；ThetaData 下载在本文四。
+[高负载代码规范笔记](../.agents/notes/implemented/process/2026-10-09-high-performance-code-rules.md)；`scripts/` 的历轮实测在本文三；下载与读 hive 在本文四。
 
 ## 一、通用规则
 
@@ -17,7 +17,7 @@
 | 很多个小的惰性查询（如逐日查询） | 能并成一个扫描就并（日期界写进原始时间列、保住下推）；并不了的每几个合成一次 `collect`，合并的个数做成参数，写明实测 | 逐个 `collect`（单线程排队） |
 | 循环里按日期 / 键取子集 | 先 `partition_by(..., as_dict=True)` 或 dict 建索引，循环里 O(1) 取；已排序的按二分切片（`df.slice`，零拷贝） | 每次循环对整表 `filter`（O(次数 × 行数)） |
 | 按组逐个 Python 循环填数组 | 一次算分组边界，向量化写进二维数组（`arr[gid, col] = ...`），前向填充等也按矩阵做 | 每组 `np.full` + 逐组赋值 |
-| 同一派生结构被反复查询（行权价列表、到期列表、某天某到期的链、逐腿盘口） | 构建时预计算一次（如 `engine.market._Chains.arrays`：整列一次转好 numpy、按链取视图），或按键 memo（设上限，如 `opt.bt.Book._cached`），返回值只读 | 每次调用重新扫描全部键 / 重新过滤整天的表；上限很小的 memo 被多遍回测反复冲掉 |
+| 同一派生结构被反复查询（行权价列表、到期列表、某天某到期的链、逐腿盘口） | 构建时预计算一次（如 `engine.market._Chains.arrays`：整列一次转好 numpy、按链取视图），或按键 memo（设上限，如 `engine.market.Market.quotes`），返回值只读 | 每次调用重新扫描全部键 / 重新过滤整天的表；上限很小的 memo 被多遍回测反复冲掉 |
 | 要把 polars 列转成 numpy 反复用 | 表先是单块（`collect().rechunk()`），没有空值的数值列 `to_numpy` 就是零拷贝；只有两三种取值的字符串列用 `Enum`（UInt8） | 多块表整列 `to_numpy`（每列一份拷贝）；String 列存方向、类别（每行约 16 B） |
 | 缓存 / 快照里用了 `group_by`、`unique`、`partition_by(maintain_order=False)` | 落盘前按键排序（或 `maintain_order=True`）；格式变了在文件名里升版本号，旧缓存自动作废 | 不排序就落盘：行序随哈希变，下游按行序取并列值时，同一份数据建两次缓存回测结果不同 |
 | 逐元素数值迭代作用在上百万元素（IV 二分、Black-76） | 不随迭代变的量提到循环外；超过约 2^18 个元素分块交给 `ThreadPoolExecutor`（numpy / scipy ufunc 放开 GIL）；热循环里直接写公式（`norm.pdf` → `np.exp(-x**2/2.0)/√(2π)`）；换收敛更快的算法（如 IV 二分 → Newton）可以，但要在真实调用上报与旧算法的最大差，并用 `bitcheck --only <代表档>` 确认回测表逐表相同 | 不量差异就换算法；热循环里调 `scipy.stats` 分布对象；不量就把小数组循环并成大矩阵（会出缓存变慢） |
@@ -31,19 +31,10 @@
 ## 二、回测框架与策略插件（`scripts/`）
 
 `on_time` 每天回调几次，全段要调几千次，每次多花 0.1 ms，累计就是秒级；evaluate 还要把新方案和对照各跑 FULL / OOS / $1M 几遍，
-全部 23 档评估一次是 21 组、近百遍回测。所以回调里的每一步都要便宜。
+bitcheck 一次几十个变体 × 3 遍。所以回调里的每一步都要便宜。各轮实测的数字见本文三。
 
-### 1. 现在的基线（2026-10-10，本机，`scripts/_cache/minute/` 已建好）
+### 1. 怎么量、怎么比
 
-| 操作 | 耗时 / 峰值内存 |
-|---|---|
-| `python -m scripts run VS15`（FULL，含加载） | 2.3 s / 1.61 GB |
-| `python -m scripts run SOXLCW1` | 1.6 s / 0.33 GB |
-| 全部 23 档 evaluate（21 组 `gate.evaluate`，共用一个 Market，含加载） | 15.5 s / 1.64 GB |
-| 23 档 × (FULL, OOS, $1M) 回测 | 9.1 s |
-| 全段分钟快照重建（135 个月，`python -m scripts build VS15`） | 192 s / 3.4 GB |
-
-怎么量、怎么比：
 - 峰值内存用一个后台线程每 20 ms 读 `psutil.Process().memory_info().rss` 取最大值；分阶段看时在加载后、每遍回测后各打一次 RSS。
 - 和旧代码比耗时：在 `IB2/temp/` 建旧 commit 的 worktree，`IB2/data` 用目录联接指回原始数据，复制 `scripts/_cache/minute/`，两边用同一份缓存、依次（不并行）跑。
 - 逐位核对：`python -m scripts bitcheck --base <改前的引用> --only <代表档…>`（[scripts/README](scripts/README.md)）。不要再手写核对脚本。
@@ -53,7 +44,6 @@
 
   | 情形 | 耗时 |
   |---|---|
-  | 原来的手写脚本（两棵树各存 parquet 再逐表 `equals`，单进程） | 每棵树约 4 分钟回测 + 加载，合计约 10 分钟 |
   | 两棵树都没缓存，4 个进程 | 约 2 × 62 s |
   | base 命中缓存，只跑改后的树 | 62 s |
   | 两边都命中（代码与数据都没变） | 1–2 s |
@@ -61,7 +51,7 @@
 
 ### 2. 框架已经做了的（写策略时直接用）
 
-- `Market` 每个标的只存一张链表 + 键 → (起点, 行数)，`eod_chain` / `minute_chain` 是零拷贝切片。早先 `partition_by` 成 1.3 万个小帧，多占 1.1 GB。
+- `Market` 每个标的只存一张链表 + 键 → (起点, 行数)，`eod_chain` / `minute_chain` 是零拷贝切片（不 `partition_by` 成上万个小帧，见三 第一轮）。
 - 链表加载时 `rechunk` 成单块，`right` 是 `Enum(["C", "P"])`；整列 numpy 只转一次，`view.chain_arrays(sym, minute, cols)` 给当前这条链的视图：
   到期是距 1970-01-01 的天数（用 `market.day_number(E)` 比），`right` 给"是否 call"，可加 `Need.extra` 声明的列（如 `volume`）。
 - `view.quotes` 用整列视图，先比行权价一列，再在命中的几行里核对到期与方向。
@@ -86,7 +76,7 @@
 5. **查报价走框架。** 用 `bt.view.quotes(contracts, minute)`，不要自己给整条链建 dict。整段固定的东西（交易日历）每次回测取一次，不要每天 `view.calendar()` 再 `index`。
 6. **热循环里少碰对象属性。** 每个情景、每个持仓都要算的东西（如腿的到期价值），先把腿拆成元组（`lru_cache`），同一时刻不变的中间量 memo 起来。
 7. **不要依赖偶然的行序。** 分钟链按 (到期, 行权价, 方向) 排好序；EOD 链保持原始文件的行序。策略里有"并列取第一个"的地方，要先想清楚取的是哪一个，并写成确定的规则。
-8. **改写要逐位核对。** 见上面"怎么量、怎么比"。改了数值计算的函数，另在真实链上逐个比较新旧函数的输出（链上的平价远期 `chain_forward` 在 IS 段 6.6 万个链 × 到期上比过）。
+8. **改写要逐位核对。** 见上面"怎么量、怎么比"。改了数值计算的函数，另在真实链上逐个比较新旧函数的输出（链上的平价远期 `forward_from_cols` 在 IS 段 6.6 万个链 × 到期上比过）。
 
 ## 三、实测记录（#62）
 
@@ -133,19 +123,9 @@ pyinstrument 下 evaluate 全套 50.7 s → 26.7 s，痛点与改法：
 
 剩下的热点很分散：`tail_qty` 的逐项求和（约 4 s，要再快就得换 numpy 求和、数值不再逐位相同）、`max_loss`（约 1.8 s，按 (腿, 净价) memo 的哈希开销与计算相当）、Python 回调本身。
 
-### 第三轮：限价 / 停损单的分钟路径（2026-10-12，#41 记录 70）
+### 第三轮：限价单的分钟路径（2026-10-12，#41 记录 70）
 
-| 操作（FULL 一遍回测，不含加载） | 改前 | 改后（缓存已建） |
-|---|---|---|
-| VS15M5（限价开仓） | 约 100 s | 1.9 s |
-| VS15XE（到期日盘中停损） | 约 28 s | 2.9 s |
-
-两步改，都在 `scripts/engine/market.py`：
-1. **按天缓存原始分钟报价**（`_raw_minutes`）。pyinstrument 下 `Market.minute_path` 占 98%：每张限价 / 停损单都用 `load_cached` 现读当天原始分钟报价（zstd-19、13 列，IWM 一天约 44 万行，0.1–0.14 s）。按日期的下推是生效的，慢在解码本身。现在每天只解码一次，存 7 列到 `scripts/_cache/minute_path/v{PATH_VERSION}/<标的>/`，原始月文件比缓存新就重建（首次建缓存每天约 0.15 s）。
-2. **按腿读、不按天读**。缓存好以后热点仍是 `minute_path`（6 个变体 × 3 遍里占 43 / 53 s）：一单只要两三条腿，却每次把全天 44–63 万行读进来再 join。现在缓存按 (到期, 行权价, 方向, 分钟) 排序、4096 行一个行组，`minute_path` 先按腿的到期 / 行权价过滤（下推到读文件，只读命中的几个行组），再在 Python 里按完整的键配腿；(合约, 分钟) 在数据里唯一，结果与原来的 join 相同。另外原始文件名每个进程只列一次目录（`_quote_files`，逐单 glob 约占 15%），mtime 仍逐次看。
-
-- 核对：第 1 步在 64 个变体 × (FULL, OOS, $1M) 上与改前逐位相同（回测用到的 1040 天，缓存与直接读原始文件逐天 `DataFrame.equals`；改前已跑的 89 份结果逐表相同）。第 2 步抽 VS15M5、VS15XE 的 FULL 与第 1 步逐表相同。
-- 没做的：进程内按天 memo。按腿读每单约 1–2 ms，再 memo 收益不大。
+限价单逐分钟看真实报价（`Market.minute_path`）：VS15M5 一遍 FULL 回测约 100 s → 1.9 s。当时的做法（按天缓存原始分钟报价、按腿读缓存）已被第七轮的"直接对原始月文件按腿读、配腿结果落盘"取代，数字见第五、七轮。
 
 ### 第四轮：升级 polars 2.0（2026-10-15）
 
@@ -162,7 +142,6 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
 - EOD 链 `collect(engine="in-memory")`；
 - 快照月文件一个 `scan_parquet(文件列表)` 读入；
 - 快照构建改成整月一次 `load_cached`、单遍 `asof_snapshot_lazy`（`max_by` + `int_ranges` 铺开），用 `collect(engine="streaming")`；
-- `_raw_minutes` 冷构建用 `sink_parquet`；
 - `bitcheck` 的 `hash_rows` 只给 `seed`。
 
 剖析 evaluate 时 polars 已不是主要矛盾：回测回调占一半以上（`weekday._open` → `put_greeks` → `implied_vol`）。
@@ -179,7 +158,7 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
 | `run IWMWG60` backtest（热） | 0.68 s | 0.21 s |
 
 1. **`implied_vol` 二分 60 步 → Newton**（`scripts/plugin/greeks.py`）。公共最大热点；SOXL 每天只反解 1 个 ATM 价也要跑满 60 步。从 Manaster–Koehler 拐点起步、对虚值一侧反解，一般 4–8 步到机器精度，30 步没收敛的退回二分。与二分差 ≤ 3e-11（3115 次真实调用），不改选腿。**试过但不采用**：Halley（三次收敛）与 Newton 等速——迭代数被最慢的深虚值元素经 `all()` 栅栏卡住，每步成本在 2 次 `ndtr`；剔除工作集破栅栏，但 ~100 元素上 gather 开销反超（慢 2×）。显式闭式精度不够（选腿要 IV 准）。
-2. **`minute_path` 配腿结果落盘**（`_day_leg_rows`，`scripts/_cache/legs/`）。进程内 memo（第三轮第 6/9 项）跨进程不命中：IWMWG60 一遍 162 单落在 162 天，每单都要打开当天缓存、解析一百多个行组元数据配腿。配腿结果（四个 numpy 数组）按 (腿, 天, 文件组, 原始文件指纹) 存一个 .npy，命中只读几 KB（约 0.1 ms），run / evaluate / bitcheck 共用。原始文件一变指纹就变。
+2. **`minute_path` 配腿结果落盘**（`_day_leg_rows`，`scripts/_cache/legs/`）。进程内 memo 跨进程不命中：IWMWG60 一遍 162 单落在 162 天，每单都要打开当天缓存、解析一百多个行组元数据配腿。配腿结果（四个 numpy 数组）按 (腿, 天, 文件组, 原始文件指纹) 存一个 .npy，命中只读几 KB（约 0.1 ms），run / evaluate / bitcheck 共用。原始文件一变指纹就变。
    - 瓶颈量清楚再改：162 次查询里 polars scan 0.27 s、pyarrow 只读元数据 0.08 s、读整天 0.59 s——**慢在每单的文件打开 + 元数据解析，不是解码量**，所以落盘整条配腿结果而非换读法。
 
 3. **`implied_vol` 单元素走标量 Python**（`_iv_one`，#107 记录 14）。在真实回测调用上量（3115 次：1459 次单元素、其余 ≥ 17 个元素）：numpy 路径每次调用的 ufunc 调度约 50–90 µs，与元素数几乎无关；同一 Newton 迭代用 Python float 逐步算约 4 µs。标量约 5 µs/元素，分界在 15–20 个元素，所以只给单元素开路径。与 numpy 路径差 ≤ 1e-14（真实调用）/ 2e-12（随机输入、σ√T < 7）。evaluate SOXLCW1 里 IV 0.195 → 0.115 s；VS15 等 weekday 档不受影响。
@@ -234,14 +213,14 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
 | 1–2 项（5b67b3e） | 49.7 s | 4.2 s | 53.9 s | — |
 | 1–4 项 | 36.2 s | 4.1 s | 40.3 s | 0.87 s |
 
-热缓存另用 `warm_pair.py` 与改前（3410ba9）交替成对量 4 轮，两边相同（合计 1.52–1.59 s 对 1.52–1.60 s；与上表测法不同，含策略导入）。
+热缓存另用 `warm_pair.py`（已删，见 git 6ea097b）与改前（3410ba9）交替成对量 4 轮，两边相同（合计 1.52–1.59 s 对 1.52–1.60 s；与上表测法不同，含策略导入）。
 
 改前剖析（pyinstrument，本进程、冷启动）：分钟快照 42.5 s（IWM / SPY / QQQ 各 70 个月）、`minute_path` 每天建缓存 26.4 s（265 天，其中 `sink_parquet` 21.2 s）、`thetadl._sources` 6.5 s。
 
 1. **`minute_path` 不建按天缓存**，直接对原始月文件按腿读（`_raw_day`）。QQQ 一天 87.5 万行：建缓存（排序 + 4096 行一组写 zstd）76 ms，而 QQQW 只用 15:50–16:00（全天的 2.8%）；
    腿的 `strike.is_in` 和日期界都下推到 parquet 扫描（`explain()` 里有 SELECTION），研究视图只算命中的几百行：一单 87.5 → 8.1 ms，逐值相同。QQQW 冷回测的配腿 25.3 → 4.2 s。
 2. **研究视图的美东墙钟改整数换算**（`thetadl._ny(span=…)`）：每段 (lo, hi) 内至多一两次夏令时切换，写成 when 链加偏移，1990–2040 每一分钟与逐行换时区相同。快照一月 SPY 0.33 → 0.25 s。
-   **`_sources` 用 `os.scandir` 的名字字符串**，命中的才建 Path，`_partial` 的水位按 (mtime_ns, 大小) 在进程内 memo：每次 4.6 → 1.3 ms。
+   **`_sources` 用 `os.scandir` 的名字字符串**，命中的才建 Path：每次 4.6 → 1.3 ms。
 3. **分钟快照一个 (标的, 时刻, 月) 一个文件**（`SNAP_VERSION` 3，`_snapshot_plan`）。as-of 快照里各时刻的结果互不相干，按单个时刻存后，时刻组合有重叠的策略共用文件、缺的时刻一遍建齐。
    早先按整组时刻存，IWM 7 组、SPY 4 组时刻各把同一份原始月文件整月扫一遍：SPY 4 组共约 60 s，现在一遍 17.8 s；5 个标的全部 350 个月 54.7 s。
    `load_market` 先汇总各标的缺的月，一个进程池建完（子进程启动每次 0.25–0.35 s：SPY / QQQ / IWM 全段在子进程里建比本进程慢 1.5–2 s，两轮成对量一致），
@@ -255,8 +234,8 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
    - `bitcheck.data_fingerprint`：parquet 记 (路径, 大小)、其它文件哈希全文，0.96 s（全读 4.8 万个 footer 冷 16 s、热 4.7 s，不采用）。
 
 核对：
-- v3 快照与已有的 v2 逐月逐时刻比（含行序）、再比整表每条链：IWM / SPY / QQQ / SOXX 全部相同（`check_snap.py`）。
-  SOXL 的 v2 是 2026-10-13 按当时的 dte30 文件组建的，现在该组只剩 1 个文件、选中 dte10，v2 已过期；用改前的代码重建 SOXL v2，与 v3 的 140 个时刻 × 月文件全部相同（`old_snap.py`）。
+- v3 快照与已有的 v2 逐月逐时刻比（含行序）、再比整表每条链：IWM / SPY / QQQ / SOXX 全部相同；
+  SOXL 用改前的代码重建 v2，与 v3 的 140 个时刻 × 月文件全部相同（核对脚本 `check_snap.py`、`old_snap.py` 已删，见 git 6ea097b）。
 - QQQW 从全新空缓存冷跑，三张表与改前（62c5d0b）相同；`bitcheck --base 3410ba9 --only IWMWG60 VS15 SOXLF QQQW VS15M5 VS15XE`：54 张表相同。
 
 试过但不采用：

@@ -1,5 +1,5 @@
 """#41 R31 要害检验：新方案对对照，按流、按 IS / OOS 拆已了结损益，列出回撤区间与两边逐日收益差最大的日子。
-读 scripts/_cache/results 里 evaluate 存下的 FULL $25k 结果。在 IB2/ 下运行：python -B sellput/explore/r31/compare.py VS15AM VS15"""
+读 scripts/_cache/results 里 evaluate 存下的 FULL $25k 结果。在 IB2/ 下运行：python -B sellput/explore/r31/compare.py VS15M5 VS15"""
 import sys
 from pathlib import Path
 

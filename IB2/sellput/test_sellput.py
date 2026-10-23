@@ -2,7 +2,7 @@
 import sys
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,7 +11,7 @@ import polars as pl
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import margin as M  # noqa: E402
 import options as O  # noqa: E402
-import thetadl as T  # noqa: E402  margin 已把 IB2/download 加进 sys.path
+import hive  # noqa: E402  margin 已把 IB2/download 加进 sys.path
 
 
 def daily(closes, start=date(2026, 3, 30), skip=()):
@@ -122,7 +122,7 @@ class YfDaily(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        p = patch.object(M, "CACHE", self.root)
+        p = patch.object(M, "EXTRA", self.root)
         p.start()
         self.addCleanup(p.stop)
 
@@ -130,7 +130,7 @@ class YfDaily(unittest.TestCase):
         df = pl.DataFrame({"date": [date(2021, 3, 1), date(2021, 3, 2), date(2021, 3, 3)], "open": [41.0, 43.0, 40.0],
                            "high": [43.0, 44.0, 41.0], "low": [40.0, 38.0, 39.0], "close": [42.0, 38.5, 40.5],
                            "adj": [41.0, 37.4, 39.5], "volume": [1500.0, 30.0, 20.0]})
-        M.hive.write(df, "yf_daily", sym, f"{sym}.parquet", root=self.root)
+        hive.write(df, "yf_daily", sym, f"{sym}.parquet", root=self.root)
 
     def test_reads_yf_daily_and_undoes_splits(self):
         self.write()

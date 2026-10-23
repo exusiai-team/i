@@ -67,7 +67,7 @@ from datetime import date
 TICKER = "{t}"
 START, END = {COMMON['start']}, {COMMON['end']}   # 主窗口：近 1 年开仓日
 LOOKBACK = {COMMON['lookback']}                      # 更早的数据只用来算前日涨跌 / rv20
-LONG_START = {COMMON['long_start']}                  # 复验窗口起点（ThetaData 免费档股票 EOD 约 2 年）
+LONG_START = {COMMON['long_start']}                  # 复验窗口起点
 REF = "mid"          # 开仓参考价：mid=(high+low)/2 | high（最保守）| open | close
 H_MAX = 10           # 离到期最多几个交易日
 QS = (0.005, 0.01, 0.025, 0.05)

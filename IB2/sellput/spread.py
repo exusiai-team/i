@@ -324,25 +324,6 @@ def filled(tr: pl.DataFrame) -> pl.DataFrame:
     return tr.filter(~pl.col("exit").str.starts_with("skip:"))
 
 
-def trade_stats(tr: pl.DataFrame) -> dict:
-    """每张 1 手的逐笔统计（不含仓位管理）。ror = 盈亏 / 每张最大亏损；
-    ann_ror = Σ盈亏 / Σ(最大亏损 × 持有交易日) × 252，即风险资金按时间加权的单利年化。"""
-    f = filled(tr).filter(pl.col("exit") != "open") if tr.height and "pnl" in tr.columns else pl.DataFrame()
-    if f.is_empty():
-        return {"attempts": tr.height, "n": 0}
-    r = f["ror"].to_numpy()
-    tail = np.sort(r)[: max(1, int(np.ceil(0.05 * len(r))))]
-    return {
-        "attempts": tr.height, "n": f.height, "fill_rate": f.height / tr.height, "win_rate": float((r > 0).mean()),
-        "mean_ror": float(r.mean()), "worst": float(r.min()), "cvar5": float(tail.mean()),
-        "credit_w": float(f["credit_w"].mean()), "delta": float(f["delta"].mean()), "otm": float(f["otm"].mean()),
-        "width_pct": float((f["width"] / f["S"]).mean()), "hold": float(f["hold"].mean()),
-        "tp_rate": float((f["exit"] == "tp").mean()), "loss_rate": float((f["pnl"] < 0).mean()),
-        "max_loss_rate": float((f["ror"] < -0.9).mean()),
-        "ann_ror": float(f["pnl"].sum() / (f["max_loss"] * f["hold"].clip(1)).sum() * 252),
-    }
-
-
 # ---------------------------------------------------------------- 账户
 
 def _mark(path: dict, d: date) -> float:

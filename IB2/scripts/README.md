@@ -12,9 +12,9 @@ IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──�
 |---|---|
 | `python -m scripts build VS15` | 建该策略要的缓存（分钟快照，按 (标的, 时刻, 月) 存 `scripts/_cache/minute/`，时刻有重叠的策略共用；已过滤的 EOD 链，存 `scripts/_cache/eod/`；按原始文件内容判断失效：内容变了自动重建，只改修改时间（HF 下载、同步）不重建；首次全段每个标的约 7–18 s，QQQW 冷跑约 40 s） |
 | `python -m scripts run VS15 [--window IS] [--capital 1000000]` | 跑一次回测，结果存 `scripts/_cache/results/`，打印指标、各流成交与事件 |
-| `python -m scripts evaluate VS15 --vs VS1 [--status 默认] [--register [--note 说明] [--issue 链接]]` | 新方案对对照：跑 FULL / IS / OOS 与 $1M，先判硬规矩、再逐条点名亮点；写 `scripts/results.csv`、重写 RESULT.md 总览；`--register` 登记 `IB2/trials.csv`（说明默认"新 对 对照"，链接默认 #41） |
+| `python -m scripts evaluate VS15 --vs VS1 [--status 默认] [--register --issue 链接 [--note 说明]]` | 新方案对对照：跑 FULL / IS / OOS 与 $1M，先判硬规矩、再逐条点名亮点；写 `scripts/results.csv`、重写 RESULT.md 总览；`--register` 登记 `IB2/trials.csv`（要给 issue 链接；说明默认"新 对 对照"） |
 | `python -m scripts result` | 只按 `results.csv` 重写 RESULT.md 总览 |
-| `python -m scripts bitcheck --base origin/dev --only VS15 VS1 [--workers 4]` | 逐位核对（AGENTS 七.1，默认只给代表档；不加 `--only` 的全量要经用户同意）：两边都有的所选变体 × (FULL, OOS, $1M) 的三张表与 base 相同。摘要按代码内容 + data 指纹缓存在 `scripts/_cache/bitcheck/`，没变的树不重跑；有差异时把差异变体两边重跑、存到 `_cache/bitcheck/diff/` 并打印每张表第一处不同的行。退出码 0 = 全相同 |
+| `python -m scripts bitcheck --base HEAD --only IWMWG60 VS15 SOXLF QQQW [--workers 4]` | 逐位核对（AGENTS 七.1，默认只给代表档；不加 `--only` 的全量要经用户同意）：两边都有的所选变体 × (FULL, OOS, $1M) 的三张表与 base 相同。摘要按代码内容 + data 指纹缓存在 `scripts/_cache/bitcheck/`，没变的树不重跑；有差异时把差异变体两边重跑、存到 `_cache/bitcheck/diff/` 并打印每张表第一处不同的行。退出码 0 = 全相同 |
 | `python -m unittest discover -s scripts/tests -t .` | 全部单测 |
 
 ## 目录
@@ -22,7 +22,7 @@ IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──�
 | 位置 | 内容 |
 |---|---|
 | `spec.py` | 口径常量（窗口、向前滚动的折、本金、费用、乘数、在场上限、指标约定、同跌情景、抽样参数），唯一定义处 |
-| `engine/contract.py` | `OptionContract`、`Leg`、`Order`（市价 / 限价，组合净价买为正）、到期内在价值、每组最大亏损 |
+| `engine/contract.py` | `OptionContract`、`Leg`、`Order`（市价 / 限价，组合净价买为正；限价可要求穿价 / 连续几分钟确认）、到期内在价值、每组最大亏损 |
 | `engine/fill.py` | 成交规则：市价按对手价；限价下单即可成交按对手价，否则真实报价触及才按限价成交 |
 | `engine/account.py` | `Book`：现金、持仓、盯市、在场上限、整组 / 部分腿平仓、到期现金交割、成交明细 |
 | `engine/market.py` | 只读数据（交易日、日线、EOD 链、分钟快照与路径）；`MarketView(now)` 不许看未来 |
@@ -32,10 +32,9 @@ IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──�
 | `plugin/registry.py` | 按名字取策略：自动发现 `IB2/strategy/*.py`，不用登记 |
 | `plugin/greeks.py` | Black-76、IV、Δ、平价远期、在链上算远期（策略共用的工具） |
 | `plugin/weekday.py` | 按星期几的 put 价差（IWM / SPY 周度期权）的机制：流的目录、`Tier`（比例、尾部上限、波动定仓、门槛）、`WeekdaySpreads` 插件 |
-| `../strategy/<名字>.py` | 策略本身，一个策略一个文件。按星期几价差各系只给 `Tier` 参数：`vs15.py`（VS15 / VS1）、`vsc15.py`、`vc2.py`、`v.py`（V15 / V1 / V2）、`l.py`、`i.py`、`r.py`、`e1.py`、旧档 `c80g.py`、`b4g.py`（B4G / B4XG）、`planc.py`；另有 `soxl.py`（SOXLF / SOXLCW1，SOXL 21 天价差 + 周五快轮） |
+| `../strategy/<名字>.py` | 策略本身，一个策略一个文件。按星期几价差各系只给 `Tier` 参数：`iwmw.py`（IWMW / IWMWG60 默认档与跨标的 QQQW、SPYW 等）、`vs15.py`（VS15 / VS1 及 #41 各变体）、`vsc15.py`、`vc2.py`、`v.py`（V15 / V1 / V2）、`l.py`、`i.py`、`r.py`、`e1.py`、旧档 `c80g.py`、`b4g.py`（B4G / B4XG）、`planc.py`；另有 `soxl.py`（SOXLF / SOXLCW1，SOXL 21 天价差 + 周五快轮） |
 | `evaluate/` | `metrics`（标准约定）、`stress`（同跌情景）、`robust`（去最好一笔 / 一周、逐年、集中度、向前滚动）、`stats`（配对抽样、DSR）、`gate`（硬规矩 + 亮点）、`trials`、`report` |
 | `bitcheck.py` | 逐位核对工具（`python -m scripts bitcheck`）：导出 base 树、分组多进程回测、表摘要、按内容缓存、差异定位 |
-| `pipeline.py` | 通用步骤执行器（过期才重建） |
 | `live.py` | `plan(strategy, market, day, equity, positions)`：按历史数据演练某天会下的单 |
 | `results.csv` | 用本框架评估过的策略，每个一行（RESULT.md 总览的来源） |
 

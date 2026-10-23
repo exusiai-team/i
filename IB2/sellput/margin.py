@@ -4,8 +4,7 @@
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date
 from pathlib import Path
 import sys
 
@@ -15,25 +14,18 @@ import polars as pl
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "download"))       # IB2/download：全部下载代码与数据根
-import hive  # noqa: E402  数据读写只经 hive.py（布局见 IB2/AGENTS.md 八）
 import yfdata  # noqa: E402  日线只经 yfdata（hive yf_daily）
-from paths import DATA, ENV, LOCAL, EXTRA as CACHE  # noqa: E402,F401  数据根只在 download/paths.py 定义
-from thetadl import load_range  # noqa: E402  options.py 也从这里导入 load_range
+from paths import EXTRA  # noqa: E402  数据根只在 download/paths.py 定义
 
 # ---------------------------------------------------------------- 数据
 
-def et_today() -> date:
-    """ThetaData 按美东日期判断"未来日期"，本地（UTC+8）日期会早一天越界。"""
-    return datetime.now(ZoneInfo("America/New_York")).date()
-
-
 def load_daily(ticker: str, start: date, end: date, *, download=True) -> pl.DataFrame:
-    """[start, end] 日线：hive yf_daily 经 yfdata.daily 还原拆股后的真实成交价（与框架 market 同一来源；SOXL 与 IB 日线收盘逐日相同）。
+    """[start, end] 日线：hive yf_daily 经 yfdata.daily 还原拆股后的真实成交价（与框架 market 同一来源）。
     download=True 先经 yfdata.yf_daily 刷新（12 小时内的缓存直接用）；download=False 不联网，没有文件抛 FileNotFoundError。"""
     if download:
-        yfdata.yf_daily(ticker, root=CACHE)
+        yfdata.yf_daily(ticker, root=EXTRA)
     cols = ["date", "open", "high", "low", "close", "volume"]
-    return (yfdata.daily(ticker, root=CACHE).filter(pl.col("date").is_between(start, end))
+    return (yfdata.daily(ticker, root=EXTRA).filter(pl.col("date").is_between(start, end))
             .select(pl.col("date"), pl.col(cols[1:]).cast(pl.Float64), pl.lit("yf").alias("source")).sort("date"))
 
 

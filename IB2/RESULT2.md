@@ -1,6 +1,6 @@
 # RESULT2：IWMW 跨标的检验
 
-[#97](https://github.com/silverwolfxai/i/issues/97)：把 IWMW（IWM 周末溢价，[RESULT.md](RESULT.md#iwmwiwm-周末溢价)）搬到其它标的，检验"周五卖、周二到期的 put 价差"是不是 IWM 独有。**只比有周二每周到期的标的**：本地数据里到 2026-09-23 有连续周二到期的只有 IWM、SPY、QQQ（GLD 2026-08-25 才有，不到 5 周，不纳入）。口径同 [AGENTS.md 四](AGENTS.md#四数据与口径-l)，数字由 `scripts` 框架产出。
+[#97](https://github.com/silverwolfxai/i/issues/97)：把 IWMW（IWM 周末溢价，[RESULT.md](RESULT.md#默认档-iwmwg60iwm-周末溢价--已实现波动门槛)）搬到其它标的，检验"周五卖、周二到期的 put 价差"是不是 IWM 独有。**只比有周二每周到期的标的**：本地数据里到 2026-09-23 有连续周二到期的只有 IWM、SPY、QQQ（GLD 2026-08-25 才有，不到 5 周，不纳入）。口径同 [AGENTS.md 四](AGENTS.md#四数据与口径-l)，数字由 `scripts` 框架产出。
 
 ## 结论
 
@@ -10,7 +10,7 @@
 
 ## 规则：一条规则覆盖各标的，IWMW 是它在 IWM 上的特例
 
-代码：[strategy/iwmw.py](strategy/iwmw.py) 的 `rule(u)`；机制在 [scripts/plugin/weekday.py](scripts/plugin/weekday.py) 的 `Tier.adapt`。`VARIANTS["IWMW"] = rule("IWM")`，`python -m scripts bitcheck` 核过与改前逐位相同（96 个变体 × 3 段，864 张表全等）。
+代码：[strategy/iwmw.py](strategy/iwmw.py) 的 `rule(u)`；机制在 [scripts/plugin/weekday.py](scripts/plugin/weekday.py) 的 `Tier.adapt`。`VARIANTS["IWMW"] = rule("IWM")`，`python -m scripts bitcheck` 核过与改前逐位相同（#97 当时的 96 个变体 × 3 段，864 张表全等）。
 
 | 项 | 怎么随标的变 |
 |---|---|
