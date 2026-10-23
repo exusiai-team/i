@@ -1,6 +1,0 @@
-bitcheck: working tree vs origin/dev (cdb70dba5): 89 variants
-  E:\GithubProject\i\IB2\scripts\_cache\bitcheck\tree\cdb70dba5489673c9cc12bf31e248665cafdf3a9\IB2: ran 89 variants × 3 in 74s (4 processes)
-  E:\GithubProject\i\IB2: ran 89 variants × 3 in 68s (4 processes)
-  only in working tree (not compared): vs15:VS15M1W2IFB, vs15:VS15M5XRS3IM1W2FB
-801 tables equal  (144s)
-EXIT_CODE=0
