@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 import polars as pl
 from polars.testing import assert_frame_equal
@@ -51,7 +52,11 @@ class HiveTests(unittest.TestCase):
         self.assertEqual(H.path('yf_daily', '_GSPC', '_GSPC.parquet', root=r).as_posix(),
                          '/r/yf_daily/underlying=_GSPC/_GSPC.parquet')
         self.assertEqual(H.path('ib_1d', 'SOXL', 'x.parquet', root=r).as_posix(), '/r/ib_1d/underlying=SOXL/x.parquet')
-        self.assertEqual(H.path('yf_earnings', None, 'earnings.parquet', root=r).as_posix(), '/r/yf_earnings/earnings.parquet')
+        with patch.dict(H.LAYOUT, {'x_flat': 'flat'}):
+            self.assertEqual(H.path('x_flat', None, 'x.parquet', root=r).as_posix(), '/r/x_flat/x.parquet')
+        for gone in ('yf_raw', 'yf_adj', 'yf_1h', 'yf_5m', 'yf_1m', 'yf_earnings'):     # 2026-10-23 删：yf 只留 yf_daily
+            with self.assertRaises(KeyError):
+                H.depth(gone)
         with self.assertRaises(KeyError):
             H.path('nope', 'X', 'x.parquet', root=r)
 
@@ -59,10 +64,11 @@ class HiveTests(unittest.TestCase):
         df = quote(2, 'SPY')
         H.write(df, 'yf_daily', 'SPY', 'SPY.parquet', root=self.root)
         H.write(df, 'option_events', 'SPY', 'SPY_20240131.parquet', 2024, root=self.root)
-        H.write(df, 'yf_earnings', None, 'earnings.parquet', root=self.root)
+        with patch.dict(H.LAYOUT, {'x_flat': 'flat'}):
+            H.write(df, 'x_flat', None, 'x.parquet', root=self.root)
+            assert_frame_equal(H.scan('x_flat', root=self.root).collect(), df)
         self.assertEqual(H.scan('yf_daily', 'SPY', root=self.root).collect().columns, [*df.columns, 'underlying'])
         self.assertEqual(H.scan('option_events', 'SPY', root=self.root).collect()['year'].to_list(), [2024, 2024])
-        assert_frame_equal(H.scan('yf_earnings', root=self.root).collect(), df)
         self.assertEqual(list(self.root.rglob('*.tmp')), [])
         with self.assertRaises(FileNotFoundError):
             H.scan('yf_daily', 'QQQ', root=self.root)

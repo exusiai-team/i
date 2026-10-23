@@ -50,15 +50,17 @@ class Daily(unittest.TestCase):
         self.assertEqual(m.close("IWM", D2), 201.0)
         self.assertIsNone(m.close("IWM", date(2026, 10, 15)))
 
-    def test_raw_daily_undoes_splits(self):
-        # 没有 yf_daily 文件时读 yfraw（收盘已按拆股调整），拆股日以前乘回比例 = 当时真实成交价，与期权行权价一致
+    def test_daily_undoes_splits(self):
+        # yf_daily 的 OHLC 已按拆股调整，拆股日以前乘回比例 = 当时真实成交价，与期权行权价一致
         with tempfile.TemporaryDirectory() as d:
-            pl.DataFrame({"date": [date(2021, 3, 1), date(2021, 3, 2)], "close": [42.0, 38.5], "adj": [41.0, 37.4],
-                          "low": [40.0, 38.0], "open": [41.0, 43.0]}).write_parquet(_hive_file(d, "yf_raw", "SOXL"))
+            pl.DataFrame({"date": [date(2021, 3, 1), date(2021, 3, 2)], "open": [41.0, 43.0], "high": [43.0, 44.0],
+                          "low": [40.0, 38.0], "close": [42.0, 38.5], "adj": [41.0, 37.4], "volume": [1500.0, 30.0]}
+                         ).write_parquet(_hive_file(d, "yf_daily", "SOXL"))
             df = _read_daily("SOXL", Path(d), {"SOXL": ((date(2021, 3, 2), 15),)})
         self.assertEqual(df.columns, ["date", "open", "high", "low", "close"])
         self.assertEqual(df["close"].to_list(), [630.0, 38.5])
         self.assertEqual(df["open"].to_list(), [615.0, 43.0])
+        self.assertEqual(df["high"].to_list(), [645.0, 44.0])
 
     def test_settle_ticker_mapping(self):
         self.assertEqual(Market.settle_ticker("RUTW"), "^RUT")

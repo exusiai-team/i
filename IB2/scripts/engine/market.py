@@ -25,6 +25,7 @@ IB2 = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(IB2 / "download"))
 from paths import EXTRA  # noqa: E402
 import hive  # noqa: E402
+import yfdata  # noqa: E402
 
 CACHE = IB2 / "scripts" / "_cache"
 CAL_TICKER = "^GSPC"
@@ -56,8 +57,8 @@ class Need:
     eod_minute: time | None = None        # 给了就不读 option-eod，EOD 链 = 当天这一分钟的分钟快照（ThetaData EOD 快照收盘后没有报价的合约用，如 MRUT）
 
 
-# 标的拆股：(生效日, 比例)。yfinance 日线的收盘已按拆股调整，生效日以前 × 比例还原成当时的真实成交价（与期权行权价一致）。
-SPLITS = {"SOXL": ((date(2021, 3, 2), 15),), "SOXX": ((date(2024, 3, 7), 3),), "XLE": ((date(2025, 12, 5), 2),)}
+# 标的拆股：(生效日, 比例)，定义在 download/yfdata.py（yf_daily 已按拆股调整，生效日以前 × 比例还原成当时的真实成交价）。
+SPLITS = yfdata.SPLITS
 
 
 def _month_end(a: date) -> date:
@@ -395,19 +396,13 @@ class MarketView:
 
 # ---- 真实数据读取 ----
 def _read_daily(ticker: str, root: Path = EXTRA, splits: dict = SPLITS) -> pl.DataFrame:
-    """yfinance 日线（hive yf_daily，download/yfdata.py 的 yf_daily 写）；没有时读不复权日线 yf_raw（yfraw，没有 high 列），
-    拆股生效日以前的价格 × 比例。SOXL 2023-06 起与 ThetaData 股票 EOD 逐日一致（ThetaData 更早的股票历史要 STANDARD 订阅）。
+    """yfinance 日线（hive yf_daily，唯一的日线来源），经 yfdata.daily 把拆股生效日以前的价格 × 比例还原成真实成交价。
+    SOXL 还原后与 IB 日线 669 天收盘逐日相同（#113）。
     "<TICKER>/<k>"：TICKER 的日线 OHLC 都 ÷ k（迷你指数期权的结算价，如 MRUT = ^RUT / 10）。"""
     if "/" in ticker:
         base, k = ticker.rsplit("/", 1)
         return _read_daily(base, root, splits).with_columns(pl.col(c) / float(k) for c in ("open", "high", "low", "close"))
-    if hive.files("yf_daily", ticker.replace("^", "_"), root=root):
-        return hive.read("yf_daily", ticker.replace("^", "_"), root=root).select("date", "open", "high", "low", "close")
-    df = hive.read("yf_raw", ticker.lstrip("^"), root=root).with_columns(pl.lit(None, pl.Float64).alias("high"))
-    k = pl.lit(1.0)
-    for d, r in splits.get(ticker, ()):
-        k = pl.when(pl.col("date") < d).then(k * r).otherwise(k)
-    return df.select("date", *(pl.col(c) * k for c in ("open", "high", "low", "close")))
+    return yfdata.daily(ticker, root, splits).select("date", "open", "high", "low", "close")
 
 
 def _eod_fingerprint(sym: str, start: date | None = None, end: date | None = None) -> tuple:

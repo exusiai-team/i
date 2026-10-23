@@ -95,7 +95,7 @@ def yf_close():
     rnd = random.Random(0)
     out = []
     for s in fd.SYMS:
-        p = next((ds for ds in ('yf_raw', 'yf_daily') if hive.files(ds, s)), None)
+        p = 'yf_daily' if hive.files('yf_daily', s) else None      # yf_raw 已并入 yf_daily（2026-10-23）
         if p is None:
             continue
         y = hive.read(p, s).select('date', 'close').filter(pl.col('date').is_between(date(2020, 1, 1), date(2026, 9, 30)))

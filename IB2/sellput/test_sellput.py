@@ -115,60 +115,42 @@ class Backtest(unittest.TestCase):
         self.assertEqual(O.summarize(tr), {"attempts": 1, "n": 0})
 
 
-class ThetaStockCache(unittest.TestCase):
-    """原始股票响应只在读取时转换；不生成派生年文件。"""
+class YfDaily(unittest.TestCase):
+    """load_daily 只读 hive yf_daily，拆股日以前还原成当时的真实成交价；download=False 不联网。"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        p = patch.object(M, "CACHE", Path(self.tmp.name))
-        p.start()
-        self.addCleanup(p.stop)
         self.root = Path(self.tmp.name)
-        session = T.SingleSession
-        p = patch.object(T, 'SingleSession', lambda cache=Path(self.tmp.name): session(cache))
-        p.start()
-        self.addCleanup(p.stop)
-        p = patch.object(T, 'REQUEST_LOCK', Path(self.tmp.name) / 'request.lock')
+        p = patch.object(M, "CACHE", self.root)
         p.start()
         self.addCleanup(p.stop)
 
-    def write(self, y, m):
-        """hive stock_eod 的一个整月文件：SDK 原始列与时间戳，不带 source 或研究 date 列。"""
-        a = date(y, m, 1)
-        b = (a.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-        ds = [a + timedelta(days=i) for i in range((b - a).days + 1)]
-        df = pl.DataFrame({"created": [datetime(d.year, d.month, d.day, 17, 15) for d in ds],
-                           "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5, "volume": 1})
-        M.hive.write(df, "stock_eod", "XYZ", f"XYZ_stock_eod_{a:%Y%m}.parquet", y, m, self.root)
+    def write(self, sym="SOXL"):
+        df = pl.DataFrame({"date": [date(2021, 3, 1), date(2021, 3, 2), date(2021, 3, 3)], "open": [41.0, 43.0, 40.0],
+                           "high": [43.0, 44.0, 41.0], "low": [40.0, 38.0, 39.0], "close": [42.0, 38.5, 40.5],
+                           "adj": [41.0, 37.4, 39.5], "volume": [1500.0, 30.0, 20.0]})
+        M.hive.write(df, "yf_daily", sym, f"{sym}.parquet", root=self.root)
 
-    def test_existing_range_files_are_read_without_network(self):
-        for y, m in [(2023, m) for m in range(6, 13)] + [(2024, m) for m in range(1, 13)]:
-            self.write(y, m)
-        before = sorted(p.name for p in self.root.rglob("*.parquet"))
-        with patch.object(T, "make_client", side_effect=AssertionError("network")):
-            df = M._theta_stock("XYZ", date(2023, 7, 1), date(2024, 12, 31))
-        self.assertEqual(df.height, (date(2024, 12, 31) - date(2023, 7, 1)).days + 1)
-        self.assertTrue(df["date"].is_sorted())
-        self.assertEqual(df["source"].unique().to_list(), ["theta"])
-        self.assertEqual(sorted(p.name for p in self.root.rglob("*.parquet")), before)     # 不生成派生文件
+    def test_reads_yf_daily_and_undoes_splits(self):
+        self.write()
+        df = M.load_daily("SOXL", date(2021, 3, 1), date(2021, 3, 2), download=False)
+        self.assertEqual(df.columns, ["date", "open", "high", "low", "close", "volume", "source"])
+        self.assertEqual(df["close"].to_list(), [630.0, 38.5])           # SOXL 2021-03-02 拆 15:1
+        self.assertEqual(df["high"].to_list(), [645.0, 44.0])
+        self.assertEqual(df["volume"].to_list(), [100.0, 30.0])          # 股数 ÷ 比例
+        self.assertEqual(df["source"].unique().to_list(), ["yf"])
 
-    def test_gap_downloads_only_missing_months(self):
-        for m in range(1, 6):
-            self.write(2024, m)
+    def test_offline_missing_raises(self):
+        with self.assertRaises(FileNotFoundError):
+            M.load_daily("XYZ", date(2021, 3, 1), date(2021, 3, 2), download=False)
+
+    def test_download_refreshes_through_yfdata(self):
         calls = []
-        class Client:
-            def stock_history_eod(inner, sym, a, b):
-                calls.append((a, b))
-                ds = [a + timedelta(days=i) for i in range((b - a).days + 1)]
-                return pl.DataFrame({"created": [datetime(d.year, d.month, d.day, 17, 15) for d in ds],
-                                     "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5, "volume": 1})
-        with patch.object(T, "make_client", return_value=Client()):
-            df = M._theta_stock("XYZ", date(2024, 1, 1), date(2024, 8, 1))
-        self.assertEqual(calls, [(date(2024, 6, 1), date(2024, 6, 30)), (date(2024, 7, 1), date(2024, 7, 31)),
-                                 (date(2024, 8, 1), date(2024, 8, 31))])
-        self.assertEqual(df.height, (date(2024, 8, 1) - date(2024, 1, 1)).days + 1)
-        self.assertTrue(M.hive.path("stock_eod", "XYZ", "XYZ_stock_eod_202408.parquet", 2024, 8, self.root).exists())
+        with patch.object(M.yfdata, "yf_daily", side_effect=lambda t, root: (calls.append((t, root)), self.write(t))):
+            df = M.load_daily("XYZ", date(2021, 3, 1), date(2021, 3, 3))
+        self.assertEqual(calls, [("XYZ", self.root)])
+        self.assertEqual(df["close"].to_list(), [42.0, 38.5, 40.5])     # 没登记拆股的标的原样
 
 
 if __name__ == "__main__":

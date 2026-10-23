@@ -3,8 +3,8 @@
   <数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>      分区深度按数据集固定（LAYOUT）
     month  option_eod option_oi option_quote_<iv> option_at stock_eod index_eod ohlc_1m
     year   option_events（财报事件期权 EOD，年取 entry）
-    sym    yf_daily yf_adj yf_raw yf_1h yf_5m yf_1m ib_<bar>（一个标的一两个文件）
-    flat   yf_earnings ref/（日历、到期日、利率，平铺）
+    sym    yf_daily ib_<bar>（一个标的一两个文件）
+    flat   （平铺；现在没有数据集用，ref/ 另行平铺：日历、到期日、利率）
 每个（数据集，标的）只放一个超集规格（dte 最大、时间窗最宽、call+put），更小的 dte 在内存里过滤，不另存子集；
 .nodata（该块确认无数据）、.gaps.json（服务端损坏而跳过的记录）与数据同在分区目录。
 
@@ -30,8 +30,7 @@ from paths import EXTRA
 PARQUET = dict(compression='zstd', compression_level=19)
 LAYOUT = {'option_eod': 'month', 'option_oi': 'month', 'option_at': 'month', 'stock_eod': 'month', 'index_eod': 'month',
           'ohlc_1m': 'month', 'option_events': 'year',
-          'yf_daily': 'sym', 'yf_adj': 'sym', 'yf_raw': 'sym', 'yf_1h': 'sym', 'yf_5m': 'sym', 'yf_1m': 'sym',
-          'yf_earnings': 'flat'}
+          'yf_daily': 'sym'}
 _KEYS = {'month': {'underlying': pl.String, 'year': pl.Int16, 'month': pl.Int8},
          'year': {'underlying': pl.String, 'year': pl.Int16}, 'sym': {'underlying': pl.String}, 'flat': {}}
 HIVE_SCHEMA = _KEYS['month']

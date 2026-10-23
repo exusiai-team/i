@@ -188,8 +188,8 @@ IB2/
     futudata.py        富途 OpenAPI 1 分钟 K 线（含盘前盘后、不复权；本机开 OpenD）             → ohlc_1m
     thetadecode.py     替换官方 SDK 逐值解码（numba，输出逐值相同，快约 19 倍）；thetadl 建 client 时自动装上
     ibdata.py          IB 历史 K 线                                                          → data/local 的 ib_<bar>
-    yfdata.py          yfinance：yf_daily / yf_close / yfraw 日线、日内线、earnings 财报日期   → yf_*
-    earn.py            财报事件表（explore/earn/）+ 原始事件期权盘口（经 thetadl events）      → option_events
+    yfdata.py          yfinance 日线（唯一的日线来源）；daily() 按 SPLITS 还原真实成交价         → yf_daily
+    earn.py            按固定事件表（explore/earn/_events.parquet）下原始事件期权盘口（经 thetadl events）→ option_events
   data/extra/          只放从数据源下载的原始数据，全部按 hive 分区（见下；不入库，同步到 HF bucket 的 extra/）
   data/local/          只留本机的原始数据（ib_<bar>），同样的 hive 布局，不同步 bucket
   temp/                本地临时 worktree 与草稿（不入库，见二.5）
@@ -206,8 +206,8 @@ IB2/
 ```
 python download/thetadl.py option-eod SPXW:120 IWM:120 --tier value   # 期权 EOD，每个标的单独 max_dte → hive option_eod
 python download/thetadl.py stock-eod SOXL TQQQ QQQ SPY IWM NVDA TSLA  # 股票 EOD → hive stock_eod
-python download/yfdata.py earnings && python download/earn.py         # 财报日期 → 财报事件期权盘口
-python download/yfdata.py intraday IWM SPY                            # 含盘前盘后的 1h / 5m / 1m 线（yfinance 滚动窗口，合并累积）
+python download/yfdata.py SOXL ^VIX                                  # yfinance 日线 → hive yf_daily（整段重拉覆盖）
+python download/earn.py                                               # 固定事件表 → 财报事件期权盘口
 python download/futudata.py ohlc-1m [SYM ...] --through 2026-09      # 富途 1 分钟 K 线（本机开 OpenD；额度 100 只 / 7 天）
 # Value 订阅（--tier value 或 THETADATA_TIER=value；2020 起、2 并发），盘中端点必须给 max_dte：
 python download/thetadl.py option-quote SPY:10 --tier value --newest-first       # 全天 1 分钟 NBBO → hive option_quote_1m
@@ -240,16 +240,13 @@ hive.path('stock_eod', 'QQQ', 'QQQ_stock_eod_202401.parquet', 2024, 1)   # 唯�
 | `stock_eod`、`index_eod` | 标的 / 年 / 月 | `<SYM>_stock_eod_<YYYYMM>` / `_index_eod_` | `thetadl.py stock-eod` / `index-eod` |
 | `option_events` | 标的 / 年 | `<SYM>_<YYYYMMDD>`（入场日）：财报事件期权 EOD；事件表在 `sellput/explore/earn/_events.parquet` | `earn.py`（经 `thetadl.py events`） |
 | `ohlc_1m` | 标的 / 年 / 月 | `<SYM>_ohlc_1m_ext_<YYYYMM>`：富途 1 分钟 K 线原样 13 列（60 档，2020-01 起） | `futudata.py ohlc-1m` |
-| `yf_daily` | 标的 | `<T>.parquet`（`^` 换成 `_`）：未复权 OHLC + adj | `yfdata.yf_daily` |
-| `yf_adj`、`yf_raw` | 标的 | `<S>.parquet`：复权收盘 / 不复权日线 | `yfdata.yf_close` / `yfraw` |
-| `yf_1h`、`yf_5m`、`yf_1m` | 标的 | `<T>.parquet`：含盘前盘后的日内线（美东、未复权）；滚动窗口，按时间戳合并累积 | `yfdata.py intraday` |
-| `yf_earnings` | 不分区 | `earnings.parquet`：财报日期 | `yfdata.py earnings` |
+| `yf_daily` | 标的 | `<T>.parquet`（`^` 换成 `_`）：OHLC（按拆股调整过）+ adj（复权收盘）+ volume，全历史。全部日线（框架的日历、交割、信号，`margin.load_daily`）只读它，经 `yfdata.daily` 按 `SPLITS` 还原真实成交价。yf 只留这一个数据集（用户 2026-10-23）：日内线用 `ohlc_1m` | `yfdata.yf_daily` |
 | `ib_<bar>`（在 `data/local/`，不同步 bucket） | 标的 | `<SYM>_<bar>_[WHAT_][ETH_]<start>_<end>.parquet` | `ibdata.py` |
 | `ref/` | 平铺 | `calendar/`、`expirations/`、`rate/` | `thetaref.py` |
 
 `.nodata` 是"该块确认无数据"标记；`.gaps.json` 列出盘中块里因服务端数据损坏而跳过的（日期、到期日、单边、行权价），其余数据完整；两者都在数据所在的分区目录。
 ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、空值和行序，不得删列、改名、转换、排序、去重或写派生子集。
-落盘一律 Parquet zstd level 19（`hive.PARQUET`）。期权四类、`ohlc_1m`、`ref/` 与 HF bucket `silverwolf-x/i` 的 `extra/` 逐路径一致；`yf_*` 只在本机（用户 2026-10-23：不上传）。
+落盘一律 Parquet zstd level 19（`hive.PARQUET`）。期权四类、`ohlc_1m`、`yf_daily`、`ref/` 与 HF bucket `silverwolf-x/i` 的 `extra/` 逐路径一致（`yf_daily` 用户 2026-10-23 决定上传）。
 `data/local/` 用同样的 hive 布局放只留本机的数据（`ib_<bar>`），读写时给 `root=LOCAL`。
 `load_range()` / `load_cached()` 仅在内存将 created（盘中端点为 timestamp）转为 date / minute、转换 expiration/right、选择 DTE/right/区间/时间窗及研究列。
 原始超集可被读取复用，但不生成 put/dte 子集文件。`load_range(raw=True)` 返回所选原始行的完整供应商列；

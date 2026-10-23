@@ -16,6 +16,7 @@ import polars as pl
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "download"))       # IB2/download：全部下载代码与数据根
 import hive  # noqa: E402  数据读写只经 hive.py（布局见 IB2/AGENTS.md 八）
+import yfdata  # noqa: E402  日线只经 yfdata（hive yf_daily）
 from paths import DATA, ENV, LOCAL, EXTRA as CACHE  # noqa: E402,F401  数据根只在 download/paths.py 定义
 from thetadl import load_range  # noqa: E402  options.py 也从这里导入 load_range
 
@@ -26,31 +27,14 @@ def et_today() -> date:
     return datetime.now(ZoneInfo("America/New_York")).date()
 
 
-def _theta_stock(ticker: str, start: date, end: date, *, download=True) -> pl.DataFrame:
-    """ThetaData 免费档股票 EOD（2023-06 起，最多到美东昨天）。close 与 IB 逐日一致，open 不是官方开盘价（实测差到 0.8）。
-    读 hive stock_eod 的整月原始文件生成内存视图（只下整月）；download=False 禁止联网。"""
-    return load_range("stock-eod", ticker, start, end, cache=CACHE, download=download).with_columns(pl.lit("theta").alias("source")).sort("date")
-
-
 def load_daily(ticker: str, start: date, end: date, *, download=True) -> pl.DataFrame:
-    """[start, end] 日线。优先读 data/local 的 hive ib_1d 里 ibdata.py 落的 IB 日线，缺的首尾用 ThetaData 股票 EOD 补。"""
+    """[start, end] 日线：hive yf_daily 经 yfdata.daily 还原拆股后的真实成交价（与框架 market 同一来源；SOXL 与 IB 日线收盘逐日相同）。
+    download=True 先经 yfdata.yf_daily 刷新（12 小时内的缓存直接用）；download=False 不联网，没有文件抛 FileNotFoundError。"""
+    if download:
+        yfdata.yf_daily(ticker, root=CACHE)
     cols = ["date", "open", "high", "low", "close", "volume"]
-    fs = hive.files("ib_1d", ticker, root=LOCAL)
-    ib = (pl.concat([pl.read_parquet(f).select(cols) for f in fs]).unique("date").with_columns(pl.lit("ib").alias("source"))
-          if fs else pl.DataFrame(schema={**{c: pl.Float64 for c in cols}, "date": pl.Date, "source": pl.String}))
-    ib = ib.filter(pl.col("date").is_between(start, end))
-    frames = [ib]
-    if ib.is_empty():
-        frames.append(_theta_stock(ticker, start, end, download=download))
-    else:
-        lo, hi = ib["date"].min(), ib["date"].max()
-        if start < lo:
-            frames.append(_theta_stock(ticker, start, lo - timedelta(days=1), download=download))
-        if hi < end:
-            frames.append(_theta_stock(ticker, hi + timedelta(days=1), end, download=download))
-    df = pl.concat([f.select(pl.col("date"), pl.col(cols[1:]).cast(pl.Float64), "source")
-                    for f in frames if not f.is_empty()])
-    return df.filter(pl.col("date").is_between(start, end)).unique("date").sort("date")
+    return (yfdata.daily(ticker, root=CACHE).filter(pl.col("date").is_between(start, end))
+            .select(pl.col("date"), pl.col(cols[1:]).cast(pl.Float64), pl.lit("yf").alias("source")).sort("date"))
 
 
 def integrity(daily: pl.DataFrame, jump: float = 0.40) -> dict:

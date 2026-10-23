@@ -95,7 +95,8 @@ def sig() -> dict:
 
 
 def earnings() -> dict:
-    """个股财报日：sym -> [日期]（hive yf_earnings）。"""
+    """个股财报日：sym -> [日期]（hive yf_earnings）。yf_earnings 已按用户决定删除（2026-10-23），个股的跨财报剔除跑不了。"""
+    raise FileNotFoundError("yf_earnings 已删（2026-10-23）：ab_xasset 个股的财报剔除没有数据来源")
     e = data.hive.read("yf_earnings")
     out: dict = {}
     for s, d in e.select("sym", "d").iter_rows():
