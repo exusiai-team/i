@@ -1,4 +1,4 @@
-"""IB 历史 bar：任意合约 / 频率，精确拿到 [start, end] → data/extra 的 hive 数据集 ib_<bar>/underlying=<合约>/（经 hive.path）。
+"""IB 历史 bar：任意合约 / 频率，精确拿到 [start, end] → data/local 的 hive 数据集 ib_<bar>/underlying=<合约>/（经 hive.path；本机数据，不同步 bucket）。
 改 main() 里的参数后直接运行。
 
 为什么这样翻页、哪些 IB 行为是实测出来的：.agents/notes/implemented/architecture/2026-09-25-ib-bars-any-contract-any-frequency.md
@@ -18,7 +18,7 @@ import polars as pl
 from ib_async import IB, Contract, RequestError
 
 import hive
-from paths import EXTRA
+from paths import LOCAL
 
 log = logging.getLogger("ibdata")
 ET = ZoneInfo("US/Eastern")
@@ -182,7 +182,7 @@ def resample(daily: pl.DataFrame, bar: str, drop_forming: bool = True) -> pl.Dat
     )
 
 
-def default_path(contract: Contract, start, end, bar: str, what: str = "TRADES", rth: bool = True, root: Path = EXTRA) -> Path:
+def default_path(contract: Contract, start, end, bar: str, what: str = "TRADES", rth: bool = True, root: Path = LOCAL) -> Path:
     """ib_<bar>/underlying=<合约>/ 下的 SOXL_1d_20240101_20260901.parquet / ESZ6_FUT_1h_… / EUR.USD_CASH_5m_MIDPOINT_ETH_…"""
     stamp = lambda v: f"{v:%Y%m%dT%H%M}" if isinstance(v, datetime) else f"{v:%Y%m%d}"
     n, unit = bar.split()
@@ -216,7 +216,7 @@ def main() -> None:
     print(df)
     if df.height:
         path = default_path(contract, start, end, bar, what, rth)
-        hive.write(df, path.parents[1].name, path.parent.name.split("=", 1)[1], path.name)
+        hive.write(df, path.parents[1].name, path.parent.name.split("=", 1)[1], path.name, root=LOCAL)
         log.info("wrote %s (%d rows)", path, df.height)
 
 

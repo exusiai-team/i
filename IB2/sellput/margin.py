@@ -16,7 +16,7 @@ import polars as pl
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "download"))       # IB2/download：全部下载代码与数据根
 import hive  # noqa: E402  数据读写只经 hive.py（布局见 IB2/AGENTS.md 八）
-from paths import DATA, ENV, EXTRA as CACHE  # noqa: E402,F401  数据根只在 download/paths.py 定义
+from paths import DATA, ENV, LOCAL, EXTRA as CACHE  # noqa: E402,F401  数据根只在 download/paths.py 定义
 from thetadl import load_range  # noqa: E402  options.py 也从这里导入 load_range
 
 # ---------------------------------------------------------------- 数据
@@ -33,9 +33,9 @@ def _theta_stock(ticker: str, start: date, end: date, *, download=True) -> pl.Da
 
 
 def load_daily(ticker: str, start: date, end: date, *, download=True) -> pl.DataFrame:
-    """[start, end] 日线。优先读 hive ib_1d 里 ibdata.py 落的 IB 日线，缺的首尾用 ThetaData 股票 EOD 补。"""
+    """[start, end] 日线。优先读 data/local 的 hive ib_1d 里 ibdata.py 落的 IB 日线，缺的首尾用 ThetaData 股票 EOD 补。"""
     cols = ["date", "open", "high", "low", "close", "volume"]
-    fs = hive.files("ib_1d", ticker, root=CACHE)
+    fs = hive.files("ib_1d", ticker, root=LOCAL)
     ib = (pl.concat([pl.read_parquet(f).select(cols) for f in fs]).unique("date").with_columns(pl.lit("ib").alias("source"))
           if fs else pl.DataFrame(schema={**{c: pl.Float64 for c in cols}, "date": pl.Date, "source": pl.String}))
     ib = ib.filter(pl.col("date").is_between(start, end))

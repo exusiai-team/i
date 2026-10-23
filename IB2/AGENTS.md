@@ -181,16 +181,17 @@ IB2/
   strategy/            策略，一个策略一个 py 文件，框架自动发现：按星期几价差各系 iwmw.py（IWMW：IWM 周末溢价）vs15.py vsc15.py vc2.py v.py l.py i.py r.py e1.py
                        c80g.py b4g.py planc.py（只给参数，机制在 scripts/plugin/weekday.py）；soxl.py（SOXLF / SOXLCW1）
   download/            全部下载代码（脚本可直接运行，也被研究库导入）
-    paths.py           数据根：IB2、DATA、EXTRA（hive 根）、ENV（唯一定义处）
+    paths.py           数据根：IB2、DATA、EXTRA（hive 根，同步 bucket）、LOCAL（只留本机的 hive 根）、ENV（唯一定义处）
     hive.py            全部数据的布局与唯一读写入口：path / write 写，scan / read / files / dirs 读，audit 复查
     thetadl.py         ThetaData 原始下载；研究代码用 load_range()/load_cached() 内存投影       → option_* / stock_eod / index_eod
     thetaref.py        ThetaData 参考资料（日历、到期日、利率）                                → ref/
     futudata.py        富途 OpenAPI 1 分钟 K 线（含盘前盘后、不复权；本机开 OpenD）             → ohlc_1m
     thetadecode.py     替换官方 SDK 逐值解码（numba，输出逐值相同，快约 19 倍）；thetadl 建 client 时自动装上
-    ibdata.py          IB 历史 K 线                                                          → ib_<bar>
+    ibdata.py          IB 历史 K 线                                                          → data/local 的 ib_<bar>
     yfdata.py          yfinance：yf_daily / yf_close / yfraw 日线、日内线、earnings 财报日期   → yf_*
     earn.py            财报事件表（explore/earn/）+ 原始事件期权盘口（经 thetadl events）      → option_events
   data/extra/          只放从数据源下载的原始数据，全部按 hive 分区（见下；不入库，同步到 HF bucket 的 extra/）
+  data/local/          只留本机的原始数据（ib_<bar>），同样的 hive 布局，不同步 bucket
   temp/                本地临时 worktree 与草稿（不入库，见二.5）
   test/                download/ 的离线单测、
                        接口试用 notebook 及其样例数据（futu.parquet、ib.parquet）
@@ -243,12 +244,13 @@ hive.path('stock_eod', 'QQQ', 'QQQ_stock_eod_202401.parquet', 2024, 1)   # 唯�
 | `yf_adj`、`yf_raw` | 标的 | `<S>.parquet`：复权收盘 / 不复权日线 | `yfdata.yf_close` / `yfraw` |
 | `yf_1h`、`yf_5m`、`yf_1m` | 标的 | `<T>.parquet`：含盘前盘后的日内线（美东、未复权）；滚动窗口，按时间戳合并累积 | `yfdata.py intraday` |
 | `yf_earnings` | 不分区 | `earnings.parquet`：财报日期 | `yfdata.py earnings` |
-| `ib_<bar>` | 标的 | `<SYM>_<bar>_[WHAT_][ETH_]<start>_<end>.parquet` | `ibdata.py` |
+| `ib_<bar>`（在 `data/local/`，不同步 bucket） | 标的 | `<SYM>_<bar>_[WHAT_][ETH_]<start>_<end>.parquet` | `ibdata.py` |
 | `ref/` | 平铺 | `calendar/`、`expirations/`、`rate/` | `thetaref.py` |
 
 `.nodata` 是"该块确认无数据"标记；`.gaps.json` 列出盘中块里因服务端数据损坏而跳过的（日期、到期日、单边、行权价），其余数据完整；两者都在数据所在的分区目录。
 ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、空值和行序，不得删列、改名、转换、排序、去重或写派生子集。
-落盘一律 Parquet zstd level 19（`hive.PARQUET`）。`data/extra` 与 HF bucket `silverwolf-x/i` 的 `extra/` 逐路径一致（`yf_*`、`ib_*` 尚未上传）。
+落盘一律 Parquet zstd level 19（`hive.PARQUET`）。期权四类、`ohlc_1m`、`ref/` 与 HF bucket `silverwolf-x/i` 的 `extra/` 逐路径一致；`yf_*` 只在本机（用户 2026-10-23：不上传）。
+`data/local/` 用同样的 hive 布局放只留本机的数据（`ib_<bar>`），读写时给 `root=LOCAL`。
 `load_range()` / `load_cached()` 仅在内存将 created（盘中端点为 timestamp）转为 date / minute、转换 expiration/right、选择 DTE/right/区间/时间窗及研究列。
 原始超集可被读取复用，但不生成 put/dte 子集文件。`load_range(raw=True)` 返回所选原始行的完整供应商列；
 `download=False` 严格离线且缺覆盖时报错；`load_cached` 只读已有覆盖，适用于允许历史缺口的探索。

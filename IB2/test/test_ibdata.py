@@ -211,7 +211,7 @@ class TestPath(unittest.TestCase):
     def test_default_path_is_unchanged_for_stock_daily(self):
         p = M.default_path(Stock("SOXL", "SMART", "USD"), date(2024, 1, 1), date(2026, 9, 1), "1 day", None, True)
         self.assertEqual(p.name, "SOXL_1d_20240101_20260901.parquet")
-        self.assertEqual(p.parent.relative_to(M.EXTRA).as_posix(), "ib_1d/underlying=SOXL")
+        self.assertEqual(p.parent.relative_to(M.LOCAL).as_posix(), "ib_1d/underlying=SOXL")
 
 
 if __name__ == "__main__":
