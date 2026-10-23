@@ -1,6 +1,0 @@
-bitcheck: working tree vs origin/dev (8bff8b6f3): 82 variants
-  E:\GithubProject\i\.claude\worktrees\r31\IB2\scripts\_cache\bitcheck\tree\8bff8b6f3f653af470105c3f4bc1784aae451d2d\IB2: ran 4 variants × 3 in 5s (4 processes)
-  E:\GithubProject\i\.claude\worktrees\r31\IB2: ran 82 variants × 3 in 66s (4 processes)
-  only in working tree (not compared): vs15:VS15I, vs15:VS15M5XRS3I
-738 tables equal  (71s)
-EXIT_CODE=0

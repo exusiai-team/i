@@ -60,3 +60,5 @@ explore 子目录脚本在 import 前把 `explore/` 加进 `sys.path`，输出�
 - 在 `sellput/explore/opt/` 下：`data.load('IWM', 50)` 与 `books.enriched('IWM', 50)` 行数一致。
 - 从仓库根目录运行 `weekend/w10_ideas.py IWM`、`spread/e05_volume.py`、`synth/e21_view.py SOXL 1.1`、`soxl_timing/s03_matrix.py` 均正常退出。
 - 外层检查：`ls -a IB2` 只有 `.env AGENTS.md CLAUDE.md data/ download/ sellput/ test/`；`data/` 下只有 `ib/ theta/ yf/`。
+
+> 2026-10-23：data/ 的布局已改为全部数据一个 hive 布局、读写只经 `download/hive.py`，见 [IB2 全部数据一个 hive 布局](2026-10-20-ib2-data-hive-single-entry.md)；本篇 data/ 按来源平铺的部分不再成立。

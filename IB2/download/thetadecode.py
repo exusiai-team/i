@@ -26,7 +26,7 @@ except ImportError:                             # 没装 numba：install() 不�
     print('thetadecode: 未安装 numba（pip install numba），沿用 SDK 逐值解码', file=sys.stderr)
     _jit = lambda **_: (lambda f: f)  # noqa: E731
 else:
-    _jit = njit
+    _jit = lambda **kw: njit(nogil=True, **kw)   # 不占 GIL：EOD 在网络线程里解码时，另一条线程照常收流
 
 NULL, TEXT, NUMBER, PRICE, TIMESTAMP, NULL_VALUE, BOOLEAN = range(7)
 # 与 thetadata.client.PRICE_TYPE_FACTORS 相同；numpy 负下标与 Python 列表一样从尾部取，-20..19 都与 SDK 一致。
@@ -112,9 +112,10 @@ def _tables(buf, starts, ends, nhdr, nrow, hdr_s, hdr_e, row_s, row_e, fill):
 
 
 @_jit(cache=True)
-def _values(buf, row_s, row_e, ncols, kind, num, aux, txt_s, txt_e):
+def _values(buf, row_s, row_e, ncols, kind, num, aux):
     """逐行解 DataValueList 的前 ncols 个值（SDK 只按表头个数取，多出的忽略；不够则 SDK 报 IndexError，这里返回 False）。
-    num：number / price.value / epoch_ms / boolean；aux：price.type / zone；text 记字节区间。"""
+    数组按列存（[列, 行]），每格 13 字节：kind uint8；num int64 = number / price.value / epoch_ms / boolean / text 起点；
+    aux int32 = price.type / zone / text 长度。原来 text 另占两个 int64，每格 33 字节，139 万行 1m 报价解码峰值 +1.3 GB。"""
     for r in range(len(row_s)):
         i, end = row_s[r], row_e[r]
         c = 0
@@ -147,8 +148,7 @@ def _values(buf, row_s, row_e, ncols, kind, num, aux, txt_s, txt_e):
                     n, j = _varint(buf, j, stop)
                     if j < 0 or j + np.int64(n) > stop:
                         return False
-                    k = TEXT
-                    txt_s[r, c], txt_e[r, c] = j, j + np.int64(n)
+                    k, v, a = TEXT, j, np.int64(n)
                     j += np.int64(n)
                 elif (field == 2 or field == 5 or field == 6) and wt == 0:
                     x, j = _varint(buf, j, stop)
@@ -195,7 +195,7 @@ def _values(buf, row_s, row_e, ncols, kind, num, aux, txt_s, txt_e):
                     j = _skip(buf, j, stop, wt)
                     if j < 0:
                         return False
-            kind[r, c], num[r, c], aux[r, c] = k, v, a
+            kind[c, r], num[c, r], aux[c, r] = k, v, a
             c += 1
         if c < ncols:
             return False
@@ -219,7 +219,7 @@ class _Fallback(Exception):
     pass
 
 
-def _column(name, buf, kind, num, aux, txt_s, txt_e) -> pl.Series:
+def _column(name, buf, kind, num, aux) -> pl.Series:
     present = np.isin(kind, (TEXT, NUMBER, PRICE, TIMESTAMP, BOOLEAN))
     kinds = np.unique(kind[present])
     if len(kinds) != 1:
@@ -227,7 +227,7 @@ def _column(name, buf, kind, num, aux, txt_s, txt_e) -> pl.Series:
     k, n = kinds[0], len(kind)
     mask = None if present.all() else ~present
     if k == TEXT:
-        offsets, data = _gather(buf, txt_s, txt_e, present)
+        offsets, data = _gather(buf, num, num + aux, present)
         validity = None if mask is None else pa.py_buffer(np.packbits(present, bitorder='little'))
         arr = pa.LargeStringArray.from_buffers(n, pa.py_buffer(offsets), pa.py_buffer(data), validity)
         try:
@@ -272,7 +272,8 @@ def decode(responses) -> pl.DataFrame:
     ends = np.cumsum(sizes)
     starts = ends - sizes
     buf = np.frombuffer(b''.join(chunks), np.uint8)
-    nhdr, nrow = np.zeros(len(chunks), np.int64), np.zeros(len(chunks), np.int64)
+    del chunks                                  # 解压分块已拼进 buf，不留第二份
+    nhdr, nrow = np.zeros(len(sizes), np.int64), np.zeros(len(sizes), np.int64)
     empty = np.empty(0, np.int64)
     if not _tables(buf, starts, ends, nhdr, nrow, empty, empty, empty, empty, False):
         raise _Fallback
@@ -282,9 +283,8 @@ def decode(responses) -> pl.DataFrame:
     # SDK 按每行的表头逐个 append：只有带行的表决定列；各表表头必须相同、不重复，否则交给 SDK。
     hdr_at = np.concatenate([[0], np.cumsum(nhdr)])
     headers = None
-    raw = buf.tobytes()
-    for m in np.flatnonzero(nrow):
-        names = tuple(raw[hdr_s[h]:hdr_e[h]] for h in range(hdr_at[m], hdr_at[m + 1]))
+    for m in np.flatnonzero(nrow):                # 只切表头字节，不把整个缓冲 tobytes() 复制一份
+        names = tuple(buf[hdr_s[h]:hdr_e[h]].tobytes() for h in range(hdr_at[m], hdr_at[m + 1]))
         if headers is None:
             headers = names
         elif names != headers:
@@ -297,13 +297,11 @@ def decode(responses) -> pl.DataFrame:
         raise _Fallback from None
     if not names or len(set(names)) != len(names):
         raise _Fallback
-    shape = (len(row_s), len(names))
-    kind, num, aux = np.zeros(shape, np.uint8), np.zeros(shape, np.int64), np.zeros(shape, np.int64)
-    txt_s, txt_e = np.zeros(shape, np.int64), np.zeros(shape, np.int64)
-    if not _values(buf, row_s, row_e, len(names), kind, num, aux, txt_s, txt_e):
+    shape = (len(names), len(row_s))
+    kind, num, aux = np.zeros(shape, np.uint8), np.zeros(shape, np.int64), np.zeros(shape, np.int32)
+    if not _values(buf, row_s, row_e, len(names), kind, num, aux):
         raise _Fallback
-    return pl.DataFrame([_column(name, buf, kind[:, c], num[:, c], aux[:, c], txt_s[:, c], txt_e[:, c])
-                         for c, name in enumerate(names)])
+    return pl.DataFrame([_column(name, buf, kind[c], num[c], aux[c]) for c, name in enumerate(names)])
 
 
 def install(client, received=None):

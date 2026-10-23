@@ -35,7 +35,7 @@ CACHE = IB2 / "scripts" / "_cache" / "bitcheck"
 RUNS = (("FULL", "CAPITAL"), ("OOS", "CAPITAL"), ("FULL", "CAPITAL_BIG"))
 TABLES = ("equity", "trades", "events")
 CODE_DIRS = ("scripts", "strategy", "download")      # 影响回测结果的代码；base 树只导出这些
-LINKS = ("data", "scripts/_cache/minute", "scripts/_cache/minute_path")   # base 树联接回本树的数据与缓存
+LINKS = ("data", "scripts/_cache/minute", "scripts/_cache/minute_path")   # base 树联接回本树的数据与缓存（minute_path 给旧树用）
 VERSION = 2                                          # 摘要的算法；改了就升，旧缓存自动作废（2 = hash_rows 只给 seed）
 
 
@@ -76,7 +76,9 @@ def code_fingerprint(root: Path) -> str:
 
 
 def data_fingerprint(data: Path) -> str:
-    """data/ 下全部文件的 (相对路径, 大小, 修改时间)：数据下载、补齐后摘要作废。只读目录，不读文件内容。"""
+    """data/ 下全部文件按内容的指纹：parquet 记 (相对路径, 大小)（zstd 压缩后内容一变大小几乎必变），
+    其它文件（水位 json、.nodata、.gaps.json，都很小）哈希全文。数据下载、补齐后摘要作废；只改修改时间（HF 下载、同步）不作废。
+    不读 parquet 的 footer：4.8 万个文件冷读要 16 s、热 4.7 s，只看大小约 1 s（#114）。"""
     h = hashlib.blake2b(digest_size=16)
     stack = [Path(os.path.realpath(data))]
     base = stack[0]
@@ -87,9 +89,13 @@ def data_fingerprint(data: Path) -> str:
             for e in it:
                 if e.is_dir(follow_symlinks=True):
                     stack.append(Path(e.path))
+                    continue
+                rel = Path(e.path).relative_to(base).as_posix()
+                if e.name.endswith(".parquet"):
+                    rows.append(f"{rel}\t{e.stat().st_size}")
                 else:
-                    st = e.stat()
-                    rows.append(f"{Path(e.path).relative_to(base).as_posix()}\t{st.st_size}\t{st.st_mtime_ns}")
+                    with open(e.path, "rb") as f:
+                        rows.append(f"{rel}\t{hashlib.blake2b(f.read(), digest_size=16).hexdigest()}")
     for r in sorted(rows):
         h.update(r.encode())
         h.update(b"\n")
@@ -226,6 +232,7 @@ def check(base: str, workers: int = 4, only: list[str] | None = None, explain: b
     try:
         for x, link in zip(LINKS, links):
             if not os.path.lexists(link):
+                (IB2 / x).mkdir(parents=True, exist_ok=True)     # 本树不再写的缓存（minute_path）也给旧树建好目标
                 _link(Path(os.path.realpath(IB2 / x)), link)
         data_fp = data_fingerprint(IB2 / "data")
         new_names, base_names = tree_names(IB2), tree_names(broot)

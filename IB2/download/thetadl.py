@@ -1,11 +1,12 @@
-"""ThetaData 原始下载器 → data/theta/raw/<SYM>/、raw/earn/。
+"""ThetaData 原始下载器 → data/extra 的 hive 分区（路径由 hive.path 给，数据集由 hive.dataset_of 给）：
+  期权 EOD / put EOD → option_eod，OI → option_oi，报价 → option_quote_<iv>，at-time → option_at，
+  股票 / 指数 EOD → stock_eod / index_eod，均按 underlying=/year=/month= 只下整月；events → option_events（underlying=/year=）。
 
 提速手段（按收益排序）：
   1. 已缓存原始块、.nodata 标记直接跳过；只含周末的区间不请求。绝不落盘派生子集。
   2. 按需过滤：max_dte / right 可减少数据；strike_range 可能反而变慢，不自动启用。
   3. 自适应切块：先按大块请求（减少请求数）；服务端报"请求太大"就自动二分重试。
-     stock-eod 默认按年切（单次上限 365 天），期权默认按月（文件名与研究代码兼容）。
-  4. 增量续传：分片检查点；_partial 按明确的覆盖水位补新日期，水位对各入口的参数写法不敏感。
+  4. 只下整块（整月；events 一事件一块），直接写进 hive 分区；盘中端点逐日分片做检查点，中断后续传。
   5. 有界流水线：网络并发 = 订阅档的请求槽数（FREE 1、VALUE 2）；--workers 只控制在途结果数，请求可与写盘重叠。
 
 订阅档由 --tier 或环境变量 THETADATA_TIER 决定（默认 free），它决定历史起点 FIRST 与请求槽数 SLOTS；
@@ -16,14 +17,14 @@
 跨机器或其它未接入 request_slot 的程序仍需避免同时请求同一账户。
 
 落盘保留 SDK 全部列、类型、值和行序；研究代码用 load_range() 在内存按需生成视图。
-本地超集只在读取时复用；缺块才下载，当期块按水位增量补齐，已覆盖时不联网。
+本地超集只在读取时复用；缺块才下载，已覆盖时不联网；分区里已有能推出整块的超集就不再下子集。
 
 用法（在 IB2 目录运行）：
-  python download/thetadl.py option-eod SPXW QQQ --max-dte 60 [--tier value] [--strike-range 40] [--chunk month] [--plan]
+  python download/thetadl.py option-eod SPXW QQQ --max-dte 60 [--tier value] [--strike-range 40] [--plan]
   python download/thetadl.py option-eod SPXW:60 VIX:120 IWM:50    （每个标的单独的 max_dte）
   python download/thetadl.py put-eod SOXL QQQ --max-dte 45        （sellput 的 put 缓存：<SYM>_put_eod_dte<N>_<YYYYMM>）
   python download/thetadl.py stock-eod SPY QQQ --start 2024-01-01
-  python download/thetadl.py events sellput/explore/theta_raw_refresh/_events.parquet --max-dte 21
+  python download/thetadl.py events sellput/explore/earn/_events.parquet --max-dte 21
     （events 文件列：sym, entry, exit；每行一次请求，文件名 {sym}_{entry:%Y%m%d}.parquet；事件表由 download/earn.py 生成）
 """
 from __future__ import annotations
@@ -42,12 +43,14 @@ from contextlib import contextmanager
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import polars as pl
 
-from paths import ENV, THETA as CACHE, THETA_EXTRA, THETA_LEGACY
+from paths import ENV, EXTRA
+import hive
 
 HERE = Path(__file__).resolve().parent
 # 订阅档 → (SDK options_subscription 代码, 期权历史起点, 账户并发请求数)。
@@ -192,7 +195,7 @@ def _stream_received():
 class SingleSession:
     """进程级 OS 锁，异常退出自动释放；文件保留，兼容旧版活跃 PID 检查。"""
 
-    def __init__(self, cache: Path = THETA_LEGACY):
+    def __init__(self, cache: Path = EXTRA):
         self.path = cache / ".thetadl.lock"
 
     def __enter__(self):
@@ -204,7 +207,9 @@ class SingleSession:
         self._file.seek(0)
         raw = self._file.read().strip()
         pid = int(raw) if raw.isdigit() else 0
-        if pid and pid != os.getpid() and _pid_alive(pid):
+        # OS 文件锁已能挡住所有新版进程；这里只为挡旧版（不持锁、只写 PID）。
+        # 容器重启后 PID 会被别的进程复用，所以必须确认该 PID 的命令行真是下载进程，否则视为陈旧锁。
+        if pid and pid != os.getpid() and _is_legacy_downloader(pid):
             self._lock.__exit__(None, None, None)
             raise SystemExit(f'另一个旧版下载进程正在运行（pid {pid}）。')
         self._file.seek(0)
@@ -231,6 +236,25 @@ def _pid_alive(pid: int) -> bool:
             return True
         except OSError:
             return False
+
+
+def _is_legacy_downloader(pid: int) -> bool:
+    """PID 存活且命令行含 thetadl（旧版 thetadl.py / baseline_thetadl.py），才算旧进程。
+    run.py 等新版进程的子进程命令行含 theta 但持有 OS 文件锁，由锁本身挡住，不在这里误拦。"""
+    if not _pid_alive(pid):
+        return False
+    try:
+        import psutil
+        cmd = ' '.join(psutil.Process(pid).cmdline())
+    except ImportError:
+        try:
+            cmd = (Path(f'/proc/{pid}/cmdline').read_bytes()
+                   .replace(b'\0', b' ').decode('utf-8', 'ignore'))
+        except OSError:
+            return False
+    except Exception:
+        return False
+    return 'thetadl' in cmd.lower()
 
 
 # ------------------------------------------------------------------ 错误分类
@@ -263,37 +287,105 @@ def _kind(e: Exception) -> str:
 
 # ------------------------------------------------------------------ 端点
 
+# 读原始列时逐行最贵的两步（#114，IWM 1 分钟报价一年 8000 万行，polars 2.0.0）：
+# - expiration 文本转日期：不给格式时每块先推断格式，0.89 s；写明 %Y-%m-%d 0.13 s。2026-10-22 查遍 47,648 个带 expiration 的
+#   原始文件，每个行组的 min / max 都是 YYYY-MM-DD；格式不符时 strict 报错，不会静默变值。
+# - 美东钟点：tz 列的 .dt.date() / .dt.time() 各自逐行换算一遍时区（各 0.33 s）。先 replace_time_zone(None) 换成美东墙钟、
+#   不带时区，同一个 select 里只算一次（CSE），之后取日期、钟点是整数运算。
+# 两处与原写法逐值相同（2024-01..06 IWM 3770 万行含夏令时切换，DataFrame.equals）。
+def _exp() -> pl.Expr:
+    return pl.col("expiration").str.to_date("%Y-%m-%d")
+
+
+def _ny(name: str = "timestamp", span: tuple | None = None) -> pl.Expr:
+    """美东墙钟（不带时区）：盘中端点的交易日与钟点从这里取。
+    span = (起, 止, 时间单位)，起止是 UTC 的该单位整数：列带时区、行都落在 [起, 止) 内时（_clock），改成 UTC 整数加上
+    区间内的偏移（区间里至多一两次夏令时切换，写成 when 链），不再逐行查时区表。2026-10-22 SPY 2026-03 一个月 2366 万行
+    取日期 + 钟点 0.125 → 0.030 s；与不给 span 的写法逐值相同（1990–2040 每一分钟、真实文件）。
+    不要换成全段切换表上的 search_sorted / gather：流式引擎里反而慢 1.5–8 倍。"""
+    if span is None:
+        return pl.col(name).dt.convert_time_zone("America/New_York").dt.replace_time_zone(None)
+    a, b, unit = span
+    k = {"ms": 1, "us": 1000, "ns": 1_000_000}[unit]
+    first, switches = _tz_switches("America/New_York", a // k, -(-b // k))
+    t = pl.col(name).dt.epoch(unit)                     # 带时区列的物理值就是 UTC
+    off = pl.lit(first * k, pl.Int64)
+    for at, o in switches:                               # 后面的切换包在外层
+        off = pl.when(t >= at * k).then(pl.lit(o * k, pl.Int64)).otherwise(off)
+    return (t + off).cast(pl.Datetime(unit))
+
+
+@lru_cache(maxsize=4096)
+def _tz_switches(tz: str, a_ms: int, b_ms: int) -> tuple[int, tuple]:
+    """tz 在 UTC 毫秒 [a, b) 内的 (起点偏移毫秒, ((切换时刻毫秒, 切换后偏移毫秒), …))。
+    逐小时取样，偏移变了再二分到毫秒（同一小时里切换两次的时区不支持；美东都在整点切换）。"""
+    z = ZoneInfo(tz)
+    off = lambda ms: round(datetime.fromtimestamp(ms / 1000, z).utcoffset().total_seconds() * 1000)
+    pts = [*range(a_ms, b_ms, 3_600_000), b_ms - 1]
+    first = cur = off(pts[0])
+    out = []
+    for p, q in zip(pts, pts[1:]):
+        o = off(q)
+        if o != cur:
+            lo, hi = p, q                                # off(lo) == cur，off(hi) == o
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                lo, hi = (mid, hi) if off(mid) == cur else (lo, mid)
+            out.append((hi, o))
+            cur = o
+    return first, tuple(out)
+
+
+def _clock(schema: dict, lo: date, hi: date) -> pl.Expr | None:
+    """_subset 一段（交易日 lo..hi，已按 _day_between 过滤）的美东墙钟：timestamp 带时区时用 _ny 的整数写法，
+    区间前后各放宽一天；没有带时区的 timestamp 列（EOD、单测手写的表）为 None，视图照旧逐行换算。"""
+    dt = schema.get('timestamp')
+    if not isinstance(dt, pl.Datetime) or dt.time_zone is None:
+        return None
+    k = {"ms": 1, "us": 1000, "ns": 1_000_000}[dt.time_unit]
+    a, b = (datetime.combine(d, datetime.min.time(), ZoneInfo('UTC')) for d in (lo - timedelta(days=1), hi + timedelta(days=2)))
+    return _ny(span=(round(a.timestamp() * 1000) * k, round(b.timestamp() * 1000) * k, dt.time_unit))
+
+
 # 视图函数的 sort=False 给惰性读用：排序挡住调用方过滤的下推，整段数据都得先排一遍，由调用方在过滤后自己排。
-def _slim_option(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+# where：作用在视图列上的条件（_scope），在排序之前过滤；与先在原始列上过滤再投影的行与行序相同，但交易日、到期日、钟点只算一遍。
+def _view(v, keys: tuple, sort: bool, where):
+    if where:
+        v = v.filter(pl.all_horizontal(where))
+    return v.sort(*keys) if sort else v
+
+
+# ny：美东墙钟表达式（_clock 给的整数写法），None 用 _ny()；EOD 视图的时间列是 created，不用它。
+def _slim_option(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     v = raw.select(
-        pl.col("created").dt.date().alias("date"), pl.col("expiration").str.to_date(), "strike",
+        pl.col("created").dt.date().alias("date"), _exp(), "strike",
         pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "close", "volume", "bid_size", "ask_size",
     )
-    return v.sort("date", "expiration", "right", "strike") if sort else v
+    return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
-def _slim_stock(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+def _slim_stock(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     v = raw.select(pl.col("created").dt.date().alias("date"), "open", "high", "low", "close", "volume")
-    return v.sort("date") if sort else v
+    return _view(v, ("date",), sort, where)
 
 
-def _slim_quote(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+def _slim_quote(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     """盘中报价视图：timestamp 已是 America/New_York，minute 为该行的美东钟点（每行 = 该时刻最后一笔 NBBO）。"""
-    ts = pl.col("timestamp").dt.convert_time_zone("America/New_York")
+    ts = _ny() if ny is None else ny
     v = raw.select(
-        ts.dt.date().alias("date"), ts.dt.time().alias("minute"), pl.col("expiration").str.to_date(), "strike",
+        ts.dt.date().alias("date"), ts.dt.time().alias("minute"), _exp(), "strike",
         pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "bid_size", "ask_size",
     )
-    return v.sort("date", "minute", "expiration", "right", "strike") if sort else v
+    return _view(v, ("date", "minute", "expiration", "right", "strike"), sort, where)
 
 
-def _slim_oi(raw: pl.DataFrame, sort: bool = True) -> pl.DataFrame:
+def _slim_oi(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     """持仓量视图：每天 06:30 ET 前后发布，反映前一交易日收盘的持仓；date 取发布日。"""
     v = raw.select(
-        pl.col("timestamp").dt.convert_time_zone("America/New_York").dt.date().alias("date"),
-        pl.col("expiration").str.to_date(), "strike", pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
+        (_ny() if ny is None else ny).dt.date().alias("date"),
+        _exp(), "strike", pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
     )
-    return v.sort("date", "expiration", "right", "strike") if sort else v
+    return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
 def fetch_option_eod(client, sym, a, b, p):
@@ -308,6 +400,10 @@ def fetch_put_eod(client, sym, a, b, p):
 
 def fetch_stock_eod(client, sym, a, b, p):
     return client.stock_history_eod(sym, a, b)
+
+
+def fetch_index_eod(client, sym, a, b, p):
+    return client.index_history_eod(sym, a, b)
 
 
 def fetch_option_oi(client, sym, a, b, p):
@@ -411,25 +507,31 @@ def fetch_option_quote(client, sym, d, p, expiration, right=None, strike=None):
 
 
 ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod, "stock-eod": fetch_stock_eod,
+             "index-eod": fetch_index_eod,
              "events": fetch_option_eod, "option-oi": fetch_option_oi, "option-at-time": fetch_option_at_time,
              "option-quote": fetch_option_quote}
 DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快速重发次数与间隔，用完再按瞬时错误退避
 # 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
 # 占了两个槽约 27% 的时间：短暂失效隔几秒就好，真失效等多久都没用，早点失败让 run.py 重新登录更省。
 SESSION_PAUSE = 3
-MAX_DAYS = {"stock-eod": 365}      # 单次请求最多跨的日历天数（服务端限制；实测 stock EOD 365 天）
+MAX_DAYS = {"stock-eod": 365, "index-eod": 365}   # 单次请求最多跨的日历天数（服务端限制；实测 stock EOD 365 天）
+# 标的日线（股票、指数）：没有到期日 / 行权价 / right，文件按自然年。帐号的股票、指数订阅都是 FREE（2026-10-16 探针）。
+UNDERLYING = {"stock-eod", "index-eod"}
+# 执行者（网络线程 / 盘中子进程）数 = 请求槽数 × OVERSUB。收完响应流就放槽（_stream_received），解码、拼接、写分片
+# 都在槽外做；执行者只有槽数那么多时，它解码的这段时间槽是空的。2026-10-16 实测 RUTW 1m dte45 一天：收流 22.6s、
+# 解码 9.5s，槽空着约 30%。多一倍执行者，槽外的工作由另一个执行者顶上，在途请求数仍由 request_slot 的 N 个槽封顶。
+OVERSUB = 2
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
 # 默认切块：stock-eod 一年一请求（贴近 365 天上限）；期权按月，与 data.py、sellput/options.py 的缓存名兼容。
-DEFAULT_CHUNK = {"stock-eod": "year"}
 
 
 # ------------------------------------------------------------------ 任务
 
 # 研究视图只在读取时投影，绝不用于写入原始缓存。
-TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True: _slim_option(raw, sort).drop('right'),
-              'stock-eod': _slim_stock, 'events': _slim_option, 'option-oi': _slim_oi,
+TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True, where=None, ny=None: _slim_option(raw, sort, where).drop('right'),
+              'stock-eod': _slim_stock, 'index-eod': _slim_stock, 'events': _slim_option, 'option-oi': _slim_oi,
               'option-at-time': _slim_quote, 'option-quote': _slim_quote}
 _OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
                   'ask': pl.Float64, 'close': pl.Float64, 'volume': pl.Int64, 'bid_size': pl.Int64, 'ask_size': pl.Int64}
@@ -438,21 +540,24 @@ _QUOTE_SCHEMA = {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'str
 SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SCHEMA.items() if k != 'right'},
            'stock-eod': {'date': pl.Date, 'open': pl.Float64, 'high': pl.Float64, 'low': pl.Float64,
                          'close': pl.Float64, 'volume': pl.Int64},
+           'index-eod': {'date': pl.Date, 'open': pl.Float64, 'high': pl.Float64, 'low': pl.Float64,
+                         'close': pl.Float64, 'volume': pl.Int64},
            'option-oi': {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String,
                          'open_interest': pl.Int64},
            'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA}
 
 
-def research_view(raw, endpoint='option-eod', sort: bool = True):
-    """按需生成研究列；支持 DataFrame/LazyFrame，不修改文件或输入。sort=False 不排序（惰性读，调用方过滤后自己排）。"""
-    view = TRANSFORMS[endpoint](raw, sort)
+def research_view(raw, endpoint='option-eod', sort: bool = True, where=None, ny=None):
+    """按需生成研究列；支持 DataFrame/LazyFrame，不修改文件或输入。sort=False 不排序（惰性读，调用方过滤后自己排）。
+    where：视图列上的条件列表（排序前过滤）。ny：盘中端点的美东墙钟表达式（_clock），None 逐行换算时区。"""
+    view = TRANSFORMS[endpoint](raw, sort, where, ny)
     return view.cast(SCHEMAS['option-eod' if endpoint == 'events' else endpoint])
 
 
 def _day(endpoint: str) -> pl.Expr:
     """原始响应的交易日：EOD 用 created，盘中端点用 timestamp（美东）。"""
     if endpoint in INTRADAY:
-        return pl.col('timestamp').dt.convert_time_zone('America/New_York').dt.date()
+        return _ny().dt.date()
     return pl.col('created').dt.date()
 
 
@@ -489,6 +594,34 @@ def _schema(path: Path) -> dict:
     if key not in _SCHEMAS:
         _SCHEMAS[key] = dict(pl.read_parquet_schema(path))
     return _SCHEMAS[key]
+
+
+_FINGERPRINTS: dict[tuple, str] = {}     # (路径, mtime_ns, 大小) → fingerprint()
+
+
+def fingerprint(path: Path) -> str:
+    """文件内容的指纹，给派生缓存判断失效用（不看修改时间：从 HF 下载、同步、touch、硬链接都不改内容，缓存照样命中）。
+    parquet 取"大小 + footer"的 blake2b：footer 里有每个行组每列的压缩后字节数、行数和 min / max，内容一改几乎必然变；
+    其它文件（.nodata、水位 json）哈希整个内容。读 footer 每个文件约 40 µs（QQQ 164 个文件 6 ms，#114），
+    按 (路径, mtime_ns, 大小) 在进程内 memo。"""
+    st = os.stat(path)
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    h = _FINGERPRINTS.get(key)
+    if h is None:
+        with open(path, 'rb') as f:
+            body = None
+            if st.st_size >= 12 and str(path).endswith('.parquet'):
+                f.seek(-8, 2)
+                tail = f.read(8)
+                n = int.from_bytes(tail[:4], 'little')
+                if tail[4:] == b'PAR1' and n + 12 <= st.st_size:
+                    f.seek(-8 - n, 2)
+                    body = f.read(n)
+            if body is None:
+                f.seek(0)
+                body = f.read()
+        h = _FINGERPRINTS[key] = hashlib.blake2b(st.st_size.to_bytes(8, 'little') + body, digest_size=16).hexdigest()
+    return h
 
 
 def _is_raw(path: Path) -> bool:
@@ -547,21 +680,16 @@ class Job:
     sym: str
     a: date
     b: date
-    path: Path                     # 目标 parquet（整块）
+    path: Path                     # 目标 parquet（整块，在 hive 分区里）
     params: dict = field(default_factory=dict)
-    partial: bool = False          # 区间还没走完：存 _partial，下次从水位后补齐
 
     @property
     def out(self) -> Path:
-        return self.path.with_name(self.path.stem + "_partial.parquet") if self.partial else self.path
+        return self.path
 
     @property
     def nodata(self) -> Path:
         return self.path.with_suffix(".nodata")
-
-    @property
-    def progress(self) -> Path:
-        return self.path.with_suffix('.progress.json')
 
     def identity(self):
         return {'storage': 'sdk-raw-v1', 'endpoint': self.endpoint, 'sym': self.sym,
@@ -572,35 +700,9 @@ class Job:
         key = hashlib.sha256(json.dumps(self.identity(), sort_keys=True).encode()).hexdigest()[:16]
         return self.path.with_suffix('.parts') / key
 
-    @property
-    def partial_path(self) -> Path:
-        return self.path.with_name(self.path.stem + '_partial.parquet')
-
-    def coverage(self):
-        try:
-            state = json.loads(self.progress.read_text(encoding='utf-8'))
-            through = date.fromisoformat(state['through'])
-            recorded = {**state['identity'], 'params': _norm(state['identity']['params'])}
-            if recorded != self.identity() or not self.a <= through <= self.b:
-                return None
-            if state['rows']:
-                if not _is_raw(self.partial_path):
-                    return None
-                rows = pl.scan_parquet(self.partial_path).select(pl.len()).collect().item()
-                if rows != state['rows']:
-                    return None
-            return state
-        except (OSError, ValueError, KeyError, TypeError, pl.exceptions.PolarsError):
-            return None
-
     def done(self) -> bool:
-        """已缓存：文件存在且不是残缺的（旧下载器非原子写入，崩溃时会留下 0 字节文件）。"""
-        if not self.partial:
-            if self.nodata.exists():
-                return True
-            return _is_raw(self.path)
-        state = self.coverage()
-        return bool(state and state['through'] == self.b.isoformat())
+        """已缓存：.nodata，或文件存在且不是残缺的（旧下载器非原子写入，崩溃时会留下 0 字节文件）。"""
+        return self.nodata.exists() or _is_raw(self.path)
 
 
 def _chunks(start: date, end: date, chunk: str):
@@ -626,11 +728,6 @@ def _chunks(start: date, end: date, chunk: str):
         m = nxt
 
 
-def _tag(a: date, b: date, chunk: str, whole: bool) -> str:
-    """整月块（含"被今天截断、之后会补齐"的当月块）用 YYYYMM，与 data.py 的缓存名兼容；其余写明区间。"""
-    return f"{a:%Y%m}" if chunk == "month" and a.day == 1 and whole else f"{a:%Y%m%d}_{b:%Y%m%d}"
-
-
 def _intraday_kind(endpoint: str, params: dict) -> str:
     """盘中文件名里区分数据身份的部分：interval、时间窗、时点、行权价段、单边，都要能从文件名读回（_parse_name）。"""
     if endpoint == 'option-oi':
@@ -644,30 +741,47 @@ def _intraday_kind(endpoint: str, params: dict) -> str:
     return f'{kind}{sr}{rt}'
 
 
-def plan_series(endpoint, syms, start, end, chunk, params, cache: Path, first: date | None = None) -> list[Job]:
-    """option-eod / stock-eod：每个标的按块生成任务。option-eod 按月的文件名与 data.py 缓存兼容。
+def root_of(endpoint: str, params: dict | None = None, cache: Path | None = None) -> Path:
+    """数据根：显式给了 cache（单测的临时目录）就用它，否则 data/extra（EXTRA）。"""
+    return EXTRA if cache is None else cache
+
+
+def _root(job: 'Job') -> Path:
+    """由 Job.path 反推数据根（hive.path 的逆：按月分区往上 5 层，按年 4 层）。"""
+    return job.path.parents[4 if hive.depth(hive.dataset_of(job.endpoint, job.params)) == 'month' else 3]
+
+
+def _name(endpoint: str, sym: str, params: dict, a: date, b: date) -> str:
+    """块文件名（与 _parse_name 互逆）：整月 YYYYMM，否则写明区间 YYYYMMDD_YYYYMMDD（只有单测直接建的块会这样）。"""
+    tag = f"{a:%Y%m}" if a.day == 1 and b == _chunk_end(a, 'month') else f"{a:%Y%m%d}_{b:%Y%m%d}"
+    if endpoint == "option-eod":
+        sr = f"_sr{params['strike_range']}" if params.get("strike_range") else ""
+        rt = "" if params.get("right", "both") == "both" else f"_{params['right']}"
+        return f"{sym}_eod{sr}{rt}_dte{params.get('max_dte')}_{tag}.parquet"
+    if endpoint == "put-eod":
+        return f"{sym}_put_eod_dte{params.get('max_dte')}_{tag}.parquet"
+    if endpoint in INTRADAY:
+        return f"{sym}_{_intraday_kind(endpoint, params)}_dte{params.get('max_dte')}_{tag}.parquet"
+    return f"{sym}_{'index' if endpoint == 'index-eod' else 'stock'}_eod_{tag}.parquet"
+
+
+def job_at(endpoint: str, sym: str, a: date, b: date, params: dict, cache: Path | None = None) -> 'Job':
+    """[a, b] 这一块的任务，文件放在 a 所在的 hive 分区（hive.path）。"""
+    name = _name(endpoint, sym, params, a, b)
+    return Job(endpoint, sym, a, b, hive.path(hive.dataset_of(endpoint, params), sym, name, a.year, a.month,
+                                              root_of(endpoint, params, cache)), params)
+
+
+def plan_series(endpoint, syms, start, end, params, cache: Path | None = None, first: date | None = None) -> list[Job]:
+    """每个标的按自然月生成任务，直接写进 hive 月分区（hive.path；#113，用户 2026-10-23）。
+    只下整月：起点取整到月初，未走完的当月与被 --end 截断的月不下，分区里只有整月文件（没有区间文件、_partial、水位）。
     first 是订阅档的历史起点，默认取当前档位 FIRST。"""
-    today_cut = last_complete_day()
-    end = min(end, today_cut)
-    first = first or FIRST
+    end = min(end, last_complete_day())
     jobs = []
     for sym in syms:
-        for a, b in _chunks(max(start, first), end, chunk):
-            nominal_end = _chunk_end(a, chunk)
-            partial = b < nominal_end and b >= today_cut      # 被"今天"截断：存 _partial，下次补齐
-            whole = b == nominal_end or partial               # 被 --end 截断的块不是整块，文件名写明区间
-            if endpoint == "option-eod":
-                sr = f"_sr{params['strike_range']}" if params.get("strike_range") else ""
-                rt = "" if params.get("right", "both") == "both" else f"_{params['right']}"
-                name = f"{sym}_eod{sr}{rt}_dte{params.get('max_dte')}_{_tag(a, b, chunk, whole)}.parquet"
-            elif endpoint == "put-eod":
-                name = f"{sym}_put_eod_dte{params.get('max_dte')}_{_tag(a, b, chunk, whole)}.parquet"
-            elif endpoint in INTRADAY:
-                name = f"{sym}_{_intraday_kind(endpoint, params)}_dte{params.get('max_dte')}_{_tag(a, b, chunk, whole)}.parquet"
-            else:
-                # 当年水位变化不能改变文件身份，否则每天都从年初重下。
-                name = f"{sym}_stock_eod_{_tag(a, nominal_end if partial else b, chunk, whole)}.parquet"
-            jobs.append(Job(endpoint, sym, a, b, cache / sym / name, params, partial=partial))
+        for a, b in _chunks(_chunk_start(max(start, first or FIRST), 'month'), end, 'month'):
+            if b == _chunk_end(a, 'month'):
+                jobs.append(job_at(endpoint, sym, a, b, params, cache))
     return jobs
 
 
@@ -686,12 +800,14 @@ def _chunk_start(d: date, chunk: str) -> date:
 
 
 def plan_events(file: Path, params, out: Path) -> list[Job]:
+    """事件表每行一块（entry..exit），写到数据根 out 的 option_events/underlying=<SYM>/year=<entry 年>/。"""
     if not file.exists():
         raise SystemExit(f"事件文件不存在：{file}（财报事件可用 download/earn.py 生成）")
     ev = pl.read_parquet(file) if file.suffix == ".parquet" else pl.read_csv(file, try_parse_dates=True)
     ev = ev.filter(pl.col("exit") <= last_complete_day())
-    return [Job("events", r["sym"], r["entry"], r["exit"], out / f"{r['sym']}_{r['entry']:%Y%m%d}.parquet", params)
-            for r in ev.iter_rows(named=True)]
+    return [Job("events", r["sym"], r["entry"], r["exit"],
+                hive.path('option_events', r["sym"], f"{r['sym']}_{r['entry']:%Y%m%d}.parquet", r["entry"].year, root=out),
+                params) for r in ev.iter_rows(named=True)]
 
 
 # ------------------------------------------------------------------ 读取时复用原始超集（不落盘）
@@ -702,7 +818,7 @@ def plan_events(file: Path, params, out: Path) -> list[Job]:
 
 _RIGHTS = {'both': frozenset('CP'), 'put': frozenset('P'), 'call': frozenset('C')}
 _SORT = {'option-eod': ['date', 'expiration', 'right', 'strike'], 'put-eod': ['date', 'expiration', 'strike'],
-         'stock-eod': ['date'], 'option-oi': ['date', 'expiration', 'right', 'strike'],
+         'stock-eod': ['date'], 'index-eod': ['date'], 'option-oi': ['date', 'expiration', 'right', 'strike'],
          'option-at-time': ['date', 'minute', 'expiration', 'right', 'strike'],
          'option-quote': ['date', 'minute', 'expiration', 'right', 'strike']}
 
@@ -714,12 +830,14 @@ def _tag_span(tag: str) -> tuple[date, date]:
     return datetime.strptime(tag[:8], '%Y%m%d').date(), datetime.strptime(tag[9:], '%Y%m%d').date()
 
 
+@lru_cache(maxsize=None)
 def _parse_name(sym: str, stem: str):
-    """文件名 → (端点, 参数, 区间, 是否 _partial)；不是本下载器的命名返回 None。命名规则见 plan_series。"""
-    tag = r'(?P<tag>\d{6}|\d{8}_\d{8})(?P<partial>_partial)?'
+    """文件名 → (端点, 参数, 区间)；不是本下载器的命名返回 None。命名规则见 _name。
+    纯函数、按 (标的, 文件名) memo：返回的 params 是共享的，调用方不要原地改。"""
+    tag = r'(?P<tag>\d{6}|\d{8}_\d{8})'
     s = re.escape(sym)
     tail = rf'(?:_sr(?P<sr>\d+))?(?:_(?P<right>call|put))?_dte(?P<dte>\d+|None)_{tag}'
-    for endpoint, pattern in (('stock-eod', rf'{s}_stock_eod_{tag}'),
+    for endpoint, pattern in (('stock-eod', rf'{s}_stock_eod_{tag}'), ('index-eod', rf'{s}_index_eod_{tag}'),
                               ('put-eod', rf'{s}_put_eod_dte(?P<dte>\d+|None)_{tag}'),
                               ('option-eod', rf'{s}_eod{tail}'),
                               ('option-oi', rf'{s}_oi{tail}'),
@@ -732,12 +850,12 @@ def _parse_name(sym: str, stem: str):
         return None
     g = m.groupdict()
     params = {}
-    if endpoint != 'stock-eod':
+    if endpoint not in UNDERLYING:
         params['max_dte'] = None if g['dte'] == 'None' else int(g['dte'])
-    if endpoint not in ('stock-eod', 'put-eod'):
+    if endpoint not in UNDERLYING | {'put-eod'}:
         params.update(right=g['right'] or 'both', strike_range=int(g['sr']) if g['sr'] else None)
     params.update({k: g[k] for k in ('time', 'interval', 'start', 'end') if g.get(k)})
-    return endpoint, params, _tag_span(g['tag']), bool(g['partial'])
+    return endpoint, params, _tag_span(g['tag'])
 
 
 def _rights(endpoint: str, params: dict) -> frozenset:
@@ -747,7 +865,7 @@ def _rights(endpoint: str, params: dict) -> frozenset:
 def _superset(endpoint: str, params: dict, job: Job) -> bool:
     if endpoint == job.endpoint and _norm(params) == _norm(job.params):
         return True
-    if job.endpoint == 'stock-eod' or endpoint == 'stock-eod':
+    if job.endpoint in UNDERLYING or endpoint in UNDERLYING:
         return job.endpoint == endpoint
     if job.endpoint in INTRADAY or endpoint in INTRADAY:
         # 盘中：同端点、同 interval / 时点、同行权价段；max_dte 大的 ⊇ 小的，call+put ⊇ 单边，长时间窗 ⊇ 短时间窗。
@@ -768,31 +886,35 @@ def _superset(endpoint: str, params: dict, job: Job) -> bool:
 
 
 def _sources(job: Job) -> list[tuple[date, date, Path | None]]:
-    """同目录里能推出 job 的已完成数据段：(起, 止, parquet 路径；None 表示该段确认无数据)。
-    目标在默认缓存 data/theta/raw 时，同标的的 data/extra/theta/raw（Value 订阅期补下的）也算来源。"""
+    """能推出 job 的已完成数据段：(起, 止, parquet 路径；None 表示该段确认无数据)。
+    读同一数据根下该标的与 [job.a, job.b] 相交的 hive 分区（hive.dirs）。"""
     out = []
-    folder = job.path.parent
     if job.endpoint not in _SORT:
         return out
-    folders = [folder] + ([THETA_EXTRA / job.sym] if folder.parent == CACHE else [])
-    for p in (p for f in folders if f.is_dir() for p in f.iterdir()):
-        if p.suffix not in ('.parquet', '.nodata'):
+    folders = hive.dirs(hive.dataset_of(job.endpoint, job.params), job.sym, _root(job), job.a, job.b)
+    # 逐项只用文件名字符串（os.scandir），命中的才建 Path：pathlib 的 iterdir / suffix / stem
+    # 占这里一大半（QQQ 一天的任务 4.6 ms/次，冷回测每单、每个快照月都要调，#114 第 2 轮）
+    for f in folders:
+        try:
+            with os.scandir(f) as it:
+                names = [e.name for e in it]
+        except OSError:                                  # 目录不存在
             continue
-        parsed = _parse_name(job.sym, p.stem)
-        if not parsed or not _superset(parsed[0], parsed[1], job):
-            continue
-        endpoint, params, (a, b), partial = parsed
-        if p.suffix == '.nodata':
-            if not partial:
+        for name in names:
+            if name.endswith('.parquet'):
+                stem, nodata = name[:-8], False
+            elif name.endswith('.nodata'):
+                stem, nodata = name[:-7], True
+            else:
+                continue
+            parsed = _parse_name(job.sym, stem)
+            if not parsed or not _superset(parsed[0], parsed[1], job):
+                continue
+            endpoint, params, (a, b) = parsed
+            if nodata:
                 out.append((a, b, None))
-        elif not partial and _is_raw(p):
-            out.append((a, b, p))
-        elif partial:
-            # _partial 只信水位以内的日期；水位文件记录的身份必须与文件名推出的参数一致。
-            source = Job(endpoint, job.sym, a, date.max, p.with_name(p.stem[:-len('_partial')] + '.parquet'), params, True)
-            state = source.coverage()
-            if state:
-                out.append((a, date.fromisoformat(state['through']), p if state['rows'] else None))
+            elif _is_raw(f / name):
+                out.append((a, b, f / name))
     return out
 
 
@@ -817,25 +939,36 @@ def _weekend_only(a: date, b: date) -> bool:
     return a <= b and (b - a).days < 7 and all((a + timedelta(days=i)).weekday() >= 5 for i in range((b - a).days + 1))
 
 
+def _scope(job: Job, day: pl.Expr, exp: pl.Expr, right: pl.Expr, clock: pl.Expr) -> list[pl.Expr]:
+    """job 的口径条件（dte ≤ max_dte、单边、盘中时间窗），列由调用方给：原始列上的表达式或视图里已算好的列。"""
+    cond = []
+    if job.endpoint not in UNDERLYING:
+        if job.params.get('max_dte') is not None:
+            cond.append((exp - day).dt.total_days() <= job.params['max_dte'])
+        cond.append(right.is_in(sorted(_rights(job.endpoint, job.params))))
+    if job.endpoint == 'option-quote':
+        cond.append(clock.is_between(datetime.strptime(job.params['start'], '%H%M').time(),
+                                     datetime.strptime(job.params['end'], '%H%M').time()))
+    return cond
+
+
 def _subset(job: Job, used, raw: bool = False, lazy: bool = False):
     """原始响应只读；所有过滤/投影仅用于本次返回值。
     研究视图在 collect 之前接上，只读视图要的列（原始文件的供应商列不再整列读进内存）；
     lazy=True 返回 LazyFrame，调用方再接自己的过滤后 collect，过滤条件下推到读文件这一步，内存只随结果行数增长。"""
     frames = []
-    day = _day(job.endpoint)
     for lo, hi, path in used:
         if path is None:
             continue
-        df = pl.scan_parquet(path).filter(_day_between(job.endpoint, lo, hi, _schema(path)))
-        if job.endpoint != 'stock-eod':
-            if job.params.get('max_dte') is not None:
-                df = df.filter((pl.col('expiration').str.to_date() - day).dt.total_days() <= job.params['max_dte'])
-            df = df.filter(pl.col('right').str.slice(0, 1).is_in(sorted(_rights(job.endpoint, job.params))))
-        if job.endpoint == 'option-quote':
-            clock = pl.col('timestamp').dt.convert_time_zone('America/New_York').dt.time()
-            df = df.filter(clock.is_between(datetime.strptime(job.params['start'], '%H%M').time(),
-                                            datetime.strptime(job.params['end'], '%H%M').time()))
-        frames.append(df if raw else research_view(df, job.endpoint, sort=not lazy))
+        schema = _schema(path)
+        df = pl.scan_parquet(path).filter(_day_between(job.endpoint, lo, hi, schema))
+        if raw:
+            cond = _scope(job, _day(job.endpoint), _exp(), pl.col('right').str.slice(0, 1), _ny().dt.time())
+            frames.append(df.filter(pl.all_horizontal(cond)) if cond else df)
+        else:
+            # 口径条件接在视图之后、用视图的列：交易日、到期日、钟点只算一遍（在原始列上过滤再投影要各算两遍，#114）
+            cond = _scope(job, pl.col('date'), pl.col('expiration'), pl.col('right'), pl.col('minute'))
+            frames.append(research_view(df, job.endpoint, sort=not lazy, where=cond, ny=_clock(schema, lo, hi)))
     if not frames:
         return None
     if lazy:
@@ -859,34 +992,25 @@ def derive(job: Job, log=None) -> int | None:
     return None
 
 
-def _store(job: Job, df: pl.DataFrame | pl.LazyFrame | None, through: date):
-    """整块写 parquet 或 .nodata；_partial 写数据与水位（through 之前的日期都已确认）。"""
+def _store(job: Job, df: pl.DataFrame | pl.LazyFrame | None):
+    """整块写 parquet，没有数据写 .nodata。"""
     job.path.parent.mkdir(parents=True, exist_ok=True)
     rows = _rows(df)
     if rows:
         _atomic_parquet(df, job.out)
         job.nodata.unlink(missing_ok=True)
-    elif not job.partial:
-        job.nodata.touch()
-    if job.partial:
-        if not rows:
-            job.partial_path.unlink(missing_ok=True)
-        _atomic_json({'identity': job.identity(), 'through': through.isoformat(), 'rows': rows}, job.progress)
     else:
-        job.partial_path.unlink(missing_ok=True)
-        job.progress.unlink(missing_ok=True)
+        job.nodata.touch()
     return rows
 
 
 def _store_gaps(job: Job):
-    """把各日分片记录的损坏片段汇总到 <块>.gaps.json（与 .nodata 一样是覆盖说明，不是数据）；当期块续传时并入旧记录。"""
+    """把各日分片记录的损坏片段汇总到 <块>.gaps.json（与 .nodata 一样是覆盖说明，不是数据）。"""
     path = job.path.with_suffix('.gaps.json')
-    old = json.loads(path.read_text(encoding='utf-8'))['gaps'] if job.partial and path.exists() else []
-    new = [g for f in sorted(job.partdir.glob('*.gaps.json')) for g in json.loads(f.read_text(encoding='utf-8'))['gaps']] \
-        if job.partdir.exists() else []
-    if old or new:
-        _atomic_json({'gaps': old + new}, path)
-    elif not job.partial:
+    new = [g for f in sorted(job.partdir.glob('*.gaps.json')) for g in json.loads(f.read_text(encoding='utf-8'))['gaps']]         if job.partdir.exists() else []
+    if new:
+        _atomic_json({'gaps': new}, path)
+    else:
         path.unlink(missing_ok=True)
 
 
@@ -1092,31 +1216,18 @@ class Downloader:
         return days
 
     def _prepare(self, job):
-        start, frames = job.a, []
-        daily = job.endpoint in DAILY
-        state = job.coverage()
-        if state:
-            through = date.fromisoformat(state['through'])
-            if state['rows']:
-                frames.append(pl.scan_parquet(job.partial_path) if daily else pl.read_parquet(job.partial_path))
-            start = through + timedelta(days=1)
-        if daily:
-            frames += self._daily(job, start) if start <= job.b else []
-            return pl.concat(frames) if frames else None
-        if start <= job.b:
-            df = self._call(job, start, job.b)
-            if df is not None and not df.is_empty():
-                frames.append(df)
-        if not frames:
-            return None
-        return pl.concat(frames)    # 类型改变必须报错，不能静默重写供应商类型
+        if job.endpoint in DAILY:
+            frames = self._daily(job, job.a)
+            return pl.concat(frames) if frames else None    # 类型改变必须报错，不能静默重写供应商类型
+        df = self._call(job, job.a, job.b)
+        return None if df is None or df.is_empty() else df
 
     def _finish(self, job, df, t0):
         with self._measure('write_seconds'):
             return self._save(job, df, t0)
 
     def _save(self, job, df, t0):
-        rows = _store(job, df, job.b)
+        rows = _store(job, df)
         _store_gaps(job)
         # 只清理本任务的成功分片；失败时保留用于下次恢复。
         if job.partdir.exists():
@@ -1191,11 +1302,11 @@ class Downloader:
                 pool.submit(self._finish, job, df, started).add_done_callback(lambda f, job=job: written(job, f))
         if self.client_factory and self.slots > 1 and any(j.endpoint in DAILY for j in todo):
             import multiprocessing
-            self._processes = ProcessPoolExecutor(self.slots, mp_context=multiprocessing.get_context('spawn'))
+            self._processes = ProcessPoolExecutor(self.slots * OVERSUB, mp_context=multiprocessing.get_context('spawn'))
         try:
             with ThreadPoolExecutor(max_workers=1, thread_name_prefix='theta-write') as pool:
                 fetchers = [threading.Thread(target=fetcher, args=(pool,), name=f'theta-net-{i}')
-                            for i in range(min(self.slots, len(todo)))]
+                            for i in range(min(self.slots * OVERSUB, len(todo)))]
                 for thread in fetchers:
                     thread.start()
                 for thread in fetchers:
@@ -1270,25 +1381,23 @@ def make_client(tier: str = TIER):
         return check_tier(_CLIENT, tier)
 
 
-def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | None = None, chunk: str | None = None,
-               cache: Path = CACHE, client=None, log=None, derive_local: bool = True,
+def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | None = None,
+               cache: Path | None = None, client=None, log=None, derive_local: bool = True,
                download: bool = True, raw: bool = False) -> pl.DataFrame:
     """读原始缓存，按需生成内存视图；download=False 严格离线，raw=True 保留供应商列。
     原始超集只在内存复用，不写目标子集。缺失数据下载失败即报错，不回退旧 slim 数据。"""
     params = params or {}
-    chunk = chunk or DEFAULT_CHUNK.get(endpoint, "month")
     start, end = max(start, FIRST), min(end, last_complete_day())
     empty = lambda: pl.DataFrame() if raw else pl.DataFrame(schema=SCHEMAS[endpoint])
     if start > end:
         return empty()
-    jobs = plan_series(endpoint, [sym], max(FIRST, _chunk_start(start, chunk)),
-                       _chunk_end(end, chunk), chunk, params, cache)
+    jobs = plan_series(endpoint, [sym], start, _chunk_end(end, 'month'), params, cache)
     frames = []
     for job in jobs:
         lo, hi = max(start, job.a), min(end, job.b)
         sources = _sources(job)
         if not derive_local:
-            sources = [s for s in sources if s[2] in (job.path, job.partial_path, None)]
+            sources = [s for s in sources if s[2] in (job.path, None)]
         through, used = _cover(sources, lo, hi)
         if through < hi:
             if not download:
@@ -1306,10 +1415,14 @@ def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | N
     return pl.concat(frames) if frames else empty()
 
 
-def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cache: Path = CACHE, lazy: bool = False):
+def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cache: Path | None = None, lazy: bool = False):
     """探索用只读入口：读取已有覆盖（允许历史缺口），不联网、不写原始子集。
     lazy=True 返回研究视图的 LazyFrame（不排序，行序同原始文件），调用方接过滤 / 投影、按自己的键排序后再 collect / sink。"""
-    job = Job(endpoint, sym, start or FIRST, end or last_complete_day(), cache / sym / '_read.parquet', params or {})
+    params = params or {}
+    a = start or FIRST
+    job = Job(endpoint, sym, a, end or last_complete_day(),
+              hive.path(hive.dataset_of(endpoint, params), sym, '_read.parquet', a.year, a.month,
+                        root_of(endpoint, params, cache)), params)
     sources = _sources(job)
     if not sources:
         raise FileNotFoundError(f'no raw cache for {sym}: {params}')
@@ -1371,8 +1484,6 @@ def main(argv=None):
     ap.add_argument('--slots', type=int, default=None, help='网络并发，默认等于订阅档的账户并发，不能超过它')
     ap.add_argument("--start", type=date.fromisoformat, default=None, help='默认订阅档的历史起点')
     ap.add_argument("--end", type=date.fromisoformat, default=None)
-    ap.add_argument("--chunk", default=None, choices=["day", "week", "month", "quarter", "year"],
-                    help="默认 stock-eod 按年、其余按月")
     ap.add_argument("--max-dte", type=int, default=None)
     ap.add_argument("--strike-range", type=int, default=None, help="只要 ATM 附近 N 个行权价（服务端过滤）")
     ap.add_argument("--right", default="both", choices=["both", "call", "put"])
@@ -1380,11 +1491,11 @@ def main(argv=None):
     ap.add_argument('--window', default='0930-1600', help='option-quote 的美东时间窗 HHMM-HHMM，含两端')
     ap.add_argument('--times', type=_hhmm, nargs='+', default=None, help='option-at-time 的美东时点 HHMM，每个时点一套文件')
     ap.add_argument('--newest-first', action='store_true', help='从近往远下载（时间不够时先保住最近几年）')
-    ap.add_argument('--workers', type=int, default=2, help='已下载待写盘的结果上限，默认 2；网络并发见 --slots')
+    ap.add_argument('--workers', type=int, default=None,
+                    help='已下载待写盘的结果上限，默认 槽数 × OVERSUB（让解码与下一个请求重叠）；网络并发见 --slots')
     ap.add_argument('--rpm', type=float, default=DEFAULT_RPM, help='默认 0，不主动节流；可设置每分钟请求上限')
     ap.add_argument('--retries', type=int, default=4, help='每个分片的瞬时错误重试次数')
-    ap.add_argument("--cache", type=Path, default=CACHE, help='原始数据根，Value 订阅期补下的数据用 data/extra/theta/raw')
-    ap.add_argument("--out", type=Path, default=None, help="events 模式输出目录")
+    ap.add_argument("--cache", type=Path, default=None, help='hive 数据根，默认 data/extra（单测用临时目录）')
     ap.add_argument("--plan", action="store_true", help="只列出要下的块与估算，不联网")
     ap.add_argument("--no-derive", action="store_true", help="兼容旧命令；原始下载始终禁止派生落盘")
     a = ap.parse_args(argv)
@@ -1393,6 +1504,7 @@ def main(argv=None):
     if not 1 <= slots <= tier_slots:
         ap.error(f'slots 必须在 1..{tier_slots}（{a.tier} 档账户并发）')
     a.start = a.start or first
+    a.workers = slots * OVERSUB if a.workers is None else a.workers
     if a.workers < 1 or a.retries < 0 or not math.isfinite(a.rpm) or a.rpm < 0:
         ap.error('workers >= 1、retries >= 0、rpm 必须是有限非负数')
     if a.max_dte is not None and a.max_dte <= 0:
@@ -1416,9 +1528,6 @@ def main(argv=None):
         _hhmm(window[1]), _hhmm(window[2])
         if not re.fullmatch(r'\d+[smh]', a.interval):
             ap.error('--interval 形如 1m / 5m / 1h')
-    if a.endpoint in DAILY and (a.chunk or 'month') != 'month':
-        ap.error('盘中逐日端点按月成文件，不接受其它 --chunk')
-    chunk = a.chunk or DEFAULT_CHUNK.get(a.endpoint, "month")
     params = {"max_dte": a.max_dte, "strike_range": a.strike_range, "right": a.right}
     if a.endpoint == 'put-eod':
         params = {"max_dte": a.max_dte}     # 与 sellput/options.py 的任务身份一致，水位可以互认
@@ -1428,7 +1537,7 @@ def main(argv=None):
         params.update(interval=a.interval, start=window[1], end=window[2])
     variants = [{**params, 'time': t} for t in a.times] if a.endpoint == 'option-at-time' else [params]
     if a.endpoint == "events":
-        jobs = plan_events(Path(a.targets[0]), params, a.out or a.cache / "earn")
+        jobs = plan_events(Path(a.targets[0]), params, root_of(a.endpoint, params, a.cache))
     else:
         jobs = []
         for target in a.targets:
@@ -1438,17 +1547,23 @@ def main(argv=None):
             for variant in variants:
                 p = dict(variant)
                 if dte:
-                    if a.endpoint in ('stock-eod',) or not dte.isdigit() or int(dte) <= 0:
+                    if a.endpoint in UNDERLYING or not dte.isdigit() or int(dte) <= 0:
                         ap.error(f'{target}：只有期权端点可写 SYM:DTE，且 DTE 为正整数')
                     p['max_dte'] = int(dte)
                 if a.endpoint == 'put-eod' and p['max_dte'] is None:
                     ap.error(f'{target}：put-eod 必须给 --max-dte 或写成 SYM:DTE')
                 if a.endpoint in INTRADAY and p['max_dte'] is None:
                     ap.error(f'{target}：{a.endpoint} 必须给 --max-dte 或写成 SYM:DTE（不限到期日的单日全链过大）')
-                jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), chunk, p, a.cache, first)
+                jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), p, a.cache, first)
     if a.newest_first:
         jobs.sort(key=lambda j: j.a, reverse=True)
     todo = [j for j in jobs if not j.done()]
+    # hive 分区只放超集：本地已有能推出整块的超集（如有 dte120 时要 dte50），不再下载子集写进分区
+    covered = [j for j in todo if hive.dataset_of(j.endpoint, j.params) and derivable(j) == j.b]
+    todo = [j for j in todo if j not in covered]
+    jobs = [j for j in jobs if j not in covered]
+    if covered:
+        print(f'{len(covered)} 块可由 hive 里已有的超集推出，不下载')
     if a.plan:
         pacing = f'{a.rpm:g} RPM' if a.rpm else '不主动节流'
         print(f'{len(jobs)} 块，已缓存 {len(jobs) - len(todo)}，待下载原始数据 {len(todo)}；'
@@ -1458,7 +1573,7 @@ def main(argv=None):
             print(f'估算：请求 {requests:,} 次，约 {rows / 1e6:,.1f} 百万行，约 {size / 1e9:,.2f} GB'
                   f'（按每天合约数上沿，偏多；见 CONTRACTS_PER_DAY）')
         for j in todo[:20]:
-            print(f"  {j.sym} {j.a}..{j.b} -> {j.out.relative_to(a.cache) if j.out.is_relative_to(a.cache) else j.out}")
+            print(f"  {j.sym} {j.a}..{j.b} -> {j.out.relative_to(_root(j)) if j.out.is_relative_to(_root(j)) else j.out}")
         if len(todo) > 20:
             print(f"  ... 另 {len(todo) - 20} 块")
         return 0

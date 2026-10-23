@@ -432,6 +432,10 @@ class CrossAsset(unittest.TestCase):
         from scripts.engine.market import SPLITS
         self.assertEqual(SPLITS["SOXX"], ((date(2024, 3, 7), 3),))
         self.assertEqual(SPLITS["XLE"], ((date(2025, 12, 5), 2),))
+        # 2020-01 起对富途不复权 1 分钟线逐个核出的拆股（yf_daily 里全部按拆股调整过）
+        self.assertEqual(SPLITS["NVDA"], ((date(2021, 7, 20), 4), (date(2024, 6, 10), 10)))
+        self.assertEqual(SPLITS["TSLA"], ((date(2020, 8, 31), 5), (date(2022, 8, 25), 3)))
+        self.assertEqual(SPLITS["SMH"], ((date(2023, 5, 5), 2),))
 
 
 class Calendar(unittest.TestCase):

@@ -1,6 +1,6 @@
 """#97 记录 9（第 5 轮 S4 之二）：IWMW 系纸上交易 / 小额实盘的验证工具，默认档 IWMWG60（用户 2026-10-13 定，--variant 可换 IWMW）。不连券商，只做两件事：
   ticket  某一天 IWMW 会下的单：时刻、腿、张数、限价（与回测同一套代码，scripts.live 的 PlanBroker）。
-          要的数据：该天 IWM 的 1 分钟报价与日线（data/extra/theta/raw/IWM、data/yf）；实盘当天先下载当天数据再跑。
+          要的数据：该天 IWM 的 1 分钟报价与日线（data/extra 的 hive 分区）；实盘当天先下载当天数据再跑。
   compare 把实际成交（CSV）和回测同一天同一条流的成交对比：每张少收多少、占权利金多少，以及成交率。
 在 IB2/ 下运行：
   python -B sellput/explore/i97/paper.py ticket 2026-09-18 --equity 25000 [--c 0.3] [--variant IWMW]

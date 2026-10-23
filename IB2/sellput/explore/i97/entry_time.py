@@ -21,7 +21,6 @@ sys.path.insert(0, str(IB2))
 sys.path.insert(0, str(IB2 / "download"))
 
 import thetadl  # noqa: E402
-from paths import THETA_EXTRA  # noqa: E402
 
 from scripts import spec  # noqa: E402
 from scripts.engine.backtest import backtest  # noqa: E402
@@ -44,7 +43,7 @@ def friday_snaps(days) -> pl.DataFrame:
     p = _quote_params("IWM", SLOTS)
     parts = []
     for i, d in enumerate(days):
-        q = thetadl.load_cached("option-quote", "IWM", p, d, d, cache=THETA_EXTRA, lazy=True).filter(pl.col("date") == d)
+        q = thetadl.load_cached("option-quote", "IWM", p, d, d, lazy=True).filter(pl.col("date") == d)
         parts.append(asof_snapshot(q, SLOTS))
         print(f"  快照 {i + 1}/{len(days)} {d}", flush=True)
     out = pl.concat(parts)

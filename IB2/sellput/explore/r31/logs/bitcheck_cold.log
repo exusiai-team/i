@@ -1,5 +1,0 @@
-bitcheck: working tree vs origin/dev (0492a554e): 74 variants
-  E:\GithubProject\i\.claude\worktrees\r31\IB2\scripts\_cache\bitcheck\tree\0492a554e323d51004602f384599fe24cb84b25e\IB2: ran 74 variants × 3 in 139s (3 processes)
-  E:\GithubProject\i\.claude\worktrees\r31\IB2: ran 74 variants × 3 in 138s (3 processes)
-  only in working tree (not compared): vs15:VS15AM, vs15:VS15AM1030, vs15:VS15F2AM, vs15:VS15MIDAM
-666 tables equal  (278s)

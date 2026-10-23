@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "download"))
 import numpy as np
 import polars as pl
 import thetadl
-from paths import YF
+import hive
 
 S0, IS_END = date(2020, 12, 1), date(2025, 9, 24)
 SYMS = {"IWM": 50, "SPY": 50, "QQQ": 50, "SOXL": 45, "SOXX": 50, "GLD": 50, "SLV": 50, "TLT": 50, "EEM": 50, "XLE": 50,
@@ -32,10 +32,9 @@ def cont_start(exps: list, wd: int, end: date):
 
 
 def rv(sym):
-    p = YF / f"{sym}.parquet"
-    if not p.exists():
+    if not hive.files("yf_daily", sym):
         return None
-    df = pl.read_parquet(p).sort("date").filter((pl.col("date") >= S0) & (pl.col("date") <= IS_END))
+    df = hive.read("yf_daily", sym).sort("date").filter((pl.col("date") >= S0) & (pl.col("date") <= IS_END))
     c = df["adj_close" if "adj_close" in df.columns else "close"].to_numpy()
     x = np.diff(np.log(c))
     r = np.array([x[i - 20:i].std(ddof=1) * np.sqrt(252) for i in range(20, len(x))])

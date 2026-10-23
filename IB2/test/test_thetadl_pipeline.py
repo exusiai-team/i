@@ -40,9 +40,13 @@ class DownloaderTests(unittest.TestCase):
         p = patch.object(T, 'SingleSession', lambda cache=self.root: session(cache))
         p.start()
         self.addCleanup(p.stop)
+        # 停队列、学块长这些用例按"执行者数 = 槽数"数请求；多出的执行者另由 test_oversubscribed_executors_never_exceed_slots 测
+        p = patch.object(T, 'OVERSUB', 1)
+        p.start()
+        self.addCleanup(p.stop)
 
-    def job(self, a=date(2024, 1, 1), b=date(2024, 1, 8), partial=False, name='chunk'):
-        return T.Job('option-eod', 'QQQ', a, b, self.root / f'{name}.parquet', {'max_dte': 7}, partial)
+    def job(self, a=date(2024, 1, 1), b=date(2024, 1, 8), name='chunk'):
+        return T.Job('option-eod', 'QQQ', a, b, self.root / f'{name}.parquet', {'max_dte': 7})
 
     def dl(self, client=None, **kwargs):
         kwargs.setdefault('slots', 1)      # 与 THETADATA_TIER 无关的单槽基线
@@ -156,6 +160,27 @@ for _ in range(3):
         self.assertEqual((result['ok'], result['requests']), (12, 12))
         self.assertTrue(all(j.done() for j in jobs))
 
+    def test_oversubscribed_executors_never_exceed_slots(self):
+        # 执行者 = 槽数 × 2：多出的执行者只在槽外做事（解码、写盘），在途请求仍不超过槽数
+        state = {'active': 0, 'peak': 0}
+        guard = threading.Lock()
+        class Client(Fake):
+            def option_history_eod(inner, *args, **kwargs):
+                with guard:
+                    state['active'] += 1
+                    state['peak'] = max(state['peak'], state['active'])
+                try:
+                    time.sleep(0.05)
+                    return super().option_history_eod(*args, **kwargs)
+                finally:
+                    with guard:
+                        state['active'] -= 1
+        jobs = [self.job(name=f'o{i}') for i in range(12)]
+        with patch.object(T, 'OVERSUB', 2):
+            result = self.dl(Client(), slots=2).run(jobs, workers=4)
+        self.assertEqual(state['peak'], 2)
+        self.assertEqual((result['ok'], result['requests']), (12, 12))
+
     def test_denied_stops_all_slots(self):
         fake = Fake()
         fake.option_history_eod = lambda **_: (_ for _ in ()).throw(RuntimeError('PERMISSION_DENIED'))
@@ -165,7 +190,7 @@ for _ in range(3):
         self.assertEqual(result['stopped'] + len(result['fail']), 6)
 
     def test_tier_sets_first_day_slots_and_checks_account(self):
-        jobs = T.plan_series('option-eod', ['QQQ'], date(2019, 1, 1), date(2020, 2, 29), 'month',
+        jobs = T.plan_series('option-eod', ['QQQ'], date(2019, 1, 1), date(2020, 2, 29),
                              {'max_dte': 7}, self.root, T.TIERS['value'][1])
         self.assertEqual([j.path.name for j in jobs], ['QQQ_eod_dte7_202001.parquet', 'QQQ_eod_dte7_202002.parquet'])
         self.assertIs(T.check_tier(types.SimpleNamespace(options_subscription=1), 'value').options_subscription, 1)
@@ -192,52 +217,6 @@ for _ in range(3):
         with T.request_slot(0):
             pass
 
-    def test_partial_resume_and_month_completion(self):
-        fake = Fake()
-        dl = self.dl(fake)
-        first = self.job(b=date(2024, 1, 5), partial=True)
-        dl.run([first])
-        self.assertTrue(first.done())
-        self.assertEqual(dl.run([first])['requests'], 0)
-        second = self.job(b=date(2024, 1, 8), partial=True)
-        dl.run([second])
-        self.assertEqual(fake.calls[-1][1:3], (date(2024, 1, 6), date(2024, 1, 8)))
-        self.assertEqual(pl.read_parquet(second.out).height, 8)
-        final = self.job(b=date(2024, 1, 31))
-        dl.run([final])
-        self.assertEqual(fake.calls[-1][1], date(2024, 1, 9))
-        self.assertEqual(pl.read_parquet(final.out).height, 31)
-        self.assertFalse(final.partial_path.exists())
-        self.assertFalse(final.progress.exists())
-        self.assertEqual(dl.run([final])['requests'], 0)
-
-    def test_partial_nodata_has_explicit_coverage(self):
-        fake = Fake(nodata={(2024, 1)})
-        first = self.job(b=date(2024, 1, 5), partial=True)
-        self.dl(fake).run([first])
-        self.assertTrue(first.done())
-        self.assertFalse(first.nodata.exists())
-        second = self.job(b=date(2024, 1, 8), partial=True)
-        self.dl(fake).run([second])
-        self.assertEqual(fake.calls[-1][1], date(2024, 1, 6))
-        self.assertTrue(second.done())
-
-    def test_old_partial_without_watermark_is_refetched(self):
-        job = self.job(partial=True)
-        T._slim_option(_raw(job.a, job.a)).write_parquet(job.out)
-        fake = Fake()
-        self.dl(fake).run([job])
-        self.assertEqual(fake.calls[0][1], job.a)
-        self.assertEqual(pl.read_parquet(job.out).height, 8)
-
-    def test_crash_between_parquet_and_watermark_does_not_duplicate(self):
-        old = self.job(b=date(2024, 1, 3), partial=True)
-        self.dl().run([old])
-        current = self.job(partial=True)
-        T._slim_option(_raw(current.a, current.b)).write_parquet(current.out)
-        self.dl().run([current])
-        self.assertEqual(pl.read_parquet(current.out).height, 8)
-
     def test_successful_split_parts_survive_failure(self):
         class Client(Fake):
             def option_history_eod(inner, *args, **kwargs):
@@ -257,14 +236,13 @@ for _ in range(3):
         self.assertFalse(job.partdir.exists())
 
     def test_failed_cache_write_keeps_previous_data(self):
-        job = self.job(partial=True)
+        job = self.job()
         old = T._slim_option(_raw(job.a, job.a))
         old.write_parquet(job.out)
         with patch.object(pl.DataFrame, 'write_parquet', side_effect=OSError('disk full')):
             result = self.dl().run([job])
         self.assertEqual(len(result['fail']), 1)
         self.assertEqual(pl.read_parquet(job.out).height, 1)
-        self.assertFalse(job.progress.exists())
         self.assertFalse(job.out.with_suffix('.tmp').exists())
 
     def test_permission_denied_stops_queue_without_nodata(self):
@@ -324,74 +302,34 @@ for _ in range(3):
                 '--cache', str(self.root), '--rpm', '0']
         with patch.object(T, 'make_client', side_effect=AssertionError('unexpected authentication')), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(T.main(args + ['--plan']), 0)
-            jobs = T.plan_series('option-eod', ['QQQ'], date(2024, 1, 1), date(2024, 1, 8), 'month',
+            jobs = T.plan_series('option-eod', ['QQQ'], date(2024, 1, 1), date(2024, 1, 8),
                                  {'max_dte': 7, 'strike_range': None, 'right': 'both'}, self.root)
             self.dl().run(jobs)
             self.assertEqual(T.main(args), 0)
 
     def test_cli_cache_does_not_change_session_lock(self):
-        args = ['option-eod', 'QQQ', '--start', '2024-01-01', '--end', '2024-01-08', '--cache', str(self.root), '--rpm', '0']
+        args = ['option-eod', 'QQQ', '--start', '2024-01-01', '--end', '2024-01-31', '--cache', str(self.root), '--rpm', '0']
         with patch.object(T, 'SingleSession') as session, patch.object(T, 'make_client', return_value=Fake()), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(T.main(args), 0)
         session.assert_called_once_with()
 
-    def test_default_chunk_is_year_for_stock_and_month_for_options(self):
-        base = ['--start', '2024-01-01', '--end', '2025-12-31', '--cache', str(self.root), '--plan']
-        with patch.object(T, 'plan_series', wraps=T.plan_series) as plan, contextlib.redirect_stdout(io.StringIO()):
-            T.main(['stock-eod', 'QQQ'] + base)
-            T.main(['option-eod', 'QQQ', '--max-dte', '7'] + base)
-            T.main(['stock-eod', 'QQQ', '--chunk', 'month'] + base)
-        self.assertEqual([c.args[4] for c in plan.call_args_list], ['year', 'month', 'month'])
-        jobs = T.plan_series('stock-eod', ['QQQ'], date(2024, 1, 1), date(2025, 12, 31), 'year', {}, self.root)
-        self.assertEqual([j.path.name for j in jobs],
-                         ['QQQ_stock_eod_20240101_20241231.parquet', 'QQQ_stock_eod_20250101_20251231.parquet'])
-
-    def test_load_range_reuses_aligned_chunks_and_watermark(self):
-        rights = []
-        class Client(Fake):
-            def option_history_eod(inner, *args, **kwargs):
-                rights.append(kwargs['right'])
-                return super().option_history_eod(*args, **kwargs)
-        fake = Client()
-        load = lambda a, b: T.load_range('put-eod', 'QQQ', a, b, {'max_dte': 16}, cache=self.root)
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 10)), patch.object(T, 'make_client', return_value=fake):
-            df = load(date(2023, 12, 15), date(2024, 1, 8))
-        self.assertEqual(list(df.columns), list(T.SCHEMAS['put-eod']))
-        self.assertEqual((df['date'].min(), df['date'].max(), df.height), (date(2023, 12, 15), date(2024, 1, 8), 25))
-        self.assertEqual([c[1:3] for c in fake.calls], [(date(2023, 12, 1), date(2023, 12, 31)), (date(2024, 1, 1), date(2024, 1, 10))])
-        self.assertEqual(set(rights), {'put'})
-        self.assertTrue((self.root / 'QQQ' / 'QQQ_put_eod_dte16_202312.parquet').exists())
-        self.assertTrue((self.root / 'QQQ' / 'QQQ_put_eod_dte16_202401_partial.parquet').exists())
-        # 水位已覆盖：任意子区间都不联网
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 10)), \
-                patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
-            self.assertEqual(load(date(2023, 12, 20), date(2024, 1, 31))['date'].max(), date(2024, 1, 10))
-        # 过了几天：只补水位之后的日期
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 15)), patch.object(T, 'make_client', return_value=fake):
-            later = load(date(2024, 1, 1), date(2024, 1, 31))
-        self.assertEqual(fake.calls[-1][1:3], (date(2024, 1, 11), date(2024, 1, 15)))
-        self.assertEqual(later.height, 15)
-
-    def test_load_range_rejects_legacy_put_files_offline(self):
-        path = self.root / 'QQQ' / 'QQQ_put_eod_dte16_202312.parquet'
-        path.parent.mkdir(parents=True)
-        legacy = T._slim_option(_raw(date(2023, 12, 1), date(2023, 12, 31))).drop('right')
-        legacy.select('expiration', 'date', pl.exclude('expiration', 'date')).write_parquet(path)   # 旧文件列序不同
-        with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')), self.assertRaises(FileNotFoundError):
-            T.load_range('put-eod', 'QQQ', date(2023, 12, 1), date(2023, 12, 31), {'max_dte': 16},
-                         cache=self.root, download=False)
-
-    def test_load_range_stock_uses_year_files_for_any_range(self):
+    def test_stock_eod_is_monthly_in_hive(self):
+        """股票 EOD 与期权同一条规则：按自然月、只下整月，写进 stock_eod/underlying=/year=/month=。"""
+        jobs = T.plan_series('stock-eod', ['QQQ'], date(2024, 1, 15), date(2024, 3, 20), {}, self.root)
+        self.assertEqual([j.path.relative_to(self.root).as_posix() for j in jobs],
+                         ['stock_eod/underlying=QQQ/year=2024/month=01/QQQ_stock_eod_202401.parquet',
+                          'stock_eod/underlying=QQQ/year=2024/month=02/QQQ_stock_eod_202402.parquet'])
         calls = []
         class Client:
             def stock_history_eod(inner, sym, a, b):
                 calls.append((a, b))
                 return _raw(a, b).with_columns(open=pl.lit(1.0), high=pl.lit(2.0), low=pl.lit(0.5))
         with patch.object(T, 'make_client', return_value=Client()):
-            self.assertEqual(T.load_range('stock-eod', 'QQQ', date(2024, 3, 1), date(2024, 3, 31), cache=self.root).height, 31)
-        self.assertEqual(calls, [(date(2024, 1, 1), date(2024, 12, 30)), (date(2024, 12, 31), date(2024, 12, 31))])  # 闰年 366 天
+            self.assertEqual(T.load_range('stock-eod', 'QQQ', date(2024, 3, 5), date(2024, 3, 31), cache=self.root).height, 27)
+        self.assertEqual(calls, [(date(2024, 3, 1), date(2024, 3, 31))])
         with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
-            self.assertEqual(T.load_range('stock-eod', 'QQQ', date(2024, 7, 1), date(2024, 7, 31), cache=self.root).height, 31)
+            self.assertEqual(T.load_range('stock-eod', 'QQQ', date(2024, 3, 1), date(2024, 3, 10), cache=self.root).height, 10)
+        self.assertEqual(T.hive.scan('stock_eod', 'QQQ', root=self.root).collect().height, 31)
 
     def test_load_range_empty_ranges_do_not_authenticate(self):
         with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')), \

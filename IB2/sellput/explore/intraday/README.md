@@ -1,6 +1,6 @@
 # intraday：用 1 分钟期权报价检验开平仓时点（IWM，SPY 2025 起）
 
-数据：ThetaData Value 的 IWM 1 分钟 NBBO（2021-06 起，`data/extra/theta/raw/IWM/IWM_quote_1m_0930-1600_dte10_*.parquet`，
+数据：ThetaData Value 的 IWM 1 分钟 NBBO（2021-06 起，`data/extra/option_quote_1m/underlying=IWM/…/IWM_quote_1m_0930-1600_dte10_*.parquet`，
 HF bucket `silverwolf-x/i` 的 `extra/`）；SPY 1 分钟 NBBO 只有 2025-01 起（S9 用），其余实验里 SPY 流仍是 EOD；IWM 周度到期挂牌前的 RUTW 补位单没有分钟数据，也仍是 EOD。
 口径：唯一口径 U（`ab_xasset/unified.py`），只把 IWM 流的成交换成盘中版；档位定义不改（现行档 `strategy.TIERS`，新档读 `ab_xasset/long/u_long_select_r3.json`）。
 

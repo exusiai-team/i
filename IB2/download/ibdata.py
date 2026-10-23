@@ -1,4 +1,5 @@
-"""IB 历史 bar：任意合约 / 频率，精确拿到 [start, end] → data/ib/。改 main() 里的参数后直接运行。
+"""IB 历史 bar：任意合约 / 频率，精确拿到 [start, end] → data/local 的 hive 数据集 ib_<bar>/underlying=<合约>/（经 hive.path；本机数据，不同步 bucket）。
+改 main() 里的参数后直接运行。
 
 为什么这样翻页、哪些 IB 行为是实测出来的：.agents/notes/implemented/architecture/2026-09-25-ib-bars-any-contract-any-frequency.md
 """
@@ -16,11 +17,11 @@ from zoneinfo import ZoneInfo
 import polars as pl
 from ib_async import IB, Contract, RequestError
 
-from paths import IB_DATA
+import hive
+from paths import LOCAL
 
 log = logging.getLogger("ibdata")
 ET = ZoneInfo("US/Eastern")
-DATA_DIR = IB_DATA
 D = timedelta(days=1)
 
 _UNIT = {"secs": 1, "min": 60, "mins": 60, "hour": 3600, "hours": 3600, "day": 86400, "week": 7 * 86400, "month": 30 * 86400}
@@ -181,14 +182,15 @@ def resample(daily: pl.DataFrame, bar: str, drop_forming: bool = True) -> pl.Dat
     )
 
 
-def default_path(contract: Contract, start, end, bar: str, what: str = "TRADES", rth: bool = True) -> Path:
-    """SOXL_1d_20240101_20260901.parquet / ESZ6_FUT_1h_… / EUR.USD_CASH_5m_MIDPOINT_ETH_…"""
+def default_path(contract: Contract, start, end, bar: str, what: str = "TRADES", rth: bool = True, root: Path = LOCAL) -> Path:
+    """ib_<bar>/underlying=<合约>/ 下的 SOXL_1d_20240101_20260901.parquet / ESZ6_FUT_1h_… / EUR.USD_CASH_5m_MIDPOINT_ETH_…"""
     stamp = lambda v: f"{v:%Y%m%dT%H%M}" if isinstance(v, datetime) else f"{v:%Y%m%d}"
     n, unit = bar.split()
     label = contract.symbol if contract.secType == "STK" else f"{contract.localSymbol or contract.symbol}_{contract.secType}"
-    parts = [label.replace(" ", ""), n + ("mo" if unit == "month" else unit[0]), None if what == "TRADES" else what,
+    code = n + ("mo" if unit == "month" else unit[0])
+    parts = [label.replace(" ", ""), code, None if what == "TRADES" else what,
              None if rth or bar_seconds(bar) >= 86400 else "ETH", stamp(start), stamp(end)]
-    return DATA_DIR / ("_".join(p for p in parts if p) + ".parquet")
+    return hive.path(f"ib_{code}", parts[0], "_".join(p for p in parts if p) + ".parquet", root=root)
 
 
 def main() -> None:
@@ -214,8 +216,7 @@ def main() -> None:
     print(df)
     if df.height:
         path = default_path(contract, start, end, bar, what, rth)
-        path.parent.mkdir(exist_ok=True)
-        df.write_parquet(path)
+        hive.write(df, path.parents[1].name, path.parent.name.split("=", 1)[1], path.name, root=LOCAL)
         log.info("wrote %s (%d rows)", path, df.height)
 
 

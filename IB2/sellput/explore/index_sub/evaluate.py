@@ -28,14 +28,14 @@ from scripts.evaluate.stress import parse_legs  # noqa: E402
 from scripts.plugin import registry  # noqa: E402
 
 sys.path.insert(0, str(IB2 / "download"))
-from paths import THETA_EXTRA  # noqa: E402
+import hive  # noqa: E402
 
 OUT = HERE / "out"
 MINI = ("MRUT", "XSP")
 
 
 def _quote_file(sym: str, d) -> Path | None:
-    fs = sorted((THETA_EXTRA / sym).glob(f"{sym}_quote_1m_*_{d:%Y%m}.parquet"))
+    fs = hive.files("option_quote_1m", sym, d, d, pattern=f"{sym}_quote_1m_*_{d:%Y%m}.parquet")
     return fs[0] if fs else None
 
 

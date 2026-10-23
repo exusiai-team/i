@@ -63,3 +63,5 @@ thetadl 的 put-eod 请求 right=put，原始文件保留 `right` 列，研究�
 - 真实缓存只读冒烟：禁止创建客户端时，`margin.load_daily` 读取 QQQ、IWM、NVDA、SOXL 的 2023-06-01 至 2026-09-24 各 832 行。
 - 真实账户：[research_cache_live.py](../../../../IB2/sellput/explore/theta_benchmark/20260930/research_cache_live.py) 在 SOXL 缓存的临时副本上运行，
   put 和股票结果都与旧路径逐值相等，调用次数与耗时在同目录的 research_cache_live.json。
+
+> 2026-10-23：块对齐改为全部端点按月、只下整月，`_partial` / 水位已删，见 [IB2 全部数据一个 hive 布局](2026-10-20-ib2-data-hive-single-entry.md)。

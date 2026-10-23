@@ -1,4 +1,4 @@
-"""用 2020 起的长 EOD（ThetaData Value，data/extra/theta/raw）按唯一口径 U 重跑三个现行档 C80G / B4G / B4XG。
+"""用 2020 起的长 EOD（ThetaData Value，data/extra/option_eod/）按唯一口径 U 重跑三个现行档 C80G / B4G / B4XG。
 
 为什么从 2020-12-01 起：Value 的期权 EOD 从 2020-01 起，但 IWM 的周一 / 周三周度到期 2021-10 才挂牌，周二 2024-04；
 同一指数 RUTW 的周一到期 2020-11-30、周三 2021-03-10 起每周都有。三档的主力是周五→周一流（iwm_fri1_w4 占 48%–68%），

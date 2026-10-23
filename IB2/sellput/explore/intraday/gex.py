@@ -1,6 +1,6 @@
 """持仓量訊號：每天开盘前已知的做市商 gamma 敞口（GEX）与 put / call 持仓比，给 s10_gex.py 做开仓过滤。
 
-数据：ThetaData Value 的每日持仓量（data/extra/theta/raw/<SYM>/<SYM>_oi_dte50_*.parquet，06:30 发布，反映前一交易日收盘），
+数据：ThetaData Value 的每日持仓量（data/extra/option_oi/underlying=<SYM>/…/<SYM>_oi_dte120_*.parquet，06:30 发布，反映前一交易日收盘），
      前一交易日 EOD 链的隐含波动率与平价远期（opt/_enriched_value/<SYM>_dte50.parquet）。所以 t 日的特征在 t 日开盘前就知道。
 口径（SqueezeMetrics 惯例）：做市商持有客户卖出的 call（+γ）、客户买入的 put（−γ）。
   GEX(S) = Σ 符号 × OI × Γ(S) × 100 × S² × 1%（每 1% 涨跌做市商要对冲的美元），Γ 用 Black-76、各合约前一日的隐含波动率。
@@ -34,7 +34,7 @@ def chains(sym: str) -> pl.DataFrame:
 
 def oi(sym: str) -> pl.DataFrame:
     # 惰性读、过滤后再按 load_cached 的立即读取顺序排（各日的合约顺序决定 day_feats 求和的顺序）
-    q = iq.load_cached("option-oi", sym, {"max_dte": 50}, date(2020, 1, 1), None, cache=iq.data.THETA_EXTRA, lazy=True)
+    q = iq.load_cached("option-oi", sym, {"max_dte": 50}, date(2020, 1, 1), None, lazy=True)
     return (q.filter(pl.col("open_interest") > 0).sort("date", "expiration", "right", "strike")
             .select("date", "expiration", "strike", "right", pl.col("open_interest").alias("oi")).collect())
 

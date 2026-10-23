@@ -37,21 +37,30 @@ class Calendar(unittest.TestCase):
         self.assertEqual(m.days(), [D1, D2, D3])
 
 
+def _hive_file(root, dataset: str, key: str) -> Path:
+    """hive 根 root 下按标的分区的单文件（yf_daily / yf_raw）路径，目录建好。"""
+    p = Path(root) / dataset / f"underlying={key}" / f"{key}.parquet"
+    p.parent.mkdir(parents=True)
+    return p
+
+
 class Daily(unittest.TestCase):
     def test_close_and_missing(self):
         m = frames()
         self.assertEqual(m.close("IWM", D2), 201.0)
         self.assertIsNone(m.close("IWM", date(2026, 10, 15)))
 
-    def test_raw_daily_undoes_splits(self):
-        # 没有 yf_daily 文件时读 yfraw（收盘已按拆股调整），拆股日以前乘回比例 = 当时真实成交价，与期权行权价一致
+    def test_daily_undoes_splits(self):
+        # yf_daily 的 OHLC 已按拆股调整，拆股日以前乘回比例 = 当时真实成交价，与期权行权价一致
         with tempfile.TemporaryDirectory() as d:
-            pl.DataFrame({"date": [date(2021, 3, 1), date(2021, 3, 2)], "close": [42.0, 38.5], "adj": [41.0, 37.4],
-                          "low": [40.0, 38.0], "open": [41.0, 43.0]}).write_parquet(Path(d) / "raw_SOXL.parquet")
+            pl.DataFrame({"date": [date(2021, 3, 1), date(2021, 3, 2)], "open": [41.0, 43.0], "high": [43.0, 44.0],
+                          "low": [40.0, 38.0], "close": [42.0, 38.5], "adj": [41.0, 37.4], "volume": [1500.0, 30.0]}
+                         ).write_parquet(_hive_file(d, "yf_daily", "SOXL"))
             df = _read_daily("SOXL", Path(d), {"SOXL": ((date(2021, 3, 2), 15),)})
         self.assertEqual(df.columns, ["date", "open", "high", "low", "close"])
         self.assertEqual(df["close"].to_list(), [630.0, 38.5])
         self.assertEqual(df["open"].to_list(), [615.0, 43.0])
+        self.assertEqual(df["high"].to_list(), [645.0, 44.0])
 
     def test_settle_ticker_mapping(self):
         self.assertEqual(Market.settle_ticker("RUTW"), "^RUT")
@@ -75,7 +84,7 @@ class Daily(unittest.TestCase):
         # "<TICKER>/<k>"：读 TICKER 的日线，OHLC 都 ÷ k（MRUT = RUT / 10、XSP = SPX / 10 的结算价）
         with tempfile.TemporaryDirectory() as d:
             pl.DataFrame({"date": [D1, D2], "open": [2400.0, 2410.0], "high": [2420.0, 2430.0], "low": [2390.0, 2400.0],
-                          "close": [2405.0, 2415.5], "adj": [0.0, 0.0], "volume": [0, 0]}).write_parquet(Path(d) / "_RUT.parquet")
+                          "close": [2405.0, 2415.5], "adj": [0.0, 0.0], "volume": [0, 0]}).write_parquet(_hive_file(d, "yf_daily", "_RUT"))
             df = _read_daily("^RUT/10", Path(d))
         self.assertEqual(df.columns, ["date", "open", "high", "low", "close"])
         self.assertEqual(df["close"].to_list(), [240.5, 241.55])
@@ -136,6 +145,14 @@ class Chains(unittest.TestCase):
         self.assertEqual(bid.shape, (1, 2))
 
 
+def _quote_file(root: Path, sym: str, name: str) -> Path:
+    """hive 根 root 下 1 分钟报价的月分区文件路径（目录建好）。"""
+    ym = name.rsplit("_", 1)[1][:6]
+    d = root / "option_quote_1m" / f"underlying={sym}" / f"year={ym[:4]}" / f"month={ym[4:]}"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / name
+
+
 class RawGroup(unittest.TestCase):
     """minute_path 读原始分钟报价时挑哪组文件（#41 记录 63）：原来的"月份最多"那组盖住所需时段就照旧，盖不住才改挑盖得住的。"""
     def test_prefers_most_months_then_covering_window(self):
@@ -143,48 +160,43 @@ class RawGroup(unittest.TestCase):
         from scripts.engine import market as mk
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            (root / "RUTW").mkdir()
             for ym in ("202101", "202102", "202103"):
-                (root / "RUTW" / f"RUTW_quote_1m_1500-1600_dte10_{ym}.parquet").touch()
-            (root / "RUTW" / "RUTW_quote_1m_0930-1600_dte1_202101.parquet").touch()
-            with mock.patch.object(mk, "THETA_EXTRA", root):
+                _quote_file(root, "RUTW", f"RUTW_quote_1m_1500-1600_dte10_{ym}.parquet").touch()
+            _quote_file(root, "RUTW", "RUTW_quote_1m_0930-1600_dte1_202101.parquet").touch()
+            with mock.patch.object(mk, "EXTRA", root):
                 self.assertEqual(mk._raw_params("RUTW", ())["start"], "1500")
                 self.assertEqual(mk._raw_params("RUTW", (time(15, 50), time(15, 59)))["start"], "1500")
                 p = mk._raw_params("RUTW", (time(9, 45), time(13, 29)))
                 self.assertEqual((p["start"], p["max_dte"]), ("0930", 1))
 
-    def test_day_cache_same_rows_built_once(self):
-        """原始分钟报价按天瘦身缓存：行同直接读原始文件（按合约排序）；第二次读不再碰原始文件；原始文件更新就重建。"""
-        import os
+    def test_raw_day_reads_raw_without_day_cache(self):
+        """minute_path 直接对原始月文件按腿读、不建按天缓存；_leg_rows 只留腿的行，按 (到期, 行权价, 方向, 分钟) 排序。"""
         from unittest import mock
         from scripts.engine import market as mk
-        raw = pl.DataFrame({"date": [D2] * 3, "minute": [time(13, 30), time(13, 31), time(13, 30)],
-                            "expiration": [E] * 3, "strike": [200.0, 200.0, 196.0], "right": ["P"] * 3,
-                            "bid": [1.0, 1.1, 0.3], "ask": [1.2, 1.3, 0.4], "bid_size": [5, 6, 7]})
+        raw = pl.DataFrame({"date": [D2] * 4, "minute": [time(13, 31), time(13, 30), time(13, 30), time(13, 30)],
+                            "expiration": [E] * 4, "strike": [200.0, 200.0, 196.0, 190.0], "right": ["P"] * 4,
+                            "bid": [1.1, 1.0, 0.3, 0.1], "ask": [1.3, 1.2, 0.4, 0.2]})
+        legs = [OptionContract("IWM", E, 200.0, "P"), OptionContract("IWM", E, 196.0, "P")]
         calls = []
 
         def fake_load(endpoint, sym, p, a, b, cache=None, lazy=False):
-            calls.append((a, b))
+            calls.append((endpoint, sym, a, b, lazy))
             return raw.lazy()
 
         with tempfile.TemporaryDirectory() as d:
             root, cache = Path(d) / "raw", Path(d) / "cache"
-            (root / "IWM").mkdir(parents=True)
-            src = root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet"
-            src.touch()
-            with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+            _quote_file(root, "IWM", "IWM_quote_1m_0930-1600_dte10_202610.parquet").touch()
+            with mock.patch.object(mk, "EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
                     mock.patch("thetadl.load_cached", fake_load):
-                got = mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
-                self.assertTrue(got.equals(raw.select(mk._PATH_COLS).sort(mk._PATH_ORDER)))
-                mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
-                self.assertEqual(len(calls), 1)                              # 第二次走缓存
-                t = src.stat().st_mtime + 10
-                os.utime(src, (t, t))
-                mk._raw_minutes("IWM", D2, (time(13, 30), time(13, 59))).collect()
-                self.assertEqual(len(calls), 2)                              # 原始文件更新 → 重建
+                mm, li, bb, aa = mk._leg_rows(mk._raw_day("IWM", D2, (time(13, 30), time(13, 59))), legs)
+            self.assertEqual(calls, [("option-quote", "IWM", D2, D2, True)])
+            self.assertFalse(cache.exists())                                 # 不写按天缓存
+        self.assertEqual(li.tolist(), [1, 0, 0])                             # 196 在前；200 按分钟
+        self.assertEqual(mm.tolist(), [mk._ns(time(13, 30)), mk._ns(time(13, 30)), mk._ns(time(13, 31))])
+        self.assertEqual((bb.tolist(), aa.tolist()), ([0.3, 1.0, 1.1], [0.4, 1.2, 1.3]))
 
     def test_leg_rows_on_disk(self):
-        """_day_leg_rows = _leg_rows(_raw_minutes(...))；第二次只读落盘结果，不碰当天缓存；原始文件更新就重算（#107 第 2 轮）。"""
+        """_day_leg_rows = _leg_rows(_raw_day(...))；第二次只读落盘结果，不碰原始文件；原始文件内容更新才重算，只改修改时间不重算（#114）。"""
         import os
         from unittest import mock
         from scripts.engine import market as mk
@@ -195,25 +207,63 @@ class RawGroup(unittest.TestCase):
         win = (time(13, 30), time(13, 59))
         with tempfile.TemporaryDirectory() as d:
             root, cache = Path(d) / "raw", Path(d) / "cache"
-            (root / "IWM").mkdir(parents=True)
-            src = root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet"
+            src = _quote_file(root, "IWM", "IWM_quote_1m_0930-1600_dte10_202610.parquet")
             src.touch()
-            with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+            with mock.patch.object(mk, "EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
                     mock.patch("thetadl.load_cached", lambda *a, **k: raw.lazy()):
-                want = mk._leg_rows(mk._raw_minutes("IWM", D2, win), legs)
+                want = mk._leg_rows(mk._raw_day("IWM", D2, win), legs)
                 reads = []
-                with mock.patch.object(mk, "_raw_minutes", lambda *a: reads.append(a) or mk.pl.scan_parquet(next((cache / "minute_path").rglob("*.parquet")))):
+                with mock.patch.object(mk, "_raw_day", lambda *a: reads.append(a) or raw.lazy()):
                     got = mk._day_leg_rows("IWM", D2, win, legs)
                     again = mk._day_leg_rows("IWM", D2, win, legs)
                     self.assertEqual(len(reads), 1)                          # 第二次只读 .npy
                     t = src.stat().st_mtime + 10
                     os.utime(src, (t, t))
                     mk._day_leg_rows("IWM", D2, win, legs)
-                    self.assertEqual(len(reads), 2)                          # 原始文件更新 → 重算
+                    self.assertEqual(len(reads), 1)                          # 只改修改时间（HF 下载、同步）→ 不重算
+                    src.write_bytes(b"new content")
+                    mk._day_leg_rows("IWM", D2, win, legs)
+                    self.assertEqual(len(reads), 2)                          # 原始文件内容更新 → 重算
                 for x in (got, again):
                     for a, b in zip(x, want):
                         self.assertTrue(np.array_equal(a, b) and a.dtype == b.dtype)
                 self.assertFalse(got[2].flags.writeable)
+
+
+class Snapshots(unittest.TestCase):
+    def test_one_file_per_minute_shared_and_content_keyed(self):
+        """分钟快照按 (标的, 时刻, 月) 存：时刻组合有重叠的共用文件，只建缺的时刻；指纹不变不重建，变了换名重建、删旧文件（#114）。"""
+        from unittest import mock
+        from scripts.engine import market as mk
+        raw = pl.DataFrame({"date": [D2] * 5, "minute": [time(13, 29), time(13, 30), time(13, 59), time(15, 49), time(13, 30)],
+                            "expiration": [E] * 5, "strike": [200.0] * 4 + [196.0], "right": ["P"] * 5,
+                            "bid": [1.0, 1.1, 1.2, 1.3, 0.3], "ask": [1.1, 1.2, 1.3, 1.4, 0.4]})
+        import os
+        loads = []
+        with tempfile.TemporaryDirectory() as d:
+            root, cache = Path(d) / "raw", Path(d) / "cache"
+            src = _quote_file(root, "IWM", "IWM_quote_1m_0930-1600_dte10_202610.parquet")
+            src.write_bytes(b"v1")
+            mk._quote_paths.cache_clear()
+            mk._quote_params_in.cache_clear()
+            self.addCleanup(mk._quote_paths.cache_clear)
+            self.addCleanup(mk._quote_params_in.cache_clear)
+            with mock.patch.object(mk, "EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+                    mock.patch("thetadl.load_cached", lambda *a, **k: loads.append(a) or raw.lazy()):
+                for ms, n in (((time(13, 30), time(15, 50)), 1), ((time(15, 50),), 1), ((time(14, 0), time(13, 30)), 2)):
+                    got = mk._minute_snapshots("IWM", ms, D2, D2)
+                    self.assertEqual(len(loads), n)                          # 15:50 共用；14:00 只建这一个时刻
+                    want = asof_snapshot(raw.lazy(), ms).with_columns(pl.col("right").cast(mk.RIGHT))
+                    self.assertTrue(got.equals(want))
+                self.assertEqual(len(list((cache / "minute").glob("*.parquet"))), 3)
+                t = src.stat().st_mtime + 100
+                os.utime(src, (t, t))                                        # 只改修改时间（HF 同步）→ 不重建
+                mk._minute_snapshots("IWM", (time(13, 30),), D2, D2)
+                self.assertEqual(len(loads), 2)
+                src.write_bytes(b"v2 longer")                                # 原始文件内容变了 → 换名重建
+                mk._minute_snapshots("IWM", (time(13, 30),), D2, D2)
+                self.assertEqual(len(loads), 3)
+                self.assertEqual(len(list((cache / "minute").glob("IWM_1330_*.parquet"))), 1)     # 旧哈希文件删掉
 
 
 class View(unittest.TestCase):
@@ -301,7 +351,7 @@ class Asof(unittest.TestCase):
 IB2 = Path(__file__).resolve().parents[2]
 
 
-@unittest.skipUnless((IB2 / "data" / "yf" / "IWM.parquet").exists(), "no local data")
+@unittest.skipUnless((IB2 / "data" / "extra" / "yf_daily" / "underlying=IWM").exists(), "no local data")
 class RealSmoke(unittest.TestCase):
     def test_loads_real_slice(self):
         m = Market.load({"IWM": dict(eod_max_dte=14, minutes=(time(13, 30),))}, start=date(2025, 3, 3), end=date(2025, 3, 7))

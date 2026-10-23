@@ -71,3 +71,5 @@ QQQ、max_dte 60、call+put。探针脚本与原始数据在 [theta_benchmark/20
 
 相关：[研究入口统一经 load_range](../architecture/2026-09-30-thetadata-research-load-range.md)（sellput 的股票缓存依赖按年切块）、
 [下载代码集中到 download/](../architecture/2026-09-30-ib2-download-folder.md)。
+
+> 2026-10-23：stock-eod 按年切块已改为按月、只下整月（与期权同规则），见 [IB2 全部数据一个 hive 布局](../architecture/2026-10-20-ib2-data-hive-single-entry.md)；不限速部分仍按本篇。

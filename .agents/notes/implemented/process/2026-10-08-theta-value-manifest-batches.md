@@ -39,3 +39,5 @@ Value 订阅期要下的数据按上沿估算约 42 GB（zstd level 19）（[man
 - **收益**：下载与同步可以随时中断重跑；磁盘只需容纳一批盘中数据加全部 EOD；上传前后的核对有记录。
 - **代价**：释放后的盘中数据只在 HF 上，研究线程要先 `uvx hf sync hf://buckets/silverwolf-x/i ./data`（或 `--include` 选子集）拉回来。`state.json` 只在本容器里；容器回收后重跑 `--sync --free`，`on_remote` 会对照 bucket 列表认出每个月块都已上传的盘中批次并跳过，只有含当月 `_partial` 的批次会重下。
 - **前提**：bucket 是公开的。用户 2026-10-08 确认它只用来把数据传回自己电脑，下载完会删除 bucket，本专案期间不改私有，要求照常同步。
+
+> 2026-10-23：批次写 `data/extra` 的 hive 分区，没有 `_partial`，见 [IB2 全部数据一个 hive 布局](../architecture/2026-10-20-ib2-data-hive-single-entry.md)。

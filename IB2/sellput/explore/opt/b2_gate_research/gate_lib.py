@@ -89,13 +89,12 @@ class Offline:
     # ------------------------------------------------------------ 只读输入
     @lru_cache(maxsize=None)
     def _read_daily(self, ticker: str, start: str) -> pl.DataFrame:
-        return pl.read_parquet(self.data.YF / (ticker.replace("^", "_") + ".parquet"))
+        return self.data.hive.read("yf_daily", ticker.replace("^", "_"))
 
     def yf_daily(self, ticker: str, start: str = "1990-01-01") -> pl.DataFrame:
-        """只读 data/yf 里已有的 parquet；文件缺失直接失败（不下载、不看 mtime）。"""
-        path = self.data.YF / (ticker.replace("^", "_") + ".parquet")
-        if not path.exists():
-            raise FileNotFoundError(f"缺本地日线 {path}：离线研究不下载")
+        """只读 hive yf_daily 里已有的日线；文件缺失直接失败（不下载、不看 mtime）。"""
+        if not self.data.hive.files("yf_daily", ticker.replace("^", "_")):
+            raise FileNotFoundError(f"缺本地日线 yf_daily/{ticker}：离线研究不下载")
         return self._read_daily(ticker, start)
 
     @lru_cache(maxsize=None)

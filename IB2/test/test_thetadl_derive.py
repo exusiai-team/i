@@ -69,8 +69,8 @@ class DeriveTests(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def jobs(self, endpoint, params, a=date(2024, 1, 1), b=date(2024, 2, 29), cache=None, chunk='month'):
-        return T.plan_series(endpoint, ['QQQ'], a, b, chunk, params, cache or self.root)
+    def jobs(self, endpoint, params, a=date(2024, 1, 1), b=date(2024, 2, 29), cache=None):
+        return T.plan_series(endpoint, ['QQQ'], a, b, params, cache or self.root)
 
     def download(self, jobs, server=None, **kwargs):
         server = server or Server()
@@ -128,60 +128,28 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual((len(server.calls), stats['derived']), (2, 0))
 
     def test_overlapping_stock_files_do_not_duplicate_rows(self):
-        folder = self.root / 'QQQ'
-        folder.mkdir()
-        for a, b in ((date(2024, 1, 1), date(2024, 6, 30)), (date(2024, 4, 1), date(2024, 12, 31))):
-            Server().stock_history_eod('QQQ', a, b).write_parquet(folder / f'QQQ_stock_eod_{a:%Y%m%d}_{b:%Y%m%d}.parquet')
+        for a, b in ((date(2024, 1, 1), date(2024, 1, 20)), (date(2024, 1, 10), date(2024, 1, 31))):   # 同一分区里两段重叠
+            T.hive.write(Server().stock_history_eod('QQQ', a, b), 'stock_eod', 'QQQ',
+                         f'QQQ_stock_eod_{a:%Y%m%d}_{b:%Y%m%d}.parquet', 2024, 1, self.root)
         before = self.hashes()
-        df = self.view('stock-eod', {}, b=date(2024, 12, 31))
-        self.assertEqual((df.height, df['date'].n_unique()), (366, 366))
+        df = self.view('stock-eod', {}, b=date(2024, 1, 31))
+        self.assertEqual((df.height, df['date'].n_unique()), (31, 31))
         self.assertEqual(before, self.hashes())
         self.assertEqual(dict(df.schema), T.SCHEMAS['stock-eod'])
 
-    def test_downloader_does_not_persist_subset_of_partial_source(self):
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 12)):       # 周五
-            self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}, b=date(2024, 1, 31)))
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 17)):
-            put = self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31))
-            server, stats = self.download(put)
-            self.assertTrue(put[0].done())
-        self.assertEqual(server.calls, [(date(2024, 1, 1), date(2024, 1, 17), 'put', 10, None)])
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 17)):
-            expected = self.direct('put-eod', {'max_dte': 10}, b=date(2024, 1, 31))
-        assert_frame_equal(T.research_view(self.read(put), 'put-eod'), expected, check_exact=True)
-
     def test_legacy_slim_prefix_is_not_used_as_raw(self):
-        folder = self.root / 'QQQ'
-        folder.mkdir()
-        ds = [date(2024, 1, 1) + timedelta(days=i) for i in range(151)]                 # 2024-01-01 .. 05-30
-        pl.DataFrame({'date': ds, 'open': 1.0, 'high': 2.0, 'low': 0.5, 'close': 1.5, 'volume': 1}) \
-            .write_parquet(folder / 'QQQ_stock_eod_20240101_20240530.parquet')
-        jobs = self.jobs('stock-eod', {}, a=date(2024, 1, 1), b=date(2024, 12, 31), chunk='year')
-        server, _ = self.download(jobs)
-        self.assertEqual(server.calls, [(date(2024, 1, 1), date(2024, 12, 30)), (date(2024, 12, 31), date(2024, 12, 31))])
-        self.assertEqual(self.read(jobs).height, 366)
-        self.assertFalse(jobs[0].partial_path.exists() or jobs[0].progress.exists())
-
-    def test_weekend_only_topup_makes_no_request(self):
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 12)):
-            self.download(self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31)))
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 14)):      # 周日
-            jobs = self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31))
-            server, stats = self.download(jobs, derive=False)
-            self.assertTrue(jobs[0].done())
-        self.assertEqual((server.calls, stats['skipped']), ([], 1))
-
-    def test_watermark_identity_ignores_default_params(self):
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 12)):
-            verbose = self.jobs('option-eod', {'max_dte': 7, 'right': 'both', 'strike_range': None}, b=date(2024, 1, 31))
-            self.download(verbose)
-            terse = self.jobs('option-eod', {'max_dte': 7}, b=date(2024, 1, 31))
-            self.assertIsNotNone(terse[0].coverage())
-            self.assertTrue(terse[0].done())
+        ds = [date(2024, 1, 1) + timedelta(days=i) for i in range(31)]
+        jobs = self.jobs('stock-eod', {}, a=date(2024, 1, 1), b=date(2024, 1, 31))
+        jobs[0].path.parent.mkdir(parents=True)
+        pl.DataFrame({'date': ds, 'open': 1.0, 'high': 2.0, 'low': 0.5, 'close': 1.5, 'volume': 1}).write_parquet(jobs[0].path)
+        server, _ = self.download(jobs)                                              # 旧 slim 列不是原始响应：重下
+        self.assertEqual(server.calls, [(date(2024, 1, 1), date(2024, 1, 31))])
+        self.assertEqual(self.read(jobs).height, 31)
 
     def test_corrupt_source_falls_back_to_network(self):
-        self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}))
-        (self.root / 'QQQ' / 'QQQ_eod_dte50_202401.parquet').write_bytes(b'broken' * 20)
+        sup = self.jobs('option-eod', {'max_dte': 50, 'right': 'both'})
+        self.download(sup)
+        sup[0].path.write_bytes(b'broken' * 20)
         server, _ = self.download(self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31)))
         self.assertEqual(len(server.calls), 1)
 
@@ -201,18 +169,17 @@ class DeriveTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 T.main(bad + args)
 
-    def test_cli_downloads_original_response_even_if_superset_exists(self):
+    def test_cli_skips_subset_when_hive_has_superset(self):
+        """hive 分区只放超集：已有 dte50 call+put 时，CLI 要 put dte10 不联网、不往分区写子集。"""
         self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}, b=date(2024, 1, 31)))
         args = ['put-eod', 'QQQ:10', '--start', '2024-01-01', '--end', '2024-01-31', '--cache', str(self.root)]
         server = Server()
-        with patch.object(T, 'make_client', return_value=server), \
-                patch.object(T, 'SingleSession', return_value=contextlib.nullcontext()), \
-                contextlib.redirect_stdout(io.StringIO()) as out:
+        with patch.object(T, 'make_client', return_value=server),                 patch.object(T, 'SingleSession', return_value=contextlib.nullcontext()),                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(T.main(args), 0)
-        self.assertEqual(len(server.calls), 1)
-        raw = pl.read_parquet(self.jobs('put-eod', {'max_dte': 10})[0].path)
-        self.assertIn('created', raw.columns)
-        self.assertEqual(raw['right'].unique().to_list(), ['PUT'])
+        self.assertEqual(server.calls, [])
+        self.assertIn('超集', out.getvalue())
+        self.assertFalse(self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31))[0].path.exists())
+        self.assertEqual(T.hive.audit(self.root), [])
 
     def test_raw_range_retains_all_columns_and_no_write(self):
         self.download(self.jobs('option-eod', {'max_dte': 50}))
@@ -235,6 +202,30 @@ class DeriveTests(unittest.TestCase):
         got = T.load_cached('put-eod', 'QQQ', {'max_dte': 10}, cache=self.root)
         assert_frame_equal(got, self.view('put-eod', {'max_dte': 10}), check_exact=True)
         self.assertEqual(before, self.hashes())
+
+    def test_fingerprint_follows_content_not_mtime(self):
+        """派生缓存的失效看内容：只改修改时间（HF 下载、同步、touch）、换路径（硬链接、拷贝）指纹不变，改写内容就变。"""
+        import os
+        import shutil
+        self.download(self.jobs('option-eod', {'max_dte': 50}))
+        files = sorted(self.root.rglob('QQQ_eod_dte50_*.parquet'))
+        first = [T.fingerprint(f) for f in files]
+        self.assertEqual(len(set(first)), len(files))
+        for f in files:
+            t = f.stat().st_mtime + 100
+            os.utime(f, (t, t))
+        self.assertEqual([T.fingerprint(f) for f in files], first)
+        copy = self.root / 'copy.parquet'
+        shutil.copyfile(files[0], copy)
+        self.assertEqual(T.fingerprint(copy), first[0])
+        pl.read_parquet(files[0]).head(5).write_parquet(files[0], **T.PARQUET)
+        self.assertNotEqual(T.fingerprint(files[0]), first[0])
+        self.assertEqual(T.fingerprint(files[1]), first[1])
+        other = self.root / 'x.json'
+        other.write_text('{"a": 1}')
+        h = T.fingerprint(other)
+        other.write_text('{"a": 22}')
+        self.assertNotEqual(T.fingerprint(other), h)
 
 
 if __name__ == '__main__':

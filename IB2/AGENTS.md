@@ -39,6 +39,7 @@ Git 约定：
 - 仓库只允许 squash 合并，不产生 merge commit；
 - PR 标题写 `type(scope): #N 第k轮——摘要`，type 取 feat / fix / refactor / test / docs / explore / data；
 - `main` 只接受 base 分支的总 PR 和与探索无关的小修（如下载器）；合并由用户决定。
+- commit 只放代码、文档、单测和 RESULT.md 引用的结果表。探索的中间产物——日志（`.log`）、剖析输出（`.txt`）、json 清单 / 进度、中间 parquet / pickle、PR 评论草稿——一律不入库（`.gitignore` 已挡住 `sellput/explore/` 下的这几类），要留的数字写进 issue 记录或 PR 正文（用户 2026-10-23）。`git add` 按文件点名，不用 `git add -A <目录>`。
 
 ## 三、探索方向
 
@@ -88,7 +89,7 @@ Git 约定：
 - 下载规则：
   - 本机只开一个 ThetaData 下载进程，在后台跑；
   - `--max-dte` 设成研究实际要的最长到期，宁可一次下一个宽集合（call+put、最大 dte），小集合就能从本地派生；
-  - 不为提速加 `--strike-range` 或 `--workers`，前者实测更慢；
+  - 不为提速加 `--strike-range`（实测更慢）；`--workers` 默认已是槽数 × `OVERSUB`，不用再调；
   - 股票 EOD 用 `--chunk year`。
   - 下载器的设计见[下载器笔记](../.agents/notes/implemented/process/2026-09-29-thetadata-free-serial-pipeline.md)；提速与排查按 [PERFORMANCE.md](PERFORMANCE.md) 四。
 
@@ -144,7 +145,9 @@ RESULT.md 的总览按全段 Calmar 排。评估方法与公式见[评估规范]
   同一机制再加一档只写参数（`Tier`）；机制本身要变，改 plugin 并说明对哪些档有影响。
 - **数据需求**：策略在 `needs()` 里用 `Need(eod_max_dte, minutes, raw_dte, extra)` 声明要的链、分钟时刻、原始文件的 dte 与附加列（如 `volume`），在 `tickers()` 里声明另要的日线；回调里只经 `bt.view` 取数。
 - **单测**：策略的单测放 `scripts/tests/test_<文件名>.py`，plugin 的放 `test_<模块名>.py`。新代码按 TDD：先写测试、跑红，再写实现、跑绿，每层完成就 commit。
-- **改框架或 plugin 后逐位核对全部策略**：`python -m scripts bitcheck --base <改前的引用>`，全部变体 × (FULL, OOS, $1M) 的 equity / trades / events 与改前逐表相同；有变化要能逐条说明原因，写进 PR 与 issue 记录。不另写核对脚本。
+- **改框架、plugin 或数据读取后，默认只核对代表档**（用户 2026-10-22）：`python -m scripts bitcheck --base <改前的引用> --only <代表档…>`，
+  代表档挑能覆盖改动所涉插件与数据路径的几档（如 IWMWG60、VS15、SOXLF、QQQW），equity / trades / events 与改前逐表相同；有变化要能逐条说明原因，写进 PR 与 issue 记录。
+  **全量 bitcheck（全部变体）不是默认步骤**：只有确有必要（代表档覆盖不到的共用逻辑，如成交、账户、到期）时，先向用户说明理由、经同意再跑。不另写核对脚本。
 - 口径常量只从 `scripts/spec.py` 取。`sellput/explore/` 是旧链，只读参考。
 
 ### 2. 高负载代码（降复杂度、控内存、提速度）
@@ -178,84 +181,100 @@ IB2/
   strategy/            策略，一个策略一个 py 文件，框架自动发现：按星期几价差各系 iwmw.py（IWMW：IWM 周末溢价）vs15.py vsc15.py vc2.py v.py l.py i.py r.py e1.py
                        c80g.py b4g.py planc.py（只给参数，机制在 scripts/plugin/weekday.py）；soxl.py（SOXLF / SOXLCW1）
   download/            全部下载代码（脚本可直接运行，也被研究库导入）
-    paths.py           数据根：IB2、DATA、THETA、THETA_EXTRA、THETA_LEGACY、IB_DATA、YF、ENV（唯一定义处）
-    thetadl.py         ThetaData 原始下载；研究代码用 load_range()/load_cached() 内存投影 → data/theta/raw/
+    paths.py           数据根：IB2、DATA、EXTRA（hive 根，同步 bucket）、LOCAL（只留本机的 hive 根）、ENV（唯一定义处）
+    hive.py            全部数据的布局与唯一读写入口：path / write 写，scan / read / files / dirs 读，audit 复查
+    thetadl.py         ThetaData 原始下载；研究代码用 load_range()/load_cached() 内存投影       → option_* / stock_eod / index_eod
+    thetaref.py        ThetaData 参考资料（日历、到期日、利率）                                → ref/
+    futudata.py        富途 OpenAPI 1 分钟 K 线（含盘前盘后、不复权；本机开 OpenD）             → ohlc_1m
     thetadecode.py     替换官方 SDK 逐值解码（numba，输出逐值相同，快约 19 倍）；thetadl 建 client 时自动装上
-    ibdata.py          IB 历史 K 线                                                          → data/ib/
-    yfdata.py          yfinance：yf_daily / yf_close / yfraw 日线，earnings 财报日期          → data/yf/
-    earn.py            财报事件表（explore/）+ 原始事件期权盘口（经 thetadl events）          → data/theta/raw/earn/
-  data/                只放从数据源下载的原始数据（见下；不入库）
+    ibdata.py          IB 历史 K 线                                                          → data/local 的 ib_<bar>
+    yfdata.py          yfinance 日线（唯一的日线来源）；daily() 按 SPLITS 还原真实成交价         → yf_daily
+    earn.py            按固定事件表（explore/earn/_events.parquet）下原始事件期权盘口（经 thetadl events）→ option_events
+  data/extra/          只放从数据源下载的原始数据，全部按 hive 分区（见下；不入库，同步到 HF bucket 的 extra/）
+  data/local/          只留本机的原始数据（ib_<bar>），同样的 hive 布局，不同步 bucket
   temp/                本地临时 worktree 与草稿（不入库，见二.5）
-  test/                download/ 的离线单测（另有 test_theta_raw_refresh.py 测 explore/theta_raw_refresh）、
+  test/                download/ 的离线单测、
                        接口试用 notebook 及其样例数据（futu.parquet、ib.parquet）
   sellput/             sell put / put spread 研究：库（margin.py、options.py、spread.py）、notebook、单测、
                        README.md（代码在哪、怎么跑、怎么复现榜单；结果写 RESULT.md）
     explore/           全部探索（不约束内部）：spread/ soxl_timing/ weekend/ opt/ ab_xasset/ xasset_w/ intraday/
-                       theta_raw_refresh/ theta_benchmark/ theta_value/
+                       theta_value/（Value 批量下载）futu1m/ earn/（财报事件表）
 ```
 
 常用下载命令（在 `IB2/` 目录运行，`--plan` 只列计划不联网）：
 
 ```
-python download/thetadl.py option-eod SPXW:60 VIX:120 IWM:50          # 期权 EOD，每个标的单独 max_dte
-python download/thetadl.py put-eod SOXL TQQQ QQQ SPY IWM NVDA TSLA --max-dte 45   # sellput 的 put 缓存
-python download/thetadl.py stock-eod SOXL TQQQ QQQ SPY IWM NVDA TSLA  # 股票 EOD（按自然年）
-python download/yfdata.py earnings && python download/earn.py         # 财报日期 → 财报事件期权盘口
-python download/yfdata.py intraday IWM SPY                            # 含盘前盘后的 1h / 5m / 1m 线（yfinance 滚动窗口，合并累积）
+python download/thetadl.py option-eod SPXW:120 IWM:120 --tier value   # 期权 EOD，每个标的单独 max_dte → hive option_eod
+python download/thetadl.py stock-eod SOXL TQQQ QQQ SPY IWM NVDA TSLA  # 股票 EOD → hive stock_eod
+python download/yfdata.py SOXL ^VIX                                  # yfinance 日线 → hive yf_daily（整段重拉覆盖）
+python download/earn.py                                               # 固定事件表 → 财报事件期权盘口
+python download/futudata.py ohlc-1m [SYM ...] --through 2026-09      # 富途 1 分钟 K 线（本机开 OpenD；额度 100 只 / 7 天）
 # Value 订阅（--tier value 或 THETADATA_TIER=value；2020 起、2 并发），盘中端点必须给 max_dte：
-python download/thetadl.py option-quote SPY:10 --tier value --newest-first --cache data/extra/theta/raw          # 全天 1 分钟 NBBO
-python download/thetadl.py option-quote RUTW:10 --window 1500-1600 --tier value --cache data/extra/theta/raw   # 只要尾盘
-python download/thetadl.py option-at-time QQQ:10 --times 1550 1600 --tier value --cache data/extra/theta/raw
-python download/thetadl.py option-oi SPY:50 --tier value --cache data/extra/theta/raw
+python download/thetadl.py option-quote SPY:10 --tier value --newest-first       # 全天 1 分钟 NBBO → hive option_quote_1m
+python download/thetadl.py option-oi SPY:120 --tier value                        # → hive option_oi
+python download/hive.py audit                                                    # 复查：同一分区不能混入两种规格
+uvx hf buckets sync data/extra/<数据集> hf://buckets/silverwolf-x/i/extra/<数据集>   # 按数据集目录同步，传后逐路径核对
 ```
-默认 `--cache data/theta/raw` 时，`load_range` / `load_cached` 也读同标的的 `data/extra/theta/raw/<SYM>/`。
+thetadl 全部端点**只下整月**（events 一事件一块），直接写进 hive 分区；未走完的当月、被 `--end` 截断的月不下，
+分区里没有区间文件、`_partial` 和水位。分区里已有能推出整块的超集（如有 dte120 时要 dte50）就不下载，
+分区只放一个超集规格（更小的 dte 由 `load_range` 在内存过滤）。`--cache` 只用来把根指到临时目录（单测）。
 
-### data/：先按来源，再按标的
+### data/extra：全部数据一个 hive 布局
 
-| 路径 | 内容 | 写入者 |
-|---|---|---|
-| `data/ib/<SYM>_<bar>_<start>_<end>.parquet` | IB 历史 K 线 | `download/ibdata.py` |
-| `data/theta/raw/<SYM>/<SYM>_eod_dte<N>_<YYYYMM>[_partial].parquet` | SDK 完整原始期权 EOD，call+put | `download/thetadl.py option-eod` |
-| `data/theta/raw/<SYM>/<SYM>_put_eod_dte<N>_<YYYYMM>[_partial].parquet` | SDK 完整原始 put EOD，保留 right 等全部列 | `download/thetadl.py put-eod` |
-| `data/theta/raw/<SYM>/<SYM>_stock_eod_<YYYYMMDD>_<YYYYMMDD>[_partial].parquet` | SDK 完整原始股票 EOD，按自然年；365 天限制时串接响应，不改列和类型 | `download/thetadl.py stock-eod` |
-| `data/theta/raw/<SYM>/<SYM>_oi[_sr<N>][_put\|_call]_dte<N>_<YYYYMM>.parquet` | SDK 完整原始每日持仓量（06:30 ET 发布，反映前一交易日） | `download/thetadl.py option-oi` |
-| `data/theta/raw/<SYM>/<SYM>_at<HHMM>[_put\|_call]_dte<N>_<YYYYMM>.parquet` | SDK 完整原始某一美东时点的最后 NBBO，逐日请求、按月成文件 | `download/thetadl.py option-at-time` |
-| `data/theta/raw/<SYM>/<SYM>_quote_<interval>_<HHMM>-<HHMM>[_sr<N>][_put\|_call]_dte<N>_<YYYYMM>.parquet` | SDK 完整原始盘中 NBBO（Value 最细 1m，时间窗含两端），逐日请求、按月成文件 | `download/thetadl.py option-quote` |
-| `data/extra/theta/raw/<SYM>/` | Value 订阅期补下的原始数据（2020 起），文件名同上；同步到 HF bucket `silverwolf-x/i` 的 `extra/` | `download/thetadl.py --tier value --cache data/extra/theta/raw` |
-| `data/theta/raw/earn/` | 财报事件期权 EOD 原始响应；事件清单在 `sellput/explore/theta_raw_refresh/_events.parquet` | `download/earn.py`（经 `thetadl.py events`） |
-| `data/theta/<SYM>/`、`data/theta/earn/` | 迁移前 slim/derive 历史快照；不可还原为原始数据，只读保留，不作为新接口回退 | 无新写入；未经用户确认不批量删除/移动 |
-| `data/yf/<TICKER>.parquet`（`^` 换成 `_`） | yfinance 日线，未复权 + adj | `download/yfdata.py` 的 `yf_daily` |
-| `data/yf/adj_<SYM>.parquet`、`data/yf/raw_<SYM>.parquet` | yfinance 复权收盘 / 不复权日线 | `download/yfdata.py` 的 `yf_close` / `yfraw` |
-| `data/yf/earnings.parquet` | 财报日期 | `download/yfdata.py earnings` |
-| `data/yf/<TICKER>_<1h\|5m\|1m>_ext.parquet` | yfinance 含盘前盘后的日内线（美东时间、未复权）；滚动窗口，每次下载按时间戳合并累积 | `download/yfdata.py intraday` 的 `yf_intraday` |
+`<数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>`，分区深度按数据集固定（`hive.LAYOUT`）。读写一律经 `download/hive.py`：
 
-`_partial` 旁边的 `.progress.json` 是覆盖水位（确认到哪天），与 `_partial` 成对保留；`.nodata` 是"该块确认无数据"标记；
-`.gaps.json` 列出盘中块里因服务端数据损坏而跳过的（日期、到期日、单边、行权价），其余数据完整。
+```python
+import hive
+hive.scan('option_quote_1m', 'IWM', a, b)   # LazyFrame：先按目录名剪出与 [a, b] 相交的分区，再 hive 载入；underlying / year / month 成列
+hive.read('yf_daily', 'SPY')                # 整表（不带分区键列）
+hive.scan('ohlc_1m')                        # 整个数据集 glob（核对、探索；每次要列全部文件，约 0.2 s）
+hive.path('stock_eod', 'QQQ', 'QQQ_stock_eod_202401.parquet', 2024, 1)   # 唯一拼路径处；hive.write 原子写 zstd 19
+```
+
+| 数据集 | 分区 | 文件 | 写入者 |
+|---|---|---|---|
+| `option_eod` | 标的 / 年 / 月 | `<SYM>_eod_dte<N>_<YYYYMM>`（66 档 dte120，2020-01 起，call+put）；put-eod 写 `_put_eod_dte<N>`，已有超集时不写 | `thetadl.py option-eod` / `put-eod` |
+| `option_oi` | 标的 / 年 / 月 | `<SYM>_oi_dte<N>_<YYYYMM>`（06:30 ET 发布，反映前一交易日；66 档 dte120） | `thetadl.py option-oi` |
+| `option_quote_1m`、`option_quote_<iv>` | 标的 / 年 / 月 | `<SYM>_quote_<iv>_<HHMM>-<HHMM>_dte<N>_<YYYYMM>`（1m：指数 5 档 0930-1615 dte45，其余 0930-1600 dte10），逐日请求、按月成文件 | `thetadl.py option-quote` |
+| `option_at` | 标的 / 年 / 月 | `<SYM>_at<HHMM>_dte<N>_<YYYYMM>`：某一美东时点的最后 NBBO | `thetadl.py option-at-time` |
+| `stock_eod`、`index_eod` | 标的 / 年 / 月 | `<SYM>_stock_eod_<YYYYMM>` / `_index_eod_` | `thetadl.py stock-eod` / `index-eod` |
+| `option_events` | 标的 / 年 | `<SYM>_<YYYYMMDD>`（入场日）：财报事件期权 EOD；事件表在 `sellput/explore/earn/_events.parquet` | `earn.py`（经 `thetadl.py events`） |
+| `ohlc_1m` | 标的 / 年 / 月 | `<SYM>_ohlc_1m_ext_<YYYYMM>`：富途 1 分钟 K 线原样 13 列（60 档，2020-01 起） | `futudata.py ohlc-1m` |
+| `yf_daily` | 标的 | `<T>.parquet`（`^` 换成 `_`）：OHLC（按拆股调整过）+ adj（复权收盘）+ volume，全历史。全部日线（框架的日历、交割、信号，`margin.load_daily`）只读它，经 `yfdata.daily` 按 `SPLITS` 还原真实成交价。yf 只留这一个数据集（用户 2026-10-23）：日内线用 `ohlc_1m` | `yfdata.yf_daily` |
+| `ib_<bar>`（在 `data/local/`，不同步 bucket） | 标的 | `<SYM>_<bar>_[WHAT_][ETH_]<start>_<end>.parquet` | `ibdata.py` |
+| `ref/` | 平铺 | `calendar/`、`expirations/`、`rate/` | `thetaref.py` |
+
+`.nodata` 是"该块确认无数据"标记；`.gaps.json` 列出盘中块里因服务端数据损坏而跳过的（日期、到期日、单边、行权价），其余数据完整；两者都在数据所在的分区目录。
 ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、空值和行序，不得删列、改名、转换、排序、去重或写派生子集。
-落盘一律 Parquet zstd level 19（`thetadl.PARQUET`）；之前写的文件用 `sellput/explore/theta_value/recompress.py` 改写。
+落盘一律 Parquet zstd level 19（`hive.PARQUET`）。期权四类、`ohlc_1m`、`yf_daily`、`ref/` 与 HF bucket `silverwolf-x/i` 的 `extra/` 逐路径一致（`yf_daily` 用户 2026-10-23 决定上传）。
+`data/local/` 用同样的 hive 布局放只留本机的数据（`ib_<bar>`），读写时给 `root=LOCAL`。
 `load_range()` / `load_cached()` 仅在内存将 created（盘中端点为 timestamp）转为 date / minute、转换 expiration/right、选择 DTE/right/区间/时间窗及研究列。
 原始超集可被读取复用，但不生成 put/dte 子集文件。`load_range(raw=True)` 返回所选原始行的完整供应商列；
 `download=False` 严格离线且缺覆盖时报错；`load_cached` 只读已有覆盖，适用于允许历史缺口的探索。
-旧数据重新下载及逐值校验：`python -B sellput/explore/theta_raw_refresh/refresh.py`；清单、进度、日志不进入 data/。
 
 ### 规则
 
 1. **`data/` 只放数据源下载的原始数据。** 加工结果、pickle 缓存、回测输出、手工整理的表都不进 `data/`，放在产生它的探索目录内部。
-   新数据源在 `data/` 下新开一个来源目录，同一来源内按标的分子目录。
+   新数据源在 `data/extra` 下新开 hive 数据集（加进 `hive.LAYOUT`），不在 `data/` 下另开平铺目录。
 2. **下载数据的代码只放在 `IB2/download/`**，docstring 写明输出到 `data/` 的哪个位置。
    研究库可以有"缺了就下载"的函数（如 `sellput/options.py`），但必须调用 `download/` 里的函数（如 `thetadl.load_range`），
    不在研究库里自己发请求、自己写缓存。`sellput/explore/opt/data.py`、`sellput/explore/_yf.py` 只转引 `download/`。
-3. **数据根只在 `download/paths.py` 定义**（从 `__file__` 推出），其它模块先
-   `sys.path.insert(0, <IB2>/"download")` 再导入：`from paths import DATA, THETA, IB_DATA, YF, ENV`。
-   `THETA` 指向 `data/theta/raw`，`THETA_LEGACY` 仅指迁移前目录；研究代码不可从 legacy 回退。
-   `sellput/margin.py` 的 `DATA`、`IB_DATA`、`CACHE`（= `THETA`）与 `opt/data.py` 的 `CACHE`、`YF` 都是从这里转引的别名。
+3. **数据读写只经 `download/hive.py`**（用户 2026-10-23）：拼路径只用 `hive.path`，读只用 `hive.scan` / `read` / `files`
+   （thetadl、market 按文件名挑文件、算指纹时用 `hive.dirs`），不在别处手写 `data/...` 路径或 glob。数据根只在 `download/paths.py` 定义
+   （`IB2`、`DATA`、`EXTRA`、`ENV`），其它模块先 `sys.path.insert(0, <IB2>/"download")` 再 `import hive`。
+   `sellput/margin.py` 的 `CACHE`（= `EXTRA`）与 `opt/data.py` 的 `hive`、`EXTRA` 都是从这里转引的别名。
 4. **每次探索结束就清理外层残留。** `IB2/` 根、`download/`、`data/`、`test/`、`sellput/`（除 `explore/`）里不留备份目录（`.bak`）、
    下载日志、排队脚本、一次性整理脚本、`__pycache__`。临时文件只能放在 `sellput/explore/` 内部或 `IB2/temp/`。
 5. **ThetaData 同一账户的在途请求数受订阅档限制（FREE 1、VALUE 2），本机只开一个下载进程。** 档位用 `--tier` 或环境变量
-   `THETADATA_TIER` 声明（默认 free），决定历史起点和请求槽数。移动或改写 `data/theta/` 前，先确认没有下载进程在跑
-   （`data/theta/.thetadl.lock` 是操作系统文件锁，文件常驻、不会删除，文件存在或里面有 PID 都不代表有进程在跑；
+   `THETADATA_TIER` 声明（默认 free），决定历史起点和请求槽数。移动或改写 `data/extra/` 前，先确认没有下载进程在跑
+   （`data/extra/.thetadl.lock` 是操作系统文件锁，文件常驻、不会删除，文件存在或里面有 PID 都不代表有进程在跑；
    要看有没有 thetadl / python 下载进程。另有跨进程请求槽 `%TEMP%/thetadata-request.<i>.lock`，i = 0..N-1）。
 6. **`data/`、`temp/` 不入库，删了不可恢复。** 批量删除或移动前先向用户确认。
+7. **整理数据不默认全量核对**（用户 2026-10-22，#113）。按操作定核对多少：
+   - 只搬移、复制、硬链接、改名（内容不变）：只核对文件身份（同一文件 / 大小 / 文件数），不逐值读数据；
+   - 删除被超集覆盖的子集、改写文件内容：先抽样核对（每类数据各取最大的几个文件，加上边界月份），抽样全过就照做；
+     抽样有不一致才扩大到那一类，并把不一致交用户判断；
+   - 只有用户明确要求，才逐个文件全量核对。
 
 ## 九、工具规则（trigger → do → don't）
 
