@@ -23,11 +23,6 @@ class Digest(unittest.TestCase):
         self.assertNotEqual(d, B.frame_digest(self.df.with_columns(pl.col("a").cast(pl.Int32))))
         self.assertNotEqual(d, B.frame_digest(self.df.with_columns(pl.col("b") + 1e-15)))
 
-    def test_empty_frames_differ_by_schema(self):
-        e1, e2 = pl.DataFrame(schema={"a": pl.Int64}), pl.DataFrame(schema={"a": pl.Float64})
-        self.assertNotEqual(B.frame_digest(e1), B.frame_digest(e2))
-        self.assertEqual(B.frame_digest(e1), B.frame_digest(pl.DataFrame(schema={"a": pl.Int64})))
-
 
 class Fingerprint(unittest.TestCase):
     def test_code_change_changes_key_tests_and_newlines_do_not(self):

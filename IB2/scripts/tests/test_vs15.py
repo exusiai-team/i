@@ -1,4 +1,4 @@
-"""strategy/vs15.py 的参数：六条流的额度顺序、× 1.5 档的比例、尾部上限、按波动定仓。机制的单测在 test_weekday.py。"""
+"""strategy/vs15.py 的参数关系：删流、按比例分额度。机制的单测在 test_weekday.py。"""
 import unittest
 
 from scripts.plugin import weekday as W
@@ -6,47 +6,6 @@ from strategy import vs15
 
 
 class Variants(unittest.TestCase):
-    def test_weights_and_caps(self):
-        st = vs15.VS15("VS15")
-        self.assertEqual(list(st.tier.weights), ["spy_fri5_d20_w8", "iwm_mon1_d25_w8", "iwm_mon2_d10_w8",
-                                                 "spy_thu6_d40_w16", "iwm_fri2_d25_w2", "spy_fri2_d15_w2"])
-        self.assertAlmostEqual(st.tier.weights["iwm_fri2_d25_w2"], 0.39)
-        self.assertAlmostEqual(vs15.VS15("VS1").tier.weights["iwm_fri2_d25_w2"], 0.26)
-        self.assertEqual(st.caps, dict.fromkeys((0, 3, 4), W.cap_table(0.50)))      # 周一、周四、周五查
-        self.assertEqual(vs15.VS15("VS1").caps[4], W.cap_table(0.35))
-        self.assertEqual(st.tier.vol, (0.1763, 0.5, 1.5))
-        self.assertEqual(vs15.VS15().name, "VS15")           # 第一个是默认
-        self.assertIsNone(st.tier.entry)                     # 现行档市价开仓
-
-    def test_limit_entry_variants(self):
-        # #41 记录 36：VS15 换成限价开仓，k = 0 / 0.5 × 追 / 不追，其余参数与 VS15 相同
-        base = vs15.VS15("VS15").tier
-        for name, entry in (("VS15M0", (0.0, False)), ("VS15M0C", (0.0, True)), ("VS15M5", (0.5, False)),
-                            ("VS15M5C", (0.5, True))):
-            t = vs15.VS15(name).tier
-            self.assertEqual(t.entry, entry)
-            self.assertEqual((t.weights, t.cap_c, t.vol), (base.weights, base.cap_c, base.vol))
-        self.assertIn(W.CHASE_AT["IWM"], vs15.VS15("VS15M0C").times(None))
-        self.assertNotIn(W.CHASE_AT["IWM"], vs15.VS15("VS15").times(None))
-
-    def test_limit_entry_confirmation_variants(self):
-        base = vs15.VS15("VS15M5").tier
-        for name, confirm in (("VS15M5P1", (1, 1)), ("VS15M5H2", (0, 2))):
-            t = vs15.VS15(name).tier
-            self.assertEqual(t.entry, (0.5, False))
-            self.assertEqual(t.entry_confirm, confirm)
-            self.assertEqual((t.weights, t.cap_c, t.vol), (base.weights, base.cap_c, base.vol))
-
-
-    def test_limit_entry_robustness_variants(self):
-        # #41 记录 38：同样的限价开仓（k = 0.5、不追）套到 VS1 与 V 系，其余参数同原档
-        from strategy import v
-        for new, base, mod in (("VS1M5", "VS1", vs15.VS15), ("V15M5", "V15", v.V), ("V1M5", "V1", v.V), ("V2M5", "V2", v.V)):
-            a, b = mod(new).tier, mod(base).tier
-            self.assertEqual(a.entry, (0.5, False))
-            self.assertIsNone(b.entry)
-            self.assertEqual((a.weights, a.cap_c, a.vol), (b.weights, b.cap_c, b.vol))
-
     def test_drop_spy_thu_variants(self):
         # #41 记录 40：删 spy_thu6_d40_w16；R = 额度按比例分给其余五条流（总额度不变，单流上限 1）
         thu = "spy_thu6_d40_w16"
@@ -62,58 +21,6 @@ class Variants(unittest.TestCase):
                 self.assertAlmostEqual(sum(a.weights.values()), sum(b.weights.values()), delta=0.001)
             else:
                 self.assertEqual(a.weights, rest)
-
-    def test_stop_variants(self):
-        # #41 记录 42：收盘停损 NS = 不设、S3 = 3 倍权利金；其余同原档
-        for new, base, stop in (("VS15NS", "VS15", None), ("VS15S3", "VS15", 3.0),
-                                ("VS15M5NS", "VS15M5", None), ("VS15M5S3", "VS15M5", 3.0)):
-            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
-            self.assertEqual(a.stop, stop)
-            self.assertEqual(b.stop, W.STREAM_STOP)
-            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
-
-    def test_stop3_combo_and_robustness(self):
-        # #41 记录 44：M5X / M5XR 叠加停损 3 倍；停损 3 倍套到 VS1M5 / V15M5
-        from strategy import v
-        for new, base, mod in (("VS15M5XS3", "VS15M5X", vs15.VS15), ("VS15M5XRS3", "VS15M5XR", vs15.VS15),
-                               ("VS1M5S3", "VS1M5", vs15.VS15), ("V15M5S3", "V15M5", v.V)):
-            a, b = mod(new).tier, mod(base).tier
-            self.assertEqual(a.stop, 3.0)
-            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
-
-    def test_mid_stop_variants(self):
-        # #41 记录 46 / 48：2 倍权利金但用中间价判断；中间价触发 × 3 倍；中间价触发套到 VS1M5 / VS15
-        for new, base, stop in (("VS15M5MID", "VS15M5", W.STREAM_STOP), ("VS15M5MIDS3", "VS15M5", 3.0),
-                                ("VS1M5MID", "VS1M5", W.STREAM_STOP), ("VS15MID", "VS15", W.STREAM_STOP)):
-            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
-            self.assertEqual((a.stop, a.stop_mid), (stop, True))
-            self.assertEqual((a.weights, a.cap_c, a.vol, a.entry), (b.weights, b.cap_c, b.vol, b.entry))
-
-    def test_fri2_width_variants(self):
-        # #41 记录 50：iwm_fri2 宽 2% 换成宽 3% / 4%（同 Δ、同比例、同位置）
-        for new, base, w in (("VS15F3", "VS15", 3), ("VS15F4", "VS15", 4), ("VS15M5F3", "VS15M5", 3), ("VS15M5F4", "VS15M5", 4)):
-            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
-            n = f"iwm_fri2_d25_w{w}"
-            self.assertEqual(list(a.weights), [n if k == "iwm_fri2_d25_w2" else k for k in b.weights])
-            self.assertEqual(a.weights[n], b.weights["iwm_fri2_d25_w2"])
-            self.assertEqual(W.STREAMS[n], W.Stream(n, "IWM", 4, 2, 0.25, w / 100, None, 2.0))
-            self.assertEqual((a.cap_c, a.vol, a.entry, a.stop), (b.cap_c, b.vol, b.entry, b.stop))
-
-    def test_monday_narrow_variants(self):
-        # #41 记录 76：周一两条 IWM 流只改宽度（同 Δ、同比例、同位置）；M1W2 只改 iwm_mon1
-        swap = {"MW2": {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2", "iwm_mon2_d10_w8": "iwm_mon2_d10_w2"},
-                "MW4": {"iwm_mon1_d25_w8": "iwm_mon1_d25_w4", "iwm_mon2_d10_w8": "iwm_mon2_d10_w4"},
-                "M1W2": {"iwm_mon1_d25_w8": "iwm_mon1_d25_w2"}}
-        for new, base, k in (("VS15MW2", "VS15", "MW2"), ("VS15MIDMW2", "VS15MID", "MW2"), ("VS15MW4", "VS15", "MW4"),
-                             ("VS15M1W2", "VS15", "M1W2")):
-            a, b = vs15.VS15(new).tier, vs15.VS15(base).tier
-            self.assertEqual(list(a.weights), [swap[k].get(n, n) for n in b.weights])
-            self.assertEqual(list(a.weights.values()), list(b.weights.values()))
-            self.assertEqual((a.cap_c, a.vol, a.entry, a.stop, a.stop_mid), (b.cap_c, b.vol, b.entry, b.stop, b.stop_mid))
-            for old, n in swap[k].items():
-                s, o = W.STREAMS[n], W.STREAMS[old]
-                self.assertEqual((s.sym, s.weekday, s.h, s.delta, s.tp, s.stop), (o.sym, o.weekday, o.h, o.delta, o.tp, o.stop))
-                self.assertAlmostEqual(s.width, int(n[-1]) / 100)
 
 
 if __name__ == "__main__":

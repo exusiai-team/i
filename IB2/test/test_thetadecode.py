@@ -74,6 +74,7 @@ class DecodeTests(unittest.TestCase):
     def test_quote_like_messages(self):
         self.same([response(QUOTE, quote_rows(530000, 'CALL')), response(QUOTE, quote_rows(531000, 'PUT'), zstd=False),
                    response(QUOTE, [])])
+        self.same([])
 
     def test_nulls_and_utc_and_price_types(self):
         rows = [[value('text', 'a'), value('number', 2 ** 62), value('price', -5, -1), value('ts', 1, TimeZone.UTC)],
@@ -90,10 +91,6 @@ class DecodeTests(unittest.TestCase):
         v.MergeFrom(value('price', 0, 5))       # 同一 oneof 子消息合并：value 保留，type 改 5
         w = DataValue.FromString(value('text', 'x').SerializeToString() + value('number', 4).SerializeToString())
         self.same([response(['p', 'n'], [[v, w], [value('price', 1, 1), value('number', 3)]])])
-
-    def test_empty_stream(self):
-        self.same([])
-        self.same([response(QUOTE, [])])
 
     def test_fallbacks(self):
         self.same([response(['m'], [[value('number', 1)], [value('price', 1, 7)]])], fast_path=False)   # 混类型（SDK 报 TypeError）

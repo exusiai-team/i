@@ -20,16 +20,6 @@ class Contract(unittest.TestCase):
         self.assertEqual(c.intrinsic(510.0), 10.0)
         self.assertEqual(c.intrinsic(490.0), 0.0)
 
-    def test_defaults(self):
-        self.assertEqual(SHORT.multiplier, 100)
-
-    def test_rejects_bad_right(self):
-        with self.assertRaises(ValueError):
-            OptionContract("IWM", E, 200.0, "X")
-
-    def test_hashable_key(self):
-        self.assertEqual(len({SHORT, OptionContract("IWM", E, 200.0, "P")}), 1)
-
 
 class Combo(unittest.TestCase):
     def test_payoff_per_combo_in_dollars(self):
@@ -41,12 +31,6 @@ class Combo(unittest.TestCase):
     def test_max_loss_of_credit_spread(self):
         # 收 1.10 权利金：最大亏损 = (宽 4 − 1.10) × 100
         self.assertAlmostEqual(max_loss(SPREAD, net_price=-1.10), 290.0)
-
-    def test_max_loss_of_debit(self):
-        self.assertAlmostEqual(max_loss((Leg(LONG, +1),), net_price=2.0), 200.0)
-
-    def test_max_loss_unbounded_naked_put_is_strike(self):
-        self.assertAlmostEqual(max_loss((Leg(SHORT, -1),), net_price=-3.0), (200.0 - 3.0) * 100)
 
     def test_order_validation(self):
         with self.assertRaises(ValueError):

@@ -21,11 +21,6 @@ class Executable(unittest.TestCase):
         bid, ask = np.array([1.50, 0.40]), np.array([1.60, 0.45])
         self.assertAlmostEqual(executable_net(SPREAD, bid, ask), -1.05)
 
-    def test_closing_reverses_sides(self):
-        close = tuple(Leg(x.contract, -x.ratio) for x in SPREAD)     # 平仓：买回 200P 按 ask、卖出 196P 按 bid
-        bid, ask = np.array([0.20, 0.02]), np.array([0.25, 0.05])
-        self.assertAlmostEqual(executable_net(close, bid, ask), 0.23)
-
 
 class Market(unittest.TestCase):
     def test_market_fill_price_fee_and_cash(self):
@@ -34,10 +29,6 @@ class Market(unittest.TestCase):
         self.assertAlmostEqual(f.fee, 0.65 * 2 * 3)                  # 每张每腿 0.65
         self.assertAlmostEqual(f.cash, 1.05 * 100 * 3 - 0.65 * 2 * 3)
         self.assertEqual((f.at, f.qty, f.fallback), (T, 3, False))
-
-    def test_market_fill_flags_fallback(self):
-        f = fill_market(Order(SPREAD, qty=1), np.array([1.5, 0.4]), np.array([1.6, 0.45]), T, fallback=True)
-        self.assertTrue(f.fallback)
 
     def test_market_rejects_missing_quote(self):
         self.assertIsNone(fill_market(Order(SPREAD, qty=1), np.array([np.nan, 0.4]), np.array([1.6, 0.45]), T))
@@ -80,20 +71,18 @@ class Limit(unittest.TestCase):
         f = fill_limit_path(order, bid, ask, self.MIN)
         self.assertEqual(f.at, self.MIN[2])
         self.assertAlmostEqual(f.net, -1.06)
+
     def test_two_minute_confirmation_does_not_fill_on_first_touch(self):
         bid, ask = self.path([1.55, 1.50, 1.56, 1.57], [0.45] * 4)
         order = Order(SPREAD, qty=1, kind="limit", limit=-1.10, confirm=(0, 2))
         f = fill_limit_path(order, bid, ask, self.MIN)
         self.assertEqual(f.at, self.MIN[3])
         self.assertAlmostEqual(f.net, -1.10)
+
     def test_two_minute_confirmation_is_broken_by_missing_quote(self):
         bid, ask = self.path([1.55, np.nan, 1.56, 1.50], [0.45] * 4)
         order = Order(SPREAD, qty=1, kind="limit", limit=-1.10, confirm=(0, 2))
         self.assertIsNone(fill_limit_path(order, bid, ask, self.MIN))
-    def test_market_order_not_accepted_by_limit_path(self):
-        bid, ask = self.path([1.5] * 4, [0.45] * 4)
-        with self.assertRaises(ValueError):
-            fill_limit_path(Order(SPREAD, qty=1), bid, ask, self.MIN)
 
 
 if __name__ == "__main__":

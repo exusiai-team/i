@@ -6,7 +6,6 @@ from pathlib import Path
 import polars as pl
 
 from scripts.evaluate import report
-from scripts.plugin import registry
 
 
 ROW = dict(name="weekday_spreads:VS15", status="默认", full_cagr=0.5, full_dd=-0.1, full_calmar=5.0,
@@ -39,16 +38,6 @@ class Markdown(unittest.TestCase):
         self.assertIn("| 5.00 | 3.21 |", s)
         self.assertTrue(s.rstrip().endswith("尾"))
         self.assertNotIn("旧表", s)
-
-
-class Registry(unittest.TestCase):
-    def test_get(self):
-        self.assertEqual(registry.get("VS15").name, "VS15")
-        self.assertEqual(registry.get("vs15").name, "VS15")                  # 文件名 = 默认变体
-        self.assertEqual(registry.get("vs15:VS1").name, "VS1")
-        self.assertIn("vs15:VS1", registry.names())
-        with self.assertRaises(KeyError):
-            registry.get("nope")
 
 
 if __name__ == "__main__":

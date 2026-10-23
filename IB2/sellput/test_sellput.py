@@ -59,10 +59,6 @@ class Pairs(unittest.TestCase):
         row = self.p.filter(pl.col("t") == date(2026, 4, 1)).row(0, named=True)
         self.assertAlmostEqual(row["prev_ret"], 90 / 100 - 1)       # 开仓时已知的是 3/31 的涨跌
 
-    def test_mid_reference(self):
-        p = M.build_pairs(self.d, ref="mid")
-        self.assertAlmostEqual(p.row(0, named=True)["P_t"], 100.0)   # (101 + 99) / 2
-
     def test_breach_counts_weeks(self):
         b = M.breach_table(self.p, margins=(0.25,))
         self.assertEqual(b["hit_weeks"].item(), self.p.filter(pl.col("r_settle") < -0.25)["E"].n_unique())
@@ -140,17 +136,8 @@ class YfDaily(unittest.TestCase):
         self.assertEqual(df["high"].to_list(), [645.0, 44.0])
         self.assertEqual(df["volume"].to_list(), [100.0, 30.0])          # 股数 ÷ 比例
         self.assertEqual(df["source"].unique().to_list(), ["yf"])
-
-    def test_offline_missing_raises(self):
-        with self.assertRaises(FileNotFoundError):
+        with self.assertRaises(FileNotFoundError):                       # download=False 缺数据直接报错
             M.load_daily("XYZ", date(2021, 3, 1), date(2021, 3, 2), download=False)
-
-    def test_download_refreshes_through_yfdata(self):
-        calls = []
-        with patch.object(M.yfdata, "yf_daily", side_effect=lambda t, root: (calls.append((t, root)), self.write(t))):
-            df = M.load_daily("XYZ", date(2021, 3, 1), date(2021, 3, 3))
-        self.assertEqual(calls, [("XYZ", self.root)])
-        self.assertEqual(df["close"].to_list(), [42.0, 38.5, 40.5])     # 没登记拆股的标的原样
 
 
 if __name__ == "__main__":

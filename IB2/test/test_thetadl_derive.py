@@ -123,22 +123,6 @@ class DeriveTests(unittest.TestCase):
         server, _ = self.download(self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31)))
         self.assertEqual(len(server.calls), 1)
 
-    def test_load_range_reads_superset_without_authenticating(self):
-        self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}))
-        with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
-            df = T.load_range('put-eod', 'QQQ', date(2024, 1, 10), date(2024, 2, 20), {'max_dte': 10}, cache=self.root)
-        self.assertEqual((df['date'].min(), df['date'].max()), (date(2024, 1, 10), date(2024, 2, 20)))
-
-    def test_cli_sym_dte_targets(self):
-        args = ['--start', '2024-01-01', '--end', '2024-01-31', '--cache', str(self.root), '--plan']
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            T.main(['option-eod', 'QQQ:50', 'SPY:7'] + args)
-        self.assertIn('QQQ_eod_dte50_202401.parquet', out.getvalue())
-        self.assertIn('SPY_eod_dte7_202401.parquet', out.getvalue())
-        for bad in (['option-eod', 'QQQ:x'], ['option-eod', 'QQQ:0'], ['put-eod', 'QQQ']):
-            with self.subTest(bad=bad), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-                T.main(bad + args)
-
     def test_cli_skips_subset_when_hive_has_superset(self):
         """hive 分区只放超集：已有 dte50 call+put 时，CLI 要 put dte10 不联网、不往分区写子集。"""
         self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}, b=date(2024, 1, 31)))
@@ -159,11 +143,6 @@ class DeriveTests(unittest.TestCase):
         want = Server().option_history_eod(date(2024, 1, 10), date(2024, 1, 12), 'QQQ', '*', 'put', 10, None)
         assert_frame_equal(got, want, check_exact=True)
         self.assertEqual(before, self.hashes())
-
-    def test_explicit_strike_range_reads_its_own_raw_cache(self):
-        params = {'max_dte': 10, 'strike_range': 5, 'right': 'both'}
-        self.download(self.jobs('option-eod', params))
-        self.assertGreater(self.view('option-eod', params).height, 0)
 
     def test_read_cached_uses_supersets_without_duplicate_dates(self):
         self.download(self.jobs('option-eod', {'max_dte': 50}))

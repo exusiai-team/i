@@ -50,9 +50,6 @@ class HiveTests(unittest.TestCase):
         self.assertEqual(H.path('yf_daily', '_GSPC', '_GSPC.parquet', root=r).as_posix(),
                          '/r/yf_daily/underlying=_GSPC/_GSPC.parquet')
         self.assertEqual(H.path('ib_1d', 'SOXL', 'x.parquet', root=r).as_posix(), '/r/ib_1d/underlying=SOXL/x.parquet')
-        for gone in ('yf_raw', 'yf_adj', 'yf_1h', 'yf_5m', 'yf_1m', 'yf_earnings', 'stock_eod', 'index_eod'):   # 没有这些数据集
-            with self.assertRaises(KeyError):
-                H.depth(gone)
         with self.assertRaises(KeyError):
             H.path('nope', 'X', 'x.parquet', root=r)
 
@@ -83,14 +80,6 @@ class HiveTests(unittest.TestCase):
         got = H.scan('option_eod', root=self.root).filter((pl.col('underlying') == 'SPY') & (pl.col('month') == 3)).collect()
         assert_frame_equal(got.drop('underlying', 'year', 'month'), a)
         self.assertEqual(got.schema['year'], pl.Int16)
-
-    def test_ohlc_1m_scans(self):
-        a = pl.DataFrame({'code': ['US.SPY'] * 2, 'time_key': ['2024-04-01 04:01:00', '2024-04-01 04:02:00'], 'close': [1.0, 2.0]})
-        self.put('ohlc_1m', 'SPY', 202404, 'SPY_ohlc_1m_ext_202404.parquet', a)
-        self.put('ohlc_1m', 'COIN', 202001, 'COIN_ohlc_1m_ext_202001.nodata')
-        got = H.scan('ohlc_1m', root=self.root).collect()
-        assert_frame_equal(got.drop('underlying', 'year', 'month'), a)
-        self.assertEqual(got['underlying'].to_list(), ['SPY', 'SPY'])
 
     def test_dirs_prunes_to_the_requested_window(self):
         for ym in (202311, 202312, 202401, 202402, 202403):

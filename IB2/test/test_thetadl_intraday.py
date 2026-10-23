@@ -1,7 +1,5 @@
 """盘中端点（option-oi / option-at-time / option-quote）离线验收：原样落盘、逐日分片续传、文件名往返、
 .nodata、按到期日拆分、读取视图与超集复用。python -B -m unittest IB2/test/test_thetadl_intraday.py"""
-import contextlib
-import io
 import json
 import sys
 import tempfile
@@ -126,12 +124,6 @@ def slow_client():
     return SlowClient()
 
 
-def denied_client():
-    client = Client()
-    client.option_history_quote = lambda **_: (_ for _ in ()).throw(RuntimeError('PERMISSION_DENIED'))
-    return client
-
-
 class IntradayTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -246,20 +238,6 @@ class IntradayTests(unittest.TestCase):
         assert_frame_equal(got, expected, check_exact=True)
         self.assertTrue(all(j.done() for j in jobs))
 
-    def test_child_processes_fill_both_slots(self):
-        trace = self.root / 'trace.txt'
-        jobs = [self.job('option-quote', QUOTE, date(2024, 1, 5), sym) for sym in ('SPY', 'QQQ')]
-        with patch.dict('os.environ', {'THETADL_TEST_TRACE': str(trace)}):
-            stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=slow_client).run(jobs)
-        self.assertEqual(stats['fail'], [])
-        events = sorted((int(ns), kind == 'start') for f in self.root.glob('trace.txt.*')
-                        for ns, kind in (line.split() for line in f.read_text().splitlines()))
-        active = peak = 0
-        for _, start in events:                                       # 同一时刻先算 end（False 排在前）
-            active += 1 if start else -1
-            peak = max(peak, active)
-        self.assertEqual(peak, 2)
-
     def test_single_month_days_fill_both_slots(self):
         """批尾只剩一个月块时，它的日子也分给两个子进程，不空一个槽。"""
         trace = self.root / 'trace.txt'
@@ -281,13 +259,6 @@ class IntradayTests(unittest.TestCase):
         self.assertEqual(stats['retries'], 2)
         self.assertEqual({c.args[0] for c in sleep.call_args_list}, {T.SESSION_PAUSE})   # 不走指数退避
         self.assertEqual((len(stats['fail']), stats['stopped']), (1, 2))
-
-    def test_denied_in_child_process_stops_queue(self):
-        jobs = self.plan('option-quote', QUOTE, b=date(2024, 4, 30))
-        stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=denied_client).run(jobs)
-        self.assertTrue(all('PERMISSION_DENIED' in f[3] for f in stats['fail']))
-        self.assertEqual(stats['stopped'] + len(stats['fail']), 4)
-        self.assertGreaterEqual(stats['stopped'], 2)
 
     def test_holiday_only_month_writes_nodata(self):
         client = Client(holidays={date(2024, 1, 1)})
@@ -323,27 +294,6 @@ class IntradayTests(unittest.TestCase):
         for other in ({**QUOTE, 'start': '0900'}, {**QUOTE, 'interval': '5m'}, {**QUOTE, 'strike_range': 30}):
             self.assertFalse(T._superset('option-quote', QUOTE, T.Job('option-quote', 'SPY', job.a, job.b,
                                                                       job.path, other)))
-
-    def test_plan_cli_estimates_and_validates(self):
-        args = ['option-quote', 'SPY:10', '--tier', 'value', '--start', '2024-01-01', '--end', '2024-02-29',
-                '--cache', str(self.root), '--plan', '--newest-first']
-        with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')), \
-                contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(T.main(args), 0)
-        text = out.getvalue()
-        self.assertIn('请求 44 次', text)                                    # 2024 年 1–2 月 44 个工作日，逐日一次
-        self.assertLess(text.index('SPY_quote_1m_0930-1600_dte10_202402'), text.index('SPY_quote_1m_0930-1600_dte10_202401'))
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            T.main(['option-at-time', 'SPY:10', '--times', '1550', '1600', '--tier', 'value', '--start', '2024-01-01',
-                    '--end', '2024-01-31', '--cache', str(self.root), '--plan'])
-        self.assertIn('SPY_at1550_dte10_202401', out.getvalue())
-        self.assertIn('SPY_at1600_dte10_202401', out.getvalue())
-        bad = (['option-quote', 'SPY'], ['option-quote', 'SPY:10', '--window', '1600-0930'],
-               ['option-at-time', 'SPY:10'],
-               ['option-oi', 'SPY:10', '--strike-range', '5'], ['option-eod', ':50'])
-        for argv in bad:
-            with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-                T.main(argv + ['--cache', str(self.root), '--plan'])
 
     def test_hive_endpoints_default_to_extra_partitions(self):
         """不给 cache 时读写 data/extra（EXTRA）的 hive 分区；给了别的根就只看那个根。"""

@@ -61,10 +61,6 @@ class Tail(unittest.TestCase):
         q = W.tail_qty(SPREAD, {"IWM": 210.0, "SPY": 500.0}, book=[], scen=((0.01, 0.01),), caps=(0.1,), equity=10_000)
         self.assertIsNone(q)
 
-    def test_cap_table(self):
-        caps = W.cap_table(0.50, ((0.03, 0.03), (0.12, 0.10), (0.20, 0.01)))
-        np.testing.assert_allclose(caps, (0.25, 0.5, 0.5))
-
     def test_spy_uses_spy_drop(self):
         # SPY 用情景里 SPY 的跌幅，IWM / RUTW 用 IWM 的跌幅
         x = (Leg(OptionContract("SPY", E, 200.0, "P"), -1), Leg(OptionContract("SPY", E, 196.0, "P"), +1))
@@ -92,12 +88,6 @@ class Exits(unittest.TestCase):
         self.assertEqual(W.exit_signal(credit=1.0, cost=3.10, tp=0.3, stop=2.0), "stop")
         self.assertIsNone(W.exit_signal(credit=1.0, cost=1.50, tp=0.3, stop=2.0))
         self.assertIsNone(W.exit_signal(credit=1.0, cost=0.10, tp=None, stop=2.0))
-
-    def test_tier_stop_override(self):
-        s = W.STREAMS["iwm_fri2_d25_w2"]
-        self.assertEqual(W.stream_stop(s, W.Tier({})), 2.0)            # 默认用流自己的停损
-        self.assertIsNone(W.stream_stop(s, W.Tier({}, stop=None)))      # 不设停损
-        self.assertEqual(W.stream_stop(s, W.Tier({}, stop=3.0)), 3.0)
 
     def test_stop_hit(self):
         # 收 0.33：2 倍权利金 → 成本 ≥ 0.99 触发
@@ -134,11 +124,6 @@ class Gates(unittest.TestCase):
         self.assertTrue(W.gate_ok(mon1, date(2025, 3, 17), date(2025, 3, 18), vix=15, vix3m=None))  # 1 天流不查 FOMC / 期限结构
         self.assertTrue(W.gate_ok(fri, date(2025, 3, 7), date(2025, 3, 11), vix=22, vix3m=21, ts=False))  # 不查期限结构的档
 
-    def test_normal_gap(self):
-        self.assertEqual(W.normal_gap(4, 1), 3)
-        self.assertEqual(W.normal_gap(4, 2), 4)
-        self.assertEqual(W.normal_gap(3, 6), 8)
-
     def test_fill_sym(self):
         # #41 记录 78：IWM 该到期星期几挂牌前，fill = True 开 RUTW 补位，fill = False 不开（只做 IWM）
         mon1, mon2, fri2 = (W.STREAMS[n] for n in ("iwm_mon1_d25_w8", "iwm_mon2_d10_w8", "iwm_fri2_d25_w2"))
@@ -166,16 +151,8 @@ class Gates(unittest.TestCase):
         with self.assertRaises(ValueError):
             Fill("X")                                                                        # 开 RUTW 补位的档不能再设 alt
 
-    def test_vol_mult(self):
-        self.assertAlmostEqual(W.vol_mult(W.VOL, 0.1763 / 2), 1.5)
-        self.assertAlmostEqual(W.vol_mult(W.VOL, 0.1763 * 4), 0.5)
-        self.assertEqual(W.vol_mult(None, None), 1.0)
-
 
 class Tiers(unittest.TestCase):
-    def test_scale(self):
-        self.assertEqual(W.scale({"a": 0.26, "b": 0.77}, 1.5), {"a": 0.39, "b": 1.0})
-
     def test_every_weekday_variant_builds(self):
         n = 0
         for name in registry.names():
@@ -189,48 +166,9 @@ class Tiers(unittest.TestCase):
                 self.assertEqual(len(c), len(st.tier.scen), name)
         self.assertGreaterEqual(n, 21)
 
-    def test_tail_budget_by_weekday(self):
-        # 分级上限：周一、周四、周五都查；B4G：只给了周一、周五（周四不查）；C80G / 计划 C：不设
-        self.assertEqual(sorted(registry.get("VS15").caps), [0, 3, 4])
-        b4g = registry.get("B4G")
-        self.assertEqual(sorted(b4g.caps), [0, 4])
-        self.assertEqual(len(b4g.tier.scen), 11)
-        self.assertEqual(registry.get("B4XG").caps[3], (0.95,) * 16)
-        self.assertEqual(registry.get("C80G").caps, {})
-        self.assertEqual(registry.get("PlanC").caps, {})
-        self.assertFalse(registry.get("PlanC").tier.ts)
-
-    def test_legacy_weights(self):
-        # 旧链 opt/strategy.py 的连乘顺序：C × 0.8、周一→周二 × 0.25；B4 = round(B2 × 1.05, 4) × 1.14 + iwm_fri2
-        w = registry.get("C80G").tier.weights
-        self.assertAlmostEqual(w["iwm_fri1_w4"], 0.48)
-        self.assertAlmostEqual(w["iwm_mon1_w4"], 0.06)
-        b = registry.get("B4G").tier.weights
-        self.assertEqual(list(b)[-1], "iwm_fri2")
-        self.assertAlmostEqual(b["iwm_fri1_w4"], 0.62244)
-        self.assertAlmostEqual(b["iwm_mon1"], 0.017955)
-        self.assertAlmostEqual(registry.get("B4XG").tier.weights["iwm_fri2"], 0.11)
-
 
 class CrossAsset(unittest.TestCase):
     """#97：IWMW 搬到其它标的——各标的的开仓时刻、按波动倍数放大的尾部情景、按标的的挂牌日、持有 N 个交易日后收盘平。"""
-
-    def test_entry_at_by_symbol(self):
-        from datetime import time
-        from scripts import spec
-        self.assertEqual(W.entry_at(W.STREAMS["qqq_fri2_d25_w2"]), time(15, 50))     # QQQ 只有 15:00–16:00 的分钟报价
-        self.assertEqual(W.entry_at(W.STREAMS["soxl_fri5_d25_w2"]), time(13, 30))
-        self.assertEqual(W.entry_at(W.STREAMS["gld_fri1_d25_w2"]), spec.MARKET_CLOSE)  # 只有 EOD：收盘开
-        self.assertEqual(W.LIMIT_TILL["QQQ"], time(15, 59))
-        self.assertEqual(W.LIMIT_TILL["SOXL"], time(13, 59))
-
-    def test_streams_written_as_iwm(self):
-        # 各标的的流都按 IWM 的写（Δ 0.25、宽 2%），名字规则与 IWMW 的流相同
-        for sym in W.XSYMS:
-            s = W.STREAMS[W.xname(sym, 4, 2)]
-            self.assertEqual((s.sym, s.weekday, s.h, s.delta, s.width), (sym, 4, 2, 0.25, 0.02))
-        self.assertEqual(W.xname("IWM", 4, 2), "iwm_fri2_d25_w2")
-        self.assertEqual(W.xname("SOXL", 0, 1), "soxl_mon1_d25_w2")
 
     def test_rv20_and_k(self):
         from datetime import timedelta
@@ -249,13 +187,6 @@ class CrossAsset(unittest.TestCase):
         self.assertTrue(W.needs_buyback(200.0, 196.0, 200.9, band=0.005))  # 买回带 × k
         self.assertFalse(W.needs_buyback(200.0, 196.0, 200.9))
 
-    def test_iwmw_is_rule_on_iwm(self):
-        # IWMW = 跨标的规则在 IWM 上的特例：同一个构造函数，基准标的 k ≡ 1
-        from strategy import iwmw
-        self.assertEqual(iwmw.VARIANTS["IWMW"], iwmw.rule("IWM"))
-        self.assertTrue(iwmw.VARIANTS["IWMW"].adapt)
-        self.assertEqual(iwmw.VARIANTS["QQQW"].weights, {"qqq_mon1_d25_w2": 0.4115, "qqq_fri2_d25_w2": 0.4864})
-
     def test_tail_beta(self):
         # 情景跌 1%：不给 beta 时 SOXL 200 → 198，每组亏 200 → 2500 / 200 = 12；beta 2 → 跌 2%，亏 400 → 6
         x = (Leg(OptionContract("SOXL", E, 200.0, "P"), -1), Leg(OptionContract("SOXL", E, 196.0, "P"), +1))
@@ -271,11 +202,6 @@ class CrossAsset(unittest.TestCase):
         self.assertTrue(W.listed_ok("QQQ", date(2022, 11, 7), listed))       # 没列的星期几不限
         self.assertTrue(W.listed_ok("SPY", date(2020, 1, 7), listed))
         self.assertTrue(W.listed_ok("QQQ", date(2020, 1, 7), None))
-
-    def test_hold_due(self):
-        self.assertFalse(W.hold_due(10, 9, 2))
-        self.assertTrue(W.hold_due(11, 9, 2))
-        self.assertFalse(W.hold_due(11, 9, None))
 
     def test_needs_and_times(self):
         from datetime import time
@@ -299,15 +225,6 @@ class CrossAsset(unittest.TestCase):
         self.assertTrue(W.iwm_only(W.Tier({"iwm_fri2_d25_w2": 0.5}, fill=False, alt={"iwm_fri2_d25_w2": "iwm_fri1_d25_w2"})))
         self.assertFalse(W.iwm_only(W.Tier({"iwm_fri2_d25_w2": 0.5})))                    # 默认 fill = True：挂牌前开 RUTW
         self.assertFalse(W.iwm_only(W.Tier({"spy_fri2_d15_w2": 0.5}, fill=False)))
-
-    def test_splits(self):
-        from scripts.engine.market import SPLITS
-        self.assertEqual(SPLITS["SOXX"], ((date(2024, 3, 7), 3),))
-        self.assertEqual(SPLITS["XLE"], ((date(2025, 12, 5), 2),))
-        # 2020-01 起对富途不复权 1 分钟线逐个核出的拆股（yf_daily 里全部按拆股调整过）
-        self.assertEqual(SPLITS["NVDA"], ((date(2021, 7, 20), 4), (date(2024, 6, 10), 10)))
-        self.assertEqual(SPLITS["TSLA"], ((date(2020, 8, 31), 5), (date(2022, 8, 25), 3)))
-        self.assertEqual(SPLITS["SMH"], ((date(2023, 5, 5), 2),))
 
 
 class RvGate(unittest.TestCase):

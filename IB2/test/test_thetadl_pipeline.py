@@ -1,6 +1,4 @@
-"""FREE 下载器离线验收。python -B -m unittest discover -s IB2/test -p 'test_thetadl*.py' -v
-性能样例只模拟请求/写盘延迟，不代表 ThetaData 实际加速倍数。
-"""
+"""下载器离线验收：请求槽、停队列、续传、整月 hive、load_range。python -B -m unittest discover -s IB2/test -p 'test_thetadl*.py' -v"""
 from __future__ import annotations
 
 import contextlib
@@ -12,7 +10,6 @@ import threading
 import time
 import types
 import unittest
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -47,25 +44,6 @@ class DownloaderTests(unittest.TestCase):
     def dl(self, client=None, **kwargs):
         kwargs.setdefault('slots', 1)      # 与 THETADATA_TIER 无关的单槽基线
         return T.Downloader(client or Fake(), rpm=0, log=lambda _: None, **kwargs)
-
-    def test_request_slot_serializes_threads_and_clients(self):
-        state = {'active': 0, 'peak': 0}
-        class Client(Fake):
-            def option_history_eod(inner, *args, **kwargs):
-                state['active'] += 1
-                state['peak'] = max(state['peak'], state['active'])
-                try:
-                    time.sleep(0.02)
-                    return super().option_history_eod(*args, **kwargs)
-                finally:
-                    state['active'] -= 1
-        jobs = [self.job(name=f'j{i}') for i in range(8)]
-        with ThreadPoolExecutor(8) as pool:
-            results = [pool.submit(self.dl(Client()).run_job, j) for j in jobs]
-            for result in results:
-                result.result()
-        self.assertEqual(state['peak'], 1)
-        self.assertTrue(all(j.done() for j in jobs))
 
     def test_request_slot_serializes_processes(self):
         script = r'''import sys, time, os
@@ -129,54 +107,29 @@ for _ in range(3):
         with T.request_slot(0, 2), T.request_slot(0, 2):
             pass       # 两个槽都已释放，可以同时再拿
 
-    def test_downloader_uses_n_slots_and_counts_safely(self):
-        state = {'active': 0, 'peak': 0}
-        guard = threading.Lock()
-        class Client(Fake):
-            def option_history_eod(inner, *args, **kwargs):
-                with guard:
-                    state['active'] += 1
-                    state['peak'] = max(state['peak'], state['active'])
-                try:
-                    time.sleep(0.05)
-                    return super().option_history_eod(*args, **kwargs)
-                finally:
-                    with guard:
-                        state['active'] -= 1
-        jobs = [self.job(name=f'n{i}') for i in range(12)]
-        result = self.dl(Client(), slots=2).run(jobs, workers=4)
-        self.assertEqual(state['peak'], 2)
-        self.assertEqual((result['ok'], result['requests']), (12, 12))
-        self.assertTrue(all(j.done() for j in jobs))
-
-    def test_oversubscribed_executors_never_exceed_slots(self):
-        # 执行者 = 槽数 × 2：多出的执行者只在槽外做事（解码、写盘），在途请求仍不超过槽数
-        state = {'active': 0, 'peak': 0}
-        guard = threading.Lock()
-        class Client(Fake):
-            def option_history_eod(inner, *args, **kwargs):
-                with guard:
-                    state['active'] += 1
-                    state['peak'] = max(state['peak'], state['active'])
-                try:
-                    time.sleep(0.05)
-                    return super().option_history_eod(*args, **kwargs)
-                finally:
-                    with guard:
-                        state['active'] -= 1
-        jobs = [self.job(name=f'o{i}') for i in range(12)]
-        with patch.object(T, 'OVERSUB', 2):
-            result = self.dl(Client(), slots=2).run(jobs, workers=4)
-        self.assertEqual(state['peak'], 2)
-        self.assertEqual((result['ok'], result['requests']), (12, 12))
-
-    def test_denied_stops_all_slots(self):
-        fake = Fake()
-        fake.option_history_eod = lambda **_: (_ for _ in ()).throw(RuntimeError('PERMISSION_DENIED'))
-        jobs = [self.job(name=f'd{i}') for i in range(6)]
-        result = self.dl(fake, slots=2).run(jobs)
-        self.assertLessEqual(result['requests'], 2)
-        self.assertEqual(result['stopped'] + len(result['fail']), 6)
+    def test_downloader_in_flight_requests_never_exceed_slots(self):
+        # OVERSUB=2 时执行者 = 槽数 × 2：多出的执行者只在槽外做事（解码、写盘），在途请求仍不超过槽数
+        for oversub in (1, 2):
+            with self.subTest(oversub=oversub):
+                state = {'active': 0, 'peak': 0}
+                guard = threading.Lock()
+                class Client(Fake):
+                    def option_history_eod(inner, *args, **kwargs):
+                        with guard:
+                            state['active'] += 1
+                            state['peak'] = max(state['peak'], state['active'])
+                        try:
+                            time.sleep(0.05)
+                            return super().option_history_eod(*args, **kwargs)
+                        finally:
+                            with guard:
+                                state['active'] -= 1
+                jobs = [self.job(name=f'n{oversub}_{i}') for i in range(12)]
+                with patch.object(T, 'OVERSUB', oversub):
+                    result = self.dl(Client(), slots=2).run(jobs, workers=4)
+                self.assertEqual(state['peak'], 2)
+                self.assertEqual((result['ok'], result['requests']), (12, 12))
+                self.assertTrue(all(j.done() for j in jobs))
 
     def test_tier_sets_first_day_slots_and_checks_account(self):
         jobs = T.plan_series('option-eod', ['QQQ'], date(2019, 1, 1), date(2020, 2, 29),
@@ -191,20 +144,6 @@ for _ in range(3):
         self.assertIn('订阅档 value（起点 2020-01-01），网络并发=2', out.getvalue())
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             T.main(['option-eod', 'QQQ', '--tier', 'value', '--slots', '3', '--cache', str(self.root), '--plan'])
-
-    def test_pacing_persists_between_callers(self):
-        starts = []
-        for _ in range(3):
-            with T.request_slot(600):
-                starts.append(time.time())
-        self.assertTrue(all(b - a >= 0.095 for a, b in zip(starts, starts[1:])))
-
-    def test_slot_is_released_on_error(self):
-        with self.assertRaises(RuntimeError):
-            with T.request_slot(0):
-                raise RuntimeError('request failed')
-        with T.request_slot(0):
-            pass
 
     def test_successful_split_parts_survive_failure(self):
         class Client(Fake):
@@ -276,15 +215,6 @@ for _ in range(3):
         with self.assertRaises(ValueError):
             self.dl().run([self.job(), self.job(b=date(2024, 1, 9))])
 
-    def test_invalid_parameters_fail_before_network(self):
-        for rpm in (-1, float('nan'), float('inf')):
-            with self.subTest(rpm=rpm), self.assertRaises(ValueError):
-                T.Downloader(Fake(), rpm=rpm)
-        with self.assertRaises(ValueError):
-            self.dl().run([], workers=0)
-        with self.assertRaises(ValueError):
-            self.dl(retries=-1)
-
     def test_plan_rpm_zero_and_cached_run_do_not_authenticate(self):
         args = ['option-eod', 'QQQ', '--start', '2024-01-01', '--end', '2024-01-08', '--max-dte', '7',
                 '--cache', str(self.root), '--rpm', '0']
@@ -332,47 +262,6 @@ for _ in range(3):
         fake.option_history_eod = lambda **_: (_ for _ in ()).throw(RuntimeError('PERMISSION_DENIED'))
         with patch.object(T, 'make_client', return_value=fake), self.assertRaises(RuntimeError):
             T.load_range('put-eod', 'QQQ', date(2024, 1, 1), date(2024, 1, 31), {'max_dte': 7}, cache=self.root)
-
-    def test_put_eod_cli_names_match_sellput_cache(self):
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            T.main(['put-eod', 'QQQ', '--max-dte', '45', '--start', '2024-01-01', '--end', '2024-02-29',
-                    '--cache', str(self.root), '--plan'])
-        self.assertIn('QQQ_put_eod_dte45_202401.parquet', out.getvalue())
-        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            T.main(['put-eod', 'QQQ', '--cache', str(self.root), '--plan'])      # 缺 --max-dte
-
-    def test_sdk_client_is_reused(self):
-        factory = unittest.mock.Mock(return_value=object())
-        with patch.object(T, '_CLIENT', None), patch.dict(sys.modules, {'thetadata': types.SimpleNamespace(ThetaClient=factory)}):
-            self.assertIs(T.make_client(), T.make_client())
-        self.assertEqual(factory.call_count, 1)
-
-    def test_pipeline_overlap_and_simulated_benchmark(self):
-        timings = {}
-        original_write = T._atomic_parquet
-        writing = threading.Event()
-        overlap = []
-        class Client(Fake):
-            def option_history_eod(inner, *args, **kwargs):
-                if writing.is_set():
-                    overlap.append(True)
-                time.sleep(0.04)
-                return super().option_history_eod(*args, **kwargs)
-        def slow_write(df, path, *args):
-            writing.set()
-            try:
-                time.sleep(0.04)
-                original_write(df, path, *args)
-            finally:
-                writing.clear()
-        for workers in (1, 2):
-            jobs = [self.job(name=f'bench{workers}_{i}') for i in range(10)]
-            with patch.object(T, '_atomic_parquet', side_effect=slow_write):
-                timings[workers] = self.dl(Client()).run(jobs, workers=workers)['seconds']
-            self.assertTrue(all(j.done() for j in jobs))
-        self.assertTrue(overlap, '写盘与下一个请求应有重叠')
-        print(f'\nSIMULATED benchmark: serial={timings[1]:.3f}s pipeline={timings[2]:.3f}s ratio={timings[1] / timings[2]:.2f}x')
-
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

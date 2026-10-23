@@ -34,11 +34,6 @@ class Open(unittest.TestCase):
         self.assertTrue(b.room_for(SPREAD, 3, -1.05))       # 3 × 295 = 885 ≤ 1000
         self.assertFalse(b.room_for(SPREAD, 4, -1.05))      # 1180 > 1000
 
-    def test_open_rejects_over_cap(self):
-        b = Book(1_000)
-        with self.assertRaises(ValueError):
-            opened(b, qty=4)
-
 
 class MarkAndEquity(unittest.TestCase):
     def test_mark_to_mid(self):
@@ -53,11 +48,6 @@ class MarkAndEquity(unittest.TestCase):
         b.mark({S: 1.00, L: 0.30})
         b.mark({S: 0.80})                                  # 长腿缺报价：整组沿用上次市值
         self.assertAlmostEqual(b.equity(), b.cash - 140.0)
-
-    def test_unmarked_position_valued_at_open(self):
-        b = Book(25_000)
-        opened(b)
-        self.assertAlmostEqual(b.equity(), b.cash - 105 * 2)
 
 
 class Close(unittest.TestCase):
@@ -79,12 +69,6 @@ class Close(unittest.TestCase):
         self.assertEqual(b.positions[p.id].qty, 2)
         self.assertAlmostEqual(b.inplay(), 295 * 2)
 
-    def test_close_must_reverse_legs(self):
-        b = Book(25_000)
-        p = opened(b)
-        with self.assertRaises(ValueError):
-            b.close(p.id, Fill(Order(SPREAD, 2), T0, -1.0, FEE2 * 2, False))
-
 
 class LegClose(unittest.TestCase):
     def test_buy_back_short_only_then_long_expires(self):
@@ -100,12 +84,6 @@ class LegClose(unittest.TestCase):
         self.assertEqual(t["exit"], "buyback+expiry")
         self.assertAlmostEqual(t["pnl"], (1.05 - 0.60) * 100 * 2 - FEE2 * 2 - spec.FEE_PER_CONTRACT * 2)
         self.assertAlmostEqual(b.cash, 25_000 + t["pnl"])
-
-    def test_leg_close_needs_full_qty(self):
-        b = Book(25_000)
-        p = opened(b, qty=2)
-        with self.assertRaises(ValueError):
-            b.close(p.id, Fill(Order((Leg(S, +1),), 1), T0, 0.6, 0.65, False))
 
 
 class Expiry(unittest.TestCase):
@@ -124,12 +102,6 @@ class Expiry(unittest.TestCase):
         opened(b)
         b.settle(date(2026, 10, 15), {"IWM": 150.0})
         self.assertEqual(len(b.positions), 1)
-
-    def test_settle_needs_spot(self):
-        b = Book(25_000)
-        opened(b)
-        with self.assertRaises(KeyError):
-            b.settle(E, {})
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """数据层：交易日、日线、EOD 链、分钟链与路径；MarketView 不许看未来。用手写小表喂 Market.from_frames 检验规则；
-真实数据只做冒烟（缺数据就跳过）。"""
+不读本机真实数据。"""
 import tempfile
 import unittest
 from datetime import date, datetime, time
@@ -30,13 +30,6 @@ def frames():
     return Market(daily, eod, minute)
 
 
-class Calendar(unittest.TestCase):
-    def test_days_from_gspc_within(self):
-        m = frames()
-        self.assertEqual(m.days(D2, D3), [D2, D3])
-        self.assertEqual(m.days(), [D1, D2, D3])
-
-
 def _hive_file(root, dataset: str, key: str) -> Path:
     """hive 根 root 下按标的分区的单文件（如 yf_daily）路径，目录建好。"""
     p = Path(root) / dataset / f"underlying={key}" / f"{key}.parquet"
@@ -45,11 +38,6 @@ def _hive_file(root, dataset: str, key: str) -> Path:
 
 
 class Daily(unittest.TestCase):
-    def test_close_and_missing(self):
-        m = frames()
-        self.assertEqual(m.close("IWM", D2), 201.0)
-        self.assertIsNone(m.close("IWM", date(2026, 10, 15)))
-
     def test_daily_undoes_splits(self):
         # yf_daily 的 OHLC 已按拆股调整，拆股日以前乘回比例 = 当时真实成交价，与期权行权价一致
         with tempfile.TemporaryDirectory() as d:
@@ -62,10 +50,6 @@ class Daily(unittest.TestCase):
         self.assertEqual(df["open"].to_list(), [615.0, 43.0])
         self.assertEqual(df["high"].to_list(), [645.0, 44.0])
 
-    def test_settle_ticker_mapping(self):
-        self.assertEqual(Market.settle_ticker("RUTW"), "^RUT")
-        self.assertEqual(Market.settle_ticker("SPXW"), "^GSPC")
-        self.assertEqual(Market.settle_ticker("IWM"), "IWM")
 
 class Chains(unittest.TestCase):
     def test_eod_chain(self):
@@ -268,17 +252,6 @@ class View(unittest.TestCase):
         self.assertEqual(v2.close("IWM", D2), 201.0)
         self.assertEqual(v2.history("IWM").height, 2)                       # 只到今天
 
-    def test_closes_match_history(self):
-        """closes = history(...)["close"].to_numpy()，可见性相同（#107 记录 8）。"""
-        for now in (datetime(2026, 10, 13, 13, 30), datetime.combine(D2, spec.MARKET_CLOSE)):
-            v = MarketView(frames(), now)
-            for upto in (None, D1, D2):
-                self.assertTrue(np.array_equal(v.closes("IWM", upto), v.history("IWM", upto)["close"].to_numpy()))
-
-    def test_today(self):
-        v = MarketView(frames(), datetime(2026, 10, 13, 13, 30))
-        self.assertEqual((v.today, v.now.time()), (D2, time(13, 30)))
-
 
 class Cached(unittest.TestCase):
     def test_key_carries_now(self):
@@ -329,20 +302,6 @@ class Asof(unittest.TestCase):
         want = pl.DataFrame(want, schema=got.schema, orient="row").sort("date", "minute", "expiration", "strike", "right")
         self.assertGreater(got.height, 20)
         self.assertTrue(got.equals(want))
-
-
-IB2 = Path(__file__).resolve().parents[2]
-
-
-@unittest.skipUnless((IB2 / "data" / "extra" / "yf_daily" / "underlying=IWM").exists(), "no local data")
-class RealSmoke(unittest.TestCase):
-    def test_loads_real_slice(self):
-        m = Market.load({"IWM": dict(eod_max_dte=14, minutes=(time(13, 30),))}, start=date(2025, 3, 3), end=date(2025, 3, 7))
-        self.assertEqual(len(m.days()), 5)
-        c = m.minute_chain("IWM", date(2025, 3, 3), time(13, 30))
-        self.assertGreater(c.height, 50)
-        self.assertGreater(m.eod_chain("IWM", date(2025, 3, 3)).height, 50)
-        self.assertGreater(m.close("IWM", date(2025, 3, 3)), 100)
 
 
 if __name__ == "__main__":

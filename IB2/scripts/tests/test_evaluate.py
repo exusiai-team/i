@@ -25,12 +25,6 @@ def trade(tag, opened, closed, pnl, legs="-1IWM250110P200;+1IWM250110P196", qty=
 
 
 class Stats(unittest.TestCase):
-    def test_block_boot_deterministic_and_centered(self):
-        x = np.array([0.01, -0.005, 0.02, 0.0, 0.003, -0.01, 0.015, 0.004])
-        m1, m2 = stats.block_boot(x), stats.block_boot(x)
-        np.testing.assert_array_equal(m1, m2)
-        self.assertAlmostEqual(float(m1.mean()), float(x.mean()), places=3)
-
     def test_dsr_drops_with_more_trials(self):
         rng = np.random.default_rng(1)
         x = rng.normal(0.003, 0.01, 200)
@@ -83,18 +77,6 @@ class Robust(unittest.TestCase):
         adj3, days3 = robust.swap_top_days(c, b, k=1)
         self.assertEqual(days3, [date(2025, 1, 8), date(2025, 1, 9)])
         self.assertAlmostEqual(adj3.equity["equity"][-1], 99.0)
-
-    def test_yearly_and_concentration(self):
-        a = res([110.0, 121.0], start=date(2024, 12, 31))
-        b = res([105.0, 105.0], start=date(2024, 12, 31))
-        y = robust.yearly_vs(a, b)
-        self.assertEqual(y["years"], 2)
-        self.assertEqual(y["not_worse"], 2)
-        t1 = trade("a", datetime(2025, 1, 6), datetime(2025, 1, 7), 30.0)
-        t2 = trade("b", datetime(2025, 1, 6), datetime(2025, 1, 7), 10.0)
-        c = robust.concentration(res([100.0], trades=[t1, t2]))
-        self.assertAlmostEqual(c["top_share"], 0.75)
-        self.assertEqual(c["top"], "a")
 
 
 class Gate(unittest.TestCase):

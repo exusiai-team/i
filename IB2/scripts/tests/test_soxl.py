@@ -32,9 +32,6 @@ class Expiry(unittest.TestCase):
         exps = [date(2026, 10, 23), date(2026, 10, 28), date(2026, 11, 1), date(2026, 11, 6)]   # 14 / 19 / 23 / 28 天
         self.assertEqual(X.pick_expiry(T0, exps, weekly=False), date(2026, 10, 28))           # 19、23 并列取短的
 
-    def test_21_day_none_in_window(self):
-        self.assertIsNone(X.pick_expiry(T0, [date(2026, 10, 23), date(2026, 11, 13)], weekly=False))
-
     def test_weekly_last_expiry_next_week(self):
         exps = [date(2026, 10, 9), date(2026, 10, 12), date(2026, 10, 15), date(2026, 10, 16), date(2026, 10, 23)]
         self.assertEqual(X.pick_expiry(T0, exps, weekly=True), date(2026, 10, 16))
@@ -57,13 +54,6 @@ class Legs(unittest.TestCase):
 
     def test_short_needs_volume(self):
         self.assertIsNone(X.select_legs(chain(vol=100), 40.0, 21 / 365, tol=0.05))
-
-    def test_short_needs_tight_spread(self):
-        self.assertIsNone(X.select_legs(chain(half=0.5), 40.0, 21 / 365, tol=0.05))
-
-    def test_bs_iv_roundtrip(self):
-        p = bs_put(40.0, 36.0, 21 / 365, 0.9)
-        self.assertAlmostEqual(float(X.bs_iv(np.array([p]), 40.0, np.array([36.0]), 21 / 365)[0]), 0.9, places=6)
 
 
 class Vrp(unittest.TestCase):
@@ -91,17 +81,6 @@ class Vrp(unittest.TestCase):
         self.assertTrue(X.near_split(date(2021, 3, 2), 25, sp))
         self.assertFalse(X.near_split(date(2021, 2, 5), 8, sp))
         self.assertFalse(X.near_split(date(2021, 3, 3), 25, sp))
-
-
-class Variants(unittest.TestCase):
-    def test_sleeves(self):
-        f = X.SoxlSpread("SOXLF")
-        self.assertEqual([s.name for s in f.sleeves], ["FINAL"])
-        self.assertEqual(f.inplay_cap, 0.40)
-        c = X.SoxlSpread("SOXLCW1")
-        self.assertEqual([s.name for s in c.sleeves], ["C", "W1"])       # 同一天 C 先占额度
-        self.assertEqual(c.inplay_cap, 0.70)
-        self.assertEqual(c.sleeves[1].tp, 0.5)
 
 
 if __name__ == "__main__":

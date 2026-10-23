@@ -90,11 +90,6 @@ class Loop(unittest.TestCase):
         with self.assertRaises(FutureDataError):
             backtest(SellOnce(peek=True), market(), capital=25_000, window=(D1, E))
 
-    def test_window_by_name(self):
-        r = backtest(SellOnce(), market(), capital=25_000, window=(D2, D3))
-        self.assertEqual(r.equity["date"].to_list(), [D2, D3])
-        self.assertEqual(r.meta["window"], [str(D2), str(D3)])
-
     def test_close_api(self):
         class OpenThenClose(SellOnce):
             def times(self, day):

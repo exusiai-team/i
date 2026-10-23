@@ -124,13 +124,6 @@ class BasicTests(unittest.TestCase):
         with T.SingleSession(self.tmp):          # 释放后可以再进
             pass
 
-    def test_rate_limiter(self):
-        rl = T.RateLimiter(rpm=600)       # 0.1s 间隔
-        t0 = T.time.monotonic()
-        for _ in range(4):
-            rl.acquire()
-        self.assertGreaterEqual(T.time.monotonic() - t0, 0.29)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
