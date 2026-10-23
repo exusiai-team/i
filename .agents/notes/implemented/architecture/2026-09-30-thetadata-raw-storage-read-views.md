@@ -63,3 +63,5 @@ Status: implemented
   （symbol、created、last_trade、OHLC、count、交易所 / condition 字段等）。
 - 重下载由 `sellput/explore/theta_raw_refresh/refresh.py` 执行：清单来自 1,028 个旧文件 / 无数据标记，881 个请求块全部落盘、0 失败，138 个重复子集改为读取时复用；
   `verify_refresh.py` 逐文件核对 SDK 逐值相等记录。四类接口严格离线读取成功：put 931,802 行、option 1,927,142 行、stock 832 行、event 422 行。
+
+> 2026-10-23：原始文件改放 `data/extra` 的 hive 分区，`_partial` / 水位已删（只下整月），见 [IB2 全部数据一个 hive 布局](2026-10-20-ib2-data-hive-single-entry.md)；原样保存与读时生成视图仍按本篇。
