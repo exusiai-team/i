@@ -61,6 +61,7 @@ QQQ、max_dte 60、call+put。探针脚本与原始数据在 [theta_benchmark/20
 - **代价与已知上限**：期权大批量下载的墙钟基本不变，上限是服务端推流速度，只有收紧 --max-dte 或 --right 才能缩短。默认不限速依赖并发页的说法；持续出现 429 或 RESOURCE_EXHAUSTED 时，先用 --rpm 20 下载，再重访本决定。新的 stock-eod 默认值会按年重下一次股票历史，约 5 次请求。
 - **重访条件**：官网统一给出 FREE 频率限制；SDK 改成批量行推流或更换解码方式（重跑 slot_hold_probe.py 判断锁外解码是否变得有用）；升级付费档后需要账号级 N 槽调度。
 - **部分被取代（2026-10-11）**：Value 档的盘中报价每条消息是一个合约的全天，解码成了瓶颈。现在 thetadl 用 numba 解码，收完流就放槽，见[换掉官方 SDK 的逐值解码](2026-10-11-thetadata-fast-decode-network-first.md)。本篇对 FREE EOD 小请求的实测结论不变。
+- **部分被取代（2026-10-23）**：stock-eod 端点已删（日线只用 yf_daily），本篇按年切块的部分不再适用；FREE 默认不限速的结论仍成立。见 [IB2 删已否机制与历史残留](../simplification/2026-10-23-ib2-purge-rejected-mechanisms-and-legacy.md)。
 
 ## Verification
 

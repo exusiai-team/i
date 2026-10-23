@@ -19,11 +19,11 @@ Status: implemented
 
 ## Decision
 
-- **布局**：所有本地数据一律放在 `<根>/<数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>`。分区深度按数据集固定，在 `download/hive.py` 的 `LAYOUT` 里登记，有四种：
-  - `month`：`option_eod`、`option_oi`、`option_quote_<iv>`、`option_at`、`stock_eod`、`index_eod`、`ohlc_1m`；
+- **布局**：所有本地数据一律放在 `<根>/<数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>`。分区深度按数据集固定，在 `download/hive.py` 的 `LAYOUT` 里登记，有三种：
+  - `month`：`option_eod`、`option_oi`、`option_quote_<iv>`、`option_at`、`ohlc_1m`；
   - `year`：`option_events`；
   - `sym`：`yf_daily`、`yf_adj`、`yf_raw`、`yf_<iv>`、`ib_<bar>`；
-  - `flat`：`yf_earnings`；`ref/` 平铺。
+  - `ref/` 平铺（不经 LAYOUT）。stock_eod / index_eod 与 flat 深度已删，见 [IB2 删已否机制与历史残留](../simplification/2026-10-23-ib2-purge-rejected-mechanisms-and-legacy.md)。
 - **两个根**：
   - `data/extra`（`paths.EXTRA`）：期权四类、`ohlc_1m`、`ref/` 与 HF bucket `extra/` 逐路径一致，`yf_*` 只在本机；
   - `data/local`（`paths.LOCAL`）：只留本机的数据（`ib_<bar>`），布局相同，读写时传 `root=LOCAL`。
@@ -72,7 +72,7 @@ Status: implemented
   - `hive.scan(数据集, 标的, a, b)` 只剪分区不过滤行，调用方必须自己按时间列过滤。读一天会读到整月文件的统计信息，行组下推靠调用方给出的条件。
 - **测试**：
   - `IB2/test/test_hive.py`：LAYOUT 各深度的 path / write / scan、按窗口剪枝、audit；
-  - `test_thetadl_*.py`：只下整月、hive 已有超集时不下子集、股票 EOD 按月进 `stock_eod`、默认根为 `EXTRA`；
+  - `test_thetadl_*.py`：只下整月、hive 已有超集时不下子集、默认根为 `EXTRA`；
   - `scripts/tests/test_market.py`：日线从 `yf_daily` / `yf_raw` 读；
   - `sellput/test_sellput.py`：股票 EOD 只补缺的月；
   - `test_ibdata.py`：IB 路径在 `data/local`。

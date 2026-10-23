@@ -21,7 +21,7 @@ Status: implemented
 
 ## Decision
 
-所有 ThetaData 下载走 [`IB2/download/thetadl.py`](../../../../IB2/download/thetadl.py)（端点 option-eod / put-eod / stock-eod / events），
+所有 ThetaData 下载走 [`IB2/download/thetadl.py`](../../../../IB2/download/thetadl.py)（端点 option-eod / put-eod / events 等期权端点；stock-eod 已删，见 [IB2 删已否机制与历史残留](../simplification/2026-10-23-ib2-purge-rejected-mechanisms-and-legacy.md)），
 财报事件由 [download/earn.py](../../../../IB2/download/earn.py) 调用 `plan_events` + `Downloader`；研究代码经 `load_range` / `load_cached` 读取
 （见[研究入口统一](../architecture/2026-09-30-thetadata-research-load-range.md)）。代码位置见[下载代码集中到 download/](../architecture/2026-09-30-ib2-download-folder.md)，
 落盘格式见 [ThetaData 原始存储](../architecture/2026-09-30-thetadata-raw-storage-read-views.md)。
@@ -39,17 +39,17 @@ Status: implemented
   请求开始前获取，直到 SDK 完整消费响应流才释放。锁与 cache、symbol、端点无关；进程异常退出由 OS 释放，锁文件保留以避免删除再创建的竞态。
   `--rpm N` 时下次开始时间存在 `%TEMP%/thetadata-request.lock`，不同入口共用一套配额。多台机器或未调用 `request_slot` 的程序不在控制范围内。
 - **会话锁**：`SingleSession` 在 `data/theta/.thetadl.lock`（`THETA_LEGACY` 目录，不随 `--cache` 改变）持有非阻塞 OS 文件锁，
-  第二个下载进程直接退出；锁文件一直存在，文件存在或里面有 PID 都不说明有下载在跑。`make_client` 复用一个同步 Polars 客户端。
+  第二个下载进程直接退出；锁文件一直存在，文件存在不说明有下载在跑。`make_client` 复用一个同步 Polars 客户端。
 - **网络生产者**：免费档一个网络线程（付费档 N 个，同上），一个后台线程写盘。`--workers` 默认 2，表示最多两个在途结果，不是两个网络请求；设为 1 是串行基线。
 - **错误分类（`_kind`）**：NoData 写 `.nodata` 标记，下次不再请求；`PERMISSION_DENIED` / 认证错误停止剩余队列；
   UNAVAILABLE、DEADLINE、RESOURCE_EXHAUSTED、429、断线等瞬时错误按 `min(60, 5·2^n)` 秒退避、默认重试 4 次，识别 HTTP `Retry-After`；
-  服务端报请求太大时二分日期区间并记住本轮任务的块长，减少随后月份反复探测。stock EOD 每次请求不超过 365 个日历日。
+  服务端报请求太大时二分日期区间并记住本轮任务的块长，减少随后月份反复探测。
 - **周末段不请求**：区间不足 7 天且全是周六、周日时视为无数据，不占请求槽（计入 `skipped`）；节假日仍请求一次。
 
 ### 缓存与恢复
 
 - **命名**：按块缓存，期权按月 `<SYM>/<SYM>_eod_dte<N>_<YYYYMM>.parquet`，带 `--strike-range` 的写 `<SYM>_eod_sr<N>_dte<N>_…`，
-  put 为 `<SYM>_put_eod_dte<N>_<YYYYMM>`；stock-eod 按年。
+  put 为 `<SYM>_put_eod_dte<N>_<YYYYMM>`。
 - **已缓存的判定**：文件是 SDK 原始响应（schema 含 `created` 列，`_is_raw`）或有 `.nodata` 标记。0 字节残文件和迁移前的 slim 文件都不算，会重下。
 - **原子落盘**：结果和水位都先写临时文件再 `os.replace`，写盘失败保留之前的数据。
 - **当期块**：写 `_partial` Parquet 后原子写 `progress.json`，记录端点、标的、参数、起点、覆盖至哪天及行数；
