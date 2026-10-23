@@ -1,5 +1,5 @@
-"""VS15：IWM / SPY 按星期几的 put 价差，波动反向定仓（RESULT.md 默认档）。VS1 是同一策略、比例与尾部上限按 × 1 档。
-机制（开仓时点、门槛、定仓、尾部预算、出场、到期买回）在 scripts/plugin/weekday.py，这里只给参数。从 sellput/explore/opt/strategy.py 的 VS 档迁来。
+"""VS15：IWM / SPY 按星期几的 put 价差，波动反向定仓（2026-10-13 前的默认档，RESULT.md 历史档）。VS1 是同一策略、比例与尾部上限按 × 1 档。
+机制（开仓时点、门槛、定仓、尾部预算、出场、到期买回）在 scripts/plugin/weekday.py，这里只给参数。
 
 六条流（额度顺序 = 列出顺序）：
   spy_fri5_d20_w8   SPY 周五 → 第 5 个交易日，Δ 0.20，宽 8%，止盈 30%
@@ -10,9 +10,8 @@
   spy_fri2_d15_w2   SPY 周五 → 周二，Δ 0.15，宽 2%
 定仓 × 波动倍数 0.1763 / (IWM、SPY 前一日 20 日已实现波动的平均)，夹在 [0.5, 1.5]；尾部上限 c = 0.35（VS1）/ 0.50（VS15）。"""
 from dataclasses import replace
-from datetime import time
 
-from scripts.plugin.weekday import MINI, VOL, Tier, WeekdaySpreads, scale
+from scripts.plugin.weekday import VOL, Tier, WeekdaySpreads, scale
 
 VS1 = {"spy_fri5_d20_w8": 0.05, "iwm_mon1_d25_w8": 0.22, "iwm_mon2_d10_w8": 0.13, "spy_thu6_d40_w16": 0.21,
        "iwm_fri2_d25_w2": 0.26, "spy_fri2_d15_w2": 0.19}
@@ -22,7 +21,7 @@ VARIANTS = {"VS15": Tier(scale(VS1, 1.5), 0.50, VOL), "VS1": Tier(VS1, 0.35, VOL
                for n, k in (("0", 0.0), ("5", 0.5)) for c in (False, True)},
             "VS1M5": Tier(VS1, 0.35, VOL, entry=(0.5, False))}     # #41 记录 38：限价开仓套到 VS1
 VARIANTS |= {"VS15M5P1": replace(VARIANTS["VS15M5"], entry_confirm=(1, 1)),
-             "VS15M5H2": replace(VARIANTS["VS15M5"], entry_confirm=(0, 2))}  # 本轮：限价触价的穿价 / 持续确认
+             "VS15M5H2": replace(VARIANTS["VS15M5"], entry_confirm=(0, 2))}  # #41 记录 72：限价触价的穿价 / 持续确认
 
 
 def _drop_thu(t: Tier, refill: bool) -> Tier:
@@ -38,14 +37,11 @@ VARIANTS |= {f"{b}{n}": replace(VARIANTS[b], stop=x) for b in ("VS15", "VS15M5")
 VARIANTS |= {f"{b}X{'R' if r else ''}": _drop_thu(VARIANTS[b], r) for b in ("VS15", "VS15M5") for r in (False, True)}
 # #41 记录 44：停损 3 倍叠加删周四流、套到 VS1M5
 VARIANTS |= {f"{b}S3": replace(VARIANTS[b], stop=3.0) for b in ("VS15M5X", "VS15M5XR", "VS1M5")}
-# #41 记录 46：停损按最大亏损的 50% / 75%；或 2 倍权利金但用中间价判断
-VARIANTS |= {"VS15M5W50": replace(VARIANTS["VS15M5"], stop=0.5, stop_basis="maxloss"),
-             "VS15M5W75": replace(VARIANTS["VS15M5"], stop=0.75, stop_basis="maxloss"),
-             "VS15M5MID": replace(VARIANTS["VS15M5"], stop_mid=True)}
+# #41 记录 46：2 倍权利金停损，但用中间价判断
+VARIANTS |= {"VS15M5MID": replace(VARIANTS["VS15M5"], stop_mid=True)}
 # #41 记录 48：中间价触发 × 3 倍；中间价触发套到 VS1M5 / VS15
 VARIANTS |= {"VS15M5MIDS3": replace(VARIANTS["VS15M5"], stop=3.0, stop_mid=True),
              "VS1M5MID": replace(VARIANTS["VS1M5"], stop_mid=True), "VS15MID": replace(VARIANTS["VS15"], stop_mid=True)}
-
 
 
 def _fri2_width(t: Tier, w: int) -> Tier:
@@ -54,55 +50,6 @@ def _fri2_width(t: Tier, w: int) -> Tier:
 
 
 VARIANTS |= {f"{b}F{w}": _fri2_width(VARIANTS[b], w) for b in ("VS15", "VS15M5") for w in (3, 4)}
-
-# #41 记录 52：IWM 限价单挂到 15:00
-VARIANTS |= {f"{b}T15": replace(VARIANTS[b], entry_till=time(15, 0)) for b in ("VS15M5", "VS1M5")}
-
-# #41 记录 54：IWM 流换 MRUT、SPY 流换 XSP（现金交割的迷你指数期权，该到期星期已挂牌时）；IXR / IXS 只换一边（拆解）
-VARIANTS |= {"VS15IX": replace(VARIANTS["VS15"], index=MINI), "VS15MIDIX": replace(VARIANTS["VS15MID"], index=MINI),
-             "VS15IXR": replace(VARIANTS["VS15"], index={"IWM": MINI["IWM"]}),
-             "VS15IXS": replace(VARIANTS["VS15"], index={"SPY": MINI["SPY"]})}
-# #41 记录 58：权利金厚度低于这条流之前候选的三分位就不开（PT25 = 四分位，只作邻域检查）
-VARIANTS |= {"VS15PT": replace(VARIANTS["VS15"], thin=(1 / 3, 20)), "VS15MIDPT": replace(VARIANTS["VS15MID"], thin=(1 / 3, 20)),
-             "VS15PT25": replace(VARIANTS["VS15"], thin=(1 / 4, 20))}
-# #41 记录 60：周四的单先替周五 iwm_fri2 预留尾部预算（RF = 全额，RF50 = 一半，只作邻域检查）
-VARIANTS |= {"VS15RF": replace(VARIANTS["VS15"], reserve=("iwm_fri2_d25_w2", 1.0)),
-             "VS15MIDRF": replace(VARIANTS["VS15MID"], reserve=("iwm_fri2_d25_w2", 1.0)),
-             "VS15RF50": replace(VARIANTS["VS15"], reserve=("iwm_fri2_d25_w2", 0.5))}
-
-# #41 记录 63：到期日盘中条件单（09:45–15:49 每分钟看收盘停损那条线；XE3 = 倍数 3，只作邻域检查）
-VARIANTS |= {"VS15XE": replace(VARIANTS["VS15"], xstop="stream"), "VS15MIDXE": replace(VARIANTS["VS15MID"], xstop="stream"),
-             "VS15XE3": replace(VARIANTS["VS15"], xstop=3.0)}
-
-
-
-def _split_expiry(t: Tier, frac: float) -> Tier:
-    """#41 记录 66：iwm_fri2 的比例分 frac 给同一刻开仓、同参数、周三到期的 iwm_fri3，紧接在 iwm_fri2 之后，总比例不变。"""
-    out = {}
-    for n, x in t.weights.items():
-        if n == "iwm_fri2_d25_w2":
-            wed = round(frac * x, 4)
-            if x - wed > 0:
-                out[n] = round(x - wed, 4)
-            out["iwm_fri3_d25_w2"] = wed
-        else:
-            out[n] = x
-    return replace(t, weights=out)
-
-
-# #41 记录 66：同一个周五开仓，iwm_fri2 的风险分到周二、周三两个到期日（W33 只作邻域，W100 = 全挪到周三，只作拆解）
-VARIANTS |= {"VS15W50": _split_expiry(VARIANTS["VS15"], 0.5), "VS15MIDW50": _split_expiry(VARIANTS["VS15MID"], 0.5),
-             "VS15W33": _split_expiry(VARIANTS["VS15"], 1 / 3), "VS15W100": _split_expiry(VARIANTS["VS15"], 1.0)}
-
-# #41 记录 73：iwm_fri2 的利润在周一、周二盘中，周一的那段大半在 13:30 以前。周一的两条 IWM 流改在上午开（AM1030 = 10:30，只作邻域）；
-# F2AM = iwm_fri2 换成同 Δ、同宽、同比例、同位置的周一 09:45 → 周二（不扛周末，只作拆解）
-_MON = ("iwm_mon1_d25_w8", "iwm_mon2_d10_w8")
-VARIANTS |= {"VS15AM": replace(VARIANTS["VS15"], at=dict.fromkeys(_MON, time(9, 45))),
-             "VS15MIDAM": replace(VARIANTS["VS15MID"], at=dict.fromkeys(_MON, time(9, 45))),
-             "VS15AM1030": replace(VARIANTS["VS15"], at=dict.fromkeys(_MON, time(10, 30))),
-             "VS15F2AM": replace(VARIANTS["VS15"], at={"iwm_mon1_d25_w2": time(9, 45)},
-                                 weights={("iwm_mon1_d25_w2" if n == "iwm_fri2_d25_w2" else n): x
-                                          for n, x in VARIANTS["VS15"].weights.items()})}
 
 
 def _swap(t: Tier, names: dict) -> Tier:

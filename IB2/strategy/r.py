@@ -1,5 +1,5 @@
 """R 系：长 EOD 上向前滚动选的 4 条流（IWM 周五→周一、周一→周二、周五→周二，SPY 周四）；R1 / R15 / R2 = × 1 / 1.5 / 2。
-机制在 scripts/plugin/weekday.py，这里只给参数。从 sellput/explore/opt/strategy.py 的 R 档迁来。
+机制在 scripts/plugin/weekday.py，这里只给参数。
 不按波动定仓；尾部上限 c = 0.35 / 0.50 / 0.65。"""
 from scripts.plugin.weekday import Tier, WeekdaySpreads, scale
 

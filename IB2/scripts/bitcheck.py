@@ -1,8 +1,7 @@
-"""逐位核对（AGENTS 七.1）：改框架、plugin 或策略后，全部变体 × (FULL, OOS, $1M) 的 equity / trades / events 与改前逐表相同。
+"""逐位核对（AGENTS 七.1）：改框架、plugin 或策略后，所选变体 × (FULL, OOS, $1M) 的 equity / trades / events 与改前逐表相同。
 
-  python -m scripts bitcheck --base origin/dev           当前工作树 对 base（任意 git 引用）
-  python -m scripts bitcheck --base HEAD --only vs15:VS15 vs15:VS15MID
-  python -m scripts bitcheck --base origin/dev --workers 4
+  python -m scripts bitcheck --base HEAD --only IWMWG60 VS15 SOXLF QQQW    当前工作树 对 base（任意 git 引用），默认只给代表档
+  python -m scripts bitcheck --base HEAD --workers 4                       不给 --only = 全部变体（要先经用户同意，AGENTS 七.1）
 
 怎么做得快：
 - 每遍回测只留三张表的摘要（schema + 行数 + polars hash_rows，blake2b），不写 parquet 再读回来比。
@@ -35,7 +34,7 @@ CACHE = IB2 / "scripts" / "_cache" / "bitcheck"
 RUNS = (("FULL", "CAPITAL"), ("OOS", "CAPITAL"), ("FULL", "CAPITAL_BIG"))
 TABLES = ("equity", "trades", "events")
 CODE_DIRS = ("scripts", "strategy", "download")      # 影响回测结果的代码；base 树只导出这些
-LINKS = ("data", "scripts/_cache/minute", "scripts/_cache/minute_path")   # base 树联接回本树的数据与缓存（minute_path 给旧树用）
+LINKS = ("data", "scripts/_cache/minute")             # base 树联接回本树的数据与分钟快照缓存
 VERSION = 2                                          # 摘要的算法；改了就升，旧缓存自动作废（2 = hash_rows 只给 seed）
 
 
@@ -77,7 +76,7 @@ def code_fingerprint(root: Path) -> str:
 
 def data_fingerprint(data: Path) -> str:
     """data/ 下全部文件按内容的指纹：parquet 记 (相对路径, 大小)（zstd 压缩后内容一变大小几乎必变），
-    其它文件（水位 json、.nodata、.gaps.json，都很小）哈希全文。数据下载、补齐后摘要作废；只改修改时间（HF 下载、同步）不作废。
+    其它文件（.nodata、.gaps.json 等，都很小）哈希全文。数据下载、补齐后摘要作废；只改修改时间（HF 下载、同步）不作废。
     不读 parquet 的 footer：4.8 万个文件冷读要 16 s、热 4.7 s，只看大小约 1 s（#114）。"""
     h = hashlib.blake2b(digest_size=16)
     stack = [Path(os.path.realpath(data))]
@@ -232,7 +231,7 @@ def check(base: str, workers: int = 4, only: list[str] | None = None, explain: b
     try:
         for x, link in zip(LINKS, links):
             if not os.path.lexists(link):
-                (IB2 / x).mkdir(parents=True, exist_ok=True)     # 本树不再写的缓存（minute_path）也给旧树建好目标
+                (IB2 / x).mkdir(parents=True, exist_ok=True)
                 _link(Path(os.path.realpath(IB2 / x)), link)
         data_fp = data_fingerprint(IB2 / "data")
         new_names, base_names = tree_names(IB2), tree_names(broot)
@@ -298,7 +297,7 @@ def _explain(broot: Path, names: list[str], workers: int, data_fp: str) -> None:
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="python -m scripts bitcheck", description=__doc__.split("\n\n")[0])
-    ap.add_argument("--base", required=True, help="改前的 git 引用（commit、分支、origin/dev 等）")
+    ap.add_argument("--base", required=True, help="改前的 git 引用（commit、分支等）")
     ap.add_argument("--workers", type=int, default=4, help="并行子进程数（每个约 1.5–2.5 GB）")
     ap.add_argument("--only", nargs="*", help="只核对这些变体（变体名或 文件名:变体）")
     ap.add_argument("--no-explain", action="store_true", help="有差异时不重跑落盘")

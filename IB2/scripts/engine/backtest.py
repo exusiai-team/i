@@ -3,8 +3,7 @@
   bt.submit(order)  开新仓。市价单按 bt.now 的报价成交（收盘时刻用 EOD 盘口）；限价单从 bt.now 起逐分钟看真实报价，
                     到 good_till（默认收盘）为止；没有报价时按策略的 fallback_eod 退回当天 EOD 盘口并打标记，否则拒单。
                     在场上限不够也拒单。拒单与退回都记进 events。
-  bt.close(pid)     按反向腿平掉（可部分），成交规则同上。order_kind="stop" 是条件单（#41 记录 63）：从 bt.now 起逐分钟看
-                    触发价到 good_till，触发那一分钟按对手价成交（成交时刻记实际分钟）；没触发就不成交，不退回 EOD、不记事件。"""
+  bt.close(pid)     按反向腿市价平掉（可部分组数或部分腿），成交规则同上。"""
 from __future__ import annotations
 
 from datetime import date, datetime, time
@@ -15,7 +14,7 @@ import polars as pl
 from scripts import spec
 from scripts.engine.account import Book
 from scripts.engine.contract import Leg, Order
-from scripts.engine.fill import Fill, fill_limit_path, fill_market, fill_stop_path
+from scripts.engine.fill import Fill, fill_limit_path, fill_market
 from scripts.engine.market import Market, MarketView
 from scripts.engine.result import EQUITY_SCHEMA, EVENT_SCHEMA, TRADE_SCHEMA, Result
 
@@ -36,11 +35,6 @@ class Broker:
     def _execute(self, order: Order, good_till: time | None) -> Fill | None:
         day, at = self.now.date(), self.now.time()
         contracts = [x.contract for x in order.legs]
-        if order.kind == "stop":
-            if at >= spec.MARKET_CLOSE:
-                raise ValueError("stop orders are intraday only")
-            times, pb, pa = self.market.minute_path(contracts, day, at, good_till or spec.MARKET_CLOSE)
-            return fill_stop_path(order, pb, pa, times) if times else None
         if at >= spec.MARKET_CLOSE:
             bid, ask = self.market.quotes(contracts, day, None)
             f = fill_market(order, bid, ask, self.now) if order.kind == "market" else \
@@ -78,15 +72,14 @@ class Broker:
         self.book.open(f)
         return f
 
-    def close(self, pid: int, qty: int | None = None, kind: str = "close", order_kind: str = "market",
-              limit: float | None = None, good_till: time | None = None, legs=None, trigger: str = "nat") -> Fill | None:
+    def close(self, pid: int, qty: int | None = None, kind: str = "close", legs=None) -> Fill | None:
         """legs 不给 = 整组反向；给了 = 只平这几条腿（必须是持仓腿的反向，组数取全部）。"""
         p = self.book.positions[pid]
         if legs is None:
             legs = tuple(Leg(x.contract, -x.ratio) for x in p.legs)
         else:
             qty = p.qty
-        f = self._execute(Order(tuple(legs), qty or p.qty, order_kind, limit, p.tag, trigger), good_till)
+        f = self._execute(Order(tuple(legs), qty or p.qty, tag=p.tag), None)
         if f is not None:
             self.book.close(pid, f, kind)
         return f

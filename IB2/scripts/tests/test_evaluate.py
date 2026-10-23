@@ -1,5 +1,4 @@
 """评估：配对统计（分块抽样、DSR）、同跌情景、去掉最好一笔 / 一周、逐年、集中度、硬规矩与亮点、trials。"""
-import math
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta

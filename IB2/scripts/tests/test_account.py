@@ -111,7 +111,7 @@ class LegClose(unittest.TestCase):
 class Expiry(unittest.TestCase):
     def test_cash_settles_at_intrinsic_no_fee(self):
         b = Book(25_000)
-        p = opened(b)
+        opened(b)
         cash0 = b.cash
         b.settle(E, {"IWM": 198.0})                         # 卖出的 200P 亏 2，买入的 196P 作废
         self.assertAlmostEqual(b.cash, cash0 - 200 * 2)

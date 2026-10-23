@@ -1,5 +1,5 @@
-"""按星期几的 put 价差（IWM / SPY 周度期权）：R / I / L / E / V / VS / VSC / VC 各系共用的机制，策略文件只给参数（Tier）。
-从 sellput/explore/opt/strategy.py 迁来；全部是策略细则，可以改，改了在 RESULT.md 写明。
+"""按星期几的 put 价差（IWM / SPY 周度期权）：R / I / L / E / V / VS / VSC / VC / IWMW 各系共用的机制，策略文件只给参数（Tier）。
+全部是策略细则，可以改，改了在 RESULT.md 写明。
 
 一条流 = 标的 × 开仓星期几 × 到期（开仓后第 h 个交易日）× 短腿 |Δ| × 宽度（长腿 = 短腿行权价 − 宽度 × 远期）× 出场，见 STREAMS。
   开仓    IWM 流 13:30、SPY 流 15:50，用该分钟的链（截至该分钟的最后有效报价）选腿、市价成交；那天没有分钟报价就改到收盘用 EOD 盘口开。
@@ -9,8 +9,6 @@
           IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌，此前 (wd, h) ∈ FILL_SLOTS 的流改开同参数的 RUTW（收盘、EOD）；
           Tier.fill = False（#41 记录 78）只做 IWM：挂牌前这些流不开；Tier.alt（#41 记录 82）给了替身流的，挂牌前改开替身
           （同一时刻、原流的比例与额度位置，如 iwm_fri2 → IWM 自己的周五 → 周一 iwm_fri1_d25_w2）。
-          （周五 → 周三 (4, 3) 是 #41 记录 66 加的，此前没有流用到这个开仓位。）
-          Tier.index（#41 记录 54）：IWM 流改开 MRUT、SPY 流改开 XSP（= 指数 / 10、现金交割、到期不买回），该到期星期几挂牌前照旧。
   门槛    VIX ≤ 30；周五开的流另要 VIX / VIX3M < 1（Tier.ts）；持有 ≥ 2 天的流持有期 (开仓日, 到期日] 内没有 FOMC 决议日；
           中间夹休市的长间隔不做（到期日跨度 > normal_gap）。盘中开仓用前一交易日收盘值，收盘开仓用当天收盘值。
   定仓    张数 = floor(比例 × 波动倍数 × 上一交易日收盘权益 / 每组最大亏损)；波动倍数 = τ / (IWM、SPY 前一日 20 日已实现波动的平均)，
@@ -19,18 +17,10 @@
           上限：Tier.cap_c 分级（周一、周四、周五查），或 Tier.caps 按星期直接给；都没给就不设尾部预算。
           Tier.cap_vol = (thr, hi)：跌幅 ≤ thr 的情景上限再 × clip(τ / 波动, 1, hi)（平静时放宽小跌情景）。
           同一天的额度顺序 = 开仓时刻先后，同一时刻按 Tier.weights 列出的顺序。
-          Tier.reserve = (流名 r, frac)（#41 记录 60）：明天是 r 开仓的星期几、且今天这一单到明天还在场时，今天的尾部预算先替 r
-          预留一份虚拟仓位：几何（短腿 / 长腿 / 每组最大亏损相对参考价的比例）取 r 最近一次开仓时的，张数 = frac × r 的比例 ×
-          波动倍数 × 上一交易日收盘权益 / 每组最大亏损（可为小数），按今天的参考价放大；r 明天过不了门槛（FOMC、跨休市、
-          前一交易日 VIX）就不预留。只削今天的单，不碰 r 自己；r 开过一次之前不预留。
-  门槛'   Tier.thin = (q, n)（#41 记录 58）：选出腿后算权利金厚度 cw = 对手价权利金 / 宽度；这条流（按下单标的分开）之前已有 ≥ n 个
-          候选、且 cw 低于它们的 q 分位数就不开。每个走到选腿的候选都记入历史（不论开没开、张数多少），只用决策时刻之前的。
-  出场    持有 ≥ 2 天的流：开仓日之后、到期日之前的收盘，平仓成本 ≥ (1 + stop) × 权利金就整组平；有 tp 的流赚到 tp 比例就平。
+  出场    持有 ≥ 2 天的流：开仓日之后、到期日之前的收盘，平仓成本 ≥ (1 + stop) × 权利金就整组平（Tier.stop_mid：按中间价判断）；
+          有 tp 的流赚到 tp 比例就平。
           到期日 15:50：远期在两行权价之间或离短腿 < 0.25% 时只买回短腿（避免实物交割；没有分钟报价时改到收盘按收盘价判断）；
           RUTW 现金交割，不买回。其余持有到期，框架按内在价值现金交割。
-          Tier.xstop（#41 记录 63）：到期日是今天、开仓日在今天之前的价差，XSTOP_START（09:45）到 15:49 每一分钟按截至该分钟的
-          最后有效报价看平仓成本，越过收盘停损那条线（倍数 = xstop_mult，基准同 stop_basis，判断价同 stop_mid）就在那一分钟
-          按对手价整组平（框架的 stop 条件单）。09:45 挂到 13:29，13:30 开完当天新单后再挂到 15:49，开仓看到的在场额度不超前。
           Tier.hold（#97）：开仓后满 hold 个交易日的收盘整组平（只有周五到期的标的用来只吃周末那段），长腿没有买价就只买回短腿；
           FOMC 门槛只看到那天。
   其它标的（#97，IWMW 跨标的检验）：流的标的可以是 XSYMS 里的任一个。开仓时刻见 ENTRY，没列的只有 EOD、收盘开；
@@ -38,17 +28,6 @@
           Tier.adapt：k = 标的 / IWM 截至前一交易日的 20 日已实现波动（逐日），宽度、尾部情景里该标的的跌幅、到期买回带都 × k；
           IWM 自己 k ≡ 1，所以 IWMW 是这条规则在 IWM 上的特例。比例、上限按每组最大亏损占权益算，宽度随 k 变时张数自动按 1/k 变；
           限价按各自盘口、停损按各自权利金，本来就随标的变；VIX / 期限结构 / FOMC 是市场状态，所有标的照用。
-  日历    Tier.cal（#97 记录 4 P2 / P3，只支持只做 IWM 的档）：周末流（周五 → 周二）的到期改按"周末后的那个周二"定
-          （weekend_expiry）：周一休市的长周末周五 → 周二也开（中间只有 1 个交易日），周五休市时周四开、到下周二（weekend_open）；
-          HALF_DAYS（13:00 收盘）的盘中开仓改 12:30、限价挂到 12:59，到期检查改 12:50。
-  让价    Tier.entry_steps（#97 记录 11，只支持只做 IWM、限价不补单的档）：限价开仓分段，第一段按 (k0, 挂到 t0) 在开仓时刻挂；
-          没成交就在 t0 的下一分钟按那一刻的报价与下一段的 k 重算限价，挂到下一段结束（腿与张数不变），直到最后一段。
-
-与设计笔记（.agents/notes/implemented/feature/2026-10-09-*-tiers-*、2026-10-08-b4g-c80g-*、2026-09-29-b3/b4/b4x-*）的差别，#62 记录 12 逐条核过：
-  - 盘中开仓的门槛：笔记（R 系、L 口径）是"此刻值或前一交易日收盘值任一通过"；框架没有盘中 VIX，只用前一交易日收盘，更严。
-  - 尾部预算的 SPY 参考价：旧链 f0_map 取当天 SPY 流自己那组到期的 15:50 远期，这里取 15:50 最近到期的远期，差的只是几天的持有成本。
-  - 旧档（C80G / B4G / B4XG / 计划 C）的原设计是收盘开仓、当天收盘 VIX 门槛；这里与 RESULT.md 的旧榜一样按 L 口径执行（IWM 13:30、SPY 15:50）。
-  - 成交按对手价、RUTW 整数张（旧链 slip 0.5、0.1 张），是框架口径的差别，见 IB2/AGENTS.md 四。
 
 写一个新档：在 IB2/strategy/<名字>.py 里给 VARIANTS = {变体名: Tier(...)}，STRATEGY = 继承 WeekdaySpreads、VARIANTS = VARIANTS 的类。"""
 from __future__ import annotations
@@ -60,14 +39,13 @@ from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 
 import numpy as np
-import polars as pl
 
 from scripts import spec
 from scripts.engine.contract import Leg, OptionContract, Order, max_loss
 from scripts.engine.fill import executable_net
 from scripts.engine.market import SPLITS, Need, day_number, from_day_number
 from scripts.plugin.base import Strategy
-from scripts.plugin.greeks import expiry_cols, forward_from_cols, implied_vol, put_delta
+from scripts.plugin.greeks import forward_from_cols, implied_vol, put_delta
 
 
 @dataclass(frozen=True)
@@ -98,7 +76,6 @@ STREAMS = dict([
     _s("spy_fri1_d40_w16", "SPY", 4, 1, 0.40, 0.16), _s("spy_fri1_d5_w2", "SPY", 4, 1, 0.05, 0.02),
     _s("spy_thu6_d15_w16", "SPY", 3, 6, 0.15, 0.16, 0.3),
     _s("iwm_fri2_d25_w3", "IWM", 4, 2, 0.25, 0.03), _s("iwm_fri2_d25_w4", "IWM", 4, 2, 0.25, 0.04),   # #41 记录 50
-    _s("iwm_fri3_d25_w2", "IWM", 4, 3, 0.25, 0.02),                                                  # #41 记录 66：周五 → 周三
     _s("iwm_mon1_d25_w4", "IWM", 0, 1, 0.25, 0.04), _s("iwm_mon2_d10_w2", "IWM", 0, 2, 0.10, 0.02),    # #41 记录 76：周一两条流改窄
     _s("iwm_mon2_d10_w4", "IWM", 0, 2, 0.10, 0.04),
     _s("iwm_fri1_d25_w2", "IWM", 4, 1, 0.25, 0.02),                                                  # #41 记录 82：iwm_fri2 挂牌前的替身
@@ -141,23 +118,14 @@ class Tier:
     caps: dict | None = None              # 星期几 → 各情景上限；给了就不用 cap_c，没列的星期不查。两个都没给 = 不设尾部预算
     ts: bool = True                       # 周五开的流要 VIX / VIX3M < 1
     stop: float | None | str = "stream"   # 收盘停损倍数：STREAM_STOP = 用各流自己的，None = 不设
-    stop_basis: str = "credit"            # 停损倍数乘在什么上："credit" = 权利金，"maxloss" = 最大亏损（宽度 − 权利金）
     stop_mid: bool = False                # True = 用中间价的平仓成本判断是否触发停损（成交仍按对手价）
-    entry_till: time | None = None        # IWM 限价单挂到这一分钟（含）；None = LIMIT_TILL
     entry: tuple | None = None            # (k, chase)：盘中开仓改限价单（entry_limit），挂到 LIMIT_TILL；chase = 没成交在 CHASE_AT 市价补单。None = 市价
-    index: dict | None = None             # ETF → 迷你指数期权（MINI 的子集，#41 记录 54）：该到期星期已挂牌就改开它，现金交割、不买回
-    thin: tuple | None = None             # (q, n)：权利金厚度 cw 低于这条流之前 ≥ n 个候选 cw 的 q 分位数就不开（thin_skip）。None = 不设
-    reserve: tuple | None = None          # (流名, frac)：前一天的单先替这条流预留 frac 份尾部预算（reserve_leg）。None = 不设
-    xstop: float | str | None = None      # 到期日盘中条件单的停损倍数："stream" = 沿用该档的收盘停损（stream_stop）。None = 不设
     entry_confirm: tuple[int, int] = (0, 1)  # 限价开仓：穿价 tick 数、连续有效报价分钟数
-    at: dict | None = None                # 流名 → 盘中开仓时刻，覆盖 ENTRY（entry_at，#41 记录 73）。None = 都按 ENTRY
-    fill: bool = True                     # IWM 挂牌前开 RUTW 补位；False = 只做 IWM，挂牌前不开（fill_sym，#41 记录 78）
+    fill: bool = True                    # IWM 挂牌前开 RUTW 补位；False = 只做 IWM，挂牌前不开（fill_sym，#41 记录 78）
     alt: dict | None = None               # 流名 → 替身流名：fill = False 时挂牌前改开替身，同比例、同额度位置（alt_of，#41 记录 82）
     adapt: bool = False                   # 按标的动态换算（#97，adapt_k）：宽度、尾部情景跌幅、到期买回带 × k；基准标的 k ≡ 1。False = 照旧
     listed: dict | None = None           # 标的 → {到期星期几: 挂牌日}：到期早于挂牌日不开（listed_ok，#97）。None = 不查
     hold: int | None = None               # 持有这么多个交易日后收盘整组平（hold_due，#97：只有周五到期的标的只吃周末那段）。None = 不设
-    cal: bool = False                     # 日历精细化（#97 记录 4 P2 / P3，weekend_expiry / weekend_open / HALF_DAYS）。False = 照旧
-    entry_steps: tuple | None = None      # 限价开仓分段让价（#97 记录 11）：((k, 挂到), …)，第一段从开仓时刻起，没成交下一分钟按下一段的 k 重挂。None = 照旧
     rv_gate: tuple | None = None          # (n, thr)：周五开的流不查现行门槛（VIX、VIX / VIX3M、FOMC），改成 IWM 截至前一交易日的 n 日已实现波动 < thr
                                           # 才开（rv_gate_ok，#97 记录 14）；周一流照查现行门槛。None = 照旧
 
@@ -165,9 +133,9 @@ class Tier:
 STREAM_STOP = "stream"
 
 
-def entry_at(s: Stream, tier: Tier) -> time:
-    """这条流在这一档的开仓时刻：Tier.at 列了就用它，否则按标的的 ENTRY；只有 EOD 的标的收盘开（spec.MARKET_CLOSE）。"""
-    return (tier.at or {}).get(s.name, ENTRY.get(s.sym, spec.MARKET_CLOSE))
+def entry_at(s: Stream) -> time:
+    """这条流的开仓时刻：按标的的 ENTRY；只有 EOD 的标的收盘开（spec.MARKET_CLOSE）。"""
+    return ENTRY.get(s.sym, spec.MARKET_CLOSE)
 
 
 def listed_ok(sym: str, E: date, listed: dict | None) -> bool:
@@ -215,72 +183,15 @@ def hold_due(i_today: int, i_open: int, hold: int | None) -> bool:
     return hold is not None and i_today - i_open >= hold
 
 
-def weekend_expiry(t: date, trading) -> date | None:
-    """Tier.cal 的周末流（周五 → 周二）到期：t 是周末前最后一个交易日（周五，或周五休市时的周四）时，到期 = 周末后的那个周二；
-    周一休市时它只隔 1 个交易日。周二不开盘、或 t 不是周末前最后一天为 None。trading = 交易日集合。"""
-    if t.weekday() == 3 and not weekend_open(t, trading):
-        return None
-    if t.weekday() not in (3, 4):
-        return None
-    E = t + timedelta(days=(1 - t.weekday()) % 7)
-    return E if E in trading else None
-
-
-def weekend_open(t: date, trading) -> bool:
-    """t 是周四、第二天周五休市：Tier.cal 把周五开的流挪到这天开。"""
-    return t.weekday() == 3 and (t + timedelta(days=1)) not in trading
-
-
 def iwm_only(tier: Tier) -> bool:
-    """全部流（含替身流）都只开 IWM、不开 RUTW 补位、不改开迷你指数：这样的档只要 IWM 的期权数据。"""
+    """全部流（含替身流）都只开 IWM、不开 RUTW 补位：这样的档只要 IWM 的期权数据。"""
     names = list(tier.weights) + list((tier.alt or {}).values())
-    return not tier.fill and not tier.index and all(STREAMS[n].sym == "IWM" for n in names)
-
-
-def step_starts(steps) -> tuple:
-    """Tier.entry_steps 第二段起各段的开始时刻（上一段挂到的下一分钟）。"""
-    return tuple((datetime.combine(date.min, till) + timedelta(minutes=1)).time() for _, till in (steps or ())[:-1])
-
-
-def check_steps(tier: Tier) -> None:
-    """Tier.entry_steps 只用于只做 IWM、限价开仓不补单、不开 cal 的档；各段挂到的时刻要递增且不早于开仓时刻。"""
-    st = tier.entry_steps
-    if not st:
-        return
-    tills = [t for _, t in st]
-    if tier.entry is None or tier.entry[1] or tier.cal or any(STREAMS[n].sym != "IWM" for n in tier.weights) \
-            or tills != sorted(set(tills)) or tills[0] < ENTRY["IWM"]:
-        raise ValueError("Tier.entry_steps needs IWM-only limit entry without chase / cal, increasing step ends")
-
-
-def check_cal(tier: Tier) -> None:
-    """Tier.cal 只支持只做 IWM、限价不补单、没有盘中停损与改开仓时刻的档（半天市的时刻只为 IWM 开仓与到期检查定了）。"""
-    if not tier.cal:
-        return
-    if any(STREAMS[n].sym != "IWM" for n in tier.weights) or (tier.entry is not None and tier.entry[1]) \
-            or tier.xstop is not None or tier.at or tier.index or tier.fill:
-        raise ValueError("Tier.cal supports IWM-only tiers without chase / xstop / at / index / RUTW fill")
-
-
-def check_at(tier: Tier) -> None:
-    """限价开仓的挂单时段与补单时刻是按 ENTRY 定的（LIMIT_TILL、CHASE_AT），改了开仓时刻的档暂不能套限价开仓。"""
-    if tier.at and tier.entry is not None:
-        raise ValueError("Tier.at cannot be combined with Tier.entry")
+    return not tier.fill and all(STREAMS[n].sym == "IWM" for n in names)
 
 
 def stream_stop(s: Stream, tier: Tier) -> float | None:
     """这条流在这一档用的收盘停损倍数。"""
     return s.stop if tier.stop == STREAM_STOP else tier.stop
-
-
-def xstop_mult(s: Stream, tier: Tier) -> float | None:
-    """这条流在这一档的到期日盘中停损倍数（Tier.xstop）。"""
-    return stream_stop(s, tier) if tier.xstop == STREAM_STOP else tier.xstop
-
-
-def xstop_level(credit: float, width: float, mult: float, basis: str) -> float:
-    """收盘停损那条线换成平仓成本（stop_hit 的边界）：credit = (1 + mult) × 权利金；maxloss = 权利金 + mult × (宽度 − 权利金)。"""
-    return (1 + mult) * credit if basis == "credit" else credit + mult * (width - credit)
 
 
 def scale(w: dict, k: float) -> dict:
@@ -290,28 +201,15 @@ VOL = (0.1763, 0.5, 1.5)
 # #97：QQQ 只有 15:00–16:00 的分钟报价，同 SPY 15:50 开；SOXL / SOXX 有全天的，同 IWM 13:30；没列的标的只有 EOD，收盘开
 ENTRY = {"IWM": time(13, 30), "SPY": time(15, 50), "QQQ": time(15, 50), "SOXL": time(13, 30), "SOXX": time(13, 30)}
 EXPIRY_CHECK = time(15, 50)
-# #97 记录 4 P3：NYSE 13:00 提前收盘的日子（交易所事先公布，回测里可以看全）。Tier.cal 的档这些天 12:30 开仓、挂到 12:59，
-# 到期日 12:50 看要不要买回短腿；其余档照旧（13:30 的单只能对着收盘前的旧报价挂）。与 IWM 1 分钟报价核过（2021-06 起的 10 天
-# 一一对上）：这些天 14:00 以后的报价一分钟都不再变（ETF 期权 13:15 停止交易），其余交易日没有这种情形
-HALF_DAYS = frozenset(date.fromisoformat(d) for d in (
-    "2020-11-27 2020-12-24 2021-11-26 2022-11-25 2023-07-03 2023-11-24 2024-07-03 2024-11-29 2024-12-24 "
-    "2025-07-03 2025-11-28 2025-12-24 2026-11-27 2026-12-24").split())
-HALF_ENTRY, HALF_EXPIRY_CHECK, HALF_LIMIT_TILL = time(12, 30), time(12, 50), time(12, 59)
-XSTOP_START, XSTOP_END = time(9, 45), time(15, 49)              # Tier.xstop 的条件单时段（开盘头 15 分钟报价最宽，不看）
 LIMIT_TILL = {"IWM": time(13, 59), "SPY": time(15, 59), "QQQ": time(15, 59), "SOXL": time(13, 59), "SOXX": time(13, 59)}
 CHASE_AT = {"IWM": time(14, 0), "SPY": spec.MARKET_CLOSE}        # 没成交时市价补单的时刻（SPY 收盘用 EOD 盘口）；#97 的档不补单
 RAW_DTE = {"SOXL": 45, **dict.fromkeys(("NVDA", "TSLA", "AAPL", "AMZN", "GOOGL", "META", "MSFT"), 14)}   # 原始 option-eod 文件的 dte，没列 = 50
 EXPIRY_BAND = 0.0025
 VIX_MAX, TS_MAX = 30.0, 1.0
-FILL_SLOTS = {(4, 1), (0, 1), (0, 2), (4, 2), (4, 3)}
+FILL_SLOTS = {(4, 1), (0, 1), (0, 2), (4, 2)}
 LISTED = {0: date(2021, 10, 18), 1: date(2024, 4, 23), 2: date(2021, 10, 13)}     # IWM 各到期星期几的周度期权挂牌日
 INDEX_FOR = {"IWM": "RUTW"}
-CASH_INDEX = {"RUTW": "^RUT", "MRUT": "^RUT", "XSP": "^GSPC"}      # 现金交割，到期不买回
-# #41 记录 54：迷你指数期权（= 指数 / 10、现金交割）各到期星期几的周度期权挂牌日（ThetaData 到期日清单，此后每周都有）
-MINI = {"IWM": "MRUT", "SPY": "XSP"}
-MINI_LISTED = {"MRUT": {0: date(2021, 3, 8), 1: date(2023, 12, 26), 2: date(2021, 3, 10), 3: date(2024, 1, 18), 4: date(2021, 3, 12)},
-               "XSP": {0: date(2019, 8, 19), 1: date(2022, 10, 4), 2: date(2019, 1, 2), 3: date(2022, 10, 13), 4: date(2019, 1, 4)}}
-MINI_REF = {"MRUT": ("IWM", "^RUT/10"), "XSP": ("SPY", "^GSPC/10")}     # 尾部情景参考价：按对应 ETF 同比例换算
+CASH_INDEX = {"RUTW": "^RUT"}                                   # 现金交割，到期不买回
 FOMC = frozenset(date.fromisoformat(d) for d in (
     "2020-01-29 2020-03-18 2020-04-29 2020-06-10 2020-07-29 2020-09-16 2020-11-05 2020-12-16 2021-01-27 2021-03-17 "
     "2021-04-28 2021-06-16 2021-07-28 2021-09-22 2021-11-03 2021-12-15 2022-01-26 2022-03-16 2022-05-04 2022-06-15 "
@@ -393,15 +291,8 @@ def pick_strikes(g, delta: float, width: float):
     return Ks, float(lower.max())
 
 
-def select_spread(ch: pl.DataFrame, E: date, delta: float, width: float, T: float, df: float, sym: str = "IWM"):
-    """在链 ch（某一时刻、含 call 与 put）里为到期 E 选 put 价差。返回 ((短腿, 长腿), F) 或 None。"""
-    g = put_greeks(*expiry_cols(ch, E), T, df)
-    ks = None if g is None else pick_strikes(g, delta, width)
-    return None if ks is None else (legs_of(sym, E, *ks), g[4])
-
-
 def _expiry_forward_cols(arr, e, df: float) -> float:
-    """chain_arrays 给的链里到期 e（day_number 天数）那组的平价远期，= greeks.chain_forward（同一行序、同一算法）。"""
+    """chain_arrays 给的链里到期 e（day_number 天数）那组的平价远期。"""
     exp, K, call, b, a = arr
     m = exp == e
     return forward_from_cols(K[m], call[m], b[m], a[m], df)
@@ -424,7 +315,7 @@ def _payoff(terms, spot: float) -> float:
 
 
 def _shock(u: str, px: float, di: float, ds: float, beta: dict | None) -> float:
-    d = ds if u in ("SPY", "SPXW", "XSP") else di
+    d = ds if u in ("SPY", "SPXW") else di
     return px * (1 - d * beta[u]) if beta and u in beta else px * (1 - d)
 
 
@@ -476,18 +367,9 @@ def exit_signal(credit: float, cost: float, tp: float | None, stop: float | None
     return None
 
 
-def limit_till(tier: Tier, sym: str) -> time:
-    """Tier.entry 的限价单挂到哪一分钟：entry_till 只覆盖 IWM。"""
-    return tier.entry_till if sym == "IWM" and tier.entry_till is not None else LIMIT_TILL[sym]
-
-
-def stop_hit(credit: float, cost: float, width: float, stop: float | None, basis: str) -> bool:
-    """收盘停损：credit = 亏损 ≥ stop × 权利金；maxloss = 亏损 ≥ stop × (宽度 − 权利金)。"""
-    if stop is None:
-        return False
-    if basis == "credit":
-        return (credit - cost) / credit <= -stop
-    return cost - credit >= stop * (width - credit)
+def stop_hit(credit: float, cost: float, stop: float | None) -> bool:
+    """收盘停损：亏损 ≥ stop × 权利金。"""
+    return stop is not None and (credit - cost) / credit <= -stop
 
 
 def entry_limit(legs, bid, ask, k: float) -> float | None:
@@ -497,12 +379,6 @@ def entry_limit(legs, bid, ask, k: float) -> float | None:
     if not (math.isfinite(nat) and math.isfinite(mid)):
         return None
     return math.ceil(round((mid + k * (nat - mid)) * 100, 6)) / 100
-
-
-def trade_sym(index: dict | None, sym: str, E: date) -> str:
-    """Tier.index 给了 sym 的迷你指数期权、且到期 E 那个星期几已挂牌，就改开它；否则照旧。"""
-    ix = (index or {}).get(sym)
-    return ix if ix is not None and E >= MINI_LISTED[ix].get(E.weekday(), date.max) else sym
 
 
 def fill_sym(s: Stream, sym: str, E: date, fill: bool) -> str | None:
@@ -518,32 +394,6 @@ def alt_of(s: Stream, tier: Tier) -> Stream | None:
     return None if n is None else STREAMS[n]
 
 
-def spread_cw(legs, net: float) -> float:
-    """权利金厚度 = 对手价权利金 / 两腿行权价之差（#41 记录 58）。"""
-    return -net / abs(legs[0].contract.strike - legs[1].contract.strike)
-
-
-def thin_skip(cw: float, hist: list, thin: tuple | None) -> bool:
-    """Tier.thin = (q, n)：之前已有 ≥ n 个候选、且 cw 低于它们的 q 分位数（线性插值）就不开。只看之前的候选，不含这一笔。"""
-    if thin is None:
-        return False
-    q, n = thin
-    return len(hist) >= n and cw < float(np.quantile(hist, q))
-
-
-def reserve_geom(legs, net: float, ref: float) -> tuple:
-    """#41 记录 60：一单相对尾部参考价的几何 (短腿 / ref, 长腿 / ref, 每组最大亏损 / (ref × 乘数))。"""
-    m = legs[0].contract.multiplier
-    return legs[0].contract.strike / ref, legs[1].contract.strike / ref, max_loss(legs, net) / (ref * m)
-
-
-def reserve_leg(geom: tuple, spot: float, E: date, sym: str, budget: float):
-    """按几何 geom 在参考价 spot 上放一组虚拟价差，张数 = budget / 每组最大亏损（小数）。返回 [(腿, 张数)]。"""
-    ks, kl, rf = geom
-    legs = legs_of(sym, E, ks * spot, kl * spot)
-    return [(legs, budget / (rf * spot * legs[0].contract.multiplier))]
-
-
 def needs_buyback(Ks: float, Kl: float, F: float, band: float = EXPIRY_BAND) -> bool:
     return Kl < F < Ks * (1 + band)
 
@@ -557,9 +407,6 @@ class WeekdaySpreads(Strategy):
         variant = variant or next(iter(self.VARIANTS))
         self.name, self.params = variant, {"variant": variant}
         self.tier = self.VARIANTS[variant]
-        check_at(self.tier)
-        check_cal(self.tier)
-        check_steps(self.tier)
         if self.tier.alt and self.tier.fill:
             raise ValueError("Tier.alt needs fill=False (the RUTW fill would take the same slot)")
         self.streams = [STREAMS[n] for n in self.tier.weights]
@@ -578,58 +425,36 @@ class WeekdaySpreads(Strategy):
         self.deferred: list = []
         self.chase: list = []                    # Tier.entry 没成交、等 CHASE_AT 市价补的单
         self._checked: set = set()               # 当天 15:50 已用分钟报价判断过到期买回的持仓
-        self.pending: list = []                  # Tier.entry_steps：没成交、等下一段重挂的单
         self._day = None
         self._calendar = None
         self._tail_at, self._tail_memo = None, {}
-        self._cw_hist: dict = {}                 # Tier.thin：(流名, 下单标的) → 之前各候选的 cw
-        self._geom = None                        # Tier.reserve：被预留的流最近一次开仓的几何（reserve_geom）
-
-    def _extra_at(self) -> tuple:
-        """Tier.at 带来的、ENTRY 以外的开仓时刻。IWM、SPY 都要这些时刻的链：尾部情景的参考价取两边该分钟的远期。"""
-        return tuple(sorted({entry_at(s, self.tier) for s in self.streams} - set(ENTRY.values()) - {spec.MARKET_CLOSE}))
 
     def needs(self):
-        m = (ENTRY["IWM"], ENTRY["SPY"]) + self._extra_at()
-        mi = (HALF_ENTRY, HALF_EXPIRY_CHECK) + m if self.tier.cal else m       # Tier.cal：半天市的开仓、到期检查时刻（只有 IWM）
-        mi = tuple(sorted(set(mi) | set(step_starts(self.tier.entry_steps)))) if self.tier.entry_steps else mi   # 各段重挂时的报价
+        m = (ENTRY["IWM"], ENTRY["SPY"])
         if iwm_only(self.tier):              # 只做 IWM 的档不要 SPY / RUTW 的链：尾部参考价里的 SPY 退回前一日收盘，账上没有它的仓位
-            return {"IWM": Need(14, mi)}
-        out = {"IWM": Need(14, mi), "SPY": Need(14, m), "RUTW": Need(10, ())}
+            return {"IWM": Need(14, m)}
+        out = {"IWM": Need(14, m), "SPY": Need(14, m), "RUTW": Need(10, ())}
         for u in self._xsyms:                 # 开仓与到期日 15:50 的分钟快照；只有 EOD 的标的不要分钟
             out[u] = Need(14, tuple(sorted({ENTRY[u], EXPIRY_CHECK})) if u in ENTRY else (), RAW_DTE.get(u, 50))
-        for u, ix in (self.tier.index or {}).items():
-            out[ix] = Need(14, (ENTRY[u], spec.MARKET_CLOSE), eod_minute=spec.MARKET_CLOSE)     # #41 记录 55：收盘盘口用 16:00 分钟快照
         return out
 
     def tickers(self):
         return ("^VIX", "^VIX3M", "^IRX", "^RUT", "IWM", "SPY")
 
     def times(self, day):
-        if self.tier.cal and day in HALF_DAYS:
-            return HALF_ENTRY, HALF_EXPIRY_CHECK, spec.MARKET_CLOSE
-        x = (XSTOP_START,) if self.tier.xstop is not None else ()
         if self.tier.entry is not None and self.tier.entry[1]:
-            x += (ENTRY["IWM"], CHASE_AT["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
-        else:
-            x += (ENTRY["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE)
-        return tuple(sorted(set(x + self._extra_at() + step_starts(self.tier.entry_steps))))
+            return ENTRY["IWM"], CHASE_AT["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE
+        return ENTRY["IWM"], ENTRY["SPY"], spec.MARKET_CLOSE
 
     # ---- 当天的公共量（只依赖行情的走 view.cached，跨回测、跨策略复用）----
     def _start_day(self, bt):
         v, t = bt.view, bt.now.date()
         self._day, self.deferred, self.chase, self._checked = t, [], [], set()
-        self.pending = []                                        # Tier.entry_steps：没成交、等下一段重挂的单
         if self._calendar is None:
             self._calendar = v.calendar()                        # 休市安排事先公布，整段取一次
-            self._trading = frozenset(self._calendar)
         cal = self._calendar
         self._i = bisect_left(cal, t)
         self._prev = cal[self._i - 1] if self._i > 0 else None
-        # Tier.cal：周五休市时周四当周五开（_wd）；半天市开仓、到期检查、限价挂单都提前（_half）
-        self._half = self.tier.cal and t in HALF_DAYS
-        self._wd = 4 if self.tier.cal and weekend_open(t, self._trading) else t.weekday()
-        self._xcheck = HALF_EXPIRY_CHECK if self._half else EXPIRY_CHECK
         rv = v.cached(("weekday.rv",), lambda: self._realized_vol(v, t)) if self.tier.vol is not None else None
         self._mult = vol_mult(self.tier.vol, rv)
         caps = self.caps.get(t.weekday())
@@ -680,8 +505,6 @@ class WeekdaySpreads(Strategy):
 
     def _E(self, s: Stream):
         cal, i = self._calendar, self._i
-        if self.tier.cal and (s.weekday, s.h) == (4, 2):            # 周末流：到期 = 周末后的那个周二（长周末也开）
-            return weekend_expiry(cal[i], self._trading)
         if len(cal) <= i + s.h:
             return None
         E = cal[i + s.h]
@@ -689,8 +512,8 @@ class WeekdaySpreads(Strategy):
 
     def _spots(self, bt, at: time | None) -> dict:
         """尾部情景的参考价：盘中用该分钟最近到期的平价远期，收盘用当天收盘价；RUTW 用 ^RUT 按 IWM 同比例换算。"""
-        ix = tuple(sorted((self.tier.index or {}).values()))            # 缓存跨策略复用：有迷你指数、其它标的的档另算一份
-        return bt.view.cached(("weekday.spots", at) + ((ix,) if ix else ()) + ((self._xsyms,) if self._xsyms else ()),
+        # 缓存跨策略复用：有其它标的的档另算一份
+        return bt.view.cached(("weekday.spots", at) + ((self._xsyms,) if self._xsyms else ()),
                               lambda: self._spots_at(bt, at))
 
     def _spots_at(self, bt, at: time | None) -> dict:
@@ -713,11 +536,6 @@ class WeekdaySpreads(Strategy):
         rut, iwm = (v.close("^RUT", prev), v.close("IWM", prev)) if prev else (None, None)
         if rut and iwm and out.get("IWM"):
             out["RUTW"] = rut * out["IWM"] / iwm
-        for ix in (self.tier.index or {}).values():
-            u, ref = MINI_REF[ix]
-            a, b = (v.close(ref, prev), v.close(u, prev)) if prev else (None, None)
-            if a and b and out.get(u):
-                out[ix] = a * out[u] / b
         return out
 
     def _book(self, today: date):
@@ -729,15 +547,11 @@ class WeekdaySpreads(Strategy):
         t, at = bt.now.date(), bt.now.time()
         if self._day != t:
             self._start_day(bt)
-        if at == self._xcheck:
+        if at == EXPIRY_CHECK:
             self._expiry(bt, minute=True)
         for s in self.streams:
-            if s.weekday == self._wd and self._entry_at(s) == at:
+            if s.weekday == t.weekday() and entry_at(s) == at:
                 self._open(bt, s, None if at == spec.MARKET_CLOSE else at)      # 收盘开 = 用 EOD 盘口
-        if self.tier.xstop is not None and at in (XSTOP_START, ENTRY["IWM"]):
-            self._xstop(bt, (datetime.combine(t, ENTRY["IWM"]) - timedelta(minutes=1)).time() if at == XSTOP_START else XSTOP_END)
-        if self.pending and at in step_starts(self.tier.entry_steps):
-            self._restep(bt, at)
         if at == CHASE_AT["IWM"] and self.chase:
             self._chase(bt, "IWM")
         if at == spec.MARKET_CLOSE:
@@ -747,11 +561,6 @@ class WeekdaySpreads(Strategy):
                 self._open(bt, s, None, sym, w)
             self._exits(bt)
 
-    def _entry_at(self, s: Stream) -> time:
-        """今天这条流的开仓时刻：Tier.cal 的半天市，盘中开的单改到 HALF_ENTRY。"""
-        at = entry_at(s, self.tier)
-        return HALF_ENTRY if self._half and at != spec.MARKET_CLOSE else at
-
     def _open(self, bt, s: Stream, at: time | None, sym: str | None = None, weight: float | None = None):
         """weight：替身流（Tier.alt）用原流的比例；None = 取 Tier.weights[s.name]。"""
         v, t = bt.view, bt.now.date()
@@ -759,7 +568,7 @@ class WeekdaySpreads(Strategy):
         E = self._E(s)
         if E is None:
             return
-        sym0 = trade_sym(self.tier.index, sym or s.sym, E)
+        sym0 = sym or s.sym
         sym = fill_sym(s, sym0, E, self.tier.fill)
         if sym is None:
             alt = alt_of(s, self.tier)
@@ -796,13 +605,6 @@ class WeekdaySpreads(Strategy):
         if pick is None:
             return
         legs, net = pick
-        if self.tier.thin is not None:
-            hist = self._cw_hist.setdefault((s.name, sym), [])
-            cw = spread_cw(legs, net)
-            skip = thin_skip(cw, hist, self.tier.thin)
-            hist.append(cw)
-            if skip:
-                return
         risk = max_loss(legs, net)
         qty = math.floor(weight * self._mult * bt.prev_equity / risk + 1e-9)
         book = bt.book
@@ -813,10 +615,7 @@ class WeekdaySpreads(Strategy):
                 return
             if self._tail_at != (bt.now, at):                     # spots 按 (时刻, at) 定，换了就清 memo
                 self._tail_at, self._tail_memo = (bt.now, at), {}
-            if self.tier.reserve is not None and s.name == self.tier.reserve[0]:
-                self._geom = reserve_geom(legs, net, spots[sym])
-            book_now = self._book(t) + self._reserved(bt, s, E, spots)
-            cap = tail_qty(legs, spots, book_now, self.tier.scen, self._caps, bt.prev_equity, self._tail_memo, self._beta)
+            cap = tail_qty(legs, spots, self._book(t), self.tier.scen, self._caps, bt.prev_equity, self._tail_memo, self._beta)
             if cap is not None:
                 qty = min(qty, cap)
         if qty < 1:
@@ -824,64 +623,20 @@ class WeekdaySpreads(Strategy):
         tag = s.name if sym == s.sym else f"{s.name}~{sym.lower()}"
         if self.tier.entry is not None and at is not None:
             k, chase = self.tier.entry
-            till = HALF_LIMIT_TILL if self._half else limit_till(self.tier, sym)
-            if self.tier.entry_steps:
-                k, till = self.tier.entry_steps[0]
             bid, ask = v.quotes([x.contract for x in legs], at)
             lim = entry_limit(legs, bid, ask, k)
             if lim is not None:
-                f = bt.submit(Order(legs, qty, "limit", lim, tag, confirm=self.tier.entry_confirm), good_till=till)
+                f = bt.submit(Order(legs, qty, "limit", lim, tag, confirm=self.tier.entry_confirm), good_till=LIMIT_TILL[sym])
                 unfilled = f is None and bt.events and bt.events[-1]["kind"] == "limit_unfilled"
                 if f is not None:
                     self.meta[max(bt.book.positions)] = (s, sym)
                 elif chase and unfilled:
                     self.chase.append((s, sym, legs, qty, tag))
-                elif unfilled and self.tier.entry_steps and len(self.tier.entry_steps) > 1:
-                    self.pending.append((s, sym, legs, qty, tag, 1))
                 return
         f = bt.submit(Order(legs, qty, tag=tag))
         if f is not None:
             pid = max(bt.book.positions)
             self.meta[pid] = (s, sym)
-
-    def _reserved(self, bt, s: Stream, E: date, spots: dict) -> list:
-        """Tier.reserve：今天这一单要替明天的流 r 预留的虚拟仓位（空 = 不预留）。"""
-        if self.tier.reserve is None or self._geom is None:
-            return []
-        name, frac = self.tier.reserve
-        r = STREAMS[name]
-        cal, i = self._calendar, self._i
-        if s.name == name or len(cal) <= i + 1 + r.h or cal[i + 1].weekday() != r.weekday or E <= cal[i + 1]:
-            return []
-        t1, E1 = cal[i + 1], cal[i + 1 + r.h]
-        if (E1 - t1).days > normal_gap(r.weekday, r.h):
-            return []
-        v, gday = bt.view, self._prev or bt.now.date()
-        if not gate_ok(r, t1, E1, v.close("^VIX", gday), v.close("^VIX3M", gday), self.tier.ts):
-            return []
-        u = r.sym if r.sym in spots else None
-        if u is None or spots[u] is None:
-            return []
-        return reserve_leg(self._geom, spots[u], E1, u, frac * self.tier.weights[name] * self._mult * bt.prev_equity)
-
-    def _restep(self, bt, at: time):
-        """Tier.entry_steps：上一段没成交的单，在这一段开始时按此刻报价与这一段的 k 重算限价、挂到这一段结束（腿与张数不变）。"""
-        keep = []
-        for s, sym, legs, qty, tag, i in self.pending:
-            if step_starts(self.tier.entry_steps)[i - 1] != at:
-                keep.append((s, sym, legs, qty, tag, i))
-                continue
-            k, till = self.tier.entry_steps[i]
-            bid, ask = bt.view.quotes([x.contract for x in legs], at)
-            lim = entry_limit(legs, bid, ask, k)
-            if lim is None:
-                continue
-            f = bt.submit(Order(legs, qty, "limit", lim, tag, confirm=self.tier.entry_confirm), good_till=till)
-            if f is not None:
-                self.meta[max(bt.book.positions)] = (s, sym)
-            elif i + 1 < len(self.tier.entry_steps) and bt.events and bt.events[-1]["kind"] == "limit_unfilled":
-                keep.append((s, sym, legs, qty, tag, i + 1))
-        self.pending = keep
 
     def _chase(self, bt, sym: str):
         """Tier.entry 的限价单没成交：在 CHASE_AT 按同样的腿和张数下市价单（在场上限照常由框架查）。"""
@@ -948,31 +703,15 @@ class WeekdaySpreads(Strategy):
                 c = cost
                 if self.tier.stop_mid:
                     c = sum(-x.ratio * (float(b) + float(a)) / 2 for x, b, a in zip(p.legs, bid, ask))
-                width = abs(p.legs[0].contract.strike - p.legs[1].contract.strike)
-                if np.isfinite(c) and stop_hit(credit, c, width, stream_stop(s, self.tier), self.tier.stop_basis):
+                if np.isfinite(c) and stop_hit(credit, c, stream_stop(s, self.tier)):
                     why = "stop"
             if why:
                 bt.close(pid, kind=why)
 
-    def _xstop(self, bt, till: time):
-        """Tier.xstop：今天到期、今天以前开的价差，从此刻挂条件单到 till；触发价 = 收盘停损线（xstop_level）。"""
-        t = bt.now.date()
-        trig = "mid" if self.tier.stop_mid else "nat"
-        for pid, p in list(bt.book.positions.items()):
-            s, _ = self.meta.get(pid, (None, None))
-            if s is None or p.expiration != t or p.opened.date() >= t or len(p.legs) != 2:
-                continue
-            mult = xstop_mult(s, self.tier)
-            if mult is None:
-                continue
-            width = abs(p.legs[0].contract.strike - p.legs[1].contract.strike)
-            lim = xstop_level(-p.open_net, width, mult, self.tier.stop_basis)
-            bt.close(pid, kind="xstop", order_kind="stop", limit=lim, good_till=till, trigger=trig)
-
     @staticmethod
-    def _expiry_forward(v, u: str, at: time = EXPIRY_CHECK) -> float | None:
-        """到期日 15:50（Tier.cal 的半天市 12:50）当天到期那组的平价远期；没有分钟报价或算不出为 None。"""
-        arr = v.chain_arrays(u, at)
+    def _expiry_forward(v, u: str) -> float | None:
+        """到期日 15:50 当天到期那组的平价远期；没有分钟报价或算不出为 None。"""
+        arr = v.chain_arrays(u, EXPIRY_CHECK)
         if arr is None:
             return None
         F = _expiry_forward_cols(arr, day_number(v.today), 1.0)
@@ -989,7 +728,7 @@ class WeekdaySpreads(Strategy):
             if u in CASH_INDEX:
                 continue
             if minute:
-                F = bt.view.cached(("weekday.expiry_fwd", u), lambda: self._expiry_forward(bt.view, u, self._xcheck))
+                F = bt.view.cached(("weekday.expiry_fwd", u), lambda: self._expiry_forward(bt.view, u))
                 if F is None:
                     continue
                 self._checked.add(pid)

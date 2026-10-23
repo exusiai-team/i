@@ -1,6 +1,5 @@
 """C80G（旧档）：重押 IWM 周五→周一宽 4% 价差的 C 档 × 0.80，周一→周二流再 × 0.25；不设尾部预算、不按波动定仓。
-机制在 scripts/plugin/weekday.py，这里只给参数。从 sellput/explore/opt/strategy.py 的 C80G 档迁来（旧 TAIL_CAP 里没有 C80G，
-r3_gapaware 遇到 caps = None 整段跳过尾部预算，只受在场上限约束）。
+机制在 scripts/plugin/weekday.py，这里只给参数；只受在场上限约束。
 
 四条流（额度顺序 = 列出顺序）：
   iwm_fri1_w4  IWM 周五 → 周一，Δ 0.20，宽 4%

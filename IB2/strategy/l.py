@@ -1,5 +1,5 @@
 """L 系：IWM 13:30 + SPY 15:50 实盘执行上重选的 5 条流；L1 / L15 / L2 = × 1 / 1.5 / 2。
-机制在 scripts/plugin/weekday.py，这里只给参数。从 sellput/explore/opt/strategy.py 的 L 档迁来。
+机制在 scripts/plugin/weekday.py，这里只给参数。
 不按波动定仓；尾部上限 c = 0.35 / 0.50 / 0.65。V 系（strategy/v.py）是同样的流和比例、加按波动定仓。"""
 from scripts.plugin.weekday import Tier, WeekdaySpreads, scale
 

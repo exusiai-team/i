@@ -10,7 +10,7 @@ import polars as pl
 
 from scripts import spec
 from scripts.engine.contract import OptionContract
-from scripts.engine.market import FutureDataError, Market, MarketView, Need, _eod_from_minute, _read_daily, asof_snapshot
+from scripts.engine.market import FutureDataError, Market, MarketView, _read_daily, asof_snapshot
 
 D1, D2, D3 = date(2026, 10, 12), date(2026, 10, 13), date(2026, 10, 14)
 E = date(2026, 10, 16)
@@ -27,7 +27,7 @@ def frames():
     minute = {"IWM": pl.DataFrame({"date": [D2] * 6, "minute": mins * 2, "expiration": [E] * 6,
                                    "strike": [200.0] * 3 + [196.0] * 3, "right": ["P"] * 6,
                                    "bid": [1.4, 1.5, 1.3, 0.40, 0.41, 0.35], "ask": [1.5, 1.6, 1.4, 0.45, 0.46, 0.40]})}
-    return Market.from_frames(daily, eod, minute)
+    return Market(daily, eod, minute)
 
 
 class Calendar(unittest.TestCase):
@@ -38,7 +38,7 @@ class Calendar(unittest.TestCase):
 
 
 def _hive_file(root, dataset: str, key: str) -> Path:
-    """hive 根 root 下按标的分区的单文件（yf_daily / yf_raw）路径，目录建好。"""
+    """hive 根 root 下按标的分区的单文件（如 yf_daily）路径，目录建好。"""
     p = Path(root) / dataset / f"underlying={key}" / f"{key}.parquet"
     p.parent.mkdir(parents=True)
     return p
@@ -66,30 +66,6 @@ class Daily(unittest.TestCase):
         self.assertEqual(Market.settle_ticker("RUTW"), "^RUT")
         self.assertEqual(Market.settle_ticker("SPXW"), "^GSPC")
         self.assertEqual(Market.settle_ticker("IWM"), "IWM")
-        # #41 记录 54：迷你指数期权按指数收盘 / 10 现金交割
-        self.assertEqual(Market.settle_ticker("MRUT"), "^RUT/10")
-        self.assertEqual(Market.settle_ticker("XSP"), "^GSPC/10")
-
-    def test_eod_from_minute(self):
-        # #41 记录 55：MRUT 的 ThetaData EOD 快照在 17:16 取、收盘后没人报价（bid / ask 多为 0），
-        # Need(eod_minute=16:00) 改用当天 16:00 分钟快照当收盘盘口：去掉 minute 列、按 eod_max_dte 截到期
-        snap = pl.DataFrame({"date": [D1, D1, D1], "minute": [time(16, 0)] * 3, "expiration": [E, E, date(2026, 11, 20)],
-                             "strike": [200.0, 196.0, 200.0], "right": ["P"] * 3, "bid": [1.5, 0.4, 3.0], "ask": [1.6, 0.45, 3.2]})
-        eod = _eod_from_minute(snap, time(16, 0), 14)
-        self.assertEqual(eod.columns, ["date", "expiration", "strike", "right", "bid", "ask"])
-        self.assertEqual(eod["strike"].to_list(), [200.0, 196.0])
-        self.assertEqual(Need().eod_minute, None)
-
-    def test_scaled_daily(self):
-        # "<TICKER>/<k>"：读 TICKER 的日线，OHLC 都 ÷ k（MRUT = RUT / 10、XSP = SPX / 10 的结算价）
-        with tempfile.TemporaryDirectory() as d:
-            pl.DataFrame({"date": [D1, D2], "open": [2400.0, 2410.0], "high": [2420.0, 2430.0], "low": [2390.0, 2400.0],
-                          "close": [2405.0, 2415.5], "adj": [0.0, 0.0], "volume": [0, 0]}).write_parquet(_hive_file(d, "yf_daily", "_RUT"))
-            df = _read_daily("^RUT/10", Path(d))
-        self.assertEqual(df.columns, ["date", "open", "high", "low", "close"])
-        self.assertEqual(df["close"].to_list(), [240.5, 241.55])
-        self.assertEqual(df["open"].to_list(), [240.0, 241.0])
-
 
 class Chains(unittest.TestCase):
     def test_eod_chain(self):
@@ -118,7 +94,7 @@ class Chains(unittest.TestCase):
         m = frames()
         eod = {"IWM": pl.DataFrame({"date": [D1, D1], "expiration": [E] * 2, "strike": [200.0, 196.0], "right": ["P"] * 2,
                                     "bid": [1.5, 0.4], "ask": [1.6, 0.45], "volume": [300, 20]})}
-        m = Market.from_frames({k: m._daily[k] for k in m._daily}, eod, {})
+        m = Market({k: m._daily[k] for k in m._daily}, eod, {})
         c = m.eod_chain("IWM", D1)
         self.assertEqual(c.columns, ["expiration", "strike", "right", "bid", "ask", "volume"])
         self.assertEqual(c["volume"].to_list(), [300, 20])
@@ -230,6 +206,13 @@ class RawGroup(unittest.TestCase):
                 self.assertFalse(got[2].flags.writeable)
 
 
+def _snapshots(mk, sym, minutes, a, b):
+    """= Market.load 里建、读分钟快照的那几步。"""
+    files, todo = mk._snapshot_plan(sym, minutes, a, b)
+    mk._build_snapshots(todo)
+    return mk._read_snapshots(files, a, b)
+
+
 class Snapshots(unittest.TestCase):
     def test_one_file_per_minute_shared_and_content_keyed(self):
         """分钟快照按 (标的, 时刻, 月) 存：时刻组合有重叠的共用文件，只建缺的时刻；指纹不变不重建，变了换名重建、删旧文件（#114）。"""
@@ -251,17 +234,17 @@ class Snapshots(unittest.TestCase):
             with mock.patch.object(mk, "EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
                     mock.patch("thetadl.load_cached", lambda *a, **k: loads.append(a) or raw.lazy()):
                 for ms, n in (((time(13, 30), time(15, 50)), 1), ((time(15, 50),), 1), ((time(14, 0), time(13, 30)), 2)):
-                    got = mk._minute_snapshots("IWM", ms, D2, D2)
+                    got = _snapshots(mk, "IWM", ms, D2, D2)
                     self.assertEqual(len(loads), n)                          # 15:50 共用；14:00 只建这一个时刻
                     want = asof_snapshot(raw.lazy(), ms).with_columns(pl.col("right").cast(mk.RIGHT))
                     self.assertTrue(got.equals(want))
                 self.assertEqual(len(list((cache / "minute").glob("*.parquet"))), 3)
                 t = src.stat().st_mtime + 100
                 os.utime(src, (t, t))                                        # 只改修改时间（HF 同步）→ 不重建
-                mk._minute_snapshots("IWM", (time(13, 30),), D2, D2)
+                _snapshots(mk, "IWM", (time(13, 30),), D2, D2)
                 self.assertEqual(len(loads), 2)
                 src.write_bytes(b"v2 longer")                                # 原始文件内容变了 → 换名重建
-                mk._minute_snapshots("IWM", (time(13, 30),), D2, D2)
+                _snapshots(mk, "IWM", (time(13, 30),), D2, D2)
                 self.assertEqual(len(loads), 3)
                 self.assertEqual(len(list((cache / "minute").glob("IWM_1330_*.parquet"))), 1)     # 旧哈希文件删掉
 

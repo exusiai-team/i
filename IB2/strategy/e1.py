@@ -1,5 +1,5 @@
 """E1：R、I、L 三种选法各折选择的平均（16 条流，额度顺序 = 流名排序）。
-机制在 scripts/plugin/weekday.py，这里只给参数。从 sellput/explore/opt/strategy.py 的 E1 档迁来。不按波动定仓；尾部上限 c = 0.35。"""
+机制在 scripts/plugin/weekday.py，这里只给参数。不按波动定仓；尾部上限 c = 0.35。"""
 from scripts.plugin.weekday import Tier, WeekdaySpreads
 
 E1 = {"iwm_fri1_d25_w20": 0.4475, "iwm_fri1_d5_w2": 0.0258, "iwm_fri2_d20_w2": 0.0158, "iwm_fri2_d25_w2": 0.0775,

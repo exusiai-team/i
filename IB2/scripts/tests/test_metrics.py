@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import polars as pl
 
 from scripts import spec
-from scripts.evaluate.metrics import curve, summary, weekly_returns, yearly_returns
+from scripts.evaluate.metrics import summary, weekly_returns, yearly_returns
 from scripts.engine.result import EQUITY_SCHEMA, Result, TRADE_SCHEMA, EVENT_SCHEMA
 
 
@@ -16,12 +16,6 @@ def result(values, start=date(2025, 1, 2), capital=100.0):
                        "n_pos": [0] * len(values)}, schema=EQUITY_SCHEMA)
     return Result(eq, pl.DataFrame(schema=TRADE_SCHEMA), pl.DataFrame(schema=EVENT_SCHEMA),
                   dict(capital=capital, window=[str(days[0]), str(days[-1])]))
-
-
-class Curve(unittest.TestCase):
-    def test_prepends_capital(self):
-        c = curve(result([110.0, 99.0]))
-        self.assertEqual(c["equity"].to_list(), [100.0, 110.0, 99.0])
 
 
 class Summary(unittest.TestCase):

@@ -1,5 +1,5 @@
 """B4G / B4XG（旧档）：B4 = B2 × 1.14 + iwm_fri2 排最后（只吃周五剩下的尾部预算），周一→周二流 × 0.25；B4XG = B4 × 1.1 再 × 0.25。
-机制在 scripts/plugin/weekday.py，这里只给参数。从 sellput/explore/opt/strategy.py 的 B4G / B4XG 档迁来；不按波动定仓。
+机制在 scripts/plugin/weekday.py，这里只给参数；不按波动定仓。
   B4G   尾部情景 = 前 11 个（同跌 2%–12%、IWM / SPY 分开跌），上限按开仓星期给：周一、周五各一组（B2 在 12 个回测条件里
         账本出现过的最坏值），周四不查
   B4XG  尾部情景 = 16 个，周一、周四、周五开仓时任何情景在场亏损 ≤ 95% 权益

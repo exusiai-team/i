@@ -4,7 +4,7 @@
         只平掉部分腿后，剩下全是买入腿则不再占风险，否则按剩余腿的最坏到期亏损计。
   平仓  整组反向（可只平部分组数），或全部组数的部分腿反向（如到期前只买回短腿）；成交明细在持仓彻底了结时记一行，
         pnl = 开仓到了结的全部现金流，exit 依次连写（如 buyback+expiry）。
-  到期  一律按标的到期日收盘价的内在价值现金交割，费用 EXERCISE_FEE。"""
+  到期  一律按标的到期日收盘价的内在价值现金交割，不收费。"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -109,7 +109,7 @@ class Book:
         for pid in [k for k, p in self.positions.items() if p.expiration <= day]:
             p = self.positions.pop(pid)
             spot = spots[p.legs[0].contract.underlying]
-            pay = (combo_payoff(p.legs, spot) - spec.EXERCISE_FEE * sum(abs(x.ratio) for x in p.legs)) * p.qty
+            pay = combo_payoff(p.legs, spot) * p.qty
             self.cash += pay
             self._record(p, p.qty, datetime.combine(day, spec.MARKET_CLOSE), -combo_payoff(p.legs, spot) / p.mult,
                          p.cash_per * p.qty + pay, "expiry")

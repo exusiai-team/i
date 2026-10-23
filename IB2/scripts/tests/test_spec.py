@@ -30,7 +30,6 @@ class Costs(unittest.TestCase):
     def test_fee_and_multiplier(self):
         self.assertEqual(spec.FEE_PER_CONTRACT, 0.65)
         self.assertEqual(spec.MULTIPLIER, 100)
-        self.assertEqual(spec.EXERCISE_FEE, 0.0)
 
     def test_capitals(self):
         self.assertEqual((spec.CAPITAL, spec.CAPITAL_BIG), (25_000, 1_000_000))

@@ -55,17 +55,17 @@ class Fingerprint(unittest.TestCase):
             self.assertNotEqual(B.data_fingerprint(r), k)
 
     def test_data_fingerprint_ignores_mtime_sees_content(self):
-        """只改修改时间（HF 下载、同步）不作废；parquet 大小变、水位 json 内容变（大小不变）都作废。"""
+        """只改修改时间（HF 下载、同步）不作废；parquet 大小变、.gaps.json 内容变（大小不变）都作废。"""
         import os
         with tempfile.TemporaryDirectory() as d:
             r = Path(d)
             (r / "f.parquet").write_bytes(b"1")
-            (r / "f.progress.json").write_text('{"through": "2026-10-21"}')
+            (r / "f.gaps.json").write_text('{"through": "2026-10-21"}')
             k = B.data_fingerprint(r)
             for f in r.iterdir():
                 os.utime(f, (1e9, 1e9))
             self.assertEqual(B.data_fingerprint(r), k)
-            (r / "f.progress.json").write_text('{"through": "2026-10-22"}')
+            (r / "f.gaps.json").write_text('{"through": "2026-10-22"}')
             k2 = B.data_fingerprint(r)
             self.assertNotEqual(k2, k)
             (r / "f.parquet").write_bytes(b"12")
