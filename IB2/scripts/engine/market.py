@@ -23,7 +23,7 @@ from scripts import spec
 
 IB2 = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(IB2 / "download"))
-from paths import EXTRA, YF  # noqa: E402
+from paths import EXTRA  # noqa: E402
 import hive  # noqa: E402
 
 CACHE = IB2 / "scripts" / "_cache"
@@ -394,17 +394,16 @@ class MarketView:
 
 
 # ---- 真实数据读取 ----
-def _read_daily(ticker: str, yf: Path = YF, splits: dict = SPLITS) -> pl.DataFrame:
-    """yfinance 日线（download/yfdata.py 的 yf_daily）；没有时读不复权日线 raw_<T>（yfraw，没有 high 列），
+def _read_daily(ticker: str, root: Path = EXTRA, splits: dict = SPLITS) -> pl.DataFrame:
+    """yfinance 日线（hive yf_daily，download/yfdata.py 的 yf_daily 写）；没有时读不复权日线 yf_raw（yfraw，没有 high 列），
     拆股生效日以前的价格 × 比例。SOXL 2023-06 起与 ThetaData 股票 EOD 逐日一致（ThetaData 更早的股票历史要 STANDARD 订阅）。
     "<TICKER>/<k>"：TICKER 的日线 OHLC 都 ÷ k（迷你指数期权的结算价，如 MRUT = ^RUT / 10）。"""
     if "/" in ticker:
         base, k = ticker.rsplit("/", 1)
-        return _read_daily(base, yf, splits).with_columns(pl.col(c) / float(k) for c in ("open", "high", "low", "close"))
-    p = yf / f"{ticker.replace('^', '_')}.parquet"
-    if p.exists():
-        return pl.read_parquet(p).select("date", "open", "high", "low", "close")
-    df = pl.read_parquet(yf / f"raw_{ticker}.parquet").with_columns(pl.lit(None, pl.Float64).alias("high"))
+        return _read_daily(base, root, splits).with_columns(pl.col(c) / float(k) for c in ("open", "high", "low", "close"))
+    if hive.files("yf_daily", ticker.replace("^", "_"), root=root):
+        return hive.read("yf_daily", ticker.replace("^", "_"), root=root).select("date", "open", "high", "low", "close")
+    df = hive.read("yf_raw", ticker.lstrip("^"), root=root).with_columns(pl.lit(None, pl.Float64).alias("high"))
     k = pl.lit(1.0)
     for d, r in splits.get(ticker, ()):
         k = pl.when(pl.col("date") < d).then(k * r).otherwise(k)

@@ -124,8 +124,7 @@ class ThetaStockCache(unittest.TestCase):
         p = patch.object(M, "CACHE", Path(self.tmp.name))
         p.start()
         self.addCleanup(p.stop)
-        self.dir = Path(self.tmp.name) / "XYZ"
-        self.dir.mkdir()
+        self.root = Path(self.tmp.name)
         session = T.SingleSession
         p = patch.object(T, 'SingleSession', lambda cache=Path(self.tmp.name): session(cache))
         p.start()
@@ -134,26 +133,29 @@ class ThetaStockCache(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def write(self, a, b):
-        """SDK 原始列与时间戳，不带 source 或研究 date 列。"""
+    def write(self, y, m):
+        """hive stock_eod 的一个整月文件：SDK 原始列与时间戳，不带 source 或研究 date 列。"""
+        a = date(y, m, 1)
+        b = (a.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
         ds = [a + timedelta(days=i) for i in range((b - a).days + 1)]
         df = pl.DataFrame({"created": [datetime(d.year, d.month, d.day, 17, 15) for d in ds],
                            "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5, "volume": 1})
-        df.write_parquet(self.dir / f"XYZ_stock_eod_{a:%Y%m%d}_{b:%Y%m%d}.parquet")
+        M.hive.write(df, "stock_eod", "XYZ", f"XYZ_stock_eod_{a:%Y%m}.parquet", y, m, self.root)
 
     def test_existing_range_files_are_read_without_network(self):
-        self.write(date(2023, 6, 1), date(2024, 5, 30))
-        self.write(date(2024, 5, 31), date(2025, 5, 30))
+        for y, m in [(2023, m) for m in range(6, 13)] + [(2024, m) for m in range(1, 13)]:
+            self.write(y, m)
+        before = sorted(p.name for p in self.root.rglob("*.parquet"))
         with patch.object(T, "make_client", side_effect=AssertionError("network")):
             df = M._theta_stock("XYZ", date(2023, 7, 1), date(2024, 12, 31))
         self.assertEqual(df.height, (date(2024, 12, 31) - date(2023, 7, 1)).days + 1)
         self.assertTrue(df["date"].is_sorted())
         self.assertEqual(df["source"].unique().to_list(), ["theta"])
-        for name in ("XYZ_stock_eod_20230601_20231231.parquet", "XYZ_stock_eod_20240101_20241231.parquet"):
-            self.assertFalse((self.dir / name).exists(), name)
+        self.assertEqual(sorted(p.name for p in self.root.rglob("*.parquet")), before)     # 不生成派生文件
 
-    def test_gap_downloads_original_year_instead_of_derived_prefix(self):
-        self.write(date(2023, 6, 1), date(2024, 5, 30))
+    def test_gap_downloads_only_missing_months(self):
+        for m in range(1, 6):
+            self.write(2024, m)
         calls = []
         class Client:
             def stock_history_eod(inner, sym, a, b):
@@ -163,9 +165,10 @@ class ThetaStockCache(unittest.TestCase):
                                      "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5, "volume": 1})
         with patch.object(T, "make_client", return_value=Client()):
             df = M._theta_stock("XYZ", date(2024, 1, 1), date(2024, 8, 1))
-        self.assertEqual(calls, [(date(2024, 1, 1), date(2024, 12, 30)), (date(2024, 12, 31), date(2024, 12, 31))])
+        self.assertEqual(calls, [(date(2024, 6, 1), date(2024, 6, 30)), (date(2024, 7, 1), date(2024, 7, 31)),
+                                 (date(2024, 8, 1), date(2024, 8, 31))])
         self.assertEqual(df.height, (date(2024, 8, 1) - date(2024, 1, 1)).days + 1)
-        self.assertTrue((self.dir / "XYZ_stock_eod_20240101_20241231.parquet").exists())
+        self.assertTrue(M.hive.path("stock_eod", "XYZ", "XYZ_stock_eod_202408.parquet", 2024, 8, self.root).exists())
 
 
 if __name__ == "__main__":

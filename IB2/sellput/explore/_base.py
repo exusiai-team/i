@@ -157,7 +157,7 @@ def split_adjust(daily, jump=0.40):
 def load_local(ticker, start=date(2023, 6, 1), end=date(2026, 9, 24)):
     """只读 raw 原始数据的研究视图，不联网；旧 slim 生成的 pickle 不再命中。"""
     p = PKL / f"_cache_{ticker}_sdkraw_{start:%Y%m%d}_{end:%Y%m%d}.pkl"
-    sources = [f for d in hive.dirs('option_eod', ticker, a=start, b=end) for f in d.glob('*.parquet')]
+    sources = hive.files('option_eod', ticker, start, end)
     if p.exists() and sources and p.stat().st_mtime_ns > max(f.stat().st_mtime_ns for f in sources):
         obj = pickle.loads(p.read_bytes())
         SPLITS[ticker] = split_adjust(obj[0])[0]

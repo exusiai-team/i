@@ -128,6 +128,13 @@ def scan(dataset: str, sym: str | None = None, a: date | None = None, b: date | 
     return pl.scan_parquet(src, hive_partitioning=bool(keys), hive_schema=keys or None)
 
 
+def read(dataset: str, sym: str | None = None, a: date | None = None, b: date | None = None, root: Path = EXTRA,
+         pattern: str = '*.parquet') -> pl.DataFrame:
+    """= scan(...).collect()，去掉分区键列：拿回与原文件同样的列（yfdata、ibdata 这类整文件读的调用方用）。"""
+    keys = list(_KEYS[depth(dataset)])
+    return scan(dataset, sym, a, b, root, pattern).drop(keys).collect()
+
+
 def audit(root: Path = EXTRA) -> list[tuple[str, list[str]]]:
     """按月分区的数据集里，同一分区混入两种规格（文件名去掉 _YYYYMM 后不同，如 dte50 与 dte120）的分区：[(分区相对路径, 文件名)]。
     scan 读整个分区，混入子集会读到重复行；thetadl 不往 hive 写子集，这里用来复查。"""

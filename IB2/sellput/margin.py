@@ -15,7 +15,8 @@ import polars as pl
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "download"))       # IB2/download：全部下载代码与数据根
-from paths import DATA, ENV, IB_DATA, THETA as CACHE  # noqa: E402,F401  数据根只在 download/paths.py 定义
+import hive  # noqa: E402  数据读写只经 hive.py（布局见 IB2/AGENTS.md 八）
+from paths import DATA, ENV, EXTRA as CACHE  # noqa: E402,F401  数据根只在 download/paths.py 定义
 from thetadl import load_range  # noqa: E402  options.py 也从这里导入 load_range
 
 # ---------------------------------------------------------------- 数据
@@ -27,16 +28,16 @@ def et_today() -> date:
 
 def _theta_stock(ticker: str, start: date, end: date, *, download=True) -> pl.DataFrame:
     """ThetaData 免费档股票 EOD（2023-06 起，最多到美东昨天）。close 与 IB 逐日一致，open 不是官方开盘价（实测差到 0.8）。
-    只从 raw/ 原始缓存生成内存视图；当年块按水位增量补齐。download=False 禁止联网。"""
+    读 hive stock_eod 的整月原始文件生成内存视图（只下整月）；download=False 禁止联网。"""
     return load_range("stock-eod", ticker, start, end, cache=CACHE, download=download).with_columns(pl.lit("theta").alias("source")).sort("date")
 
 
 def load_daily(ticker: str, start: date, end: date, *, download=True) -> pl.DataFrame:
-    """[start, end] 日线。优先读 IB2/data/ib 下 ibdata.py 落的 IB 日线，缺的首尾用 ThetaData 股票 EOD 补。"""
-    parts = [pl.read_parquet(p) for p in sorted(IB_DATA.glob(f"{ticker}_1d_*.parquet"))]
+    """[start, end] 日线。优先读 hive ib_1d 里 ibdata.py 落的 IB 日线，缺的首尾用 ThetaData 股票 EOD 补。"""
     cols = ["date", "open", "high", "low", "close", "volume"]
-    ib = (pl.concat([p.select(cols) for p in parts]).unique("date").with_columns(pl.lit("ib").alias("source"))
-          if parts else pl.DataFrame(schema={**{c: pl.Float64 for c in cols}, "date": pl.Date, "source": pl.String}))
+    fs = hive.files("ib_1d", ticker, root=CACHE)
+    ib = (pl.concat([pl.read_parquet(f).select(cols) for f in fs]).unique("date").with_columns(pl.lit("ib").alias("source"))
+          if fs else pl.DataFrame(schema={**{c: pl.Float64 for c in cols}, "date": pl.Date, "source": pl.String}))
     ib = ib.filter(pl.col("date").is_between(start, end))
     frames = [ib]
     if ib.is_empty():

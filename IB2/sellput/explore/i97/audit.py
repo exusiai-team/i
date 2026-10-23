@@ -438,9 +438,8 @@ def p7(c: Ctx, out):
         for r in t.iter_rows(named=True):
             legs = parse_legs(r["legs"])
             at = r["opened"]
-            q1 = hive.dirs("option_quote_1m", "IWM", a=at.date(), b=at.date())
-            fs = sorted(f for d in q1 for f in d.glob(f"IWM_quote_1m_0930-1600_dte10_{at:%Y%m}*.parquet"))
-            es = sorted(f for d in hive.dirs("option_eod", "IWM", a=at.date(), b=at.date()) for f in d.glob(f"IWM_eod_dte*_{at:%Y%m}.parquet"))
+            fs = hive.files("option_quote_1m", "IWM", at.date(), at.date(), pattern=f"IWM_quote_1m_0930-1600_dte10_{at:%Y%m}*.parquet")
+            es = hive.files("option_eod", "IWM", at.date(), at.date(), pattern=f"IWM_eod_dte*_{at:%Y%m}.parquet")
             if not fs:
                 continue
             exp, ks = f"{r['expiration']:%Y-%m-%d}", [x.contract.strike for x in legs]

@@ -14,7 +14,8 @@ import polars as pl
 HERE = Path(__file__).resolve().parent
 IB2 = HERE.parents[2]                              # opt → explore → sellput → IB2
 sys.path.insert(0, str(IB2 / "download"))
-from paths import DATA, ENV, EXTRA, YF  # noqa: E402,F401
+import hive  # noqa: E402,F401  数据读写只经 hive.py
+from paths import DATA, ENV, EXTRA  # noqa: E402,F401
 from thetadl import FIRST, TIER, et_today, load_cached  # noqa: E402,F401
 from yfdata import yf_daily  # noqa: E402,F401
 # books.py 加工后的链（可重建）。免费档（2023-06 起）用 _enriched；THETADATA_TIER=value 等读 2020 起的长 EOD，另放一处，两者不混用

@@ -17,7 +17,7 @@ FEE = {"SPXW": 1.2, "VIX": 1.2}          # 每张每腿：IBKR 佣金 + 交易�
 def enriched(sym: str, max_dte: int, refresh: bool = False, columns: list[str] | None = None) -> pl.DataFrame:
     p = ENRICHED / f"{sym}_dte{max_dte}.parquet"
     # load() 读 data/extra 的 hive option_eod 分区
-    src = sorted(f for d in hive.dirs("option_eod", sym) for f in d.glob(f"{sym}_eod_*.parquet"))
+    src = hive.files("option_eod", sym, pattern=f"{sym}_eod_*.parquet")
     if not src:
         raise FileNotFoundError(f'no raw option cache for {sym}')
     if p.exists() and not refresh and p.stat().st_mtime > max(f.stat().st_mtime for f in src):

@@ -1,8 +1,8 @@
-"""财报事件原始期权盘口 → data/theta/raw/earn/：每个事件 1 次请求，保留全部 SDK 字段。
+"""财报事件原始期权盘口 → data/extra 的 hive option_events/underlying=<SYM>/year=<入场年>/：每个事件 1 次请求，保留全部 SDK 字段。
 
 盘后（≥16:00）公布：入场 = 公布日收盘，出场 = 下一交易日收盘。
 盘前（<9:30）公布：入场 = 前一交易日收盘，出场 = 公布日收盘。
-盘中公布（极少）跳过。财报日期来自 data/yf/earnings.parquet（python download/yfdata.py earnings）。
+盘中公布（极少）跳过。财报日期来自 hive yf_earnings（python download/yfdata.py earnings）。
 事件表是研究输入，写到 sellput/explore/earn/_events.parquet，不进入原始行情目录。
 """
 from __future__ import annotations
@@ -11,11 +11,12 @@ import sys
 
 import polars as pl
 
-from paths import THETA, YF, IB2
+import hive
+from paths import EXTRA, IB2
 from thetadl import FIRST, Downloader, SingleSession, et_today, make_client, plan_events
 from yfdata import yf_daily
 
-OUT = THETA / "earn"
+OUT = EXTRA
 EVENTS = IB2 / "sellput" / "explore" / "earn" / "_events.parquet"
 
 
@@ -23,7 +24,7 @@ def events() -> pl.DataFrame:
     cal = yf_daily("SPY")["date"].to_list()
     nxt = {d: cal[i + 1] for i, d in enumerate(cal[:-1])}
     prv = {d: cal[i - 1] for i, d in enumerate(cal[1:], 1)}
-    e = pl.read_parquet(YF / "earnings.parquet").filter(pl.col("d") > FIRST, pl.col("d") < et_today())
+    e = hive.read("yf_earnings").filter(pl.col("d") > FIRST, pl.col("d") < et_today())
     rows = []
     for r in e.iter_rows(named=True):
         hm = r["ts"].hour + r["ts"].minute / 60

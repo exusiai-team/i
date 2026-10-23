@@ -8,7 +8,7 @@
   每天到期、全段 2023-06 →：IWM（参照）、SPY、QQQ、SPXW、RUTW（只下了 7 天内到期，h ≤ 2 与周五→周五）
   一 / 三 / 五到期、2024-07 →：GLD、TLT、SLV
   一 / 三 / 五到期、2026-02 →：AAPL、AMZN、META、MSFT、GOOGL、NVDA、TSLA（个股；持有期含财报的单另行剔除）
-数据：ThetaData 免费档期权 EOD（download/thetadl.py），标的结算价与 VIX 族用 data/yf 已有日线（只在缺文件时经 download/yfdata.py 下载）。
+数据：ThetaData 免费档期权 EOD（download/thetadl.py），标的结算价与 VIX 族用 hive yf_daily 已有日线（只在缺文件时经 download/yfdata.py 下载）。
 """
 from __future__ import annotations
 
@@ -38,8 +38,8 @@ _REAL_YF = yfdata.yf_daily
 
 def yf_daily(ticker: str, start: str = "1990-01-01") -> pl.DataFrame:
     """已有日线只读（不按 mtime 刷新，保证与 opt/ 既有结果同一份输入）；缺文件才经 download/yfdata.py 下载。"""
-    p = data.YF / f"{ticker.replace('^', '_')}.parquet"
-    return pl.read_parquet(p) if p.exists() else _REAL_YF(ticker, start)
+    k = ticker.replace('^', '_')
+    return data.hive.read("yf_daily", k) if data.hive.files("yf_daily", k) else _REAL_YF(ticker, start)
 
 
 data.yf_daily = yf_daily          # 必须在导入 chain / books / signals 之前替换
@@ -95,8 +95,8 @@ def sig() -> dict:
 
 
 def earnings() -> dict:
-    """个股财报日：sym -> [日期]（data/yf/earnings.parquet）。"""
-    e = pl.read_parquet(data.YF / "earnings.parquet")
+    """个股财报日：sym -> [日期]（hive yf_earnings）。"""
+    e = data.hive.read("yf_earnings")
     out: dict = {}
     for s, d in e.select("sym", "d").iter_rows():
         out.setdefault(s, []).append(d)

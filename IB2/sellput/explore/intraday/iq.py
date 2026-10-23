@@ -82,7 +82,7 @@ def rate(t: date) -> float:
 
 def months(sym: str) -> list[str]:
     p = params(sym)
-    fs = sorted(f for d in hive.dirs("option_quote_1m", sym) for f in d.glob(f"{sym}_quote_1m_{p['start']}-{p['end']}_dte10_*.parquet"))
+    fs = hive.files("option_quote_1m", sym, pattern=f"{sym}_quote_1m_{p['start']}-{p['end']}_dte10_*.parquet")
     return sorted({f.name.split("_dte10_")[1][:6] for f in fs})
 
 

@@ -37,6 +37,13 @@ class Calendar(unittest.TestCase):
         self.assertEqual(m.days(), [D1, D2, D3])
 
 
+def _hive_file(root, dataset: str, key: str) -> Path:
+    """hive 根 root 下按标的分区的单文件（yf_daily / yf_raw）路径，目录建好。"""
+    p = Path(root) / dataset / f"underlying={key}" / f"{key}.parquet"
+    p.parent.mkdir(parents=True)
+    return p
+
+
 class Daily(unittest.TestCase):
     def test_close_and_missing(self):
         m = frames()
@@ -47,7 +54,7 @@ class Daily(unittest.TestCase):
         # 没有 yf_daily 文件时读 yfraw（收盘已按拆股调整），拆股日以前乘回比例 = 当时真实成交价，与期权行权价一致
         with tempfile.TemporaryDirectory() as d:
             pl.DataFrame({"date": [date(2021, 3, 1), date(2021, 3, 2)], "close": [42.0, 38.5], "adj": [41.0, 37.4],
-                          "low": [40.0, 38.0], "open": [41.0, 43.0]}).write_parquet(Path(d) / "raw_SOXL.parquet")
+                          "low": [40.0, 38.0], "open": [41.0, 43.0]}).write_parquet(_hive_file(d, "yf_raw", "SOXL"))
             df = _read_daily("SOXL", Path(d), {"SOXL": ((date(2021, 3, 2), 15),)})
         self.assertEqual(df.columns, ["date", "open", "high", "low", "close"])
         self.assertEqual(df["close"].to_list(), [630.0, 38.5])
@@ -75,7 +82,7 @@ class Daily(unittest.TestCase):
         # "<TICKER>/<k>"：读 TICKER 的日线，OHLC 都 ÷ k（MRUT = RUT / 10、XSP = SPX / 10 的结算价）
         with tempfile.TemporaryDirectory() as d:
             pl.DataFrame({"date": [D1, D2], "open": [2400.0, 2410.0], "high": [2420.0, 2430.0], "low": [2390.0, 2400.0],
-                          "close": [2405.0, 2415.5], "adj": [0.0, 0.0], "volume": [0, 0]}).write_parquet(Path(d) / "_RUT.parquet")
+                          "close": [2405.0, 2415.5], "adj": [0.0, 0.0], "volume": [0, 0]}).write_parquet(_hive_file(d, "yf_daily", "_RUT"))
             df = _read_daily("^RUT/10", Path(d))
         self.assertEqual(df.columns, ["date", "open", "high", "low", "close"])
         self.assertEqual(df["close"].to_list(), [240.5, 241.55])
@@ -342,7 +349,7 @@ class Asof(unittest.TestCase):
 IB2 = Path(__file__).resolve().parents[2]
 
 
-@unittest.skipUnless((IB2 / "data" / "yf" / "IWM.parquet").exists(), "no local data")
+@unittest.skipUnless((IB2 / "data" / "extra" / "yf_daily" / "underlying=IWM").exists(), "no local data")
 class RealSmoke(unittest.TestCase):
     def test_loads_real_slice(self):
         m = Market.load({"IWM": dict(eod_max_dte=14, minutes=(time(13, 30),))}, start=date(2025, 3, 3), end=date(2025, 3, 7))

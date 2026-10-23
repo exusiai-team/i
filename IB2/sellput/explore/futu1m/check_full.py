@@ -12,7 +12,7 @@ IB2 = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(IB2 / 'download'))
 import futudata as fd  # noqa: E402
 import hive  # noqa: E402
-from paths import EXTRA, YF  # noqa: E402
+from paths import EXTRA  # noqa: E402
 
 START, THROUGH = (2020, 1), (2026, 9)
 MONTHS = fd.months(START, THROUGH)
@@ -95,10 +95,10 @@ def yf_close():
     rnd = random.Random(0)
     out = []
     for s in fd.SYMS:
-        p = next((YF / n for n in (f'raw_{s}.parquet', f'{s}.parquet') if (YF / n).exists()), None)
+        p = next((ds for ds in ('yf_raw', 'yf_daily') if hive.files(ds, s)), None)
         if p is None:
             continue
-        y = pl.read_parquet(p, columns=['date', 'close']).filter(pl.col('date').is_between(date(2020, 1, 1), date(2026, 9, 30)))
+        y = hive.read(p, s).select('date', 'close').filter(pl.col('date').is_between(date(2020, 1, 1), date(2026, 9, 30)))
         for d in rnd.sample(y['date'].to_list(), 5):
             f = fd.month_path(s, d.year, d.month)
             if not f.exists():

@@ -35,7 +35,7 @@ MINI = ("MRUT", "XSP")
 
 
 def _quote_file(sym: str, d) -> Path | None:
-    fs = sorted(f for p in hive.dirs("option_quote_1m", sym, a=d, b=d) for f in p.glob(f"{sym}_quote_1m_*_{d:%Y%m}.parquet"))
+    fs = hive.files("option_quote_1m", sym, d, d, pattern=f"{sym}_quote_1m_*_{d:%Y%m}.parquet")
     return fs[0] if fs else None
 
 
