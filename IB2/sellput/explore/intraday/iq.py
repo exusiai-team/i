@@ -1,4 +1,4 @@
-"""盘中研究的数据层：ThetaData Value 1 分钟期权 NBBO（data/extra/theta/raw/<SYM>/<SYM>_quote_1m_0930-1600_dte10_*.parquet；SPXW / RUTW 只有 1500-1600，见 START）。
+"""盘中研究的数据层：ThetaData Value 1 分钟期权 NBBO（data/extra 的 hive option_quote_1m 分区，<SYM>_quote_1m_0930-1600_dte10_*.parquet；SPXW / RUTW 只有 1500-1600，见 START）。
 
 原始数据经 download/thetadl.load_cached 读（只读、不联网），压成按月的研究缓存 cache/<SYM>_<YYYYMM>.parquet（可重建、不入库）：
   只留 到期 − 日期 ≤ MAX_CAL[标的] 个日历日的合约；put 留行权价 ∈ [PUT_LO, PUT_HI] × 当天收盘价，call 留 |K / 收盘 − 1| ≤ CALL_BAND
@@ -27,6 +27,7 @@ OPT = HERE.parent / "opt"
 if str(OPT) not in sys.path:
     sys.path.insert(0, str(OPT))
 import data  # noqa: E402  （设置 download/ 路径）
+import hive  # noqa: E402
 from chain import implied_vol  # noqa: E402
 from thetadl import load_cached  # noqa: E402
 
@@ -81,7 +82,7 @@ def rate(t: date) -> float:
 
 def months(sym: str) -> list[str]:
     p = params(sym)
-    fs = sorted((data.THETA_EXTRA / sym).glob(f"{sym}_quote_1m_{p['start']}-{p['end']}_dte10_*.parquet"))
+    fs = sorted(f for d in hive.dirs("option_quote_1m", sym) for f in d.glob(f"{sym}_quote_1m_{p['start']}-{p['end']}_dte10_*.parquet"))
     return sorted({f.name.split("_dte10_")[1][:6] for f in fs})
 
 
@@ -102,7 +103,7 @@ def prep(args) -> str:
     parts = []
     days = [a + timedelta(days=i) for i in range((b - a).days + 1)]
     for lo, hi in ((days[i], days[min(i + CHUNK_DAYS, len(days)) - 1]) for i in range(0, len(days), CHUNK_DAYS)):
-        q = (load_cached("option-quote", sym, params(sym), lo, hi, cache=data.THETA_EXTRA, lazy=True)
+        q = (load_cached("option-quote", sym, params(sym), lo, hi, lazy=True)
              .filter(((pl.col("expiration") - pl.col("date")).dt.total_days() <= MAX_CAL[sym]) & (pl.col("expiration") >= pl.col("date")))
              .filter(pl.when(pl.col("right") == "P")
                      .then((pl.col("strike") >= PUT_LO * S) & (pl.col("strike") <= PUT_HI * S))

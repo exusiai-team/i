@@ -91,7 +91,7 @@
 
 | 项 | 现行做法 |
 |---|---|
-| 期权数据 | ThetaData 真实盘口。期权 EOD 2020-01 起（Value，`data/extra/theta/raw`）；IWM 1 分钟 NBBO 2021-06 起，SPY 2020-01 起。框架只把策略要的时刻的整条链缓存到 `scripts/_cache/minute/`。覆盖以 `data/` 为准 |
+| 期权数据 | ThetaData 真实盘口。期权 EOD 2020-01 起（Value，`data/extra/option_eod/` 等 hive 分区）；IWM 1 分钟 NBBO 2021-06 起，SPY 2020-01 起。框架只把策略要的时刻的整条链缓存到 `scripts/_cache/minute/`。覆盖以 `data/` 为准 |
 | 标的与指数日线 | yfinance 日线（`data/yf/<T>.parquet`）；有拆股的标的按 `scripts/engine/market.py` 的 `SPLITS` 还原成当时的真实成交价 |
 | 开仓时点 | IWM 流 13:30，用该分钟截至当时的最后有效报价选腿；门槛与已实现波动用前一交易日收盘值 |
 | 挂牌缺口 | IWM 周一 / 周三到期 2021-10、周二到期 2024-04 才挂牌。只做 IWM 的档（`Tier.fill = False`）挂牌前不开；`Tier.alt` 可改开替身流，只用于看 2022 |

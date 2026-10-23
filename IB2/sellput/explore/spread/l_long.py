@@ -2,7 +2,7 @@
 
 定义与 u_expiry.py / u_combo.py 完全相同：slip 0.5、佣金 $0.65、整数张、$25,000 起步、不计利息、到期按 IBKR 规则（MIN_0.25%，apply_u）。
 和那两个脚本的差别只有数据层：
-  * THETADATA_TIER=value，load_range 从 2020-01 起读 data/extra/theta/raw/SOXL/ 的 put EOD（只读，download=False，不联网）。
+  * THETADATA_TIER=value，load_range 从 2020-01 起读 data/extra 的 hive option_eod 分区（SOXL）推出 put EOD（只读，download=False，不联网）。
   * 标的日线 = 2023-06-01 起沿用 margin.load_daily（IB / ThetaData，与 load_local 一致）；之前用 yfinance（IB2/download/yfdata.yfraw）。
     yfinance 的收盘是拆股复权的，SOXL 2021-03-02 做过 15 拆 1（期权行权价在拆股前约 600），所以拆股前的 open / low / close 乘回 15，
     得到与当时期权行权价同口径的未复权价格；特征（rv20 / VRP）仍用拆股复权后的收盘（_base.split_adjust）。yfinance 没有 high / volume，留空（本脚本用不到）。
@@ -92,7 +92,7 @@ def build():
     assert sp_dates == [SPLIT], sp_dates
     print(f"daily {daily.height} rows {daily['date'].min()}..{daily['date'].max()}  source {dict(daily.group_by('source').len().iter_rows())}"
           f"  splits {sp_dates}  {time.time() - t0:.0f}s", flush=True)
-    puts = load_range("put-eod", "SOXL", LOAD_FROM, LOAD_TO, {"max_dte": 45}, cache=S5.CACHE, download=False)
+    puts = load_range("put-eod", "SOXL", LOAD_FROM, LOAD_TO, {"max_dte": 45}, download=False)
     puts = puts.unique(["date", "expiration", "strike"]).sort("date", "expiration", "strike")
     print(f"puts {puts.height} rows {puts['date'].min()}..{puts['date'].max()}  {time.time() - t0:.0f}s", flush=True)
     q = SP.enrich(puts, daily)

@@ -22,7 +22,7 @@ IB2 = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(IB2))
 sys.path.insert(0, str(IB2 / "download"))
 
-from paths import THETA_EXTRA  # noqa: E402
+import hive  # noqa: E402
 from scripts import spec  # noqa: E402
 from scripts.__main__ import load_market  # noqa: E402
 from scripts.engine.backtest import backtest  # noqa: E402
@@ -438,9 +438,9 @@ def p7(c: Ctx, out):
         for r in t.iter_rows(named=True):
             legs = parse_legs(r["legs"])
             at = r["opened"]
-            f = THETA_EXTRA / "IWM"
-            fs = sorted(f.glob(f"IWM_quote_1m_0930-1600_dte10_{at:%Y%m}*.parquet"))
-            es = sorted(f.glob(f"IWM_eod_dte50_{at:%Y%m}.parquet"))
+            q1 = hive.dirs("option_quote_1m", "IWM", a=at.date(), b=at.date())
+            fs = sorted(f for d in q1 for f in d.glob(f"IWM_quote_1m_0930-1600_dte10_{at:%Y%m}*.parquet"))
+            es = sorted(f for d in hive.dirs("option_eod", "IWM", a=at.date(), b=at.date()) for f in d.glob(f"IWM_eod_dte*_{at:%Y%m}.parquet"))
             if not fs:
                 continue
             exp, ks = f"{r['expiration']:%Y-%m-%d}", [x.contract.strike for x in legs]

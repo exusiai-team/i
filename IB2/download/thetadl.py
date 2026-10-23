@@ -25,7 +25,7 @@
   python download/thetadl.py option-eod SPXW:60 VIX:120 IWM:50    （每个标的单独的 max_dte）
   python download/thetadl.py put-eod SOXL QQQ --max-dte 45        （sellput 的 put 缓存：<SYM>_put_eod_dte<N>_<YYYYMM>）
   python download/thetadl.py stock-eod SPY QQQ --start 2024-01-01
-  python download/thetadl.py events sellput/explore/theta_raw_refresh/_events.parquet --max-dte 21
+  python download/thetadl.py events sellput/explore/earn/_events.parquet --max-dte 21
     （events 文件列：sym, entry, exit；每行一次请求，文件名 {sym}_{entry:%Y%m%d}.parquet；事件表由 download/earn.py 生成）
 """
 from __future__ import annotations

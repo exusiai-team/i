@@ -1,5 +1,0 @@
-bitcheck: working tree vs HEAD (62c5d0b45): 6 variants
-  E:\GithubProject\i\IB2\scripts\_cache\bitcheck\tree\62c5d0b45d4bae4ab30b57e7ca03e500076e570d\IB2: ran 2 variants × 3 in 9s (2 processes)
-  E:\GithubProject\i\IB2: ran 6 variants × 3 in 11s (4 processes)
-54 tables equal  (24s)
-EXIT_CODE=0

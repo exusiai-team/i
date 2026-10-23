@@ -3,7 +3,7 @@
 盘后（≥16:00）公布：入场 = 公布日收盘，出场 = 下一交易日收盘。
 盘前（<9:30）公布：入场 = 前一交易日收盘，出场 = 公布日收盘。
 盘中公布（极少）跳过。财报日期来自 data/yf/earnings.parquet（python download/yfdata.py earnings）。
-事件表是研究输入，写到 sellput/explore/theta_raw_refresh/_events.parquet，不进入原始行情目录。
+事件表是研究输入，写到 sellput/explore/earn/_events.parquet，不进入原始行情目录。
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from thetadl import FIRST, Downloader, SingleSession, et_today, make_client, pla
 from yfdata import yf_daily
 
 OUT = THETA / "earn"
-EVENTS = IB2 / "sellput" / "explore" / "theta_raw_refresh" / "_events.parquet"
+EVENTS = IB2 / "sellput" / "explore" / "earn" / "_events.parquet"
 
 
 def events() -> pl.DataFrame:

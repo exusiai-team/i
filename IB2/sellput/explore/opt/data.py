@@ -14,7 +14,7 @@ import polars as pl
 HERE = Path(__file__).resolve().parent
 IB2 = HERE.parents[2]                              # opt → explore → sellput → IB2
 sys.path.insert(0, str(IB2 / "download"))
-from paths import DATA, ENV, YF, THETA as CACHE, THETA_EXTRA  # noqa: E402,F401
+from paths import DATA, ENV, EXTRA, YF  # noqa: E402,F401
 from thetadl import FIRST, TIER, et_today, load_cached  # noqa: E402,F401
 from yfdata import yf_daily  # noqa: E402,F401
 # books.py 加工后的链（可重建）。免费档（2023-06 起）用 _enriched；THETADATA_TIER=value 等读 2020 起的长 EOD，另放一处，两者不混用
@@ -22,4 +22,4 @@ ENRICHED = HERE / ("_enriched" if TIER == "free" else f"_enriched_{TIER}")
 
 
 def load(sym: str, max_dte: int, start=None, end=None) -> pl.DataFrame:
-    return load_cached("option-eod", sym, {"max_dte": max_dte}, start, end, cache=CACHE)
+    return load_cached("option-eod", sym, {"max_dte": max_dte}, start, end)

@@ -1,4 +1,0 @@
-load_market 0.86s  backtest 0.38s  total 1.24s  peak 1.54 GB  trades 221
-load_market 0.79s  backtest 0.39s  total 1.18s  peak 1.54 GB  trades 221
-load_market 1.00s  backtest 0.54s  total 1.54s  peak 1.54 GB  trades 221
-EXIT_CODE=0

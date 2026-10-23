@@ -25,7 +25,7 @@ HERE = Path(__file__).resolve().parent
 IB2 = HERE.parents[2]
 sys.path.insert(0, str(IB2 / 'download'))
 import thetadl as T  # noqa: E402
-from paths import EXTRA, THETA_EXTRA  # noqa: E402
+from paths import EXTRA  # noqa: E402
 
 FIRST = T.TIERS['value'][1]
 MANIFEST = HERE / 'manifest.parquet'
@@ -118,8 +118,8 @@ def argv(row) -> list[str]:
 
 
 def cache(priority: str) -> Path:
-    """P0–P9 在 data/extra/theta/raw/<SYM>/；用户 2026-10-16 起的 P10+ 直接放 data/extra/<SYM>/。"""
-    return EXTRA if int(priority[1:]) >= 10 else THETA_EXTRA
+    """全部批次写 data/extra 的 hive 月分区（#113 第十节；早先 P0–P9 在 extra/theta/raw/<SYM>/、P10+ 在 extra/<SYM>/，已迁入 hive）。"""
+    return EXTRA
 
 
 def plan_jobs(row) -> list[T.Job]:
