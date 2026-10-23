@@ -138,18 +138,6 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual(before, self.hashes())
         self.assertEqual(dict(df.schema), T.SCHEMAS['stock-eod'])
 
-    def test_downloader_does_not_persist_subset_of_partial_source(self):
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 12)):       # 周五
-            self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}, b=date(2024, 1, 31)))
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 17)):
-            put = self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31))
-            server, stats = self.download(put)
-            self.assertTrue(put[0].done())
-        self.assertEqual(server.calls, [(date(2024, 1, 1), date(2024, 1, 17), 'put', 10, None)])
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 17)):
-            expected = self.direct('put-eod', {'max_dte': 10}, b=date(2024, 1, 31))
-        assert_frame_equal(T.research_view(self.read(put), 'put-eod'), expected, check_exact=True)
-
     def test_legacy_slim_prefix_is_not_used_as_raw(self):
         folder = self.root / 'QQQ'
         folder.mkdir()
@@ -162,26 +150,10 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual(self.read(jobs).height, 366)
         self.assertFalse(jobs[0].partial_path.exists() or jobs[0].progress.exists())
 
-    def test_weekend_only_topup_makes_no_request(self):
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 12)):
-            self.download(self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31)))
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 14)):      # 周日
-            jobs = self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31))
-            server, stats = self.download(jobs, derive=False)
-            self.assertTrue(jobs[0].done())
-        self.assertEqual((server.calls, stats['skipped']), ([], 1))
-
-    def test_watermark_identity_ignores_default_params(self):
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 12)):
-            verbose = self.jobs('option-eod', {'max_dte': 7, 'right': 'both', 'strike_range': None}, b=date(2024, 1, 31))
-            self.download(verbose)
-            terse = self.jobs('option-eod', {'max_dte': 7}, b=date(2024, 1, 31))
-            self.assertIsNotNone(terse[0].coverage())
-            self.assertTrue(terse[0].done())
-
     def test_corrupt_source_falls_back_to_network(self):
-        self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}))
-        (self.root / 'QQQ' / 'QQQ_eod_dte50_202401.parquet').write_bytes(b'broken' * 20)
+        sup = self.jobs('option-eod', {'max_dte': 50, 'right': 'both'})
+        self.download(sup)
+        sup[0].path.write_bytes(b'broken' * 20)
         server, _ = self.download(self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31)))
         self.assertEqual(len(server.calls), 1)
 
@@ -201,18 +173,17 @@ class DeriveTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 T.main(bad + args)
 
-    def test_cli_downloads_original_response_even_if_superset_exists(self):
+    def test_cli_skips_subset_when_hive_has_superset(self):
+        """hive 分区只放超集：已有 dte50 call+put 时，CLI 要 put dte10 不联网、不往分区写子集。"""
         self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}, b=date(2024, 1, 31)))
         args = ['put-eod', 'QQQ:10', '--start', '2024-01-01', '--end', '2024-01-31', '--cache', str(self.root)]
         server = Server()
-        with patch.object(T, 'make_client', return_value=server), \
-                patch.object(T, 'SingleSession', return_value=contextlib.nullcontext()), \
-                contextlib.redirect_stdout(io.StringIO()) as out:
+        with patch.object(T, 'make_client', return_value=server),                 patch.object(T, 'SingleSession', return_value=contextlib.nullcontext()),                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(T.main(args), 0)
-        self.assertEqual(len(server.calls), 1)
-        raw = pl.read_parquet(self.jobs('put-eod', {'max_dte': 10})[0].path)
-        self.assertIn('created', raw.columns)
-        self.assertEqual(raw['right'].unique().to_list(), ['PUT'])
+        self.assertEqual(server.calls, [])
+        self.assertIn('超集', out.getvalue())
+        self.assertFalse(self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31))[0].path.exists())
+        self.assertEqual(T.hive.audit(self.root), [])
 
     def test_raw_range_retains_all_columns_and_no_write(self):
         self.download(self.jobs('option-eod', {'max_dte': 50}))

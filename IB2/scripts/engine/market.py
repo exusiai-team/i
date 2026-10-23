@@ -23,7 +23,7 @@ from scripts import spec
 
 IB2 = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(IB2 / "download"))
-from paths import THETA, THETA_EXTRA, YF  # noqa: E402
+from paths import EXTRA, YF  # noqa: E402
 import hive  # noqa: E402
 
 CACHE = IB2 / "scripts" / "_cache"
@@ -412,17 +412,16 @@ def _read_daily(ticker: str, yf: Path = YF, splits: dict = SPLITS) -> pl.DataFra
 
 
 def _eod_fingerprint(sym: str, start: date | None = None, end: date | None = None) -> tuple:
-    """该标的原始 EOD 文件（两个原始目录与 data/extra 的 hive option_eod 分区里名字带 eod 的 parquet / .nodata / 水位）的
-    (名字, 内容指纹)：下载、续传、改写都会变，只改修改时间（HF 下载、同步）不变。同名文件（hive 里是旧路径的硬链接）只记一次。
+    """该标的原始 EOD 文件（data/extra 的 hive option_eod 分区里的 parquet / .nodata）的
+    (名字, 内容指纹)：下载、改写都会变，只改修改时间（HF 下载、同步）不变。
     hive 分区只列与 [start, end] 相交的月（窗口外的文件不影响结果）。列的是超集（不按 load_cached 实际读哪几个剪），
     因为挑来源要读每个文件的 schema（_is_raw，约 0.6 ms 一个），热跑也要付；指纹只读 footer（约 40 µs）。"""
     import thetadl
     out = {}
-    for d in (THETA / sym, THETA_EXTRA / sym, *hive.dirs("option_eod", sym, THETA_EXTRA.parents[1], start, end)):
-        if d.is_dir():
-            for e in os.scandir(d):
-                if "eod" in e.name and e.name not in out:
-                    out[e.name] = thetadl.fingerprint(Path(e.path))
+    for d in hive.dirs("option_eod", sym, EXTRA, start, end):
+        for e in os.scandir(d):
+            if "eod" in e.name and e.name not in out:
+                out[e.name] = thetadl.fingerprint(Path(e.path))
     return tuple(sorted(out.items()))
 
 
@@ -463,11 +462,10 @@ def _eod_from_minute(snap: pl.DataFrame, minute: time, max_dte: int) -> pl.DataF
 
 @lru_cache(maxsize=None)
 def _quote_paths(root: Path, sym: str) -> dict:
-    """某标的的 1 分钟报价原始文件：文件名 → 路径（root/<SYM>/ 与 data/extra 的 hive option_quote_1m 分区；
-    hive 里是同名硬链接，同名只留一个）。每个进程列一次目录：minute_path 每单都要挑文件组，逐单 glob 约占回测的 15%。
+    """某标的的 1 分钟报价原始文件：文件名 → 路径（hive 根 root 下的 option_quote_1m 分区）。每个进程列一次目录：minute_path 每单都要挑文件组，逐单 glob 约占回测的 15%。
     只缓存文件名；原始文件内容是否更新仍逐次看（_day_leg_rows、_snapshot_plan 的内容指纹）。"""
     out = {}
-    for d in (root / sym, *hive.dirs("option_quote_1m", sym, root.parents[1])):
+    for d in hive.dirs("option_quote_1m", sym, root):
         for f in d.glob(f"{sym}_quote_1m_*.parquet"):
             out.setdefault(f.name, f)
     return dict(sorted(out.items()))
@@ -479,7 +477,7 @@ def _quote_files(root: Path, sym: str) -> tuple:
 
 def _quote_params(sym: str, minutes) -> dict:
     """在 data/extra 里找覆盖这些时刻、月份最多的 1 分钟报价文件组。返回值共享，不要原地改。"""
-    return _quote_params_in(THETA_EXTRA, sym, tuple(minutes))
+    return _quote_params_in(EXTRA, sym, tuple(minutes))
 
 
 @lru_cache(maxsize=None)
@@ -510,11 +508,11 @@ def _raw_params(sym: str, window=()) -> dict | None:
 
 
 def _raw_files(sym: str, day: date, p: dict | None) -> list[Path]:
-    """文件组 p 里覆盖 day 那个月的原始文件（完整月或 _partial）。"""
+    """文件组 p 里覆盖 day 那个月的原始文件（hive 分区里只有整月文件）。"""
     if not p:
         return []
     head = f"{sym}_quote_1m_{p['start']}-{p['end']}_dte{p['max_dte']}_{day:%Y%m}"
-    return [f for n, f in _quote_paths(THETA_EXTRA, sym).items() if n.startswith(head)]
+    return [f for n, f in _quote_paths(EXTRA, sym).items() if n.startswith(head)]
 
 
 def _day_leg_rows(sym: str, day: date, window, contracts) -> tuple:
@@ -556,7 +554,7 @@ def _raw_day(sym: str, day: date, window=()) -> pl.LazyFrame:
     要 88 ms，QQQW 冷回测 265 天占 24 s，缓存还占 3.2 MB 一天（QQQW 只用 15:50–16:00，是全天的 2.8%）。"""
     import thetadl
     p = _raw_params(sym, window)
-    return thetadl.load_cached("option-quote", sym, p, day, day, cache=THETA_EXTRA, lazy=True).filter(pl.col("date") == day)
+    return thetadl.load_cached("option-quote", sym, p, day, day, cache=EXTRA, lazy=True).filter(pl.col("date") == day)
 
 
 def asof_snapshot(raw: pl.LazyFrame, minutes) -> pl.DataFrame:
@@ -591,7 +589,7 @@ def _snapshot_month(sym: str, p: dict, minutes: tuple, a: date, z: date, files: 
     import thetadl
     # 月界经 load_cached 写进原始时间列才能下推到读文件；不要整段读一次再按派生的 date 列过滤
     # （推不下去，实测每月都读整段：SPY 一月 57 s、峰值 22 GB）
-    raw = thetadl.load_cached("option-quote", sym, p, a, z, cache=THETA_EXTRA, lazy=True).filter(pl.col("minute") <= max(minutes))
+    raw = thetadl.load_cached("option-quote", sym, p, a, z, cache=EXTRA, lazy=True).filter(pl.col("minute") <= max(minutes))
     df = asof_snapshot_lazy(raw, minutes).collect(engine="streaming")
     for m, f in zip(minutes, files):
         for old in f.parent.glob(f"{f.name.rsplit('_', 1)[0]}_*.parquet"):
@@ -629,7 +627,7 @@ def _snapshot_plan(sym: str, minutes, start: date, end: date) -> tuple[list[Path
     out_dir.mkdir(parents=True, exist_ok=True)
     month = re.compile(r"_dte\d+_(\d{6})")
     by_month: dict = {}                                  # 年月 → 该月的原始文件（目录只列一次，见 _quote_paths）
-    for name, f in _quote_paths(THETA_EXTRA, sym).items():
+    for name, f in _quote_paths(EXTRA, sym).items():
         if m := month.search(name):
             by_month.setdefault(m.group(1), []).append(f)
     group = tuple(sorted(p.items()))

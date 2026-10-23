@@ -355,7 +355,7 @@ for _ in range(3):
             self.assertEqual(T.main(args), 0)
 
     def test_cli_cache_does_not_change_session_lock(self):
-        args = ['option-eod', 'QQQ', '--start', '2024-01-01', '--end', '2024-01-08', '--cache', str(self.root), '--rpm', '0']
+        args = ['option-eod', 'QQQ', '--start', '2024-01-01', '--end', '2024-01-31', '--cache', str(self.root), '--rpm', '0']
         with patch.object(T, 'SingleSession') as session, patch.object(T, 'make_client', return_value=Fake()), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(T.main(args), 0)
         session.assert_called_once_with()
@@ -371,7 +371,8 @@ for _ in range(3):
         self.assertEqual([j.path.name for j in jobs],
                          ['QQQ_stock_eod_20240101_20241231.parquet', 'QQQ_stock_eod_20250101_20251231.parquet'])
 
-    def test_load_range_reuses_aligned_chunks_and_watermark(self):
+    def test_load_range_hive_endpoint_reads_whole_months_only(self):
+        """hive 端点只下整月、写进月分区：没走完的当月不下也不读（没有 _partial / 水位），已下的月份再读不联网。"""
         rights = []
         class Client(Fake):
             def option_history_eod(inner, *args, **kwargs):
@@ -382,23 +383,17 @@ for _ in range(3):
         with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 10)), patch.object(T, 'make_client', return_value=fake):
             df = load(date(2023, 12, 15), date(2024, 1, 8))
         self.assertEqual(list(df.columns), list(T.SCHEMAS['put-eod']))
-        self.assertEqual((df['date'].min(), df['date'].max(), df.height), (date(2023, 12, 15), date(2024, 1, 8), 25))
-        self.assertEqual([c[1:3] for c in fake.calls], [(date(2023, 12, 1), date(2023, 12, 31)), (date(2024, 1, 1), date(2024, 1, 10))])
+        self.assertEqual((df['date'].min(), df['date'].max(), df.height), (date(2023, 12, 15), date(2023, 12, 31), 17))
+        self.assertEqual([c[1:3] for c in fake.calls], [(date(2023, 12, 1), date(2023, 12, 31))])
         self.assertEqual(set(rights), {'put'})
-        self.assertTrue((self.root / 'QQQ' / 'QQQ_put_eod_dte16_202312.parquet').exists())
-        self.assertTrue((self.root / 'QQQ' / 'QQQ_put_eod_dte16_202401_partial.parquet').exists())
-        # 水位已覆盖：任意子区间都不联网
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 10)), \
-                patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
-            self.assertEqual(load(date(2023, 12, 20), date(2024, 1, 31))['date'].max(), date(2024, 1, 10))
-        # 过了几天：只补水位之后的日期
-        with patch.object(T, 'last_complete_day', return_value=date(2024, 1, 15)), patch.object(T, 'make_client', return_value=fake):
-            later = load(date(2024, 1, 1), date(2024, 1, 31))
-        self.assertEqual(fake.calls[-1][1:3], (date(2024, 1, 11), date(2024, 1, 15)))
-        self.assertEqual(later.height, 15)
+        part = self.root / 'option_eod' / 'underlying=QQQ' / 'year=2023' / 'month=12'
+        self.assertEqual(sorted(p.name for p in part.iterdir()), ['QQQ_put_eod_dte16_202312.parquet'])
+        self.assertFalse((self.root / 'QQQ').exists() or (self.root / 'option_eod' / 'underlying=QQQ' / 'year=2024').exists())
+        with patch.object(T, 'last_complete_day', return_value=date(2024, 2, 5)),                 patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
+            self.assertEqual(load(date(2023, 12, 20), date(2023, 12, 31)).height, 12)
 
     def test_load_range_rejects_legacy_put_files_offline(self):
-        path = self.root / 'QQQ' / 'QQQ_put_eod_dte16_202312.parquet'
+        path = self.root / 'option_eod' / 'underlying=QQQ' / 'year=2023' / 'month=12' / 'QQQ_put_eod_dte16_202312.parquet'
         path.parent.mkdir(parents=True)
         legacy = T._slim_option(_raw(date(2023, 12, 1), date(2023, 12, 31))).drop('right')
         legacy.select('expiration', 'date', pl.exclude('expiration', 'date')).write_parquet(path)   # 旧文件列序不同

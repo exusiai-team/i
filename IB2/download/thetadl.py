@@ -1,4 +1,6 @@
-"""ThetaData 原始下载器 → data/theta/raw/<SYM>/、raw/earn/。
+"""ThetaData 原始下载器。
+  期权 EOD、put EOD、OI、1 分钟报价 → data/extra 的 hive 月分区 <数据集>/underlying=<SYM>/year=/month=/（只下整月，见 plan_series）；
+  股票 / 指数 EOD、at-time、非 1m 报价 → data/theta/raw/<SYM>/；events → data/theta/raw/earn/。
 
 提速手段（按收益排序）：
   1. 已缓存原始块、.nodata 标记直接跳过；只含周末的区间不请求。绝不落盘派生子集。
@@ -48,7 +50,7 @@ from zoneinfo import ZoneInfo
 
 import polars as pl
 
-from paths import ENV, THETA as CACHE, THETA_EXTRA, THETA_LEGACY
+from paths import ENV, EXTRA, THETA as CACHE, THETA_LEGACY
 import hive
 
 HERE = Path(__file__).resolve().parent
@@ -777,16 +779,44 @@ def _intraday_kind(endpoint: str, params: dict) -> str:
     return f'{kind}{sr}{rt}'
 
 
-def plan_series(endpoint, syms, start, end, chunk, params, cache: Path, first: date | None = None) -> list[Job]:
+def root_of(endpoint: str, params: dict | None = None, cache: Path | None = None) -> Path:
+    """数据根：显式给了 cache 就用它；否则 hive 端点用 data/extra（EXTRA），其余用 data/theta/raw（THETA）。"""
+    if cache is not None:
+        return cache
+    return EXTRA if hive.dataset_of(endpoint, params) else CACHE
+
+
+def _folder(endpoint: str, params: dict, cache: Path, sym: str, a: date) -> Path:
+    """块文件所在目录：hive 端点是 a 所在月的分区，其余是 <cache>/<SYM>/。"""
+    ds = hive.dataset_of(endpoint, params)
+    return hive.month_dir(cache, ds, sym, a.year, a.month) if ds else cache / sym
+
+
+def _root(job: 'Job') -> Path:
+    """由 Job.path 反推数据根（_folder 的逆）。"""
+    return job.path.parents[4] if hive.dataset_of(job.endpoint, job.params) else job.path.parents[1]
+
+
+def plan_series(endpoint, syms, start, end, chunk, params, cache: Path | None = None,
+                first: date | None = None) -> list[Job]:
     """option-eod / stock-eod：每个标的按块生成任务。option-eod 按月的文件名与 data.py 缓存兼容。
-    first 是订阅档的历史起点，默认取当前档位 FIRST。"""
+    first 是订阅档的历史起点，默认取当前档位 FIRST。
+    hive 端点（hive.dataset_of）只下整月、直接写进月分区：起点取整到月初，未走完的当月与被 --end 截断的月不下
+    （不产生区间文件、_partial），分区里只有整月文件（#113 第十节，用户 2026-10-23）。"""
+    cache = root_of(endpoint, params, cache)
+    to_hive = hive.dataset_of(endpoint, params) is not None
     today_cut = last_complete_day()
     end = min(end, today_cut)
     first = first or FIRST
+    if to_hive:
+        chunk = 'month'
+        start = _chunk_start(max(start, first), 'month')
     jobs = []
     for sym in syms:
-        for a, b in _chunks(max(start, first), end, chunk):
+        for a, b in _chunks(start if to_hive else max(start, first), end, chunk):
             nominal_end = _chunk_end(a, chunk)
+            if to_hive and b != nominal_end:
+                continue
             partial = b < nominal_end and b >= today_cut      # 被"今天"截断：存 _partial，下次补齐
             whole = b == nominal_end or partial               # 被 --end 截断的块不是整块，文件名写明区间
             if endpoint == "option-eod":
@@ -801,7 +831,7 @@ def plan_series(endpoint, syms, start, end, chunk, params, cache: Path, first: d
                 # 当年水位变化不能改变文件身份，否则每天都从年初重下。
                 kind = 'index' if endpoint == 'index-eod' else 'stock'
                 name = f"{sym}_{kind}_eod_{_tag(a, nominal_end if partial else b, chunk, whole)}.parquet"
-            jobs.append(Job(endpoint, sym, a, b, cache / sym / name, params, partial=partial))
+            jobs.append(Job(endpoint, sym, a, b, _folder(endpoint, params, cache, sym, a) / name, params, partial=partial))
     return jobs
 
 
@@ -904,17 +934,13 @@ def _superset(endpoint: str, params: dict, job: Job) -> bool:
 
 
 def _sources(job: Job) -> list[tuple[date, date, Path | None]]:
-    """同目录里能推出 job 的已完成数据段：(起, 止, parquet 路径；None 表示该段确认无数据)。
-    目标在默认缓存 data/theta/raw 时，同标的的 data/extra/theta/raw（Value 订阅期补下的）也算来源；
-    目标在这两处之一时，data/extra 的 hive 分区目录（#113，文件保留原名）也算来源，只列与 [job.a, job.b] 相交的分区。"""
+    """能推出 job 的已完成数据段：(起, 止, parquet 路径；None 表示该段确认无数据)。
+    hive 端点读同一数据根下该标的与 [job.a, job.b] 相交的月分区；其余读 <根>/<SYM>/。"""
     out = []
-    folder = job.path.parent
     if job.endpoint not in _SORT:
         return out
-    folders = [folder] + ([THETA_EXTRA / job.sym] if folder.parent == CACHE else [])
-    if folder.parent in (CACHE, THETA_EXTRA) and job.endpoint in hive.ENDPOINT_DATASET:
-        # hive 根 = data/extra（THETA_EXTRA = data/extra/theta/raw）；随 THETA_EXTRA 一起被单测替换
-        folders += hive.dirs(hive.ENDPOINT_DATASET[job.endpoint], job.sym, THETA_EXTRA.parents[1], job.a, job.b)
+    ds = hive.dataset_of(job.endpoint, job.params)
+    folders = hive.dirs(ds, job.sym, _root(job), job.a, job.b) if ds else [job.path.parent]
     # 逐项只用文件名字符串（os.scandir），命中的才建 Path：旧路径目录有六七百项，pathlib 的 iterdir / suffix / stem
     # 占这里一大半（QQQ 一天的任务 4.6 ms/次，冷回测每单、每个快照月都要调，#114 第 2 轮）
     for f in folders:
@@ -1455,7 +1481,7 @@ def make_client(tier: str = TIER):
 
 
 def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | None = None, chunk: str | None = None,
-               cache: Path = CACHE, client=None, log=None, derive_local: bool = True,
+               cache: Path | None = None, client=None, log=None, derive_local: bool = True,
                download: bool = True, raw: bool = False) -> pl.DataFrame:
     """读原始缓存，按需生成内存视图；download=False 严格离线，raw=True 保留供应商列。
     原始超集只在内存复用，不写目标子集。缺失数据下载失败即报错，不回退旧 slim 数据。"""
@@ -1490,10 +1516,13 @@ def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | N
     return pl.concat(frames) if frames else empty()
 
 
-def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cache: Path = CACHE, lazy: bool = False):
+def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cache: Path | None = None, lazy: bool = False):
     """探索用只读入口：读取已有覆盖（允许历史缺口），不联网、不写原始子集。
     lazy=True 返回研究视图的 LazyFrame（不排序，行序同原始文件），调用方接过滤 / 投影、按自己的键排序后再 collect / sink。"""
-    job = Job(endpoint, sym, start or FIRST, end or last_complete_day(), cache / sym / '_read.parquet', params or {})
+    params = params or {}
+    a = start or FIRST
+    job = Job(endpoint, sym, a, end or last_complete_day(),
+              _folder(endpoint, params, root_of(endpoint, params, cache), sym, a) / '_read.parquet', params)
     sources = _sources(job)
     if not sources:
         raise FileNotFoundError(f'no raw cache for {sym}: {params}')
@@ -1568,7 +1597,8 @@ def main(argv=None):
                     help='已下载待写盘的结果上限，默认 槽数 × OVERSUB（让解码与下一个请求重叠）；网络并发见 --slots')
     ap.add_argument('--rpm', type=float, default=DEFAULT_RPM, help='默认 0，不主动节流；可设置每分钟请求上限')
     ap.add_argument('--retries', type=int, default=4, help='每个分片的瞬时错误重试次数')
-    ap.add_argument("--cache", type=Path, default=CACHE, help='原始数据根，Value 订阅期补下的数据用 data/extra/theta/raw')
+    ap.add_argument("--cache", type=Path, default=None,
+                    help='数据根；默认 hive 端点（期权 EOD / OI / 1m 报价）写 data/extra 的月分区，其余写 data/theta/raw/<SYM>/')
     ap.add_argument("--out", type=Path, default=None, help="events 模式输出目录")
     ap.add_argument("--plan", action="store_true", help="只列出要下的块与估算，不联网")
     ap.add_argument("--no-derive", action="store_true", help="兼容旧命令；原始下载始终禁止派生落盘")
@@ -1614,7 +1644,7 @@ def main(argv=None):
         params.update(interval=a.interval, start=window[1], end=window[2])
     variants = [{**params, 'time': t} for t in a.times] if a.endpoint == 'option-at-time' else [params]
     if a.endpoint == "events":
-        jobs = plan_events(Path(a.targets[0]), params, a.out or a.cache / "earn")
+        jobs = plan_events(Path(a.targets[0]), params, a.out or (a.cache or CACHE) / "earn")
     else:
         jobs = []
         for target in a.targets:
@@ -1635,6 +1665,12 @@ def main(argv=None):
     if a.newest_first:
         jobs.sort(key=lambda j: j.a, reverse=True)
     todo = [j for j in jobs if not j.done()]
+    # hive 分区只放超集：本地已有能推出整块的超集（如有 dte120 时要 dte50），不再下载子集写进分区
+    covered = [j for j in todo if hive.dataset_of(j.endpoint, j.params) and derivable(j) == j.b]
+    todo = [j for j in todo if j not in covered]
+    jobs = [j for j in jobs if j not in covered]
+    if covered:
+        print(f'{len(covered)} 块可由 hive 里已有的超集推出，不下载')
     if a.plan:
         pacing = f'{a.rpm:g} RPM' if a.rpm else '不主动节流'
         print(f'{len(jobs)} 块，已缓存 {len(jobs) - len(todo)}，待下载原始数据 {len(todo)}；'
@@ -1644,7 +1680,7 @@ def main(argv=None):
             print(f'估算：请求 {requests:,} 次，约 {rows / 1e6:,.1f} 百万行，约 {size / 1e9:,.2f} GB'
                   f'（按每天合约数上沿，偏多；见 CONTRACTS_PER_DAY）')
         for j in todo[:20]:
-            print(f"  {j.sym} {j.a}..{j.b} -> {j.out.relative_to(a.cache) if j.out.is_relative_to(a.cache) else j.out}")
+            print(f"  {j.sym} {j.a}..{j.b} -> {j.out.relative_to(_root(j)) if j.out.is_relative_to(_root(j)) else j.out}")
         if len(todo) > 20:
             print(f"  ... 另 {len(todo) - 20} 块")
         return 0

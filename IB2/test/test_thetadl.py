@@ -55,22 +55,24 @@ def test_plan_names_compatible_with_data_py(tmp: Path):
                        {"max_dte": 60, "strike_range": 40, "right": "both"}, tmp)
     assert j2[0].path.name == "SPXW_eod_sr40_dte60_202306.parquet"
     assert not Path(j2[0].path.name).match("SPXW_eod_dte60_*.parquet")
-    # 被 --end 截断的月不是整块：写明区间、不算 partial
-    j3 = T.plan_series("option-eod", ["SPY"], date(2023, 6, 1), date(2023, 6, 15), "month", {"max_dte": 5}, tmp)
-    assert j3[0].path.name == "SPY_eod_dte5_20230601_20230615.parquet" and not j3[0].partial
-    # 被"今天"截断的当月：YYYYMM + _partial
+    # hive 端点写进月分区；被 --end 截断的月、未走完的当月都不下（分区里只有整月）
+    assert jobs[0].path.parent == tmp / "option_eod" / "underlying=SPXW" / "year=2023" / "month=06"
+    assert T.plan_series("option-eod", ["SPY"], date(2023, 6, 1), date(2023, 6, 15), "month", {"max_dte": 5}, tmp) == []
     j4 = T.plan_series("option-eod", ["SPY"], T.last_complete_day().replace(day=1), date(2100, 1, 1), "month",
                        {"max_dte": 5}, tmp)
-    last = j4[-1]
-    if last.b < T._chunk_end(last.a, "month"):
-        assert last.partial and last.out.name.endswith("_partial.parquet")
+    assert all(j.b == T._chunk_end(j.a, "month") and not j.partial for j in j4)
+    # 起点取整到月初、--chunk 对 hive 端点无效
+    j5 = T.plan_series("option-eod", ["SPY"], date(2023, 6, 10), date(2023, 7, 31), "quarter", {"max_dte": 5}, tmp)
+    assert [(j.a, j.b) for j in j5] == [(date(2023, 6, 1), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 7, 31))]
 
 
 def test_quarter_split_retry_nodata(tmp: Path):
     fake = Fake(max_days=40, flaky=1, nodata={(2023, 8)})
     logs = []
     dl = T.Downloader(fake, rpm=1e9, retries=2, log=logs.append, slots=1)   # 请求次数断言依赖串行学习块长
-    jobs = T.plan_series("option-eod", ["QQQ"], date(2023, 6, 1), date(2023, 9, 30), "quarter", {"max_dte": 30}, tmp)
+    # 切块逻辑与端点无关：直接给季度块（hive 端点的 plan_series 只出整月）
+    jobs = [T.Job("option-eod", "QQQ", a, b, tmp / "QQQ" / f"QQQ_eod_dte30_{a:%Y%m%d}_{b:%Y%m%d}.parquet", {"max_dte": 30})
+            for a, b in ((date(2023, 6, 1), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 9, 30)))]
     with patch.object(T.time, 'sleep'):
         st = dl.run(jobs)
     assert st["ok"] == len(jobs) and not st["fail"], st

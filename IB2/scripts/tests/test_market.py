@@ -136,6 +136,14 @@ class Chains(unittest.TestCase):
         self.assertEqual(bid.shape, (1, 2))
 
 
+def _quote_file(root: Path, sym: str, name: str) -> Path:
+    """hive 根 root 下 1 分钟报价的月分区文件路径（目录建好）。"""
+    ym = name.rsplit("_", 1)[1][:6]
+    d = root / "option_quote_1m" / f"underlying={sym}" / f"year={ym[:4]}" / f"month={ym[4:]}"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / name
+
+
 class RawGroup(unittest.TestCase):
     """minute_path 读原始分钟报价时挑哪组文件（#41 记录 63）：原来的"月份最多"那组盖住所需时段就照旧，盖不住才改挑盖得住的。"""
     def test_prefers_most_months_then_covering_window(self):
@@ -143,11 +151,10 @@ class RawGroup(unittest.TestCase):
         from scripts.engine import market as mk
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            (root / "RUTW").mkdir()
             for ym in ("202101", "202102", "202103"):
-                (root / "RUTW" / f"RUTW_quote_1m_1500-1600_dte10_{ym}.parquet").touch()
-            (root / "RUTW" / "RUTW_quote_1m_0930-1600_dte1_202101.parquet").touch()
-            with mock.patch.object(mk, "THETA_EXTRA", root):
+                _quote_file(root, "RUTW", f"RUTW_quote_1m_1500-1600_dte10_{ym}.parquet").touch()
+            _quote_file(root, "RUTW", "RUTW_quote_1m_0930-1600_dte1_202101.parquet").touch()
+            with mock.patch.object(mk, "EXTRA", root):
                 self.assertEqual(mk._raw_params("RUTW", ())["start"], "1500")
                 self.assertEqual(mk._raw_params("RUTW", (time(15, 50), time(15, 59)))["start"], "1500")
                 p = mk._raw_params("RUTW", (time(9, 45), time(13, 29)))
@@ -169,9 +176,8 @@ class RawGroup(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             root, cache = Path(d) / "raw", Path(d) / "cache"
-            (root / "IWM").mkdir(parents=True)
-            (root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet").touch()
-            with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+            _quote_file(root, "IWM", "IWM_quote_1m_0930-1600_dte10_202610.parquet").touch()
+            with mock.patch.object(mk, "EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
                     mock.patch("thetadl.load_cached", fake_load):
                 mm, li, bb, aa = mk._leg_rows(mk._raw_day("IWM", D2, (time(13, 30), time(13, 59))), legs)
             self.assertEqual(calls, [("option-quote", "IWM", D2, D2, True)])
@@ -192,10 +198,9 @@ class RawGroup(unittest.TestCase):
         win = (time(13, 30), time(13, 59))
         with tempfile.TemporaryDirectory() as d:
             root, cache = Path(d) / "raw", Path(d) / "cache"
-            (root / "IWM").mkdir(parents=True)
-            src = root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet"
+            src = _quote_file(root, "IWM", "IWM_quote_1m_0930-1600_dte10_202610.parquet")
             src.touch()
-            with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+            with mock.patch.object(mk, "EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
                     mock.patch("thetadl.load_cached", lambda *a, **k: raw.lazy()):
                 want = mk._leg_rows(mk._raw_day("IWM", D2, win), legs)
                 reads = []
@@ -228,14 +233,13 @@ class Snapshots(unittest.TestCase):
         loads = []
         with tempfile.TemporaryDirectory() as d:
             root, cache = Path(d) / "raw", Path(d) / "cache"
-            (root / "IWM").mkdir(parents=True)
-            src = root / "IWM" / "IWM_quote_1m_0930-1600_dte10_202610.parquet"
+            src = _quote_file(root, "IWM", "IWM_quote_1m_0930-1600_dte10_202610.parquet")
             src.write_bytes(b"v1")
             mk._quote_paths.cache_clear()
             mk._quote_params_in.cache_clear()
             self.addCleanup(mk._quote_paths.cache_clear)
             self.addCleanup(mk._quote_params_in.cache_clear)
-            with mock.patch.object(mk, "THETA_EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
+            with mock.patch.object(mk, "EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
                     mock.patch("thetadl.load_cached", lambda *a, **k: loads.append(a) or raw.lazy()):
                 for ms, n in (((time(13, 30), time(15, 50)), 1), ((time(15, 50),), 1), ((time(14, 0), time(13, 30)), 2)):
                     got = mk._minute_snapshots("IWM", ms, D2, D2)
