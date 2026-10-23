@@ -2,6 +2,7 @@
 import unittest
 from dataclasses import replace
 
+from scripts.plugin import weekday as W
 from strategy import iwmw
 
 
@@ -12,6 +13,24 @@ class AltOnly(unittest.TestCase):
             a, b = iwmw.VARIANTS[new], iwmw.VARIANTS[base]
             self.assertEqual(a.weights, {"iwm_fri1_d25_w2": b.weights["iwm_fri2_d25_w2"]})
             self.assertEqual(replace(a, weights=b.weights), b)
+            self.assertEqual(set(iwmw.IWMW(new).needs()), {"IWM"})
+
+    def test_alt_before_listing(self):
+        # #115：FB = IWMWG60 + 挂牌前替身流（Tier.alt），其余相同
+        a, b = iwmw.VARIANTS["IWMWG60FB"], iwmw.VARIANTS["IWMWG60"]
+        self.assertEqual(a.alt, {"iwm_fri2_d25_w2": "iwm_fri1_d25_w2"})
+        self.assertEqual(replace(a, alt=None), b)
+
+    def test_fri3_variants(self):
+        # #115 记录 3：周五 → 周三（周三到期 2021-10-13 起），F3 持有到期，F3H 开仓后满 2 个交易日（周二）收盘平
+        s = W.STREAMS["iwm_fri3_d25_w2"]
+        self.assertEqual((s.sym, s.weekday, s.h, s.delta, s.width), ("IWM", 4, 3, 0.25, 0.02))
+        b = iwmw.VARIANTS["IWMWG60"]
+        for new, hold in (("IWMWG60F3", None), ("IWMWG60F3H", 2)):
+            a = iwmw.VARIANTS[new]
+            self.assertEqual(a.weights, {"iwm_fri3_d25_w2": b.weights["iwm_fri2_d25_w2"]})
+            self.assertEqual(a.hold, hold)
+            self.assertEqual(replace(a, weights=b.weights, hold=None), b)
             self.assertEqual(set(iwmw.IWMW(new).needs()), {"IWM"})
 
 

@@ -146,3 +146,8 @@ T144,2026-10-13,IWMWS3 对 IWMW：限价开仓分段让价（先挂中间价，�
 T145,2026-10-13,IWMWG 对 IWMW：周五门槛换成 IWM 20 日已实现波动 < 28%（Tier.rv_gate）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
 T146,2026-10-13,IWMWG60 对 IWMW：周五门槛换成 IWM 60 日已实现波动 < 26%（Tier.rv_gate）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
 T147,2026-10-13,#97 第6轮周五门槛扫描（线性近似；两种用法各 283 个单因子、两两组合 86、整数阈值 28；只登记试验数）,680,yes,grid,https://github.com/silverwolfxai/i/issues/97
+T148,2026-10-23,IWMWG60F1 对 IWMWG60,1,yes,no-progress,https://github.com/exusiai-team/i/issues/115
+T149,2026-10-23,IWMWF1 对 IWMWG60F1,1,yes,no-progress,https://github.com/exusiai-team/i/issues/115
+T150,2026-10-23,IWMWG60F3 对 IWMWG60F1,1,yes,no-progress,https://github.com/exusiai-team/i/issues/115
+T151,2026-10-23,IWMWG60F3H 对 IWMWG60F1,1,yes,no-progress,https://github.com/exusiai-team/i/issues/115
+T152,2026-10-23,IWMWG60FB 对 IWMWG60,1,yes,progress,https://github.com/exusiai-team/i/issues/115
