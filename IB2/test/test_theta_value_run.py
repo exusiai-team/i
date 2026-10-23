@@ -27,7 +27,7 @@ def drive(codes, counts):
 
 class DownloadRetry(unittest.TestCase):
     def test_keeps_retrying_while_blocks_land(self):
-        # 30 轮失败、每轮都多下一块，远超旧的 20 次上限，最后一轮成功
+        # 30 轮失败、每轮都多下一块，只要每轮都有进展就不设轮数上限，最后一轮成功
         ok, calls = drive([1] * 30 + [0], range(31))
         self.assertTrue(ok)
         self.assertEqual(calls, 31)

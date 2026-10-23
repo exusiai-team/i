@@ -2,7 +2,7 @@
 import sys
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -33,12 +33,6 @@ class Client:
         self.responses.append(df)
         return df
 
-    def stock_history_eod(self, sym, a, b):
-        return self.option_history_eod(a, b)
-
-    def index_history_eod(self, sym, a, b):
-        return self.option_history_eod(a, b)
-
 
 class RawTests(unittest.TestCase):
     def setUp(self):
@@ -59,13 +53,6 @@ class RawTests(unittest.TestCase):
                 assert_frame_equal(pl.read_parquet(job.out), client.responses[0], check_exact=True)
                 self.assertEqual(pl.read_parquet(job.out)['right'].unique().to_list(), ['PUT'])
 
-    def test_split_stock_preserves_sdk_order_and_types(self):
-        client = Client()
-        job = T.Job('stock-eod', 'QQQ', date(2024, 1, 1), date(2024, 12, 31), self.root / 'year.parquet')
-        self.assertEqual(T.Downloader(client, log=lambda _: None).run([job])['fail'], [])
-        self.assertEqual(len(client.responses), 2)
-        assert_frame_equal(pl.read_parquet(job.out), pl.concat(client.responses), check_exact=True)
-
     def test_views_and_lazy_scans_never_change_raw_files(self):
         path = self.root / 'raw.parquet'
         raw = full(date(2024, 1, 1), date(2024, 1, 5))
@@ -76,13 +63,6 @@ class RawTests(unittest.TestCase):
             assert_frame_equal(eager, T.scan_eod(path, ep).collect(), check_exact=True)
             self.assertIn('date', eager.columns)
         self.assertEqual(path.read_bytes(), before)
-
-    def test_old_slim_file_is_not_a_completed_raw_job(self):
-        path = self.root / 'slim.parquet'
-        raw = full(date(2024, 1, 1), date(2024, 1, 5))
-        T.research_view(raw).write_parquet(path)
-        job = T.Job('option-eod', 'QQQ', date(2024, 1, 1), date(2024, 1, 5), path)
-        self.assertFalse(job.done())
 
 
 if __name__ == '__main__':

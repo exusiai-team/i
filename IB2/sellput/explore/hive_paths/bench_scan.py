@@ -20,6 +20,7 @@ import hive  # noqa: E402
 import thetadl as T  # noqa: E402
 from scripts.engine import market as mk  # noqa: E402
 
+HIVE_SCHEMA = {'underlying': pl.String, 'year': pl.Int16, 'month': pl.Int8}      # 按月分区的 hive 键
 KEYS = {'option-eod': ['date', 'expiration', 'strike', 'right'],
         'option-quote': ['date', 'minute', 'expiration', 'strike', 'right']}
 
@@ -28,7 +29,7 @@ def hive_lazy(endpoint, sym, params, a, b, whole=True):
     """polars hive 载入：分区键过滤 + 与 _subset 同样的交易日界、口径条件和研究视图。"""
     ds = hive.dataset_of(endpoint, params)
     glob = hive.EXTRA / ds / ('**' if whole else f'underlying={sym}/**') / '*.parquet'
-    lf = pl.scan_parquet(glob, hive_partitioning=True, hive_schema=hive.HIVE_SCHEMA)
+    lf = pl.scan_parquet(glob, hive_partitioning=True, hive_schema=HIVE_SCHEMA)
     ym = pl.col('year').cast(pl.Int32) * 100 + pl.col('month').cast(pl.Int32)
     lf = lf.filter(ym.is_between(a.year * 100 + a.month, b.year * 100 + b.month))
     if whole:

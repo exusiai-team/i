@@ -5,8 +5,6 @@ from __future__ import annotations
 
 import contextlib
 import io
-import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -20,12 +18,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 import polars as pl
-from polars.testing import assert_frame_equal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "download"))
 import thetadl as T
 from test_thetadl import Fake, _raw
-import test_thetadl as original
 
 
 class DownloaderTests(unittest.TestCase):
@@ -51,13 +47,6 @@ class DownloaderTests(unittest.TestCase):
     def dl(self, client=None, **kwargs):
         kwargs.setdefault('slots', 1)      # 与 THETADATA_TIER 无关的单槽基线
         return T.Downloader(client or Fake(), rpm=0, log=lambda _: None, **kwargs)
-
-    def test_existing_behaviour(self):
-        for fn in (original.test_plan_names_compatible_with_data_py, original.test_quarter_split_retry_nodata,
-                   original.test_nodata_marker, original.test_events, original.test_lock):
-            with self.subTest(fn=fn.__name__), tempfile.TemporaryDirectory() as tmp:
-                fn(Path(tmp))
-        original.test_rate_limiter()
 
     def test_request_slot_serializes_threads_and_clients(self):
         state = {'active': 0, 'peak': 0}
@@ -92,7 +81,7 @@ for _ in range(3):
             f.write(str(os.getpid()) + ':end\n'); f.flush()
 '''
         trace = self.root / 'trace.txt'
-        cmd = [sys.executable, '-B', '-c', script, str(T.HERE), str(T.REQUEST_LOCK), str(trace)]
+        cmd = [sys.executable, '-B', '-c', script, str(Path(T.__file__).resolve().parent), str(T.REQUEST_LOCK), str(trace)]
         processes = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
         try:
             for process in processes:
@@ -237,11 +226,10 @@ for _ in range(3):
 
     def test_failed_cache_write_keeps_previous_data(self):
         job = self.job()
-        old = T._slim_option(_raw(job.a, job.a))
-        old.write_parquet(job.out)
+        _raw(job.a, job.a).write_parquet(job.out)               # 已缓存的原始块：只有 1 行
         with patch.object(pl.DataFrame, 'write_parquet', side_effect=OSError('disk full')):
-            result = self.dl().run([job])
-        self.assertEqual(len(result['fail']), 1)
+            with self.assertRaises(OSError):
+                self.dl().run_job(job)                          # run() 会因已缓存而跳过，直接跑这个任务
         self.assertEqual(pl.read_parquet(job.out).height, 1)
         self.assertFalse(job.out.with_suffix('.tmp').exists())
 
@@ -313,31 +301,30 @@ for _ in range(3):
             self.assertEqual(T.main(args), 0)
         session.assert_called_once_with()
 
-    def test_stock_eod_is_monthly_in_hive(self):
-        """股票 EOD 与期权同一条规则：按自然月、只下整月，写进 stock_eod/underlying=/year=/month=。"""
-        jobs = T.plan_series('stock-eod', ['QQQ'], date(2024, 1, 15), date(2024, 3, 20), {}, self.root)
+    def test_option_eod_is_monthly_in_hive(self):
+        """按自然月、只下整月，写进 option_eod/underlying=/year=/month=；读 3/5..3/31 也整月请求，之后离线可读。"""
+        params = {'max_dte': 7}
+        jobs = T.plan_series('option-eod', ['QQQ'], date(2024, 1, 15), date(2024, 3, 20), params, self.root)
         self.assertEqual([j.path.relative_to(self.root).as_posix() for j in jobs],
-                         ['stock_eod/underlying=QQQ/year=2024/month=01/QQQ_stock_eod_202401.parquet',
-                          'stock_eod/underlying=QQQ/year=2024/month=02/QQQ_stock_eod_202402.parquet'])
-        calls = []
-        class Client:
-            def stock_history_eod(inner, sym, a, b):
-                calls.append((a, b))
-                return _raw(a, b).with_columns(open=pl.lit(1.0), high=pl.lit(2.0), low=pl.lit(0.5))
-        with patch.object(T, 'make_client', return_value=Client()):
-            self.assertEqual(T.load_range('stock-eod', 'QQQ', date(2024, 3, 5), date(2024, 3, 31), cache=self.root).height, 27)
-        self.assertEqual(calls, [(date(2024, 3, 1), date(2024, 3, 31))])
+                         ['option_eod/underlying=QQQ/year=2024/month=01/QQQ_eod_dte7_202401.parquet',
+                          'option_eod/underlying=QQQ/year=2024/month=02/QQQ_eod_dte7_202402.parquet'])
+        fake = Fake()
+        with patch.object(T, 'make_client', return_value=fake):
+            self.assertEqual(T.load_range('option-eod', 'QQQ', date(2024, 3, 5), date(2024, 3, 31), params,
+                                          cache=self.root).height, 27)
+        self.assertEqual([c[1:3] for c in fake.calls], [(date(2024, 3, 1), date(2024, 3, 31))])
         with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
-            self.assertEqual(T.load_range('stock-eod', 'QQQ', date(2024, 3, 1), date(2024, 3, 10), cache=self.root).height, 10)
-        self.assertEqual(T.hive.scan('stock_eod', 'QQQ', root=self.root).collect().height, 31)
+            self.assertEqual(T.load_range('option-eod', 'QQQ', date(2024, 3, 1), date(2024, 3, 10), params,
+                                          cache=self.root).height, 10)
+        self.assertEqual(T.hive.scan('option_eod', 'QQQ', root=self.root).collect().height, 31)
 
     def test_load_range_empty_ranges_do_not_authenticate(self):
         with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')), \
                 patch.object(T, 'FIRST', T.TIERS['free'][1]):
-            before = T.load_range('stock-eod', 'QQQ', date(2020, 1, 1), date(2020, 12, 31), cache=self.root)
+            before = T.load_range('option-eod', 'QQQ', date(2020, 1, 1), date(2020, 12, 31), {'max_dte': 7}, cache=self.root)
             future = T.load_range('put-eod', 'QQQ', T.last_complete_day() + timedelta(days=1), date(2100, 1, 1),
                                   {'max_dte': 7}, cache=self.root)
-        self.assertEqual(dict(before.schema), T.SCHEMAS['stock-eod'])
+        self.assertEqual(dict(before.schema), T.SCHEMAS['option-eod'])
         self.assertTrue(before.is_empty() and future.is_empty())
 
     def test_load_range_raises_instead_of_returning_partial_data(self):
@@ -359,18 +346,6 @@ for _ in range(3):
         with patch.object(T, '_CLIENT', None), patch.dict(sys.modules, {'thetadata': types.SimpleNamespace(ThetaClient=factory)}):
             self.assertIs(T.make_client(), T.make_client())
         self.assertEqual(factory.call_count, 1)
-
-    def test_stock_request_limit_and_schema(self):
-        calls = []
-        class Client:
-            def stock_history_eod(inner, sym, a, b):
-                calls.append((a, b))
-                frame = _raw(a, b)
-                return frame.with_columns(pl.lit(1.0).alias('open'), pl.lit(2.0).alias('high'), pl.lit(0.5).alias('low'))
-        job = T.Job('stock-eod', 'QQQ', date(2024, 1, 1), date(2024, 12, 31), self.root / 'stock.parquet')
-        self.dl(Client()).run([job])
-        self.assertEqual([1 + (b - a).days for a, b in calls], [365, 1])
-        self.assertEqual(pl.read_parquet(job.out).height, 366)
 
     def test_pipeline_overlap_and_simulated_benchmark(self):
         timings = {}

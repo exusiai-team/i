@@ -150,7 +150,8 @@ class IntradayTests(unittest.TestCase):
         return T.plan_series(endpoint, ['SPY'], a, b, params, self.root, date(2020, 1, 1))
 
     def job(self, endpoint, params, b, sym='SPY', a=date(2024, 1, 1), root=None):
-        """月内几天的块（plan_series 对 hive 端点只出整月；这里直接建，测下载器本身，少下几十天），放在 a 所在月分区。"""
+        """月内几天的块（plan_series 只出整月；这里直接建，测下载器本身，少下几十天），放在 a 所在月分区。
+        文件名仍是 a 所在月的整月名，所以这类块只测下载与落盘，不要用读取侧（load_range 等）去读。"""
         return T.job_at(endpoint, sym, a, b, params, root or self.root)
 
     def test_names_round_trip(self):
@@ -168,7 +169,7 @@ class IntradayTests(unittest.TestCase):
                 self.assertEqual(T._norm(parsed[1]), T._norm(params))
                 self.assertEqual(parsed[2], (date(2024, 1, 1), date(2024, 1, 31)))
                 self.assertTrue(T._superset(parsed[0], parsed[1], job))
-        # 旧 EOD 名字解析不受影响
+        # EOD 名字用同一个解析器
         self.assertEqual(T._parse_name('SPY', 'SPY_eod_dte7_202401')[0], 'option-eod')
 
     def test_quote_month_is_daily_responses_concatenated_exactly(self):
@@ -305,7 +306,7 @@ class IntradayTests(unittest.TestCase):
 
     def test_research_view_and_superset_reads(self):
         client = Client()
-        job = self.job('option-quote', QUOTE, date(2024, 1, 5))
+        job = self.plan('option-quote', QUOTE)[0]          # 整月：读取侧只认整月文件名
         self.dl(client).run([job])
         with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
             tail = T.load_range('option-quote', 'SPY', date(2024, 1, 2), date(2024, 1, 3),
