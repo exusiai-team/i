@@ -2,7 +2,7 @@
 python -B IB2/sellput/explore/theta_value/run.py [--priority P0 P1] [--sync] [--free] [--plan]
 
 - 下载完全复用 download/thetadl.py：已缓存的块不联网，中断后重跑即续传。
-- --sync：每批下完执行用户给定的命令 `uvx hf sync ./data hf://buckets/silverwolf-x/i`（在 IB2 目录，默认不删远端），
+- --sync：每批下完执行用户给定的命令 `uvx hf sync ./data hf://buckets/silverwolf-x/i`（在 IB2 目录，默认不删远端，排除 data/local/），
   再列出远端文件逐个核对大小；HF_TOKEN 从环境变量读。同步在后台线程里做，下一批照常下载；同时最多一个同步在跑。
 - --free：核对通过后删除本批的盘中文件（分钟报价体积大，云端磁盘放不下全部），state.json 记下已同步、已释放，
   以后跳过这些批次。EOD / 持仓量体积小，始终留在本地供研究读取。
@@ -31,8 +31,9 @@ from manifest import IB2, T  # noqa: E402
 STATE = HERE / 'state.json'
 BUCKET = 'silverwolf-x/i'
 # 排除写到一半的临时文件、续传分片和 thetadl 的进程锁：同步时另一个下载进程可能还在写，锁文件对下载者没有用。
+# data/local/ 只留本机（ib_<bar>），不同步 bucket；用小目录对真实 bucket 做 --dry-run 核对过，'local/*' 连同子目录一起排除。
 SYNC = ['uvx', 'hf', 'sync', './data', f'hf://buckets/{BUCKET}', '--exclude', '*.tmp', '--exclude', '*.parts/*',
-        '--exclude', '*.thetadl.lock']
+        '--exclude', '*.thetadl.lock', '--exclude', 'local/*']
 
 
 def load_state() -> dict:

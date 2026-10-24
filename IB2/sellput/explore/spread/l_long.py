@@ -86,11 +86,11 @@ def build():
            .with_columns(pl.when(pl.col("date") < SPLIT).then(RATIO).otherwise(1).alias("f"))
            .select("date", (pl.col("open") * pl.col("f")).alias("open"), pl.lit(None, pl.Float64).alias("high"),
                    (pl.col("low") * pl.col("f")).alias("low"), (pl.col("close") * pl.col("f")).alias("close"),
-                   pl.lit(None, pl.Float64).alias("volume"), pl.lit("yf").alias("source")))
+                   pl.lit(None, pl.Float64).alias("volume")))
     daily = pl.concat([old, new.select(old.columns)], how="vertical_relaxed").unique("date").sort("date")
     sp_dates, adj = split_adjust(daily)
     assert sp_dates == [SPLIT], sp_dates
-    print(f"daily {daily.height} rows {daily['date'].min()}..{daily['date'].max()}  source {dict(daily.group_by('source').len().iter_rows())}"
+    print(f"daily {daily.height} rows {daily['date'].min()}..{daily['date'].max()}"
           f"  splits {sp_dates}  {time.time() - t0:.0f}s", flush=True)
     puts = load_range("put-eod", "SOXL", LOAD_FROM, LOAD_TO, {"max_dte": 45}, download=False)
     puts = puts.unique(["date", "expiration", "strike"]).sort("date", "expiration", "strike")

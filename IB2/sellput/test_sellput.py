@@ -131,11 +131,10 @@ class YfDaily(unittest.TestCase):
     def test_reads_yf_daily_and_undoes_splits(self):
         self.write()
         df = M.load_daily("SOXL", date(2021, 3, 1), date(2021, 3, 2), download=False)
-        self.assertEqual(df.columns, ["date", "open", "high", "low", "close", "volume", "source"])
+        self.assertEqual(df.columns, ["date", "open", "high", "low", "close", "volume"])
         self.assertEqual(df["close"].to_list(), [630.0, 38.5])           # SOXL 2021-03-02 拆 15:1
         self.assertEqual(df["high"].to_list(), [645.0, 44.0])
         self.assertEqual(df["volume"].to_list(), [100.0, 30.0])          # 股数 ÷ 比例
-        self.assertEqual(df["source"].unique().to_list(), ["yf"])
         with self.assertRaises(FileNotFoundError):                       # download=False 缺数据直接报错
             M.load_daily("XYZ", date(2021, 3, 1), date(2021, 3, 2), download=False)
 

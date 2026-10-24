@@ -7,11 +7,14 @@ notebook 只有参数 cell 因标的而异，逻辑都在 margin.py / options.py
 from __future__ import annotations
 
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import nbformat as nbf
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))     # IB2：窗口只从 scripts/spec.py 取
+from scripts import spec  # noqa: E402
 NOTE = "../../.agents/notes/implemented/feature/2026-09-26-sell-put-safety-margin-research.md"
 NOTE_SPREAD = "../../.agents/notes/implemented/feature/2026-09-26-soxl-put-credit-spread-account-backtest.md"
 NOTE_CSP = "../../.agents/notes/implemented/feature/2026-09-26-put-spread-vs-csp-per-round.md"
@@ -27,8 +30,15 @@ TICKERS = {
     "QQQ": dict(ms=(0.02, 0.03, 0.04, 0.05, 0.07), widths=(None, 1, 2, 5, 0.01), iv_min=0.0, focus_m=0.03,
                 ladder=(None, 2, 5), spread_w=2),
 }
-COMMON = dict(start="date(2025, 9, 25)", end="date(2026, 9, 24)", lookback="date(2025, 8, 1)",
-              long_start="date(2024, 7, 1)")
+
+
+def lit(d: date) -> str:
+    return f"date({d.year}, {d.month}, {d.day})"
+
+
+# 主窗口 = spec.OOS；LOOKBACK 往前留 55 天给前日涨跌 / rv20 预热；LONG_START 是 margin 复验窗口起点（不是口径窗口）
+COMMON = dict(start=lit(spec.OOS[0]), end=lit(spec.OOS[1]), lookback=lit(spec.OOS[0] - timedelta(days=55)),
+              long_start=lit(date(2024, 7, 1)))
 
 
 def md(s):
@@ -187,7 +197,7 @@ FEE = 0.65                     # 每张每腿每次成交（美元）。假设�
 daily = M.load_daily(TICKER, LOOKBACK, END)
 puts = O.load_put_eod(TICKER, START.replace(day=1), END)
 print(f"期权 EOD {puts.height} 行，{puts['date'].n_unique()} 天，{puts['expiration'].n_unique()} 个到期日；"
-      f"标的 {daily.height} 天，来源 {M.integrity(daily)['source']}")
+      f"标的 {daily.height} 天")
 weekly = set(M.expiry_calendar(daily['date'].to_list()))
 print("挂牌到期日中是周期权（每周最后交易日）的：",
       sum(e in weekly for e in puts['expiration'].unique().to_list()), "/", puts['expiration'].n_unique())
@@ -301,9 +311,9 @@ def spread_nb(t: str, p: dict) -> nbf.NotebookNode:
 from datetime import date
 TICKER = "{t}"
 CAPITAL = 25_000
-DATA = (date(2024, 1, 2), date(2026, 9, 24))   # 标的日线与期权 EOD 的取数范围
 """),
         code(SETUP + "from dataclasses import replace\nimport numpy as np\nimport spread as SP\n"
+                     "DATA = (SP.DEV[0], SP.REPORT[1])   # 标的日线与期权 EOD 的取数范围\n"
                      "print('研发段', SP.DEV, '报告段', SP.REPORT)\nprint(SP.FINAL, '\\nVRP ≥', SP.FINAL_VRP)"),
         md("## 1 数据"),
         code("""
@@ -370,7 +380,7 @@ cols = {"otm": "短腿在现价下方", "be_otm": "盈亏平衡点在现价下�
 display(pl.DataFrame([{"项目": v, "均值": rs[k].mean(), "中位数": rs[k].median(), "最小": rs[k].min(), "最大": rs[k].max()}
                       for k, v in cols.items()]))
 """),
-        md("## 6 研发段（2024-01 – 2025-09），同一套参数"),
+        md("## 6 研发段（`SP.DEV`），同一套参数"),
         code("""
 _, eq_d, acct_d = SP.backtest(ch, daily, feats, period=SP.DEV, capital=CAPITAL)
 bh_d = SP.buy_hold(daily, *SP.DEV, capital=CAPITAL)

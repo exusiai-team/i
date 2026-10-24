@@ -6,8 +6,10 @@
 """
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, replace
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 import plotly.graph_objects as go
@@ -17,6 +19,9 @@ from scipy.special import ndtr
 
 from margin import AQUA, BLUE, INK2, ORANGE, _layout, load_daily
 from options import load_put_eod
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # IB2：窗口只从 scripts/spec.py 取
+from scripts import spec  # noqa: E402
 
 R = 0.04   # 无风险利率，只用于反解 IV / delta；持有期 ≤ 45 天，影响很小
 
@@ -465,8 +470,9 @@ def buy_hold(daily: pl.DataFrame, start: date, end: date, capital: float = 25_00
 # 选参过程、两段指标、否掉的方向：.agents/notes/implemented/feature/2026-09-26-soxl-put-credit-spread-account-backtest.md
 # 21 天 / 止盈 70% 与 spread vs CSP：.agents/notes/implemented/feature/2026-09-26-put-spread-vs-csp-per-round.md
 
-DEV = (date(2024, 1, 2), date(2025, 9, 24))        # 研发段
-REPORT = (date(2025, 9, 25), date(2026, 9, 24))    # 报告段：近 1 年
+DEV_FROM = date(2024, 1, 2)                        # FINAL 选参与笔记本取数的起点（rv20 / VRP 预热从这天开始），不是口径窗口
+DEV = (DEV_FROM, spec.IS_END)                      # 研发段 = IS 去掉 DEV_FROM 以前
+REPORT = spec.OOS                                  # 报告段 = OOS：近 1 年
 FINAL = Spec(dte=(18, 21, 25), delta=0.30, long_delta=0.10, min_vol=200, min_vol_long=50, max_rel_spread=0.20,
              slip=0.5, tp=0.7, sl=None, risk=0.08, max_risk=0.40)
 FINAL_VRP = 0.15                                   # 只在 iv_atm − rv20 ≥ 0.15 的收盘开仓；None = 不过滤
