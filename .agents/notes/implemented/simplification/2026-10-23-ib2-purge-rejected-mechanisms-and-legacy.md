@@ -39,7 +39,8 @@ IB2 经过 #41、#97、#107、#113、#114 多轮探索与重构，核心代码�
 
 - 收益：`weekday.py` 1003 → 741 行；`Tier` 少 9 个字段，`times()` / `needs()` / `_open()` 不再有 cal、xstop、steps 分支。下载层少一类端点和一整套锁兼容逻辑。注册变体 120 → 92。文档与代码一致，不再把旧链当现行。
 - 代价：29 个变体不能再直接 `evaluate`；trials.csv 里它们的登记仍然有效，但复现要先从 git `8ae5518` 取回代码。以 HEAD 之前的提交为 base 的 bitcheck 不再联接 `minute_path` 缓存，旧树会自己重建。外部脚本如果还调用 stock-eod、`bt.close(order_kind="stop")`、`Market.from_frames`、`margin.CACHE`，会直接报错，这是有意的。
-- 未做：soxl 的 polars 包装 `iv_atm` / `select_legs` 只剩单测在调，`asof_snapshot` 的 eager 包装还被 explore 调用，`robust.walk_forward` 是现行规则（亮点"向前滚动"）的挂钩，这三处都保留。
+- 第二轮又删了三处：soxl 的 polars 包装 `iv_atm` / `select_legs`（单测改测 `_cols` 版本）；`market.asof_snapshot` 的 eager 包装（调用方改用 `asof_snapshot_lazy(...).collect()`）；`robust.walk_forward` 连同 `spec.FOLDS` 和 AGENTS 五.2 的"向前滚动"亮点。没有策略实现 `select`，gate 每次都只输出"不适用"，所以这条亮点从来没有生效过（用户 2026-10-24）。
+- bitcheck 多进程同时写 `scripts/_cache` 时，Windows 会报 `PermissionError`。现在的处理：缓存发布用 tmp + `os.replace` 并带重试；只要有一次运行出错，就不写摘要缓存，避免把错误当成结果记下来。
 
 ## Testing
 

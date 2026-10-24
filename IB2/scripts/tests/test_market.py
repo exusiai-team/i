@@ -10,7 +10,7 @@ import polars as pl
 
 from scripts import spec
 from scripts.engine.contract import OptionContract
-from scripts.engine.market import FutureDataError, Market, MarketView, _read_daily, asof_snapshot
+from scripts.engine.market import FutureDataError, Market, MarketView, _read_daily, asof_snapshot_lazy
 
 D1, D2, D3 = date(2026, 10, 12), date(2026, 10, 13), date(2026, 10, 14)
 E = date(2026, 10, 16)
@@ -220,7 +220,7 @@ class Snapshots(unittest.TestCase):
                 for ms, n in (((time(13, 30), time(15, 50)), 1), ((time(15, 50),), 1), ((time(14, 0), time(13, 30)), 2)):
                     got = _snapshots(mk, "IWM", ms, D2, D2)
                     self.assertEqual(len(loads), n)                          # 15:50 共用；14:00 只建这一个时刻
-                    want = asof_snapshot(raw.lazy(), ms).with_columns(pl.col("right").cast(mk.RIGHT))
+                    want = asof_snapshot_lazy(raw.lazy(), ms).collect().with_columns(pl.col("right").cast(mk.RIGHT))
                     self.assertTrue(got.equals(want))
                 self.assertEqual(len(list((cache / "minute").glob("*.parquet"))), 3)
                 t = src.stat().st_mtime + 100
@@ -269,14 +269,14 @@ class Asof(unittest.TestCase):
         raw = pl.DataFrame({"date": [D2] * 4, "minute": [time(13, 28), time(13, 29), time(13, 30), time(13, 31)],
                             "expiration": [E] * 4, "strike": [200.0] * 4, "right": ["P"] * 4,
                             "bid": [1.40, 1.45, 0.0, 1.60], "ask": [1.50, 1.55, 0.0, 1.70]})   # 13:30 那一笔无效（0 / 0）
-        snap = asof_snapshot(raw.lazy(), (time(13, 30), time(13, 31))).sort("minute")
+        snap = asof_snapshot_lazy(raw.lazy(), (time(13, 30), time(13, 31))).collect().sort("minute")
         self.assertEqual(snap["minute"].to_list(), [time(13, 30), time(13, 31)])
         self.assertEqual(snap["bid"].to_list(), [1.45, 1.60])                # 13:30 取 13:29 的有效报价
 
     def test_bid_zero_is_valid_ask_zero_is_not(self):
         raw = pl.DataFrame({"date": [D2] * 2, "minute": [time(13, 29), time(13, 30)], "expiration": [E] * 2,
                             "strike": [150.0] * 2, "right": ["P"] * 2, "bid": [0.0, 0.0], "ask": [0.05, 0.0]})
-        snap = asof_snapshot(raw.lazy(), (time(13, 30),))
+        snap = asof_snapshot_lazy(raw.lazy(), (time(13, 30),)).collect()
         self.assertEqual((snap["bid"][0], snap["ask"][0]), (0.0, 0.05))
 
     def test_matches_brute_force(self):
@@ -292,7 +292,7 @@ class Asof(unittest.TestCase):
                         rows.append((d, time(mi // 60, mi % 60), E, k, r, b, b + rnd.choice([-0.5, 0.0, 0.1, 0.2])))
         raw = pl.DataFrame(rows, schema=["date", "minute", "expiration", "strike", "right", "bid", "ask"], orient="row")
         mins = (time(9, 45), time(10, 30), time(13, 30), time(15, 50))
-        got = asof_snapshot(raw.lazy(), mins)
+        got = asof_snapshot_lazy(raw.lazy(), mins).collect()
         ok = raw.filter((pl.col("ask") > 0) & (pl.col("bid") >= 0) & (pl.col("ask") >= pl.col("bid")))
         want = []
         for m in mins:

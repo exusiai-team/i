@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from time import sleep
 
 import numpy as np
 import polars as pl
@@ -46,6 +47,19 @@ _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, R
 
 class FutureDataError(LookupError):
     """策略试图读取决策时刻之后的数据。"""
+
+
+def _publish(tmp: Path, f: Path, tries: int = 5) -> None:
+    """把写好的临时文件换成缓存文件 f（os.replace，原子）。Windows 下别的进程正读 / 正换同一个 f 会 PermissionError：
+    短暂等待后重试几次；仍不行就丢掉临时文件（同一键的内容相同，别的进程已经写好或下次再建）。"""
+    for i in range(tries):
+        try:
+            os.replace(tmp, f)
+            return
+        except PermissionError:
+            if i < tries - 1:
+                sleep(0.05 * (i + 1))
+    tmp.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)
@@ -411,7 +425,10 @@ def _eod_chain(sym: str, n: Need, start: date, end: date) -> pl.DataFrame:
     head = f"{sym}_dte{n.raw_dte}-{n.eod_max_dte}_{start:%Y%m%d}-{end:%Y%m%d}_v{EOD_VERSION}_"
     f = CACHE / "eod" / f"{head}{hashlib.sha1(key.encode()).hexdigest()[:16]}.parquet"
     if f.exists():
-        return pl.read_parquet(f).rechunk()
+        try:
+            return pl.read_parquet(f).rechunk()
+        except PermissionError:                          # Windows：别的进程正换同一文件，下面直接重建（内容相同）
+            pass
     q = (thetadl.load_cached("option-eod", sym, {"max_dte": n.raw_dte}, start, end, lazy=True)
          .filter((pl.col("date") >= start) & (pl.col("date") <= end)
                  & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= n.eod_max_dte))
@@ -419,13 +436,14 @@ def _eod_chain(sym: str, n: Need, start: date, end: date) -> pl.DataFrame:
     df = q.collect(engine="in-memory").rechunk()        # 单块（见 _Chains）；多块的那份随即释放
     f.parent.mkdir(parents=True, exist_ok=True)
     for old in f.parent.glob(f"{head}*.parquet"):        # 同一键的旧指纹作废
-        old.unlink(missing_ok=True)
+        if old.name != f.name:
+            try:
+                old.unlink(missing_ok=True)
+            except PermissionError:                      # Windows：别的进程正读着，留到下次
+                pass
     tmp = f.with_name(f"{f.stem}.{os.getpid()}.tmp")      # 多进程（bitcheck）同时建同一键：各写各的临时文件
     df.write_parquet(tmp, compression="lz4")
-    try:
-        tmp.replace(f)
-    except PermissionError:                              # Windows：别的进程正写 / 读同一键，内容相同
-        tmp.unlink(missing_ok=True)
+    _publish(tmp, f)
     return df
 
 
@@ -496,7 +514,7 @@ def _day_leg_rows(sym: str, day: date, window, contracts) -> tuple:
     f = CACHE / "legs" / sym / f"{day:%Y%m%d}" / f"{hashlib.sha1(key.encode()).hexdigest()[:20]}.npy"
     try:
         a = np.load(f)
-    except FileNotFoundError:
+    except (FileNotFoundError, PermissionError):         # PermissionError：Windows 别的进程正换同一文件，下面重算（内容相同）
         mm, li, bb, aa = _leg_rows(_raw_day(sym, day, window), contracts)
         a = np.empty(len(mm), _LEGS_DTYPE)
         a["m"], a["leg"], a["bid"], a["ask"] = mm, li, bb, aa
@@ -504,10 +522,7 @@ def _day_leg_rows(sym: str, day: date, window, contracts) -> tuple:
         tmp = f.with_name(f"{f.stem}.{os.getpid()}.tmp")
         with open(tmp, "wb") as fh:
             np.save(fh, a)
-        try:
-            tmp.replace(f)
-        except PermissionError:                          # Windows：别的进程正写 / 读同一键，内容相同
-            tmp.unlink(missing_ok=True)
+        _publish(tmp, f)
     a.flags.writeable = False
     return a["m"], a["leg"], a["bid"], a["ask"]
 
@@ -519,10 +534,6 @@ def _raw_day(sym: str, day: date, window=()) -> pl.LazyFrame:
     import thetadl
     p = _raw_params(sym, window)
     return thetadl.load_cached("option-quote", sym, p, day, day, cache=EXTRA, lazy=True).filter(pl.col("date") == day)
-
-
-def asof_snapshot(raw: pl.LazyFrame, minutes) -> pl.DataFrame:
-    return asof_snapshot_lazy(raw, minutes).collect()
 
 
 def asof_snapshot_lazy(raw: pl.LazyFrame, minutes) -> pl.LazyFrame:
@@ -563,10 +574,7 @@ def _snapshot_month(sym: str, p: dict, minutes: tuple, a: date, z: date, files: 
                     pass
         tmp = f.with_name(f"{f.stem}.{os.getpid()}.tmp")  # 多进程（bitcheck）同时建同一月：各写各的临时文件
         df.filter(pl.col("minute") == m).write_parquet(tmp)       # 行序同 _SNAP_ORDER（单个时刻：日、到期、行权价、方向）
-        try:
-            tmp.replace(f)
-        except PermissionError:                          # Windows：别的进程正写 / 读同一文件，内容相同
-            tmp.unlink(missing_ok=True)
+        _publish(tmp, f)
 
 
 def _empty_snapshot() -> pl.DataFrame:

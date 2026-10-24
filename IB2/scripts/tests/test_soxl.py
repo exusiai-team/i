@@ -27,6 +27,15 @@ def chain(S=40.0, E=date(2026, 10, 30), ks=(30, 32, 34, 35, 36, 37, 38, 39, 40, 
     return pl.DataFrame(rows, schema=["expiration", "strike", "right", "bid", "ask", "volume"], orient="row")
 
 
+def legs(ch, S, T, tol):
+    return X.select_legs_cols(*(ch[x].to_numpy() for x in ("strike", "bid", "ask", "volume")), S, T, tol)
+
+
+def atm_iv(ch, t, S):
+    return X.iv_atm_cols(ch["expiration"].to_physical().to_numpy(), ch["strike"].to_numpy(), (ch["right"] == "C").to_numpy(),
+                         ch["bid"].to_numpy(), ch["ask"].to_numpy(), t, S)
+
+
 class Expiry(unittest.TestCase):
     def test_21_day_nearest_tie_shorter(self):
         exps = [date(2026, 10, 23), date(2026, 10, 28), date(2026, 11, 1), date(2026, 11, 6)]   # 14 / 19 / 23 / 28 天
@@ -43,7 +52,7 @@ class Legs(unittest.TestCase):
     def test_short_by_delta_long_nearest_tenth(self):
         ch = chain()
         T = 21 / 365
-        r = X.select_legs(ch, 40.0, T, tol=0.05)
+        r = legs(ch, 40.0, T, tol=0.05)
         self.assertIsNotNone(r)
         Ks, Kl = r
         K = ch["strike"].to_numpy()
@@ -53,7 +62,7 @@ class Legs(unittest.TestCase):
         self.assertEqual(Kl, K[K < Ks][np.argmin(np.abs(dl[K < Ks] + 0.10))])
 
     def test_short_needs_volume(self):
-        self.assertIsNone(X.select_legs(chain(vol=100), 40.0, 21 / 365, tol=0.05))
+        self.assertIsNone(legs(chain(vol=100), 40.0, 21 / 365, tol=0.05))
 
 
 class Vrp(unittest.TestCase):
@@ -70,7 +79,7 @@ class Vrp(unittest.TestCase):
     def test_iv_atm_nearest_7d_then_moneyness(self):
         a = chain(E=date(2026, 10, 16))                  # 7 天
         b = chain(E=date(2026, 10, 30), sig=2.0)         # 21 天
-        iv = X.iv_atm(pl.concat([b, a]), T0, 40.2)
+        iv = atm_iv(pl.concat([b, a]), T0, 40.2)
         p = a.filter(pl.col("strike") == 40.0)
         want = X.bs_iv(np.array([(p["bid"][0] + p["ask"][0]) / 2]), 40.2, np.array([40.0]), 7 / 365)[0]
         self.assertAlmostEqual(iv, float(want))

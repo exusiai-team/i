@@ -21,7 +21,7 @@ IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──�
 
 | 位置 | 内容 |
 |---|---|
-| `spec.py` | 口径常量（窗口、向前滚动的折、本金、费用、乘数、在场上限、指标约定、同跌情景、抽样参数），唯一定义处 |
+| `spec.py` | 口径常量（窗口、本金、费用、乘数、在场上限、指标约定、同跌情景、抽样参数），唯一定义处 |
 | `engine/contract.py` | `OptionContract`、`Leg`、`Order`（市价 / 限价，组合净价买为正；限价可要求穿价 / 连续几分钟确认）、到期内在价值、每组最大亏损 |
 | `engine/fill.py` | 成交规则：市价按对手价；限价下单即可成交按对手价，否则真实报价触及才按限价成交 |
 | `engine/account.py` | `Book`：现金、持仓、盯市、在场上限、整组 / 部分腿平仓、到期现金交割、成交明细 |
@@ -33,7 +33,7 @@ IB2/strategy/<策略>.py ──调用──▶ engine/（模拟券商）──�
 | `plugin/greeks.py` | Black-76、IV、Δ、平价远期、在链上算远期（策略共用的工具） |
 | `plugin/weekday.py` | 按星期几的 put 价差（IWM / SPY 周度期权）的机制：流的目录、`Tier`（比例、尾部上限、波动定仓、门槛）、`WeekdaySpreads` 插件 |
 | `../strategy/<名字>.py` | 策略本身，一个策略一个文件。按星期几价差各系只给 `Tier` 参数：`iwmw.py`（IWMW / IWMWG60 默认档与跨标的 QQQW、SPYW 等）、`vs15.py`（VS15 / VS1 及 #41 各变体）、`vsc15.py`、`vc2.py`、`v.py`（V15 / V1 / V2）、`l.py`、`i.py`、`r.py`、`e1.py`、旧档 `c80g.py`、`b4g.py`（B4G / B4XG）、`planc.py`；另有 `soxl.py`（SOXLF / SOXLCW1，SOXL 21 天价差 + 周五快轮） |
-| `evaluate/` | `metrics`（标准约定）、`stress`（同跌情景）、`robust`（去最好一笔 / 一周、逐年、集中度、向前滚动）、`stats`（配对抽样、DSR）、`gate`（硬规矩 + 亮点）、`trials`、`report` |
+| `evaluate/` | `metrics`（标准约定）、`stress`（同跌情景）、`robust`（去最好一笔 / 一周、逐年、集中度）、`stats`（配对抽样、DSR）、`gate`（硬规矩 + 亮点）、`trials`、`report` |
 | `bitcheck.py` | 逐位核对工具（`python -m scripts bitcheck`）：导出 base 树、分组多进程回测、表摘要、按内容缓存、差异定位 |
 | `live.py` | `plan(strategy, market, day, equity, positions)`：按历史数据演练某天会下的单 |
 | `results.csv` | 用本框架评估过的策略，每个一行（RESULT.md 总览的来源） |

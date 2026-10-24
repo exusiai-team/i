@@ -14,7 +14,9 @@
   data/ 与分钟缓存临时联接回本树，跑完立刻拆掉联接（之后删导出目录不会碰到数据）。
 - 只有出现差异时，才把有差异的变体两边各重跑一次、存完整结果到 scripts/_cache/bitcheck/diff/，并打印每张表第一处不同的行。
 
-只比两边都有的变体；只在一边的（本轮新加的、删掉的）列出名字。子进程报错记为该遍的摘要（错误类型 + 信息），两边同样报错也算相同。
+只比两边都有的变体；只在一边的（本轮新加的、删掉的）列出名字。子进程报错记为该遍的摘要（错误类型 + 信息），两边同样报错也算相同；
+但只要有一遍报错，这一棵树的摘要缓存就不写（偶发错误，如 Windows 多进程同时写 scripts/_cache 的 PermissionError，不能当结果存下来）；
+缓存先写临时文件再 os.replace，遇 PermissionError 重试几次。
 本文件顶层只用标准库：子进程以脚本方式运行它，再从指定的树导入 scripts / strategy，两棵树的代码不会混。"""
 from __future__ import annotations
 
@@ -47,6 +49,27 @@ def frame_digest(df) -> str:
     if df.height and df.width:
         h.update(df.hash_rows(seed=0).to_numpy().tobytes())     # polars 2.0 起只有 seed 一个参数
     return h.hexdigest()
+
+
+def errored(entry: dict) -> bool:
+    """一遍的摘要是不是 _worker 记下的报错（"error <类型>: <信息>"）。"""
+    return any(isinstance(v, str) and v.startswith("error ") for v in entry.values())
+
+
+def write_json_atomic(path: Path, obj, tries: int = 5) -> bool:
+    """先写同目录的临时文件再 os.replace：别的进程读到的要么是旧文件要么是完整的新文件。
+    Windows 下目标正被别的进程打开时 replace 会 PermissionError：等一下重试几次；仍不行就放弃（缓存只是加速，下次重算），返回 False。"""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(obj, sort_keys=True), encoding="utf-8")
+    for i in range(tries):
+        try:
+            os.replace(tmp, path)
+            return True
+        except PermissionError:
+            if i < tries - 1:
+                time.sleep(0.1 * (i + 1))
+    tmp.unlink(missing_ok=True)
+    return False
 
 
 def run_key(name: str, window: str, capital: str) -> str:
@@ -182,7 +205,13 @@ def digests(root: Path, names: list[str], workers: int, data_fp: str, save: Path
     key = hashlib.blake2b(f"{VERSION}|{code_fingerprint(root)}|{data_fp}|{polars.__version__}|{numpy.__version__}".encode(),
                           digest_size=12).hexdigest()
     path = CACHE / f"{key}.json"
-    have = {} if save is not None or not path.exists() else json.loads(path.read_text(encoding="utf-8"))
+    have = {}
+    if save is None and path.exists():
+        try:
+            have = json.loads(path.read_text(encoding="utf-8"))
+        except (PermissionError, json.JSONDecodeError):     # 别的进程正在换这个文件：当没有缓存，重跑
+            have = {}
+    have = {k: v for k, v in have.items() if not errored(v)}    # 旧版本存下的报错摘要不当结果，重跑
     todo = [n for n in names if any(run_key(n, w, c) not in have for w, c in RUNS)]
     if todo:
         t0 = time.perf_counter()
@@ -194,8 +223,11 @@ def digests(root: Path, names: list[str], workers: int, data_fp: str, save: Path
             _wait(p, f"backtests {g[0]}… in {root}")
             have.update(json.loads(out.read_text(encoding="utf-8")))
             out.unlink()
-        if save is None:
-            path.write_text(json.dumps(have, sort_keys=True), encoding="utf-8")
+        failed = sorted(k for k, v in have.items() if errored(v))
+        if failed:                                      # 报错的遍只用于这一次的比较，不进缓存：下次重跑，不会把偶发错误当结果
+            print(f"  {root}: {len(failed)} runs errored, not cached: {', '.join(failed[:5])}{'…' if len(failed) > 5 else ''}")
+        elif save is None:
+            write_json_atomic(path, have)
         print(f"  {root}: ran {len(todo)} variants × {len(RUNS)} in {time.perf_counter() - t0:.0f}s ({len(procs)} processes)")
     else:
         print(f"  {root}: cached ({path.name})")

@@ -9,11 +9,6 @@ OOS = (date(2025, 9, 25), date(2026, 9, 23))
 DATA_END = OOS[1]
 WINDOWS = {"IS": (S0, IS_END), "OOS": OOS, "FULL": (S0, DATA_END)}
 
-# 向前滚动：每折 (训练段, 检验段)，检验段首尾相接铺满 IS 尾部。
-FOLDS = {"F1": ((S0, date(2022, 9, 30)), (date(2022, 10, 1), date(2023, 9, 30))),
-         "F2": ((S0, date(2023, 9, 30)), (date(2023, 10, 1), date(2024, 9, 30))),
-         "F3": ((S0, date(2024, 9, 30)), (date(2024, 10, 1), IS_END))}
-
 # 账户
 CAPITAL = 25_000
 CAPITAL_BIG = 1_000_000

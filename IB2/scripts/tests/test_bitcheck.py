@@ -67,6 +67,34 @@ class Fingerprint(unittest.TestCase):
             self.assertNotEqual(B.data_fingerprint(r), k2)
 
 
+class Cache(unittest.TestCase):
+    def test_errored_entry(self):
+        self.assertTrue(B.errored(dict.fromkeys(B.TABLES, "error PermissionError: [WinError 5]")))
+        self.assertFalse(B.errored(dict.fromkeys(B.TABLES, "0123abcd")))
+
+    def test_write_json_atomic_retries_permission_error(self):
+        import json
+        import os
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "k.json"
+            real, calls = os.replace, []
+
+            def flaky(a, b):
+                calls.append(1)
+                if len(calls) < 3:
+                    raise PermissionError(5, "denied")
+                real(a, b)
+            with mock.patch.object(B.os, "replace", flaky), mock.patch.object(B.time, "sleep"):
+                self.assertTrue(B.write_json_atomic(p, {"b": 1, "a": 2}))
+            self.assertEqual(json.loads(p.read_text(encoding="utf-8")), {"a": 2, "b": 1})
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["k.json"])           # 没留临时文件
+            with mock.patch.object(B.os, "replace", side_effect=PermissionError(5, "denied")), mock.patch.object(B.time, "sleep"):
+                self.assertFalse(B.write_json_atomic(p, {"c": 3}))
+            self.assertEqual(json.loads(p.read_text(encoding="utf-8")), {"a": 2, "b": 1})   # 失败不动旧文件
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["k.json"])
+
+
 class Plan(unittest.TestCase):
     def test_groups_balanced_contiguous_by_file(self):
         names = [f"vs15:V{i}" for i in range(8)] + ["l:L1", "l:L2", "soxl:S1", "v:V1"]

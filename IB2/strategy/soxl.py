@@ -20,7 +20,6 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 import numpy as np
-import polars as pl
 
 from scripts import spec
 from scripts.engine.contract import Leg, OptionContract, Order, max_loss
@@ -76,13 +75,8 @@ def pick_expiry(t: date, exps, weekly: bool) -> date | None:
     return min(c, key=lambda e: (abs((e - t).days - DTE[1]), (e - t).days, e)) if c else None
 
 
-def select_legs(ch: pl.DataFrame, S: float, T: float, tol: float):
-    """ch：某一到期的 put（strike / bid / ask / volume）。返回 (短腿行权价, 长腿行权价) 或 None。"""
-    return select_legs_cols(*(ch[x].to_numpy() for x in ("strike", "bid", "ask", "volume")), S, T, tol)
-
-
 def select_legs_cols(K, b, a, vol, S: float, T: float, tol: float):
-    """select_legs 的 numpy 版（回测里用，省掉小表上的 polars 调用）；按行权价稳定排序后选。"""
+    """K / b / a / vol：某一到期的 put 的行权价、bid、ask、成交量。返回 (短腿行权价, 长腿行权价) 或 None；按行权价稳定排序后选。"""
     o = np.argsort(K, kind="stable")
     K, b, a, vol = (np.asarray(x, float)[o] for x in (K, b, a, vol))
     mid = (b + a) / 2
@@ -116,13 +110,8 @@ def realized_vol(closes: np.ndarray) -> float:
     return float(np.std(lr, ddof=1) * math.sqrt(252))
 
 
-def iv_atm(chain: pl.DataFrame, t: date, S: float) -> float:
-    return iv_atm_cols(chain["expiration"].to_physical().to_numpy(), chain["strike"].to_numpy(), (chain["right"] == "C").to_numpy(),
-                       chain["bid"].to_numpy(), chain["ask"].to_numpy(), t, S)
-
-
 def iv_atm_cols(exp, K, call, b, a, t: date, S: float) -> float:
-    """iv_atm 的 numpy 版：put、到期 > 0 天里按 (|dte − 7|, |K/S − 1|, dte, K) 取第一个，用它中间价的 IV。"""
+    """ATM 隐含波动：put、到期 > 0 天里按 (|dte − 7|, |K/S − 1|, dte, K) 取第一个，用它中间价的 IV。"""
     dte = exp.astype(np.int64) - day_number(t)
     m = ~call & (dte > 0)
     if not m.any():

@@ -2,7 +2,7 @@
   硬规矩  全段 $25k：年化更高，且（回撤不更深 或 Calmar 更高）；
           把新方案相对对照领先最多、落后最多的各 10 天都换回对照当天的收益后，上一条仍成立（judge）。
   亮点    OOS 也更好、$1M 也成立、同跌 12% / 3% 不更深、不靠单笔（去掉最好一笔 / 一周仍更好）、
-          逐年多数不差、统计上站得住（配对置信度、DSR）、向前滚动（策略有 select 时）。
+          逐年多数不差、统计上站得住（配对置信度、DSR）。
 evaluate() 跑齐新方案与对照的各段、各本金，返回 Verdict；数字都来自同一个 Market。"""
 from __future__ import annotations
 
@@ -81,8 +81,6 @@ def evaluate(new_strategy, base_strategy, market, n_trials: int | None = None) -
     p = stats.pair(a["IS"], b["IS"], n)
     hl.append(("统计上站得住（IS 配对）", None if p["p_boot"] is None else (p["p_boot"] >= 0.95 and (p["dsr"] or 0) >= 0.95),
                f"配对置信度 {p['p_boot']}, DSR {p['dsr']}（N = {n}）"))
-    wf = robust.walk_forward(new_strategy, market)
-    hl.append(("向前滚动也成立", None if wf is None else None, "策略没有 select，不适用" if wf is None else str(wf)))
     c = robust.concentration(a["FULL"])
     hl.append(("不靠单条流", None if c["top_share"] is None else c["top_share"] < 0.5,
                f"最大一条流 {c['top']} 占已了结盈利 {c['top_share']:.0%}" if c["top_share"] is not None else "无成交"))
