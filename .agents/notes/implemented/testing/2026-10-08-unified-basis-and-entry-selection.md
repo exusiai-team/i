@@ -58,7 +58,7 @@ Status: implemented
 
 ### 部分取代的笔记（各篇 Consequences 已加回链，Decision 原样保留）
 
-- 默认档：[B4](../feature/2026-09-29-b4-iwm-fri2-leftover-budget.md)、[B4X](../feature/2026-09-29-b4x-optional-leverage-survival-cap.md)、[B4L](../feature/2026-10-05-b4l-strike-ladder-robust-tier.md)、[C](../feature/2026-09-28-weekday-spread-weekend-heavy-tier-c.md)、[A5](../feature/2026-10-05-a5-iwm-fri2-filler-on-a.md)、[C80](../feature/2026-10-05-c80-weekend-heavy-robust-tier.md)、[B4G / C80G](../feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md)。它们的结构、选参与尾部证据仍成立，只是默认 / 可选的地位按 U 重排。
+- 默认档：[B4](../feature/2026-09-29-b4-iwm-fri2-leftover-budget.md)、[B4X](../feature/2026-09-29-b4x-optional-leverage-survival-cap.md)、[B4L](../feature/2026-10-05-b4l-strike-ladder-robust-tier.md)、[C](../feature/2026-09-28-weekday-spread-weekend-heavy-tier-c.md)、[A5](../feature/2026-10-05-a5-iwm-fri2-filler-on-a.md)、C80、[B4G / C80G](../feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md)。它们的结构、选参与尾部证据仍成立，只是默认 / 可选的地位按 U 重排。
 - 报数口径：[跨标的验证](2026-10-05-ab-cross-asset-robustness-tuesday-gap.md)（补缺口另报）、[真实表现体检](2026-10-05-real-performance-audit-tails-expiry-cost.md)与 [IBKR 到期处理](../feature/2026-10-05-ibkr-expiry-handling-short-buyback.md)（到期成本另报）、[R1](2026-10-05-r1-robustness-audit-neighbourhood-score.md)（12 个条件）。工具与证据仍有效，口径并入 U。
 - 报数：[SOXL spread 账户回测](../feature/2026-09-26-soxl-put-credit-spread-account-backtest.md)、[spread vs CSP](../feature/2026-09-26-put-spread-vs-csp-per-round.md)、[SOXL 周五快轮](../feature/2026-09-27-soxl-spread-entry-exit-friday-round.md)、[计划 C](../feature/2026-09-26-weekend-put-spread-iwm.md)。规则不变，README 的数按 U 重跑。
 

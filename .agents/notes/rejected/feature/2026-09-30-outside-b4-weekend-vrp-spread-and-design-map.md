@@ -61,7 +61,7 @@ Status: rejected — 用同到期的 SPY/QQQ put 对冲 IWM 周末 put 价差，
 | 用 T-bill / 短债 ETF 放闲置现金 | 双方都能拿到，不算新 alpha，未跑 | [第一轮](../../implemented/testing/2026-09-30-multi-engine-round1-harness-and-results.md) |
 | 新周末标的 IBIT、RUTW | 都不如 IWM | [新周末标的](2026-09-30-new-weekend-underlyings-ibit-rutw.md) |
 | 股指期货期权的周末流（周日晚开盘即可平仓或对冲） | 本地没有期货期权和盘中数据，未跑 | — |
-| 盘中（15:50 / 周一开盘）出入场 | 缺 IWM/SPY 期权盘中报价，未跑 | [盘中提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md) |
+| 盘中（15:50 / 周一开盘）出入场 | 缺 IWM/SPY 期权盘中报价，未跑 | [盘中提案](../../implemented/testing/2026-10-09-intraday-minute-quote-timing.md) |
 | **N1 跨标的同到期对冲** | 本篇：Sharpe 单调下降 | 上表 |
 
 ## Risks

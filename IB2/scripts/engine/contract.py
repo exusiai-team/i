@@ -36,21 +36,18 @@ Legs = tuple[Leg, ...]
 class Order:
     legs: Legs
     qty: int                            # 组数
-    kind: str = "market"                # "market" / "limit" / "stop"
-    limit: float | None = None          # limit：组合净价上限（按上面的约定，收 1.05 写 −1.05）；stop：触发价（净价 ≥ 它就触发）
+    kind: str = "market"                # "market" / "limit"
+    limit: float | None = None          # limit：组合净价上限（按上面的约定，收 1.05 写 −1.05）
     tag: str = ""                       # 流名等，报表分组用
-    trigger: str = "nat"                # stop 按什么价判断触发："nat" = 对手价净价，"mid" = 中间价净价（成交一律按对手价）
     confirm: tuple[int, int] = (0, 1)     # limit：需要穿过的最小价位数、连续有效报价分钟数
 
     def __post_init__(self):
         if self.qty <= 0:
             raise ValueError("qty must be positive")
-        if self.kind not in ("market", "limit", "stop"):
+        if self.kind not in ("market", "limit"):
             raise ValueError(f"unknown order kind: {self.kind}")
-        if (self.kind in ("limit", "stop")) != (self.limit is not None):
-            raise ValueError("limit price iff kind is 'limit' or 'stop'")
-        if self.trigger not in ("nat", "mid"):
-            raise ValueError(f"unknown stop trigger: {self.trigger}")
+        if (self.kind == "limit") != (self.limit is not None):
+            raise ValueError("limit price iff kind is 'limit'")
         try:
             ticks, minutes = self.confirm
         except (TypeError, ValueError):

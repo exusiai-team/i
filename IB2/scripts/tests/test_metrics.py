@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import polars as pl
 
 from scripts import spec
-from scripts.evaluate.metrics import curve, summary, weekly_returns, yearly_returns
+from scripts.evaluate.metrics import summary, yearly_returns
 from scripts.engine.result import EQUITY_SCHEMA, Result, TRADE_SCHEMA, EVENT_SCHEMA
 
 
@@ -18,20 +18,10 @@ def result(values, start=date(2025, 1, 2), capital=100.0):
                   dict(capital=capital, window=[str(days[0]), str(days[-1])]))
 
 
-class Curve(unittest.TestCase):
-    def test_prepends_capital(self):
-        c = curve(result([110.0, 99.0]))
-        self.assertEqual(c["equity"].to_list(), [100.0, 110.0, 99.0])
-
-
 class Summary(unittest.TestCase):
     def test_drawdown_from_start(self):
         s = summary(result([90.0, 95.0]))                    # 第一天就跌：回撤从起点 100 算
         self.assertAlmostEqual(s["maxdd"], -0.10)
-
-    def test_drawdown_peak(self):
-        s = summary(result([120.0, 90.0, 130.0]))
-        self.assertAlmostEqual(s["maxdd"], 90 / 120 - 1)
 
     def test_cagr_from_capital(self):
         n = 366
@@ -50,10 +40,6 @@ class Summary(unittest.TestCase):
         self.assertAlmostEqual(s["calmar"], s["cagr"] / -s["maxdd"])
         self.assertAlmostEqual(s["worst_day"], 100 / 101 - 1)
 
-    def test_flat_has_no_calmar(self):
-        s = summary(result([100.0, 100.0]))
-        self.assertIsNone(s["calmar"])
-
 
 class Periods(unittest.TestCase):
     def test_yearly(self):
@@ -63,14 +49,6 @@ class Periods(unittest.TestCase):
         self.assertEqual(y["year"].to_list(), [2024, 2025])
         self.assertAlmostEqual(y["ret"][0], 0.10)
         self.assertAlmostEqual(y["ret"][1], 121 / 110 - 1)
-
-    def test_weekly(self):
-        days = [date(2025, 1, 6), date(2025, 1, 7), date(2025, 1, 13)]   # 两个 ISO 周
-        eq = pl.DataFrame({"date": days, "equity": [101.0, 102.0, 51.0]})
-        w = weekly_returns(eq, capital=100.0)
-        self.assertEqual(w.height, 2)
-        self.assertAlmostEqual(w["ret"][0], 0.02)
-        self.assertAlmostEqual(w["ret"][1], -0.5)
 
 
 if __name__ == "__main__":

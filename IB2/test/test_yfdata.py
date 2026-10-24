@@ -36,10 +36,6 @@ class DailyTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             Y.daily('XYZ', root=self.root)
 
-    def test_only_daily_download_left(self):
-        for gone in ('yf_close', 'yfraw', 'yf_intraday', 'earnings'):
-            self.assertFalse(hasattr(Y, gone), gone)
-
 
 if __name__ == '__main__':
     unittest.main()

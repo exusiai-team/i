@@ -1,8 +1,7 @@
-"""逐位核对（AGENTS 七.1）：改框架、plugin 或策略后，全部变体 × (FULL, OOS, $1M) 的 equity / trades / events 与改前逐表相同。
+"""逐位核对（AGENTS 七.1）：改框架、plugin 或策略后，所选变体 × (FULL, OOS, $1M) 的 equity / trades / events 与改前逐表相同。
 
-  python -m scripts bitcheck --base origin/dev           当前工作树 对 base（任意 git 引用）
-  python -m scripts bitcheck --base HEAD --only vs15:VS15 vs15:VS15MID
-  python -m scripts bitcheck --base origin/dev --workers 4
+  python -m scripts bitcheck --base HEAD --only IWMWG60 VS15 SOXLF QQQW    当前工作树 对 base（任意 git 引用），默认只给代表档
+  python -m scripts bitcheck --base HEAD --workers 4                       不给 --only = 全部变体（要先经用户同意，AGENTS 七.1）
 
 怎么做得快：
 - 每遍回测只留三张表的摘要（schema + 行数 + polars hash_rows，blake2b），不写 parquet 再读回来比。
@@ -15,7 +14,9 @@
   data/ 与分钟缓存临时联接回本树，跑完立刻拆掉联接（之后删导出目录不会碰到数据）。
 - 只有出现差异时，才把有差异的变体两边各重跑一次、存完整结果到 scripts/_cache/bitcheck/diff/，并打印每张表第一处不同的行。
 
-只比两边都有的变体；只在一边的（本轮新加的、删掉的）列出名字。子进程报错记为该遍的摘要（错误类型 + 信息），两边同样报错也算相同。
+只比两边都有的变体；只在一边的（本轮新加的、删掉的）列出名字。子进程报错记为该遍的摘要（错误类型 + 信息），两边同样报错也算相同；
+但只要有一遍报错，这一棵树的摘要缓存就不写（偶发错误，如 Windows 多进程同时写 scripts/_cache 的 PermissionError，不能当结果存下来）；
+缓存先写临时文件再 os.replace，遇 PermissionError 重试几次。
 本文件顶层只用标准库：子进程以脚本方式运行它，再从指定的树导入 scripts / strategy，两棵树的代码不会混。"""
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ CACHE = IB2 / "scripts" / "_cache" / "bitcheck"
 RUNS = (("FULL", "CAPITAL"), ("OOS", "CAPITAL"), ("FULL", "CAPITAL_BIG"))
 TABLES = ("equity", "trades", "events")
 CODE_DIRS = ("scripts", "strategy", "download")      # 影响回测结果的代码；base 树只导出这些
-LINKS = ("data", "scripts/_cache/minute", "scripts/_cache/minute_path")   # base 树联接回本树的数据与缓存（minute_path 给旧树用）
+LINKS = ("data", "scripts/_cache/minute")             # base 树联接回本树的数据与分钟快照缓存
 VERSION = 2                                          # 摘要的算法；改了就升，旧缓存自动作废（2 = hash_rows 只给 seed）
 
 
@@ -48,6 +49,27 @@ def frame_digest(df) -> str:
     if df.height and df.width:
         h.update(df.hash_rows(seed=0).to_numpy().tobytes())     # polars 2.0 起只有 seed 一个参数
     return h.hexdigest()
+
+
+def errored(entry: dict) -> bool:
+    """一遍的摘要是不是 _worker 记下的报错（"error <类型>: <信息>"）。"""
+    return any(isinstance(v, str) and v.startswith("error ") for v in entry.values())
+
+
+def write_json_atomic(path: Path, obj, tries: int = 5) -> bool:
+    """先写同目录的临时文件再 os.replace：别的进程读到的要么是旧文件要么是完整的新文件。
+    Windows 下目标正被别的进程打开时 replace 会 PermissionError：等一下重试几次；仍不行就放弃（缓存只是加速，下次重算），返回 False。"""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(obj, sort_keys=True), encoding="utf-8")
+    for i in range(tries):
+        try:
+            os.replace(tmp, path)
+            return True
+        except PermissionError:
+            if i < tries - 1:
+                time.sleep(0.1 * (i + 1))
+    tmp.unlink(missing_ok=True)
+    return False
 
 
 def run_key(name: str, window: str, capital: str) -> str:
@@ -77,7 +99,7 @@ def code_fingerprint(root: Path) -> str:
 
 def data_fingerprint(data: Path) -> str:
     """data/ 下全部文件按内容的指纹：parquet 记 (相对路径, 大小)（zstd 压缩后内容一变大小几乎必变），
-    其它文件（水位 json、.nodata、.gaps.json，都很小）哈希全文。数据下载、补齐后摘要作废；只改修改时间（HF 下载、同步）不作废。
+    其它文件（.nodata、.gaps.json 等，都很小）哈希全文。数据下载、补齐后摘要作废；只改修改时间（HF 下载、同步）不作废。
     不读 parquet 的 footer：4.8 万个文件冷读要 16 s、热 4.7 s，只看大小约 1 s（#114）。"""
     h = hashlib.blake2b(digest_size=16)
     stack = [Path(os.path.realpath(data))]
@@ -183,7 +205,13 @@ def digests(root: Path, names: list[str], workers: int, data_fp: str, save: Path
     key = hashlib.blake2b(f"{VERSION}|{code_fingerprint(root)}|{data_fp}|{polars.__version__}|{numpy.__version__}".encode(),
                           digest_size=12).hexdigest()
     path = CACHE / f"{key}.json"
-    have = {} if save is not None or not path.exists() else json.loads(path.read_text(encoding="utf-8"))
+    have = {}
+    if save is None and path.exists():
+        try:
+            have = json.loads(path.read_text(encoding="utf-8"))
+        except (PermissionError, json.JSONDecodeError):     # 别的进程正在换这个文件：当没有缓存，重跑
+            have = {}
+    have = {k: v for k, v in have.items() if not errored(v)}    # 旧版本存下的报错摘要不当结果，重跑
     todo = [n for n in names if any(run_key(n, w, c) not in have for w, c in RUNS)]
     if todo:
         t0 = time.perf_counter()
@@ -195,8 +223,11 @@ def digests(root: Path, names: list[str], workers: int, data_fp: str, save: Path
             _wait(p, f"backtests {g[0]}… in {root}")
             have.update(json.loads(out.read_text(encoding="utf-8")))
             out.unlink()
-        if save is None:
-            path.write_text(json.dumps(have, sort_keys=True), encoding="utf-8")
+        failed = sorted(k for k, v in have.items() if errored(v))
+        if failed:                                      # 报错的遍只用于这一次的比较，不进缓存：下次重跑，不会把偶发错误当结果
+            print(f"  {root}: {len(failed)} runs errored, not cached: {', '.join(failed[:5])}{'…' if len(failed) > 5 else ''}")
+        elif save is None:
+            write_json_atomic(path, have)
         print(f"  {root}: ran {len(todo)} variants × {len(RUNS)} in {time.perf_counter() - t0:.0f}s ({len(procs)} processes)")
     else:
         print(f"  {root}: cached ({path.name})")
@@ -232,7 +263,7 @@ def check(base: str, workers: int = 4, only: list[str] | None = None, explain: b
     try:
         for x, link in zip(LINKS, links):
             if not os.path.lexists(link):
-                (IB2 / x).mkdir(parents=True, exist_ok=True)     # 本树不再写的缓存（minute_path）也给旧树建好目标
+                (IB2 / x).mkdir(parents=True, exist_ok=True)
                 _link(Path(os.path.realpath(IB2 / x)), link)
         data_fp = data_fingerprint(IB2 / "data")
         new_names, base_names = tree_names(IB2), tree_names(broot)
@@ -298,7 +329,7 @@ def _explain(broot: Path, names: list[str], workers: int, data_fp: str) -> None:
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="python -m scripts bitcheck", description=__doc__.split("\n\n")[0])
-    ap.add_argument("--base", required=True, help="改前的 git 引用（commit、分支、origin/dev 等）")
+    ap.add_argument("--base", required=True, help="改前的 git 引用（commit、分支等）")
     ap.add_argument("--workers", type=int, default=4, help="并行子进程数（每个约 1.5–2.5 GB）")
     ap.add_argument("--only", nargs="*", help="只核对这些变体（变体名或 文件名:变体）")
     ap.add_argument("--no-explain", action="store_true", help="有差异时不重跑落盘")

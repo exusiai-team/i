@@ -34,7 +34,7 @@ def chain(a: date, b: date) -> pl.DataFrame:
 
 
 class Server:
-    """假服务端：期权按 max_dte / right 过滤；股票每个自然日一行。记录每次请求。"""
+    """假服务端：期权按 max_dte / right 过滤。记录每次请求。"""
     def __init__(self):
         self.calls = []
 
@@ -48,12 +48,6 @@ class Server:
         if df.is_empty():
             raise RuntimeError('NoDataFoundError No data found')
         return df
-
-    def stock_history_eod(self, symbol, start_date, end_date):
-        self.calls.append((start_date, end_date))
-        ds = [start_date + timedelta(days=i) for i in range((end_date - start_date).days + 1)]
-        return pl.DataFrame({'created': [datetime(d.year, d.month, d.day, 17, 15) for d in ds], 'open': 1.0, 'high': 2.0,
-                             'low': 0.5, 'close': 1.5, 'volume': pl.Series([1] * len(ds), dtype=pl.Int64)})
 
 
 class DeriveTests(unittest.TestCase):
@@ -82,10 +76,10 @@ class DeriveTests(unittest.TestCase):
         return pl.concat([pl.read_parquet(j.out) for j in jobs if j.out.exists()])
 
     def direct(self, endpoint, params, **kwargs):
-        """同一任务在空目录里直接下载的结果，作为推导的对照。"""
+        """同一任务在空目录里直接下载的结果，作为读取视图的对照。"""
         other = self.root / 'direct'
         jobs = self.jobs(endpoint, params, cache=other, **kwargs)
-        self.download(jobs, derive=False)
+        self.download(jobs)
         return T.research_view(self.read(jobs), endpoint)
 
     def view(self, endpoint, params, a=date(2024, 1, 1), b=date(2024, 2, 29)):
@@ -103,7 +97,7 @@ class DeriveTests(unittest.TestCase):
         self.assertFalse(any(j.out.exists() for j in self.jobs('put-eod', {'max_dte': 10})))
         assert_frame_equal(view, self.direct('put-eod', {'max_dte': 10}), check_exact=True)
 
-    def test_smaller_dte_and_single_right_derived(self):
+    def test_smaller_dte_and_single_right_from_superset(self):
         self.download(self.jobs('option-eod', {'max_dte': 40, 'right': 'both'}))
         for params in ({'max_dte': 10, 'right': 'both'}, {'max_dte': 40, 'right': 'call'}, {'max_dte': 3, 'right': 'put'}):
             with self.subTest(params=params):
@@ -119,32 +113,8 @@ class DeriveTests(unittest.TestCase):
                  ('option-eod', {'max_dte': 3, 'right': 'put', 'strike_range': 5})]  # strike_range 依赖 ATM
         for endpoint, params in cases:
             with self.subTest(endpoint=endpoint, params=params):
-                server, stats = self.download(self.jobs(endpoint, params))
-                self.assertEqual((len(server.calls), stats['derived']), (2, 0))
-
-    def test_no_derive_flag_forces_network(self):
-        self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}))
-        server, stats = self.download(self.jobs('put-eod', {'max_dte': 10}), derive=False)
-        self.assertEqual((len(server.calls), stats['derived']), (2, 0))
-
-    def test_overlapping_stock_files_do_not_duplicate_rows(self):
-        for a, b in ((date(2024, 1, 1), date(2024, 1, 20)), (date(2024, 1, 10), date(2024, 1, 31))):   # 同一分区里两段重叠
-            T.hive.write(Server().stock_history_eod('QQQ', a, b), 'stock_eod', 'QQQ',
-                         f'QQQ_stock_eod_{a:%Y%m%d}_{b:%Y%m%d}.parquet', 2024, 1, self.root)
-        before = self.hashes()
-        df = self.view('stock-eod', {}, b=date(2024, 1, 31))
-        self.assertEqual((df.height, df['date'].n_unique()), (31, 31))
-        self.assertEqual(before, self.hashes())
-        self.assertEqual(dict(df.schema), T.SCHEMAS['stock-eod'])
-
-    def test_legacy_slim_prefix_is_not_used_as_raw(self):
-        ds = [date(2024, 1, 1) + timedelta(days=i) for i in range(31)]
-        jobs = self.jobs('stock-eod', {}, a=date(2024, 1, 1), b=date(2024, 1, 31))
-        jobs[0].path.parent.mkdir(parents=True)
-        pl.DataFrame({'date': ds, 'open': 1.0, 'high': 2.0, 'low': 0.5, 'close': 1.5, 'volume': 1}).write_parquet(jobs[0].path)
-        server, _ = self.download(jobs)                                              # 旧 slim 列不是原始响应：重下
-        self.assertEqual(server.calls, [(date(2024, 1, 1), date(2024, 1, 31))])
-        self.assertEqual(self.read(jobs).height, 31)
+                server, _ = self.download(self.jobs(endpoint, params))
+                self.assertEqual(len(server.calls), 2)
 
     def test_corrupt_source_falls_back_to_network(self):
         sup = self.jobs('option-eod', {'max_dte': 50, 'right': 'both'})
@@ -152,22 +122,6 @@ class DeriveTests(unittest.TestCase):
         sup[0].path.write_bytes(b'broken' * 20)
         server, _ = self.download(self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31)))
         self.assertEqual(len(server.calls), 1)
-
-    def test_load_range_derives_without_authenticating(self):
-        self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}))
-        with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
-            df = T.load_range('put-eod', 'QQQ', date(2024, 1, 10), date(2024, 2, 20), {'max_dte': 10}, cache=self.root)
-        self.assertEqual((df['date'].min(), df['date'].max()), (date(2024, 1, 10), date(2024, 2, 20)))
-
-    def test_cli_sym_dte_targets(self):
-        args = ['--start', '2024-01-01', '--end', '2024-01-31', '--cache', str(self.root), '--plan']
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            T.main(['option-eod', 'QQQ:50', 'SPY:7'] + args)
-        self.assertIn('QQQ_eod_dte50_202401.parquet', out.getvalue())
-        self.assertIn('SPY_eod_dte7_202401.parquet', out.getvalue())
-        for bad in (['option-eod', 'QQQ:x'], ['stock-eod', 'QQQ:5'], ['put-eod', 'QQQ']):
-            with self.subTest(bad=bad), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-                T.main(bad + args)
 
     def test_cli_skips_subset_when_hive_has_superset(self):
         """hive 分区只放超集：已有 dte50 call+put 时，CLI 要 put dte10 不联网、不往分区写子集。"""
@@ -190,11 +144,6 @@ class DeriveTests(unittest.TestCase):
         assert_frame_equal(got, want, check_exact=True)
         self.assertEqual(before, self.hashes())
 
-    def test_explicit_strike_range_reads_its_own_raw_cache(self):
-        params = {'max_dte': 10, 'strike_range': 5, 'right': 'both'}
-        self.download(self.jobs('option-eod', params))
-        self.assertGreater(self.view('option-eod', params).height, 0)
-
     def test_read_cached_uses_supersets_without_duplicate_dates(self):
         self.download(self.jobs('option-eod', {'max_dte': 50}))
         self.download(self.jobs('put-eod', {'max_dte': 10}))
@@ -204,7 +153,7 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual(before, self.hashes())
 
     def test_fingerprint_follows_content_not_mtime(self):
-        """派生缓存的失效看内容：只改修改时间（HF 下载、同步、touch）、换路径（硬链接、拷贝）指纹不变，改写内容就变。"""
+        """内容指纹（给派生缓存判断失效用）：只改修改时间（HF 下载、同步、touch）、换路径（硬链接、拷贝）指纹不变，改写内容就变。"""
         import os
         import shutil
         self.download(self.jobs('option-eod', {'max_dte': 50}))

@@ -44,7 +44,7 @@ README 试错表的每一行都按 U 重测。README 表的第一列只写试过
 | 尾部对冲（买尾部 put） | 同"同日重审：保护 put"一行：每周五买 IWM 价外 7% / 10% put，80 组只占额度的版本对现行档与父档 0/6；计入账本的最好 3/6 | 维持 |
 | VIX 卖 call 价差 | s05 的 3 个入围结构（`u2_vix.py`）：逐笔 Sharpe slip 0 为 1.6–1.9、slip 0.5 为 0.76–0.93、slip 1.0 为 −0.04–0.05；最差一笔在 slip 1.0 下 −68% 到 −233%（宽报价下平仓超过价差宽度）。加进 C80G / B4G / B4XG（rf 0.05 / 0.1 / 0.2）全部 0/6，Calmar 中位降 3–12 | 维持 |
 | 日历价差、GLD / TLT 周末 | 日历 / 对角 IS 均值全为负（`u2_i1_pt.py cal`）；GLD / TLT 周末通过格数低于随机期望（`u2_i1_pt.py`） | 维持 |
-| 财报 IV 挤压 | 1217 个事件里 206 个有盘口（`data/theta/raw/earn/`），其余 1011 个 release 里没有（清单 `out/u2_earn_missing.csv`）。206 个事件里卖跨式、铁鹰、蝶式全部为负：每 1 美元最大亏损均值 slip 0.5 −4.0% 到 −17.1%（t −1.9 到 −3.2），slip 1.0 −5.5% 到 −26.2%（t −2.8 到 −5.0）；U 的到期规则只让到期日出场的单再差 0.1–2pp（`u2_earn.py`） | 维持（在有数据的 206 个事件上） |
+| 财报 IV 挤压 | 1217 个事件里 206 个有盘口（当时在 `data/theta/raw/earn/`，现为 hive `option_events` 数据集，本机目前没有），其余 1011 个 release 里没有（清单 `out/u2_earn_missing.csv`）。206 个事件里卖跨式、铁鹰、蝶式全部为负：每 1 美元最大亏损均值 slip 0.5 −4.0% 到 −17.1%（t −1.9 到 −3.2），slip 1.0 −5.5% 到 −26.2%（t −2.8 到 −5.0）；U 的到期规则只让到期日出场的单再差 0.1–2pp（`u2_earn.py`） | 维持（在有数据的 206 个事件上） |
 | 全样本选权重 | 是方法问题（选权重时用到 REP），与口径无关；U 的二.5 重选只用 P0 + DEV（`u_select.py`） | 维持（不需重跑） |
 | A/B 的止盈 30%–90%、按剩余天数止盈、止损、Δ / σ 平仓、权利金厚度门槛、VIX9D、半仓、换结构 | 58 个变体 × A5 / B4 / C / C80G / B4G / B4XG（`u2_i1_acct.py`）。全部平仓规则 0/6；有 6/6 或 5/6 的只有"周一权利金 < 1% 不开"（A5、B4 6/6、B4XG 5/6，年化 +0.2 到 +5.7pp）、"周五 1 天流换宽 2%"（A5、B4 6/6，C 5/6）、"周五权利金 < 1.5% 不开"（B4 5/6）。进第二关（`u2_i1_stage2.py`）后 20 组全部不过：账本尾部或邻域至少一条不满足，对 B4G 周一门槛 4/6、换宽 2% 0/6 | 维持 |
 | CPI 公布日不开 | A5 6/6（108.3% → 113.8%，回撤 −29.7% → −11.8%）、B4 对自身 0/6（年化低 11pp）但对 B4G 6/6 + 前沿 6/6；B4G / B4XG / C80G 自己加 0/6。增益全部来自 2024-02-13：CPI 日期整体平移 ±7 / 14 / 21 天后回撤不变，非 CPI 的周一账本没变，含 CPI 的其余流反而更赚（`u2_i2_b_6ab.py`、`u2_i2_b_6b2.py`） | 维持（G 系才是对这一天的结构性处理） |
@@ -105,7 +105,7 @@ README 试错表的每一行都按 U 重测。README 表的第一列只写试过
 - 全部来自 release 的两个 zip：`data.zip`（解到 `IB2/data/`：ThetaData 原始 EOD、yfinance 日线 / 日内线、财报日期）与 `sellputexploreweekend.zip`（`explore/weekend/` 的 U 报告与 CSV，该目录不入库）。
 - `opt/out/trades/`（B2 各流成交缓存，`lib.CAL` 由它来）与 `opt/out/g14_cells.parquet` 不在 release 里，用 `u2_rebuild_caches.py trades` / `g14` 从原始数据重建，g14 与原表逐格相同。
 - `ab_xasset/out/` 里的 `u2_i1_panel_SPXW.pkl`、`u2_i3_b_pools_<slip>.pkl` 与 A / B4X / C 三档的 `u2_i2_bfront_<档>.pkl` 是中间缓存，不入库，分别由 `u2_i1_spx.py panel`、`u2_i3_b.py pools` 和第一次调用 `u2_i2_bcommon.base` 时生成。
-- 缺的只有财报事件盘口：`data/theta/raw/earn/` 里 1217 个事件只有 206 个（清单 `out/u2_earn_missing.csv`），财报一行的结论只覆盖这 206 个。TQQQ / NVDA / TSLA / SOXL 的原始期权缓存到 2026-08-28（周末报告已注明）。1-min 盘口回测没有数据可做（见[盘中盘口提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)）。
+- 缺的只有财报事件盘口：当时 `data/theta/raw/earn/`（现为 hive `option_events`）里 1217 个事件只有 206 个（清单 `out/u2_earn_missing.csv`），财报一行的结论只覆盖这 206 个。TQQQ / NVDA / TSLA / SOXL 的原始期权缓存到 2026-08-28（周末报告已注明）。1-min 盘口回测没有数据可做（见[盘中盘口提案](2026-10-09-intraday-minute-quote-timing.md)）。
 
 ## 与已有笔记的关系
 

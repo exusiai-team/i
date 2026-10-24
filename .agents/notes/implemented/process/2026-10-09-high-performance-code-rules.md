@@ -46,7 +46,7 @@ Status: implemented
 | # | 改动 | 改前 | 改后 | 核对 |
 |---|---|---|---|---|
 | 1 | 长 EOD 路径面板改列式：`panel_<SYM>[_x].parquet`，`panel_io.Panel` 按 (wd, H, Δ, 宽) 惰性读、读过的格子留在进程里；旧 pickle 第一次读时就地转 | `unified` 20 档单进程 6 s / 峰值 2.09 GB（14 进程约 29 GB）；`s15_lbasis` 8 s / 2.18 GB；整份 pickle 1.2–2.0 s | 1 s / 0.38 GB（14 进程约 5 GB）；2 s / 0.48 GB；每格 4–7 ms | 长面板 IWM / SPY / RUTW 与免费档 IWM / SPY / NVDA 共 2,452 格，格子顺序、开仓日顺序、字段顺序、类型、值全同；`unified` 20 档指标、`s15_lbasis.csv` / `s15_tail.csv` 逐位相同 |
-| 2 | `thetadl._day_between`：日期过滤写成时间列对零点的上下界，零点按 `_day` 口径换到列的时区；不带时区的列（单测构造的）退回原表达式 | SPY 单日全列扫描 0.015 s | 0.008 s | 8 个读取用例（put-eod / stock-eod / option-eod / option-oi / option-quote 单日、整月、15:50）逐位相同 |
+| 2 | `thetadl._day_between`：日期过滤写成时间列对零点的上下界，零点按 `_day` 口径换到列的时区；不带时区的列（单测构造的）退回原表达式 | SPY 单日全列扫描 0.015 s | 0.008 s | 当时 8 个读取用例（put-eod / stock-eod（该端点已删）/ option-eod / option-oi / option-quote 单日、整月、15:50）逐位相同 |
 | 3 | `thetadl._schema`：parquet schema 按 (路径, mtime_ns, 大小) memo，`_is_raw` 走它 | SOXL put 2020-10..2026-09 加载 1.69 s | 0.50 s | 同上 |
 | 4 | `iq.day_frame`：`Day` 按天 `scan_parquet().filter(date)`，去掉 `lru_cache` 两个整月 | SPY 42 个交易日逐日建 `Day`：2.18 s，峰值增量 1.71 GB | 2.05 s，0.57 GB | SPY 42 天 + IWM 20 天的合约键、bid / ask 矩阵、链与 Δ 逐位相同 |
 | 5 | `spread.Chains`：整表按 (date, expiration, strike) 排一次、整列转 numpy、每条链是切片视图；`exps` 按 q 中首次出现的顺序建 | SOXL put 36 万行、5,661 条链 1.13 s | 0.03 s | `by` 各列数组、`exps` 内容与顺序逐位相同；q 不被改动（`features` 的 iv_atm 平局取决于 q 的行序） |

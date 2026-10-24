@@ -4,7 +4,6 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
-from unittest.mock import patch
 
 import polars as pl
 from polars.testing import assert_frame_equal
@@ -37,8 +36,7 @@ class HiveTests(unittest.TestCase):
     def test_dataset_of_endpoints(self):
         cases = {('option-eod', None): 'option_eod', ('put-eod', None): 'option_eod', ('option-oi', None): 'option_oi',
                  ('option-quote', '1m'): 'option_quote_1m', ('option-quote', '5m'): 'option_quote_5m',
-                 ('option-at-time', None): 'option_at', ('stock-eod', None): 'stock_eod', ('index-eod', None): 'index_eod',
-                 ('events', None): 'option_events'}
+                 ('option-at-time', None): 'option_at', ('events', None): 'option_events'}
         for (endpoint, iv), ds in cases.items():
             self.assertEqual(H.dataset_of(endpoint, {'interval': iv} if iv else {}), ds, endpoint)
             self.assertEqual(H.depth(ds), 'year' if ds == 'option_events' else 'month')
@@ -52,11 +50,6 @@ class HiveTests(unittest.TestCase):
         self.assertEqual(H.path('yf_daily', '_GSPC', '_GSPC.parquet', root=r).as_posix(),
                          '/r/yf_daily/underlying=_GSPC/_GSPC.parquet')
         self.assertEqual(H.path('ib_1d', 'SOXL', 'x.parquet', root=r).as_posix(), '/r/ib_1d/underlying=SOXL/x.parquet')
-        with patch.dict(H.LAYOUT, {'x_flat': 'flat'}):
-            self.assertEqual(H.path('x_flat', None, 'x.parquet', root=r).as_posix(), '/r/x_flat/x.parquet')
-        for gone in ('yf_raw', 'yf_adj', 'yf_1h', 'yf_5m', 'yf_1m', 'yf_earnings'):     # 2026-10-23 删：yf 只留 yf_daily
-            with self.assertRaises(KeyError):
-                H.depth(gone)
         with self.assertRaises(KeyError):
             H.path('nope', 'X', 'x.parquet', root=r)
 
@@ -64,9 +57,6 @@ class HiveTests(unittest.TestCase):
         df = quote(2, 'SPY')
         H.write(df, 'yf_daily', 'SPY', 'SPY.parquet', root=self.root)
         H.write(df, 'option_events', 'SPY', 'SPY_20240131.parquet', 2024, root=self.root)
-        with patch.dict(H.LAYOUT, {'x_flat': 'flat'}):
-            H.write(df, 'x_flat', None, 'x.parquet', root=self.root)
-            assert_frame_equal(H.scan('x_flat', root=self.root).collect(), df)
         self.assertEqual(H.scan('yf_daily', 'SPY', root=self.root).collect().columns, [*df.columns, 'underlying'])
         self.assertEqual(H.scan('option_events', 'SPY', root=self.root).collect()['year'].to_list(), [2024, 2024])
         self.assertEqual(list(self.root.rglob('*.tmp')), [])
@@ -90,14 +80,6 @@ class HiveTests(unittest.TestCase):
         got = H.scan('option_eod', root=self.root).filter((pl.col('underlying') == 'SPY') & (pl.col('month') == 3)).collect()
         assert_frame_equal(got.drop('underlying', 'year', 'month'), a)
         self.assertEqual(got.schema['year'], pl.Int16)
-
-    def test_ohlc_1m_scans(self):
-        a = pl.DataFrame({'code': ['US.SPY'] * 2, 'time_key': ['2024-04-01 04:01:00', '2024-04-01 04:02:00'], 'close': [1.0, 2.0]})
-        self.put('ohlc_1m', 'SPY', 202404, 'SPY_ohlc_1m_ext_202404.parquet', a)
-        self.put('ohlc_1m', 'COIN', 202001, 'COIN_ohlc_1m_ext_202001.nodata')
-        got = H.scan('ohlc_1m', root=self.root).collect()
-        assert_frame_equal(got.drop('underlying', 'year', 'month'), a)
-        self.assertEqual(got['underlying'].to_list(), ['SPY', 'SPY'])
 
     def test_dirs_prunes_to_the_requested_window(self):
         for ym in (202311, 202312, 202401, 202402, 202403):

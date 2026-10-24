@@ -50,7 +50,7 @@ Status: rejected — 提前到周四开丢了周五收盘的门槛信息，三�
 ## Consequences
 
 - 试错表加一行；默认档不变。
-- 开平仓细节这个方向在 EOD 数据上已基本挖完；剩下能做的是更细的时间粒度（盘中报价，见[盘中盘口提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)），需要先拿到期权盘中数据。
+- 开平仓细节这个方向在 EOD 数据上已基本挖完；剩下能做的是更细的时间粒度（盘中报价，见[盘中盘口提案](../../implemented/testing/2026-10-09-intraday-minute-quote-timing.md)），需要先拿到期权盘中数据。
 - 重访信号：拿到盘中期权报价，能在周五收盘前更晚的时点开仓或周一开盘前平仓。
 
 ## Verification

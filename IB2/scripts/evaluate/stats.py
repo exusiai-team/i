@@ -1,5 +1,5 @@
 """配对统计（亮点"统计上站得住"）：逐周收益差的循环分块自助抽样、按试验次数打折的 deflated Sharpe。
-与旧 intraday/s26_spec.py 同一公式；块长、次数、种子在 spec。"""
+块长、次数、种子在 spec。"""
 from __future__ import annotations
 
 import math

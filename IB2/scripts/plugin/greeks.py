@@ -1,11 +1,10 @@
-"""策略用的定价工具（不是框架规矩）：Black-76、向量化二分反解 IV、put Δ、put-call 平价远期，以及在链上算远期。
-IV 区间 [1e-3, 5]，Newton 反解（早先与旧 opt/chain.py、intraday/iq.py 同为二分 60 次，结果差 1e-13 量级）；远期 = |C − P| 最小的 5 个行权价上 K + (C − P)/df 的中位数。"""
+"""策略用的定价工具（不是框架规矩）：Black-76、反解 IV、put Δ、put-call 平价远期（输入是链的 numpy 列）。
+IV 区间 [1e-3, 5]，Newton 反解、不收敛退回二分；远期 = |C − P| 最小的 5 个行权价上 K + (C − P)/df 的中位数。"""
 from __future__ import annotations
 
 import math
 
 import numpy as np
-import polars as pl
 from scipy.special import ndtr
 
 
@@ -24,10 +23,9 @@ _INV_SQRT_2PI_F, _INV_SQRT2 = 1 / math.sqrt(2 * math.pi), 1 / math.sqrt(2.0)    
 def implied_vol(price, F, K, T, is_call, lo=1e-3, hi=5.0, iters=60):
     """未贴现价格下的 IV，区间 [lo, hi]；低于内在价值、无效或 ≥ 0.999·hi → NaN，真值低于 lo 给 lo。
     Newton 迭代总波动 s = σ√T，从价格对 s 的拐点 s* = √(2|ln F/K|) 出发（Manaster–Koehler：拐点左凸右凹，
-    从这里出发单调收敛；夹到 [lo, hi] 后仍单调），一般 4–8 步到机器精度。早先是 60 步二分，每步十几个 ufunc，
-    SOXL 每天只反解 1 个 ATM 价也要跑满 60 步（#107 第 2 轮：与二分相差 1e-13 量级）。
+    从这里出发单调收敛；夹到 [lo, hi] 后仍单调），一般 4–8 步到机器精度（与 60 步二分相差 1e-13 量级，#107）。
     NEWTON_ITERS 步内没收敛的元素（vega 下溢的极深虚值）退回 iters 步二分。
-    只有一个元素时走标量的 _iv_one（#107 第 3 轮：SOXL 每天只反解 1 个 ATM 价，numpy 路径的 ufunc 调度约 50–90 µs，
+    只有一个元素时走标量的 _iv_one（#107：SOXL 每天只反解 1 个 ATM 价，numpy 路径的 ufunc 调度约 50–90 µs，
     标量约 3–6 µs）。标量每个元素约 5 µs，与 numpy 的分界在 15–20 个元素，回测里的调用不是 1 个就是 ≥ 17 个。"""
     if np.size(price) == 1 and np.size(F) == 1 and np.size(K) == 1 and np.size(T) == 1 and np.size(is_call) == 1:
         shape = np.broadcast_shapes(np.shape(price), np.shape(F), np.shape(K), np.shape(T), np.shape(is_call))
@@ -169,21 +167,9 @@ def _first_rows(K):
     return K[st], st
 
 
-# ---- 链上的工具（输入是 MarketView 给的链：expiration / strike / right / bid / ask）----
-def expiry_cols(ch, E):
-    """链里到期 E 的几列转成 numpy（行序不变）：行权价、是否 call、bid、ask。之后的计算都在 numpy 上做，
-    避免在几百行的小表上反复 filter / sort / pivot（每次 polars 调用有约 0.1 ms 的固定开销，回测里要调几万次）。"""
-    c = ch.filter(pl.col("expiration") == E)
-    return c["strike"].to_numpy(), (c["right"] == "C").to_numpy(), c["bid"].to_numpy(), c["ask"].to_numpy()
-
-
-def chain_forward(ch, E, df: float) -> float:
-    """链里到期 E 的平价远期（两边都要有效双边报价）。"""
-    return forward_from_cols(*expiry_cols(ch, E), df)
-
-
+# ---- 链上的工具（输入是 MarketView.chain_arrays 给的某一到期的列：行权价、是否 call、bid、ask）----
 def forward_from_cols(K, call, b, a, df: float) -> float:
-    """同一行权价的 call / put 各取第一行，行权价按在链里首次出现的顺序排（parity_forward 的并列按这个顺序取）；
+    """平价远期（两边都要有效双边报价）：同一行权价的 call / put 各取第一行，行权价按在链里首次出现的顺序排（parity_forward 的并列按这个顺序取）；
     等价于按 right 透视再丢掉缺一边的行权价，但不走 pivot。"""
     ok = (b > 0) & (a > b)
     K, call, mid = K[ok], call[ok], ((b + a) / 2)[ok]

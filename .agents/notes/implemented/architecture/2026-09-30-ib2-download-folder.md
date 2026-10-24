@@ -18,13 +18,15 @@ Status: implemented
 
 IB2/download/ 放全部下载代码，每个文件既能直接运行，也能被研究库导入：
 
-- paths.py：IB2、DATA、THETA（`data/theta/raw`）、THETA_LEGACY（迁移前的 `data/theta`）、IB_DATA、YF、ENV，唯一的数据根定义，从 `__file__` 推出。
-- thetadl.py：ThetaData 的 option-eod / put-eod / stock-eod / events 命令行（期权可写 `SYM:DTE` 单独指定 max_dte），以及研究代码用的 load_range、load_cached。
+- paths.py：IB2、DATA、EXTRA（`data/extra`，hive 根）、LOCAL（`data/local`，只留本机的 hive 根）、ENV，唯一的数据根定义，从 `__file__` 推出。
+- hive.py：全部数据的布局与唯一读写入口，见 [IB2 全部数据一个 hive 布局](2026-10-20-ib2-data-hive-single-entry.md)。
+- thetadl.py：ThetaData 的 option-eod / put-eod / option-oi / option-at-time / option-quote / events 命令行（期权可写 `SYM:DTE` 单独指定 max_dte），以及研究代码用的 load_range、load_cached。股票 / 指数 EOD 端点已删，见 [IB2 删已否机制与历史残留](../simplification/2026-10-23-ib2-purge-rejected-mechanisms-and-legacy.md)。
+- thetaref.py：日历、到期日、利率等参考资料；futudata.py：富途 1 分钟 K 线；thetadecode.py：替换官方 SDK 的逐值解码。
 - ibdata.py：IB 历史 K 线（见 [IB 历史 bar](2026-09-25-ib-bars-any-contract-any-frequency.md)、[切块与限流](2026-09-26-ib-bars-fixed-chunks-serial.md)）。
-- yfdata.py：yf_daily、yf_close、yfraw 三种 yfinance 日线，earnings 财报日期（命令行 `yfdata.py earnings`），以及 yf_intraday 含盘前盘后的 1h / 5m / 1m 线（命令行 `yfdata.py intraday SYM ...`，滚动窗口按时间戳合并累积）。
-- earn.py：由财报日期生成事件表（写到 `sellput/explore/theta_raw_refresh/_events.parquet`），再直接调用 thetadl 的 `plan_events` 与 `Downloader` 下载事件期权盘口到 `data/theta/raw/earn/`。
+- yfdata.py：只有 yf_daily（yfinance 日线，唯一的日线来源，命令行 `yfdata.py SYM ...`）与只读的 daily（按 `SPLITS` 还原成当时的真实成交价）；日内线用富途 `ohlc_1m`。
+- earn.py：按固定的事件表（`sellput/explore/earn/_events.parquet`，不再由本脚本生成）直接调用 thetadl 的 `plan_events` 与 `Downloader` 下载事件期权盘口到 hive `option_events`。
 
-IB2 根目录只有 .env、AGENTS.md、CLAUDE.md、download/、data/、test/、sellput/。预下载用 `thetadl.py put-eod <标的...> --max-dte 45` 与 `thetadl.py stock-eod <标的...>`，写在 IB2/AGENTS.md。
+IB2 根目录有 .env、AGENTS.md、CLAUDE.md、PERFORMANCE.md、RESULT.md、RESULT2.md、trials.csv，以及 download/、data/、scripts/、strategy/、sellput/、test/、temp/（各目录职责见 [IB2 目录分层](2026-09-28-ib2-layout-data-download-explore.md)）。预下载用 `thetadl.py option-eod SPXW:120 IWM:120` 与 `thetadl.py put-eod <标的...> --max-dte 45`，命令清单写在 IB2/AGENTS.md。
 
 ### 调用规范
 
@@ -41,7 +43,7 @@ IB2 根目录只有 .env、AGENTS.md、CLAUDE.md、download/、data/、test/、s
 
 ## Consequences
 
-- **收益**：下载代码和数据根各只有一处，研究代码与探索代码对下载实现的依赖方向一致（研究 → download，不再反向借用探索目录）。新增下载源时只需要在 download/ 加一个模块，并在 paths.py 加一个来源目录。
+- **收益**：下载代码和数据根各只有一处，研究代码与探索代码对下载实现的依赖方向一致（研究 → download，不再反向借用探索目录）。新增下载源时只需要在 download/ 加一个模块，并在 `hive.LAYOUT` 登记它的数据集（数据根仍只在 paths.py 定义）。
 - **代价与已知上限**：旧命令 `python IB2/thetadl.py`、`python IB2/dl_run.py SYM:DTE` 要写成 `python IB2/download/thetadl.py ...`。opt/data.py 与 _yf.py 是转引层，读代码时要多跳一层。模块名（paths、yfdata、earn）靠 sys.path 查找，若别处出现同名模块并排在前面会被误导入；目前 IB2 与 IB 目录里没有同名文件。
 - **重访条件**：需要把 download/ 打包给 IB2 以外的项目使用时，改成真正的 Python 包。
 
@@ -52,4 +54,4 @@ IB2 根目录只有 .env、AGENTS.md、CLAUDE.md、download/、data/、test/、s
 - 真实缓存只读冒烟：禁止创建客户端时，options.load_put_eod 与 margin.load_daily 能经 download/ 读出缓存（数量见 [研究入口统一决定](2026-09-30-thetadata-research-load-range.md)）。
 
 相关：[IB2 目录分层](2026-09-28-ib2-layout-data-download-explore.md)、[FREE 单请求流水线](../process/2026-09-29-thetadata-free-serial-pipeline.md)、
-[默认不限速与按年切块](../process/2026-09-30-thetadata-rpm0-stock-year-chunk.md)、[ThetaData 原始存储](2026-09-30-thetadata-raw-storage-read-views.md)。
+[ThetaData 原始存储](2026-09-30-thetadata-raw-storage-read-views.md)。

@@ -1,7 +1,7 @@
-"""SOXL 卖 put 价差（旧档）：SOXLF = sellput/spread.py 的 FINAL；SOXLCW1 = 核心仓 C + 周五一周快轮 W1（explore/soxl_timing/s09_combo.py，
-RESULT 数字出自 explore/spread/l_long.py）。全部是策略细则，可以改，改了在 RESULT.md 写明。
+"""SOXL 卖 put 价差（旧档）：SOXLF = 21 天档（同 sellput/spread.py 的 FINAL）；SOXLCW1 = 核心仓 C + 周五一周快轮 W1。
+全部是策略细则，可以改，改了在 RESULT.md 写明。
 
-  时点    每个交易日收盘后用 EOD 盘口决策（只用 EOD，与旧链相同）；先到期买回、再止盈、最后开新仓。
+  时点    每个交易日收盘后用 EOD 盘口决策（只用 EOD）；先到期买回、再止盈、最后开新仓。
   门槛    VRP = ATM 隐含波动 − 20 日已实现波动 ≥ 档的门槛（FINAL 0.15，C / W1 0.10）；VRP 算不出（NaN）不开。
           ATM 隐含波动：当天到期最接近 7 天、行权价最接近现价的那个 put 的 IV（并列取到期短的、行权价低的）；
           已实现波动：拆股调整后收盘的最近 20 个对数收益，ddof = 1，× √252。
@@ -12,9 +12,7 @@ RESULT 数字出自 explore/spread/l_long.py）。全部是策略细则，可以
           ask > 0、成交量 ≥ 50，Δ 最接近 −0.10。并列取行权价低的。净价按对手价（框架统一），收不到权利金不开。
   定仓    张数 = floor(min(单笔比例 × 上一交易日收盘权益, 在场上限 × 权益 − 在场最大亏损) / 每组最大亏损)；同一天 C 先、W1 后。
   出场    开仓日之后、到期日之前的收盘，按对手价平仓能赚到权利金的 tp（FINAL / C 70%、W1 50%）就整组平；不设停损。
-          到期日收盘价在两行权价之间或离短腿 < 0.25% 时只买回短腿（EOD 盘口），其余框架按内在价值现金交割。
-与旧链的不同：成交按对手价（旧链按中间价让 1/4 个价差）；定仓用上一交易日收盘权益（旧链用当天中间价盯市后的）；
-每组最大亏损不含佣金；ATM 隐含波动的并列按上面的规则取（旧链 polars 排序不稳定，随机取）；VRP 为 NaN 不开（旧链 NaN 当作通过）。"""
+          到期日收盘价在两行权价之间或离短腿 < 0.25% 时只买回短腿（EOD 盘口），其余框架按内在价值现金交割。"""
 from __future__ import annotations
 
 import math
@@ -22,7 +20,6 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 import numpy as np
-import polars as pl
 
 from scripts import spec
 from scripts.engine.contract import Leg, OptionContract, Order, max_loss
@@ -78,13 +75,8 @@ def pick_expiry(t: date, exps, weekly: bool) -> date | None:
     return min(c, key=lambda e: (abs((e - t).days - DTE[1]), (e - t).days, e)) if c else None
 
 
-def select_legs(ch: pl.DataFrame, S: float, T: float, tol: float):
-    """ch：某一到期的 put（strike / bid / ask / volume）。返回 (短腿行权价, 长腿行权价) 或 None。"""
-    return select_legs_cols(*(ch[x].to_numpy() for x in ("strike", "bid", "ask", "volume")), S, T, tol)
-
-
 def select_legs_cols(K, b, a, vol, S: float, T: float, tol: float):
-    """select_legs 的 numpy 版（回测里用，省掉小表上的 polars 调用）；按行权价稳定排序后选。"""
+    """K / b / a / vol：某一到期的 put 的行权价、bid、ask、成交量。返回 (短腿行权价, 长腿行权价) 或 None；按行权价稳定排序后选。"""
     o = np.argsort(K, kind="stable")
     K, b, a, vol = (np.asarray(x, float)[o] for x in (K, b, a, vol))
     mid = (b + a) / 2
@@ -118,13 +110,8 @@ def realized_vol(closes: np.ndarray) -> float:
     return float(np.std(lr, ddof=1) * math.sqrt(252))
 
 
-def iv_atm(chain: pl.DataFrame, t: date, S: float) -> float:
-    return iv_atm_cols(chain["expiration"].to_physical().to_numpy(), chain["strike"].to_numpy(), (chain["right"] == "C").to_numpy(),
-                       chain["bid"].to_numpy(), chain["ask"].to_numpy(), t, S)
-
-
 def iv_atm_cols(exp, K, call, b, a, t: date, S: float) -> float:
-    """iv_atm 的 numpy 版：put、到期 > 0 天里按 (|dte − 7|, |K/S − 1|, dte, K) 取第一个，用它中间价的 IV。"""
+    """ATM 隐含波动：put、到期 > 0 天里按 (|dte − 7|, |K/S − 1|, dte, K) 取第一个，用它中间价的 IV。"""
     dte = exp.astype(np.int64) - day_number(t)
     m = ~call & (dte > 0)
     if not m.any():

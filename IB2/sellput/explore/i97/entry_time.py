@@ -24,7 +24,7 @@ import thetadl  # noqa: E402
 
 from scripts import spec  # noqa: E402
 from scripts.engine.backtest import backtest  # noqa: E402
-from scripts.engine.market import RIGHT, Market, MarketView, _Chains, _quote_params, asof_snapshot  # noqa: E402
+from scripts.engine.market import RIGHT, Market, MarketView, _Chains, _quote_params, asof_snapshot_lazy  # noqa: E402
 from scripts.plugin import registry  # noqa: E402
 from scripts.plugin.weekday import LISTED  # noqa: E402
 
@@ -36,7 +36,7 @@ FRI = "iwm_fri2_d25_w2"
 
 
 def friday_snaps(days) -> pl.DataFrame:
-    """这些天、SLOTS 各时点的整条链（框架 asof_snapshot：截至该分钟的最后有效报价），缓存到 scripts/_cache/i97_entry_time_snaps.parquet（不入库）。"""
+    """这些天、SLOTS 各时点的整条链（框架 asof_snapshot_lazy：截至该分钟的最后有效报价），缓存到 scripts/_cache/i97_entry_time_snaps.parquet（不入库）。"""
     f = IB2 / "scripts" / "_cache" / "i97_entry_time_snaps.parquet"
     if f.exists():
         return pl.read_parquet(f).with_columns(pl.col("right").cast(RIGHT))
@@ -44,7 +44,7 @@ def friday_snaps(days) -> pl.DataFrame:
     parts = []
     for i, d in enumerate(days):
         q = thetadl.load_cached("option-quote", "IWM", p, d, d, lazy=True).filter(pl.col("date") == d)
-        parts.append(asof_snapshot(q, SLOTS))
+        parts.append(asof_snapshot_lazy(q, SLOTS).collect())
         print(f"  快照 {i + 1}/{len(days)} {d}", flush=True)
     out = pl.concat(parts)
     out.write_parquet(f)

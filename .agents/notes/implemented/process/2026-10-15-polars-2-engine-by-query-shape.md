@@ -17,8 +17,8 @@ polars 2.0.0（2026-10-06 发布）把 `LazyFrame.collect()` 的默认引擎改�
 主环境 `.venv` 用 polars 2.0.0。代码按查询形状选引擎，规则行写在 `IB2/PERFORMANCE.md` 一，实测在 PERFORMANCE.md 三的第四轮。
 
 - **几十个 `scan` 的 `concat`，每个文件各自过滤** → 显式 `collect(engine="in-memory")`。用在 `Market.load` 的 EOD 链：各文件并行读，过滤各自下推。
-- **文件同构、过滤条件相同** → 合成一个 `pl.scan_parquet(文件列表)`，两个引擎都快。用在 `_minute_snapshots` 读月缓存，SPY 全段 0.21 s（流式 concat）降到 0.04 s。
-- **单个大扫描 + `group_by`** → `collect(engine="streaming")`，按行组并行解码。用在分钟快照的构建：每个月调一次 `load_cached(a, z)`，月界写进原始时间列，下推仍然生效。
+- **文件同构、过滤条件相同** → 合成一个 `pl.scan_parquet(文件列表)`，两个引擎都快。用在 `Market.load` 读分钟快照的月缓存文件，SPY 全段 0.21 s（流式 concat）降到 0.04 s。
+- **单个大扫描 + `group_by`** → `collect(engine="streaming")`，按行组并行解码。用在分钟快照的构建：每个月调一次 `load_cached(a, z)`（`_snapshot_month`），月界写进原始时间列，下推仍然生效。
 - **as-of 快照改单遍**（`engine.market.asof_snapshot_lazy`）：
   - 每行归到"第一个不早于它的目标时刻"所在的桶 b；
   - `group_by(合约, b)` 后用 `max_by("minute")` 取桶里最后一笔；
@@ -26,7 +26,7 @@ polars 2.0.0（2026-10-06 发布）把 `LazyFrame.collect()` 的默认引擎改�
   - 最后按 `_SNAP_ORDER` 排序落盘。
 
   (合约, 分钟) 在数据里唯一，所以结果与旧写法逐值相同。旧写法是每个时刻各做一遍 `filter → sort → group_by().last()`。`SNAP_CHUNK_DAYS` 删除；`SNAP_VERSION` 不升，因为文件内容不变。
-- **`_raw_minutes` 冷构建**改为 `sort(...).sink_parquet(row_group_size=PATH_ROW_GROUP)`。
+- 按天的原始分钟缓存（`_raw_minutes`）已不存在：`minute_path` 现在直接对原始月文件按腿读（`_raw_day`），不建缓存，见 [PERFORMANCE.md](../../../../IB2/PERFORMANCE.md) 第七轮。
 - **`bitcheck.frame_digest`** 改为 `hash_rows(seed=0)`，摘要算法版本 `VERSION` 升到 2。`hash_rows` 的值本身随 polars 版本变，所以 bitcheck 只能比同一环境下的两棵树；跨版本要落盘结果后用 `DataFrame.equals` 比。
 
 本文所列改动在 1.44.2 下也能跑（`max_by`、`explode(empty_as_null=)`、`engine=`、`sink_parquet(row_group_size=)` 在 1.44 都有）。
@@ -43,7 +43,6 @@ polars 2.0.0（2026-10-06 发布）把 `LazyFrame.collect()` 的默认引擎改�
 | 快照月文件读入 SPY 全段 | 0.06 s | 0.21 s | 0.04 s |
 | 分钟快照建一个月 SPY 2026-04（4 个时刻） | 4.89 s / 2.63 GB | 7.5–8.0 s / 1.7–2.2 GB | **1.49 s / 1.71 GB** |
 | 分钟快照建一个月 IWM 2025-09 | 2.29 s / 1.70 GB | 3.0–3.1 s | 0.89 s（整月流式，量的是 `get(arg_max)` 版；`max_by` 版没单独量 IWM） |
-| `_raw_minutes` 冷建一天 SPY | 0.35 s | 0.36 s（内存引擎） | 0.29 s |
 
 快照构建写法的对照（SPY 2026-04）：
 
@@ -64,7 +63,7 @@ polars 2.0.0（2026-10-06 发布）把 `LazyFrame.collect()` 的默认引擎改�
 - 旧代码 + 2.0：120 个变体 × 3 遍共 1,080 张表，与 1.44 逐值相同；3 组 evaluate 的输出逐字相同。
 - 新代码 + 2.0：抽 7 个变体（IWMWG60、IWMW、VS15、VS1、SOXLCW1、R15、QQQW）× 3 遍共 63 张表，与 1.44 旧代码的结果逐值相同。
 - 分钟快照：新代码在临时目录重建了 12 组共 759 个月文件，与现有缓存逐文件 `equals`，全部相同。剩下的 SPY_1030-1330-1550、SPY_1330-1550 两组没有跑完（按要求停了）。
-- 单测：`scripts/tests` 在 2.0 下 205 个全过，新增 `test_market.Asof.test_matches_brute_force`（单遍算法对逐时刻暴力参照）。`test/test_thetadl.py` 有 5 个 error，原因是 `tmp` fixture 找不到，与 polars 版本无关。
+- 单测：`scripts/tests` 在 2.0 下 205 个全过，新增 `test_market.Asof.test_matches_brute_force`（单遍算法对逐时刻暴力参照）。`test/test_thetadl.py` 当时有 5 个 error，原因是 `tmp` fixture 找不到，与 polars 版本无关；该文件现已改成 `TestCase`，不再有这个问题。
 
 ## Alternatives considered
 
@@ -98,12 +97,12 @@ polars 2.0.0（2026-10-06 发布）把 `LazyFrame.collect()` 的默认引擎改�
   | 7 | 尾部预算与账本 | `tail_qty` 0.30 s、`quotes` 0.28 s、`end_of_day` 0.23 s、`submit` / `_exits` 各 0.20 s | `weekday.py`、`market.py`、`engine/backtest.py` | `tail_qty` 要再快得换 numpy 求和（不再逐位相同），暂不动 |
   | 8 | 已实现波动门槛与标的价 | `_spots` 0.18 s、`_start_day` 0.19 s、`_gate_rv` 0.18 s | `weekday.py` | 整段日线一次算好 RV 序列 |
   | 9 | 全部变体 × 3 遍 | 120 变体约 92 s（4 进程），没单独剖析 | `bitcheck` / 全量评估 | 先剖 vs15.py 一组，看 `view.cached` 跨变体命中率 |
-  | 10 | 分钟快照全量重建 | 每组 13–82 s、全部约 10 分钟，单进程 RSS 涨到 4.7 GB | `_minute_snapshots` | 只在原始数据更新后跑；要降内存就按月开子进程 |
+  | 10 | 分钟快照全量重建 | 每组 13–82 s、全部约 10 分钟，单进程 RSS 涨到 4.7 GB | `_build_snapshots` | 只在原始数据更新后跑；要降内存就按月开子进程 |
 
 - **还没做（todo）**：
   1. 上表 1–5 是下一轮的主要矛盾，需要单开 issue。
   2. 分钟快照剩下的 SPY_1030-1330-1550、SPY_1330-1550 两组没有核对，下次重建这两组时顺手比一次。
   3. 2.0 下 `download/`（`thetadl` 下载写盘、`thetadecode`、ThetaData SDK 的 `dataframe_type='polars'`）只跑了单测，没有做真实下载核对；下次下载时用 PERFORMANCE.md 四的方法比一次。
   4. 根目录 `requirements.txt` 的 `polars[pyarrow]` 没有锁版本；`polars_talib` 与 2.0 的兼容性没有验证。
-  5. `test/test_thetadl.py` 的 `tmp` fixture 缺失，与本次无关，另修。
+  5. `test/test_thetadl.py` 的 `tmp` fixture 缺失，与本次无关；已另修（改成 `TestCase`）。
 - 规则来由与早期实测见[高负载代码规范](2026-10-09-high-performance-code-rules.md)。

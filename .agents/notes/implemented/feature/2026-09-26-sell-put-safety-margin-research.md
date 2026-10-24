@@ -35,7 +35,7 @@ notebook 里只有参数和函数调用，逻辑都在模块里。换标的就�
 | 数据 | 来源 | 说明 |
 |---|---|---|
 | 标的日线 | 先读 `IB2/data/ib/<T>_1d_*.parquet`（`IB2/download/ibdata.py` 落的 IB 日线），缺的首尾用 ThetaData 免费档股票 EOD 补 | 两者 close 逐日一致（SOXL 2026-08 实测差 0）；high/low 差不到 0.01；open 不一致（ThetaData 最大差 0.81），所以不拿 open 做参考价。`source` 列记录每行来自哪里 |
-| 期权 | ThetaData 免费档 put EOD，`options.load_put_eod(max_dte=16)` 经 `thetadl.load_range("put-eod", …)` 读写 | 原始响应缓存在 `IB2/data/theta/raw/<T>/`（`margin.CACHE` = `paths.THETA`）。报价是每天 17:15 ET 的收盘盘口 |
+| 期权 | ThetaData 免费档 put EOD，`options.load_put_eod(max_dte=16)` 经 `thetadl.load_range("put-eod", …)` 读写 | 原始响应缓存在 `IB2/data/extra/option_eod/underlying=<T>/` 的 hive 月分区（`paths.EXTRA`，读写经 `download/hive.py`）。报价是每天 17:15 ET 的收盘盘口 |
 
 ThetaData 免费档的限制（单会话、美东日期、`expiration="*"` 最多取到美东昨天、股票 EOD 单次 ≤ 365 天、可回查范围）都由 `download/thetadl.py` 处理，研究代码不自己发请求，见 [FREE 串行流水线](../process/2026-09-29-thetadata-free-serial-pipeline.md)。
 
@@ -117,7 +117,7 @@ ThetaData 免费档的限制（单会话、美东日期、`expiration="*"` 最�
 - **先付 $20 买 1-min 盘口，直接做分钟级回测。**
   - 最有力的理由：日内开仓和止盈更贴近实盘。
   - 否掉的原因：用户决定先用免费档 EOD 把框架和结论方向跑通。
-    分钟级拆成了下一篇提案，见 [sell-put-intraday-quote-backtest](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)。
+    分钟级拆成了下一篇提案，见 [sell-put-intraday-quote-backtest](../testing/2026-10-09-intraday-minute-quote-timing.md)。
 - **不买期权数据，用 BS 公式加波动率估算权利金。**
   - 最有力的理由：免费，马上能出曲线。
   - 否掉的原因：这个策略的利润来自 put 的偏斜溢价和买卖价差，BS 都算不出来。

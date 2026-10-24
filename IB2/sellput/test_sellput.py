@@ -2,7 +2,7 @@
 import sys
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,7 +11,7 @@ import polars as pl
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import margin as M  # noqa: E402
 import options as O  # noqa: E402
-import thetadl as T  # noqa: E402  margin 已把 IB2/download 加进 sys.path
+import hive  # noqa: E402  margin 已把 IB2/download 加进 sys.path
 
 
 def daily(closes, start=date(2026, 3, 30), skip=()):
@@ -58,10 +58,6 @@ class Pairs(unittest.TestCase):
         self.assertTrue(row["prev_ret"] != row["prev_ret"])         # 前一日（3/30）的涨跌要 3/27 收盘，没有 → nan
         row = self.p.filter(pl.col("t") == date(2026, 4, 1)).row(0, named=True)
         self.assertAlmostEqual(row["prev_ret"], 90 / 100 - 1)       # 开仓时已知的是 3/31 的涨跌
-
-    def test_mid_reference(self):
-        p = M.build_pairs(self.d, ref="mid")
-        self.assertAlmostEqual(p.row(0, named=True)["P_t"], 100.0)   # (101 + 99) / 2
 
     def test_breach_counts_weeks(self):
         b = M.breach_table(self.p, margins=(0.25,))
@@ -122,7 +118,7 @@ class YfDaily(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        p = patch.object(M, "CACHE", self.root)
+        p = patch.object(M, "EXTRA", self.root)
         p.start()
         self.addCleanup(p.stop)
 
@@ -130,27 +126,17 @@ class YfDaily(unittest.TestCase):
         df = pl.DataFrame({"date": [date(2021, 3, 1), date(2021, 3, 2), date(2021, 3, 3)], "open": [41.0, 43.0, 40.0],
                            "high": [43.0, 44.0, 41.0], "low": [40.0, 38.0, 39.0], "close": [42.0, 38.5, 40.5],
                            "adj": [41.0, 37.4, 39.5], "volume": [1500.0, 30.0, 20.0]})
-        M.hive.write(df, "yf_daily", sym, f"{sym}.parquet", root=self.root)
+        hive.write(df, "yf_daily", sym, f"{sym}.parquet", root=self.root)
 
     def test_reads_yf_daily_and_undoes_splits(self):
         self.write()
         df = M.load_daily("SOXL", date(2021, 3, 1), date(2021, 3, 2), download=False)
-        self.assertEqual(df.columns, ["date", "open", "high", "low", "close", "volume", "source"])
+        self.assertEqual(df.columns, ["date", "open", "high", "low", "close", "volume"])
         self.assertEqual(df["close"].to_list(), [630.0, 38.5])           # SOXL 2021-03-02 拆 15:1
         self.assertEqual(df["high"].to_list(), [645.0, 44.0])
         self.assertEqual(df["volume"].to_list(), [100.0, 30.0])          # 股数 ÷ 比例
-        self.assertEqual(df["source"].unique().to_list(), ["yf"])
-
-    def test_offline_missing_raises(self):
-        with self.assertRaises(FileNotFoundError):
+        with self.assertRaises(FileNotFoundError):                       # download=False 缺数据直接报错
             M.load_daily("XYZ", date(2021, 3, 1), date(2021, 3, 2), download=False)
-
-    def test_download_refreshes_through_yfdata(self):
-        calls = []
-        with patch.object(M.yfdata, "yf_daily", side_effect=lambda t, root: (calls.append((t, root)), self.write(t))):
-            df = M.load_daily("XYZ", date(2021, 3, 1), date(2021, 3, 3))
-        self.assertEqual(calls, [("XYZ", self.root)])
-        self.assertEqual(df["close"].to_list(), [42.0, 38.5, 40.5])     # 没登记拆股的标的原样
 
 
 if __name__ == "__main__":

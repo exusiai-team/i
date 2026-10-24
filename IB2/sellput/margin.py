@@ -4,8 +4,7 @@
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date
 from pathlib import Path
 import sys
 
@@ -15,36 +14,28 @@ import polars as pl
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "download"))       # IB2/download：全部下载代码与数据根
-import hive  # noqa: E402  数据读写只经 hive.py（布局见 IB2/AGENTS.md 八）
 import yfdata  # noqa: E402  日线只经 yfdata（hive yf_daily）
-from paths import DATA, ENV, LOCAL, EXTRA as CACHE  # noqa: E402,F401  数据根只在 download/paths.py 定义
-from thetadl import load_range  # noqa: E402  options.py 也从这里导入 load_range
+from paths import EXTRA  # noqa: E402  数据根只在 download/paths.py 定义
 
 # ---------------------------------------------------------------- 数据
 
-def et_today() -> date:
-    """ThetaData 按美东日期判断"未来日期"，本地（UTC+8）日期会早一天越界。"""
-    return datetime.now(ZoneInfo("America/New_York")).date()
-
-
 def load_daily(ticker: str, start: date, end: date, *, download=True) -> pl.DataFrame:
-    """[start, end] 日线：hive yf_daily 经 yfdata.daily 还原拆股后的真实成交价（与框架 market 同一来源；SOXL 与 IB 日线收盘逐日相同）。
+    """[start, end] 日线：hive yf_daily 经 yfdata.daily 还原拆股后的真实成交价（与框架 market 同一来源）。
     download=True 先经 yfdata.yf_daily 刷新（12 小时内的缓存直接用）；download=False 不联网，没有文件抛 FileNotFoundError。"""
     if download:
-        yfdata.yf_daily(ticker, root=CACHE)
+        yfdata.yf_daily(ticker, root=EXTRA)
     cols = ["date", "open", "high", "low", "close", "volume"]
-    return (yfdata.daily(ticker, root=CACHE).filter(pl.col("date").is_between(start, end))
-            .select(pl.col("date"), pl.col(cols[1:]).cast(pl.Float64), pl.lit("yf").alias("source")).sort("date"))
+    return (yfdata.daily(ticker, root=EXTRA).filter(pl.col("date").is_between(start, end))
+            .select(pl.col("date"), pl.col(cols[1:]).cast(pl.Float64)).sort("date"))
 
 
 def integrity(daily: pl.DataFrame, jump: float = 0.40) -> dict:
-    """行数、来源、日期缺口、疑似拆合股（隔夜涨跌 > jump）。"""
+    """行数、日期缺口、疑似拆合股（隔夜涨跌 > jump）。"""
     d = daily.with_columns((pl.col("open") / pl.col("close").shift() - 1).alias("gap"),
                            pl.col("date").diff().dt.total_days().alias("cal_gap"))
     return {
         "rows": d.height,
         "range": (d["date"].min(), d["date"].max()),
-        "source": dict(d.group_by("source").len().iter_rows()),
         "gaps_over_4_days": d.filter(pl.col("cal_gap") > 4).select("date", "cal_gap"),
         "suspect_splits": d.filter(pl.col("gap").abs() > jump).select("date", "gap"),
     }
@@ -89,6 +80,11 @@ def build_pairs(daily: pl.DataFrame, start: date | None = None, ref: str = "mid"
     df = pl.DataFrame(rows, orient="row", schema=[("t", pl.Date), ("E", pl.Date), ("h", pl.Int64), ("P_t", pl.Float64),
                                                    ("settle", pl.Float64), ("path_low", pl.Float64),
                                                    ("prev_ret", pl.Float64), ("rv20", pl.Float64)])
+    # rv20 五等分：分位点按线性插值、NaN（前 20 日不足）不入分位也不分档；Expr.qcut 在 polars 2.0 起弃用，
+    # bin_quantiles 的分位点取排序后的整点值且把 NaN 排在最大，会改分档，所以分位点自己算、再用 bin_intervals 切
+    rv = df["rv20"].fill_nan(None)
+    rv_cuts = [rv.quantile(k / 5, interpolation="linear") for k in range(1, 5)] if rv.drop_nulls().len() else None
+    rv_labels = [f"rv Q{k}" for k in range(1, 6)]
     return df.with_columns(
         (pl.col("settle") / pl.col("P_t") - 1).alias("r_settle"),
         (pl.col("path_low") / pl.col("P_t") - 1).alias("r_path"),
@@ -99,8 +95,8 @@ def build_pairs(daily: pl.DataFrame, start: date | None = None, ref: str = "mid"
         pl.when(pl.col("prev_ret") < -0.05).then(pl.lit("< -5%"))
           .when(pl.col("prev_ret") < 0).then(pl.lit("-5%..0")).otherwise(pl.lit(">= 0")).alias("prev_bucket"),
     ).with_columns(
-        pl.col("rv20").qcut(5, labels=[f"rv Q{k}" for k in range(1, 6)], allow_duplicates=True)
-          .cast(pl.String).alias("rv_bucket"),
+        (pl.col("rv20").fill_nan(None).bin_intervals(rv_cuts, labels=rv_labels, right_closed=True).cast(pl.String)
+         if rv_cuts else pl.lit(None, pl.String)).alias("rv_bucket"),
     )
 
 

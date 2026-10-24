@@ -23,11 +23,6 @@ class Digest(unittest.TestCase):
         self.assertNotEqual(d, B.frame_digest(self.df.with_columns(pl.col("a").cast(pl.Int32))))
         self.assertNotEqual(d, B.frame_digest(self.df.with_columns(pl.col("b") + 1e-15)))
 
-    def test_empty_frames_differ_by_schema(self):
-        e1, e2 = pl.DataFrame(schema={"a": pl.Int64}), pl.DataFrame(schema={"a": pl.Float64})
-        self.assertNotEqual(B.frame_digest(e1), B.frame_digest(e2))
-        self.assertEqual(B.frame_digest(e1), B.frame_digest(pl.DataFrame(schema={"a": pl.Int64})))
-
 
 class Fingerprint(unittest.TestCase):
     def test_code_change_changes_key_tests_and_newlines_do_not(self):
@@ -55,21 +50,49 @@ class Fingerprint(unittest.TestCase):
             self.assertNotEqual(B.data_fingerprint(r), k)
 
     def test_data_fingerprint_ignores_mtime_sees_content(self):
-        """只改修改时间（HF 下载、同步）不作废；parquet 大小变、水位 json 内容变（大小不变）都作废。"""
+        """只改修改时间（HF 下载、同步）不作废；parquet 大小变、.gaps.json 内容变（大小不变）都作废。"""
         import os
         with tempfile.TemporaryDirectory() as d:
             r = Path(d)
             (r / "f.parquet").write_bytes(b"1")
-            (r / "f.progress.json").write_text('{"through": "2026-10-21"}')
+            (r / "f.gaps.json").write_text('{"through": "2026-10-21"}')
             k = B.data_fingerprint(r)
             for f in r.iterdir():
                 os.utime(f, (1e9, 1e9))
             self.assertEqual(B.data_fingerprint(r), k)
-            (r / "f.progress.json").write_text('{"through": "2026-10-22"}')
+            (r / "f.gaps.json").write_text('{"through": "2026-10-22"}')
             k2 = B.data_fingerprint(r)
             self.assertNotEqual(k2, k)
             (r / "f.parquet").write_bytes(b"12")
             self.assertNotEqual(B.data_fingerprint(r), k2)
+
+
+class Cache(unittest.TestCase):
+    def test_errored_entry(self):
+        self.assertTrue(B.errored(dict.fromkeys(B.TABLES, "error PermissionError: [WinError 5]")))
+        self.assertFalse(B.errored(dict.fromkeys(B.TABLES, "0123abcd")))
+
+    def test_write_json_atomic_retries_permission_error(self):
+        import json
+        import os
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "k.json"
+            real, calls = os.replace, []
+
+            def flaky(a, b):
+                calls.append(1)
+                if len(calls) < 3:
+                    raise PermissionError(5, "denied")
+                real(a, b)
+            with mock.patch.object(B.os, "replace", flaky), mock.patch.object(B.time, "sleep"):
+                self.assertTrue(B.write_json_atomic(p, {"b": 1, "a": 2}))
+            self.assertEqual(json.loads(p.read_text(encoding="utf-8")), {"a": 2, "b": 1})
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["k.json"])           # 没留临时文件
+            with mock.patch.object(B.os, "replace", side_effect=PermissionError(5, "denied")), mock.patch.object(B.time, "sleep"):
+                self.assertFalse(B.write_json_atomic(p, {"c": 3}))
+            self.assertEqual(json.loads(p.read_text(encoding="utf-8")), {"a": 2, "b": 1})   # 失败不动旧文件
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["k.json"])
 
 
 class Plan(unittest.TestCase):

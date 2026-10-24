@@ -6,8 +6,10 @@
 """
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, replace
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 import plotly.graph_objects as go
@@ -17,6 +19,9 @@ from scipy.special import ndtr
 
 from margin import AQUA, BLUE, INK2, ORANGE, _layout, load_daily
 from options import load_put_eod
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # IB2：窗口只从 scripts/spec.py 取
+from scripts import spec  # noqa: E402
 
 R = 0.04   # 无风险利率，只用于反解 IV / delta；持有期 ≤ 45 天，影响很小
 
@@ -324,25 +329,6 @@ def filled(tr: pl.DataFrame) -> pl.DataFrame:
     return tr.filter(~pl.col("exit").str.starts_with("skip:"))
 
 
-def trade_stats(tr: pl.DataFrame) -> dict:
-    """每张 1 手的逐笔统计（不含仓位管理）。ror = 盈亏 / 每张最大亏损；
-    ann_ror = Σ盈亏 / Σ(最大亏损 × 持有交易日) × 252，即风险资金按时间加权的单利年化。"""
-    f = filled(tr).filter(pl.col("exit") != "open") if tr.height and "pnl" in tr.columns else pl.DataFrame()
-    if f.is_empty():
-        return {"attempts": tr.height, "n": 0}
-    r = f["ror"].to_numpy()
-    tail = np.sort(r)[: max(1, int(np.ceil(0.05 * len(r))))]
-    return {
-        "attempts": tr.height, "n": f.height, "fill_rate": f.height / tr.height, "win_rate": float((r > 0).mean()),
-        "mean_ror": float(r.mean()), "worst": float(r.min()), "cvar5": float(tail.mean()),
-        "credit_w": float(f["credit_w"].mean()), "delta": float(f["delta"].mean()), "otm": float(f["otm"].mean()),
-        "width_pct": float((f["width"] / f["S"]).mean()), "hold": float(f["hold"].mean()),
-        "tp_rate": float((f["exit"] == "tp").mean()), "loss_rate": float((f["pnl"] < 0).mean()),
-        "max_loss_rate": float((f["ror"] < -0.9).mean()),
-        "ann_ror": float(f["pnl"].sum() / (f["max_loss"] * f["hold"].clip(1)).sum() * 252),
-    }
-
-
 # ---------------------------------------------------------------- 账户
 
 def _mark(path: dict, d: date) -> float:
@@ -484,8 +470,9 @@ def buy_hold(daily: pl.DataFrame, start: date, end: date, capital: float = 25_00
 # 选参过程、两段指标、否掉的方向：.agents/notes/implemented/feature/2026-09-26-soxl-put-credit-spread-account-backtest.md
 # 21 天 / 止盈 70% 与 spread vs CSP：.agents/notes/implemented/feature/2026-09-26-put-spread-vs-csp-per-round.md
 
-DEV = (date(2024, 1, 2), date(2025, 9, 24))        # 研发段
-REPORT = (date(2025, 9, 25), date(2026, 9, 24))    # 报告段：近 1 年
+DEV_FROM = date(2024, 1, 2)                        # FINAL 选参与笔记本取数的起点（rv20 / VRP 预热从这天开始），不是口径窗口
+DEV = (DEV_FROM, spec.IS_END)                      # 研发段 = IS 去掉 DEV_FROM 以前
+REPORT = spec.OOS                                  # 报告段 = OOS：近 1 年
 FINAL = Spec(dte=(18, 21, 25), delta=0.30, long_delta=0.10, min_vol=200, min_vol_long=50, max_rel_spread=0.20,
              slip=0.5, tp=0.7, sl=None, risk=0.08, max_risk=0.40)
 FINAL_VRP = 0.15                                   # 只在 iv_atm − rv20 ≥ 0.15 的收盘开仓；None = 不过滤

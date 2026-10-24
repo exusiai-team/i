@@ -13,7 +13,8 @@ import numpy as np
 import plotly.graph_objects as go
 import polars as pl
 
-from margin import AQUA, BLUE, CACHE, ORANGE, _layout, expiry_calendar, load_range
+from margin import AQUA, BLUE, ORANGE, _layout, expiry_calendar
+from thetadl import load_range  # margin 已把 IB2/download 加进 sys.path
 
 _N = NormalDist().cdf
 
@@ -57,7 +58,7 @@ def implied_vol(price: float, spot: float, strike: float, T: float, r: float, q:
 
 def load_put_eod(ticker: str, start: date, end: date, max_dte: int = 16, *, download=True) -> pl.DataFrame:
     """[start, end] 内每天、到期 ≤ max_dte 自然日的全部 put 的 EOD 盘口，最多到美东昨天。
-    从 raw/ 的原始 put 或 call+put 超集生成内存视图，不保存派生子集；download=False 严格离线。"""
+    从 hive option_eod 分区的原始 put 或 call+put 超集生成内存视图，不保存派生子集；download=False 严格离线。"""
     return load_range("put-eod", ticker, start, end, {"max_dte": max_dte}, download=download).sort("date", "expiration", "strike")
 
 

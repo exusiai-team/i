@@ -1,4 +1,4 @@
-"""稳健性：去掉最好一笔 / 最好一周后的曲线、换回领先最大的几天（硬规矩的一部分）、逐年对比、按流的集中度、向前滚动。
+"""稳健性：去掉最好一笔 / 最好一周后的曲线、换回领先最大的几天（硬规矩的一部分）、逐年对比、按流的集中度。
 去掉最好一笔 = 从它了结那天起净值减去它的盈亏（不重算之后的定仓，是近似）。"""
 from __future__ import annotations
 
@@ -7,9 +7,7 @@ from dataclasses import replace
 import numpy as np
 import polars as pl
 
-from scripts import spec
-from scripts.engine.backtest import backtest
-from scripts.evaluate.metrics import summary, weekly_returns, yearly_returns
+from scripts.evaluate.metrics import weekly_returns, yearly_returns
 
 SWAP_DAYS = 10   # 硬规矩：领先最多、落后最多的各这么多天换回对照后仍要成立（AGENTS.md 五.1）
 
@@ -70,15 +68,3 @@ def concentration(result) -> dict:
     tot = float(g["pnl"].clip(lower_bound=0).sum())
     return dict(top=g["tag"][0], top_share=float(g["pnl"][0]) / tot if tot > 0 else None,
                 by_tag={k: float(v) for k, v in g.iter_rows()})
-
-
-def walk_forward(strategy, market, capital: float = spec.CAPITAL) -> dict | None:
-    """策略有 select(train_window) 时：每折在训练段选参，检验段从 capital 起跑，检验段收益连乘；没有 select → None。"""
-    if not hasattr(strategy, "select"):
-        return None
-    out = {}
-    for name, (train, test) in spec.FOLDS.items():
-        r = backtest(strategy.select(train), market, capital, test)
-        out[name] = summary(r)
-    out["chain"] = float(np.prod([1 + s["ret"] for s in out.values()]))
-    return out

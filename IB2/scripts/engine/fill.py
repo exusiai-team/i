@@ -2,8 +2,6 @@
   市价单  按下单时刻对手价：买的腿按 ask、卖的腿按 bid。
   限价单  下单时刻已可成交 → 按当时对手价（不比限价差）；否则挂着，此后第一个对手价净价 ≤ 限价的时刻按限价成交；
           一直没触及就不成交。没有报价（NaN 或 ≤ 0）的时刻跳过。
-条件单  （stop，#41 记录 63）逐分钟看触发价（对手价或中间价净价），第一个 ≥ 触发价的时刻起，按第一个可成交的对手价成交；
-          不按触发价成交，没触发就不成交。
 报价的取法（哪一分钟、退回 EOD）由 backtest 负责，这里只做纯计算。"""
 from __future__ import annotations
 
@@ -71,7 +69,7 @@ def fill_market(order: Order, bid, ask, at: datetime, fallback: bool = False) ->
 
 def fill_limit_path(order: Order, bid, ask, times, fallback: bool = False) -> Fill | None:
     """bid / ask 形状 (腿, 时刻)，times[0] 是下单时刻。
-    order.confirm = (穿过的最小价位数、连续有效报价分钟数)；默认 (0, 1) 保持原规则。
+    order.confirm = (穿过的最小价位数、连续有效报价分钟数)；默认 (0, 1) = 第一次触及即成交。
     一分钟确认在首个有效报价就可成交时按对手价，确认等待后按限价成交。
     """
     if order.kind != "limit":
@@ -102,19 +100,3 @@ def mid_net(legs: Legs, bid, ask):
     bid, ask = np.asarray(bid, float), np.asarray(ask, float)
     ok = np.all(np.isfinite(bid) & np.isfinite(ask) & (ask > 0) & (bid >= 0), axis=0)
     return np.where(ok, (r * (bid + ask) / 2).sum(axis=0), np.nan)
-
-
-def fill_stop_path(order: Order, bid, ask, times, fallback: bool = False) -> Fill | None:
-    """bid / ask 形状 (腿, 时刻)，times[0] 是下单时刻。触发后在触发那一分钟或之后第一个可成交的分钟按对手价成交。"""
-    if order.kind != "stop":
-        raise ValueError("fill_stop_path needs a stop order")
-    net = executable_net(order.legs, bid, ask)
-    trig = net if order.trigger == "nat" else mid_net(order.legs, bid, ask)
-    hit = np.flatnonzero(np.isfinite(trig) & (trig >= order.limit - 1e-9))
-    if not len(hit):
-        return None
-    ok = np.flatnonzero(np.isfinite(net[hit[0]:]))
-    if not len(ok):
-        return None
-    k = int(hit[0] + ok[0])
-    return Fill(order, times[k], float(net[k]), _fee(order), fallback)

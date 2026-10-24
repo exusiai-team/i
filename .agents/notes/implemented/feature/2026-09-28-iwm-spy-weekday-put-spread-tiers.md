@@ -46,7 +46,7 @@ NOTE.md 的参照点（NOTE.md 已于 2026-09-28 并入 `IB2/sellput/README.md`�
 - 现在的角色：A 是 [A5](2026-10-05-a5-iwm-fri2-filler-on-a.md) 的对照，A 的结构变体见 [A4 / C](2026-09-28-weekday-spread-weekend-heavy-tier-c.md)。
 
 **B 进取**：在 A 的基础上加 SPY 的周四、周五流（原始比例 × `SCALE["B"]` 0.90，各流权重见 `strategy.TIERS`）。
-- 现在的角色：B 是 B2 → B3 → B4 这条进取档演进的对照起点（[B2](2026-09-28-weekday-spread-tier-b2.md)）。
+- 现在的角色：B 是 B2 → B3 → B4 这条进取档演进的对照起点（[B2](2026-09-29-b3-book-tail-budget.md)）。
 
 两档共用的两条开仓规则（周五流的 VIX / VIX3M < 1 期限结构门槛、持有 ≥ 2 个交易日的流避开 FOMC）见[开平仓门槛](2026-09-28-weekday-spread-entry-exit-thresholds.md)和 [FOMC 与档位倍数](2026-09-28-weekday-spread-fomc-and-sizing.md)；A4 档（IWM 1 天流宽 4%、同张数）见 [C 中间档](2026-09-28-weekday-spread-weekend-heavy-tier-c.md)。下面的结果是现行规则下的数字，不含到期日处理成本。
 
@@ -132,7 +132,7 @@ NOTE.md 的参照点（NOTE.md 已于 2026-09-28 并入 `IB2/sellput/README.md`�
 
 - **周一→周二历史短**：IWM 周二到期从 2024-04 才有，这条流只有约 2.5 年真实样本。2024-02 的 CPI 跳空（周一收盘 → 周二收盘，^RUT −3.96% / IWM −4.11%）不在样本里；补缺口后的回撤见[跨标的验证](../testing/2026-10-05-ab-cross-asset-robustness-tuesday-gap.md)。
 - **多重检验**：候选格子是从约 1300 × 4 个里挑的。分段一致和 REP 样本外只能缓解，不能消除选择偏差。
-- **只有 EOD**：只能收盘开仓、收盘查止盈。实盘在 15:45–15:55 下单，报价会有出入，见[盘中盘口提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)。
+- **只有 EOD**：只能收盘开仓、收盘查止盈。实盘在 15:45–15:55 下单，报价会有出入，见[盘中盘口提案](../testing/2026-10-09-intraday-minute-quote-timing.md)。
 - **没测完的**：EEM、SLV、XLE 的 call + put EOD 已下载（各 40 个月），没测；
   SOXX 期权只下了部分月份；财报事件期权盘口只下了约 200 / 1217 个事件。
 - **重访信号**：

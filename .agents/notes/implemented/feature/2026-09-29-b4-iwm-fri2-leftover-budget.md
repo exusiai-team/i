@@ -83,4 +83,4 @@ B4 是 README 的进取基准（默认进取档）；B3 是它的对照，尾部
 - `IB2/sellput/explore/opt/b4_streams/_parent_check.py`、`_parent_frontier.py`（复核）：用正式 `tail.portfolio_tail` 复算 12 个条件的增益，并确认 B3 族（k 1.10–1.30）在 0/12 个条件下能支配 B4。
 - 各方向的产物与复现命令：`b4_volscaled/README.md`、`b4_factors/README.md`、`b4_streams/README.md`、`b4_hedge/README.md`；本轮的起点诊断见 `b4_hedge/binding.py`。
 
-相关：[B3 持仓尾部预算](2026-09-29-b3-book-tail-budget.md)、[B2 进取档](2026-09-28-weekday-spread-tier-b2.md)、[盘中盘口回测提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)。
+相关：[B3 持仓尾部预算](2026-09-29-b3-book-tail-budget.md)、[B2 进取档](2026-09-29-b3-book-tail-budget.md)、[盘中盘口回测提案](../testing/2026-10-09-intraday-minute-quote-timing.md)。

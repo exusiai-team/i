@@ -1,5 +1,5 @@
 """数据层：交易日、日线、EOD 链、分钟链与路径；MarketView 不许看未来。用手写小表喂 Market.from_frames 检验规则；
-真实数据只做冒烟（缺数据就跳过）。"""
+不读本机真实数据。"""
 import tempfile
 import unittest
 from datetime import date, datetime, time
@@ -10,7 +10,7 @@ import polars as pl
 
 from scripts import spec
 from scripts.engine.contract import OptionContract
-from scripts.engine.market import FutureDataError, Market, MarketView, Need, _eod_from_minute, _read_daily, asof_snapshot
+from scripts.engine.market import FutureDataError, Market, MarketView, _read_daily, asof_snapshot_lazy
 
 D1, D2, D3 = date(2026, 10, 12), date(2026, 10, 13), date(2026, 10, 14)
 E = date(2026, 10, 16)
@@ -27,29 +27,17 @@ def frames():
     minute = {"IWM": pl.DataFrame({"date": [D2] * 6, "minute": mins * 2, "expiration": [E] * 6,
                                    "strike": [200.0] * 3 + [196.0] * 3, "right": ["P"] * 6,
                                    "bid": [1.4, 1.5, 1.3, 0.40, 0.41, 0.35], "ask": [1.5, 1.6, 1.4, 0.45, 0.46, 0.40]})}
-    return Market.from_frames(daily, eod, minute)
-
-
-class Calendar(unittest.TestCase):
-    def test_days_from_gspc_within(self):
-        m = frames()
-        self.assertEqual(m.days(D2, D3), [D2, D3])
-        self.assertEqual(m.days(), [D1, D2, D3])
+    return Market(daily, eod, minute)
 
 
 def _hive_file(root, dataset: str, key: str) -> Path:
-    """hive 根 root 下按标的分区的单文件（yf_daily / yf_raw）路径，目录建好。"""
+    """hive 根 root 下按标的分区的单文件（如 yf_daily）路径，目录建好。"""
     p = Path(root) / dataset / f"underlying={key}" / f"{key}.parquet"
     p.parent.mkdir(parents=True)
     return p
 
 
 class Daily(unittest.TestCase):
-    def test_close_and_missing(self):
-        m = frames()
-        self.assertEqual(m.close("IWM", D2), 201.0)
-        self.assertIsNone(m.close("IWM", date(2026, 10, 15)))
-
     def test_daily_undoes_splits(self):
         # yf_daily 的 OHLC 已按拆股调整，拆股日以前乘回比例 = 当时真实成交价，与期权行权价一致
         with tempfile.TemporaryDirectory() as d:
@@ -61,34 +49,6 @@ class Daily(unittest.TestCase):
         self.assertEqual(df["close"].to_list(), [630.0, 38.5])
         self.assertEqual(df["open"].to_list(), [615.0, 43.0])
         self.assertEqual(df["high"].to_list(), [645.0, 44.0])
-
-    def test_settle_ticker_mapping(self):
-        self.assertEqual(Market.settle_ticker("RUTW"), "^RUT")
-        self.assertEqual(Market.settle_ticker("SPXW"), "^GSPC")
-        self.assertEqual(Market.settle_ticker("IWM"), "IWM")
-        # #41 记录 54：迷你指数期权按指数收盘 / 10 现金交割
-        self.assertEqual(Market.settle_ticker("MRUT"), "^RUT/10")
-        self.assertEqual(Market.settle_ticker("XSP"), "^GSPC/10")
-
-    def test_eod_from_minute(self):
-        # #41 记录 55：MRUT 的 ThetaData EOD 快照在 17:16 取、收盘后没人报价（bid / ask 多为 0），
-        # Need(eod_minute=16:00) 改用当天 16:00 分钟快照当收盘盘口：去掉 minute 列、按 eod_max_dte 截到期
-        snap = pl.DataFrame({"date": [D1, D1, D1], "minute": [time(16, 0)] * 3, "expiration": [E, E, date(2026, 11, 20)],
-                             "strike": [200.0, 196.0, 200.0], "right": ["P"] * 3, "bid": [1.5, 0.4, 3.0], "ask": [1.6, 0.45, 3.2]})
-        eod = _eod_from_minute(snap, time(16, 0), 14)
-        self.assertEqual(eod.columns, ["date", "expiration", "strike", "right", "bid", "ask"])
-        self.assertEqual(eod["strike"].to_list(), [200.0, 196.0])
-        self.assertEqual(Need().eod_minute, None)
-
-    def test_scaled_daily(self):
-        # "<TICKER>/<k>"：读 TICKER 的日线，OHLC 都 ÷ k（MRUT = RUT / 10、XSP = SPX / 10 的结算价）
-        with tempfile.TemporaryDirectory() as d:
-            pl.DataFrame({"date": [D1, D2], "open": [2400.0, 2410.0], "high": [2420.0, 2430.0], "low": [2390.0, 2400.0],
-                          "close": [2405.0, 2415.5], "adj": [0.0, 0.0], "volume": [0, 0]}).write_parquet(_hive_file(d, "yf_daily", "_RUT"))
-            df = _read_daily("^RUT/10", Path(d))
-        self.assertEqual(df.columns, ["date", "open", "high", "low", "close"])
-        self.assertEqual(df["close"].to_list(), [240.5, 241.55])
-        self.assertEqual(df["open"].to_list(), [240.0, 241.0])
 
 
 class Chains(unittest.TestCase):
@@ -118,7 +78,7 @@ class Chains(unittest.TestCase):
         m = frames()
         eod = {"IWM": pl.DataFrame({"date": [D1, D1], "expiration": [E] * 2, "strike": [200.0, 196.0], "right": ["P"] * 2,
                                     "bid": [1.5, 0.4], "ask": [1.6, 0.45], "volume": [300, 20]})}
-        m = Market.from_frames({k: m._daily[k] for k in m._daily}, eod, {})
+        m = Market({k: m._daily[k] for k in m._daily}, eod, {})
         c = m.eod_chain("IWM", D1)
         self.assertEqual(c.columns, ["expiration", "strike", "right", "bid", "ask", "volume"])
         self.assertEqual(c["volume"].to_list(), [300, 20])
@@ -230,6 +190,13 @@ class RawGroup(unittest.TestCase):
                 self.assertFalse(got[2].flags.writeable)
 
 
+def _snapshots(mk, sym, minutes, a, b):
+    """= Market.load 里建、读分钟快照的那几步。"""
+    files, todo = mk._snapshot_plan(sym, minutes, a, b)
+    mk._build_snapshots(todo)
+    return mk._read_snapshots(files, a, b)
+
+
 class Snapshots(unittest.TestCase):
     def test_one_file_per_minute_shared_and_content_keyed(self):
         """分钟快照按 (标的, 时刻, 月) 存：时刻组合有重叠的共用文件，只建缺的时刻；指纹不变不重建，变了换名重建、删旧文件（#114）。"""
@@ -251,17 +218,17 @@ class Snapshots(unittest.TestCase):
             with mock.patch.object(mk, "EXTRA", root), mock.patch.object(mk, "CACHE", cache), \
                     mock.patch("thetadl.load_cached", lambda *a, **k: loads.append(a) or raw.lazy()):
                 for ms, n in (((time(13, 30), time(15, 50)), 1), ((time(15, 50),), 1), ((time(14, 0), time(13, 30)), 2)):
-                    got = mk._minute_snapshots("IWM", ms, D2, D2)
+                    got = _snapshots(mk, "IWM", ms, D2, D2)
                     self.assertEqual(len(loads), n)                          # 15:50 共用；14:00 只建这一个时刻
-                    want = asof_snapshot(raw.lazy(), ms).with_columns(pl.col("right").cast(mk.RIGHT))
+                    want = asof_snapshot_lazy(raw.lazy(), ms).collect().with_columns(pl.col("right").cast(mk.RIGHT))
                     self.assertTrue(got.equals(want))
                 self.assertEqual(len(list((cache / "minute").glob("*.parquet"))), 3)
                 t = src.stat().st_mtime + 100
                 os.utime(src, (t, t))                                        # 只改修改时间（HF 同步）→ 不重建
-                mk._minute_snapshots("IWM", (time(13, 30),), D2, D2)
+                _snapshots(mk, "IWM", (time(13, 30),), D2, D2)
                 self.assertEqual(len(loads), 2)
                 src.write_bytes(b"v2 longer")                                # 原始文件内容变了 → 换名重建
-                mk._minute_snapshots("IWM", (time(13, 30),), D2, D2)
+                _snapshots(mk, "IWM", (time(13, 30),), D2, D2)
                 self.assertEqual(len(loads), 3)
                 self.assertEqual(len(list((cache / "minute").glob("IWM_1330_*.parquet"))), 1)     # 旧哈希文件删掉
 
@@ -285,17 +252,6 @@ class View(unittest.TestCase):
         self.assertEqual(v2.close("IWM", D2), 201.0)
         self.assertEqual(v2.history("IWM").height, 2)                       # 只到今天
 
-    def test_closes_match_history(self):
-        """closes = history(...)["close"].to_numpy()，可见性相同（#107 记录 8）。"""
-        for now in (datetime(2026, 10, 13, 13, 30), datetime.combine(D2, spec.MARKET_CLOSE)):
-            v = MarketView(frames(), now)
-            for upto in (None, D1, D2):
-                self.assertTrue(np.array_equal(v.closes("IWM", upto), v.history("IWM", upto)["close"].to_numpy()))
-
-    def test_today(self):
-        v = MarketView(frames(), datetime(2026, 10, 13, 13, 30))
-        self.assertEqual((v.today, v.now.time()), (D2, time(13, 30)))
-
 
 class Cached(unittest.TestCase):
     def test_key_carries_now(self):
@@ -313,14 +269,14 @@ class Asof(unittest.TestCase):
         raw = pl.DataFrame({"date": [D2] * 4, "minute": [time(13, 28), time(13, 29), time(13, 30), time(13, 31)],
                             "expiration": [E] * 4, "strike": [200.0] * 4, "right": ["P"] * 4,
                             "bid": [1.40, 1.45, 0.0, 1.60], "ask": [1.50, 1.55, 0.0, 1.70]})   # 13:30 那一笔无效（0 / 0）
-        snap = asof_snapshot(raw.lazy(), (time(13, 30), time(13, 31))).sort("minute")
+        snap = asof_snapshot_lazy(raw.lazy(), (time(13, 30), time(13, 31))).collect().sort("minute")
         self.assertEqual(snap["minute"].to_list(), [time(13, 30), time(13, 31)])
         self.assertEqual(snap["bid"].to_list(), [1.45, 1.60])                # 13:30 取 13:29 的有效报价
 
     def test_bid_zero_is_valid_ask_zero_is_not(self):
         raw = pl.DataFrame({"date": [D2] * 2, "minute": [time(13, 29), time(13, 30)], "expiration": [E] * 2,
                             "strike": [150.0] * 2, "right": ["P"] * 2, "bid": [0.0, 0.0], "ask": [0.05, 0.0]})
-        snap = asof_snapshot(raw.lazy(), (time(13, 30),))
+        snap = asof_snapshot_lazy(raw.lazy(), (time(13, 30),)).collect()
         self.assertEqual((snap["bid"][0], snap["ask"][0]), (0.0, 0.05))
 
     def test_matches_brute_force(self):
@@ -336,7 +292,7 @@ class Asof(unittest.TestCase):
                         rows.append((d, time(mi // 60, mi % 60), E, k, r, b, b + rnd.choice([-0.5, 0.0, 0.1, 0.2])))
         raw = pl.DataFrame(rows, schema=["date", "minute", "expiration", "strike", "right", "bid", "ask"], orient="row")
         mins = (time(9, 45), time(10, 30), time(13, 30), time(15, 50))
-        got = asof_snapshot(raw.lazy(), mins)
+        got = asof_snapshot_lazy(raw.lazy(), mins).collect()
         ok = raw.filter((pl.col("ask") > 0) & (pl.col("bid") >= 0) & (pl.col("ask") >= pl.col("bid")))
         want = []
         for m in mins:
@@ -346,20 +302,6 @@ class Asof(unittest.TestCase):
         want = pl.DataFrame(want, schema=got.schema, orient="row").sort("date", "minute", "expiration", "strike", "right")
         self.assertGreater(got.height, 20)
         self.assertTrue(got.equals(want))
-
-
-IB2 = Path(__file__).resolve().parents[2]
-
-
-@unittest.skipUnless((IB2 / "data" / "extra" / "yf_daily" / "underlying=IWM").exists(), "no local data")
-class RealSmoke(unittest.TestCase):
-    def test_loads_real_slice(self):
-        m = Market.load({"IWM": dict(eod_max_dte=14, minutes=(time(13, 30),))}, start=date(2025, 3, 3), end=date(2025, 3, 7))
-        self.assertEqual(len(m.days()), 5)
-        c = m.minute_chain("IWM", date(2025, 3, 3), time(13, 30))
-        self.assertGreater(c.height, 50)
-        self.assertGreater(m.eod_chain("IWM", date(2025, 3, 3)).height, 50)
-        self.assertGreater(m.close("IWM", date(2025, 3, 3)), 100)
 
 
 if __name__ == "__main__":

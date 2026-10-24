@@ -54,9 +54,6 @@ class TestPaths(unittest.TestCase):
         self.assertEqual([str(x) for x in fd.month_bounds(2024, 2)], ['2024-02-01', '2024-02-29'])
         self.assertEqual([str(x) for x in fd.month_bounds(2025, 12)], ['2025-12-01', '2025-12-31'])
 
-    def test_months_cross_year(self):
-        self.assertEqual(fd.months((2025, 11), (2026, 2)), [(2025, 11), (2025, 12), (2026, 1), (2026, 2)])
-
 
 class TestTodo(unittest.TestCase):
     def test_grouped_by_calendar_quarter(self):

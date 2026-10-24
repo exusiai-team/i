@@ -17,19 +17,20 @@ IB2 分三层，规范写在 [`IB2/AGENTS.md`](../../../../IB2/AGENTS.md)（`IB2
 
 - **`IB2/download/`**：全部下载代码，数据根只在 `download/paths.py` 定义。位置与调用规范见
   [下载代码集中到 download/](2026-09-30-ib2-download-folder.md)。
-- **`IB2/data/`**：只放从数据源下载的原始数据，先按来源、再按标的。
-  - `ib/`：IB K 线。
-  - `theta/raw/<SYM>/`：ThetaData SDK 原始响应（call+put、只有 put、股票 EOD 三种文件并存，文件名不冲突）；`theta/raw/earn/`：财报事件期权盘口。
-    原始存储与读取视图的规则见 [ThetaData 原始存储](2026-09-30-thetadata-raw-storage-read-views.md)。
-  - `theta/<SYM>/`、`theta/earn/`：迁移前的 slim 快照，只读保留，不作为新接口的回退。
-  - `yf/`：yfinance。
+- **`IB2/data/`**：只放从数据源下载的原始数据，全部按 hive 分区（`<数据集>/underlying=<SYM>/[year=/[month=/]]<文件>`），读写只经 `download/hive.py`；不入库。
+  - `data/extra/`：与 HF bucket 的 `extra/` 逐路径一致。期权 `option_eod` / `option_oi` / `option_quote_<iv>` / `option_at` / `option_events`、富途 `ohlc_1m`、yfinance 日线 `yf_daily`，以及平铺的 `ref/`（日历、到期日、利率）。
+  - `data/local/`：只留本机的数据（IB K 线 `ib_<bar>`），布局相同，不同步 bucket。
+  - 各数据集的分区深度、文件名与写入者见 [IB2 全部数据一个 hive 布局](2026-10-20-ib2-data-hive-single-entry.md)。ThetaData 原样保存、读时生成视图的规则见 [ThetaData 原始存储](2026-09-30-thetadata-raw-storage-read-views.md)。
+- **`IB2/scripts/`**：统一回测框架与评估流水线（`engine/`、`plugin/`、`evaluate/`、`tests/`、口径常量 `spec.py`）；`results.csv` 是 RESULT.md 总览的来源，`_cache/`（分钟快照、回测结果）不入库。见[统一回测框架](2026-10-10-ib2-scripts-unified-backtest-framework.md)。
+- **`IB2/strategy/`**：策略，一个策略一个 py 文件，框架按文件自动发现。
+- **`IB2/temp/`**：本地临时 worktree 与草稿，不入库（`.gitignore` 的 `/IB2/temp/`）。
 - **`IB2/sellput/explore/`**：全部探索，内部怎么摆（子目录、中间结果、预处理缓存、日志）不做硬性约束。
   原 `IB2/opt/` 整体在这里成为 `opt/`，因为它研究的也是 put 价差，属于 sellput 范畴。
   手工整理的表（如 FOMC 日历 `events.parquet`）和加工缓存（`_cache/*.pkl`、`opt/_enriched/`、`opt/out/`）都放在探索目录里，不算下载数据。
-- **`IB2/sellput/README.md`**：IB2 全部策略的唯一汇总，只写每个策略的设定、规则和结果。
-  推导、证据表、试错、否掉的方案和复现命令写在对应笔记里，README 每节末尾链接过去。只留一份、且不放细节，是为了细节只有一处，避免再次漂移。
+- **策略汇总只有一份**：结果、各档设定和已否方向汇总在 [`IB2/RESULT.md`](../../../../IB2/RESULT.md)（总览由 `scripts/results.csv` 生成）；`IB2/sellput/README.md` 只写 sellput 代码在哪、怎么跑、怎么复现榜单，不放结果数字。
+  推导、证据表、试错和否掉的方案写在对应笔记里，RESULT.md 链接过去。只留一份、且不放细节，是为了细节只有一处，避免再次漂移。
 - **外层禁止残留**：`IB2/` 根、`download/`、`data/`、`test/`、`sellput/`（除 `explore/`）不留备份目录、下载日志、排队脚本、一次性整理脚本、`__pycache__`。
-  每次探索结束时清理。
+  每次探索结束时清理；临时文件只能放在 `sellput/explore/` 内部或 `IB2/temp/`。
 
 explore 子目录脚本在 import 前把 `explore/` 加进 `sys.path`，输出写 `HERE / ...`（脚本所在目录），不依赖当前目录。
 共用的 yfinance 入口在 `explore/_yf.py`（转引 `download/yfdata.py`），子目录之间不互相 import。
@@ -46,19 +47,16 @@ explore 子目录脚本在 import 前把 `explore/` 加进 `sys.path`，输出�
 ## Consequences
 
 - **收益**：
-  - 每个标的的原始报价只在 `data/theta/raw/<SYM>/` 一处。
+  - 每个标的同一类原始数据只在 `data/extra/<数据集>/underlying=<SYM>/` 一处。
   - `data/` 可以整体备份，也可以放心重下；删掉 `sellput/explore/` 里任何缓存都不丢原始数据。
   - 外层结构可以机械检查。
 - **代价与已知上限**：
   - `opt/data.py` 用 `HERE.parents[2]`、`_yf.py` 用 `parents[2]` 定位 IB2；目录再挪深浅时这两处要同步改。
-  - IB2 不是 git 仓库，整理时删掉的日志、`.bak/` 无法找回。
+  - `data/`、`temp/` 不入库，删了不可恢复，批量删除或移动前要先问用户（AGENTS 八.6）；探索的中间产物（日志、剖析输出、json、中间 parquet / pickle）也不入库。
   - yfinance 拿不到已到期超过约一周的期权历史，不能当期权回测数据源（原 `IB2/tests/` 唯一一份联网测试的结论）。
 
 ## Verification
 
-- `python -m unittest discover -s IB2/test` 与 `-s IB2/sellput` 离线全过。
+- 在 `IB2/` 下 `python -m unittest discover -s test`、`-s sellput` 与 `-s scripts/tests -t .` 离线全过。
 - 在 `sellput/explore/opt/` 下：`data.load('IWM', 50)` 与 `books.enriched('IWM', 50)` 行数一致。
-- 从仓库根目录运行 `weekend/w10_ideas.py IWM`、`spread/e05_volume.py`、`synth/e21_view.py SOXL 1.1`、`soxl_timing/s03_matrix.py` 均正常退出。
-- 外层检查：`ls -a IB2` 只有 `.env AGENTS.md CLAUDE.md data/ download/ sellput/ test/`；`data/` 下只有 `ib/ theta/ yf/`。
-
-> 2026-10-23：data/ 的布局已改为全部数据一个 hive 布局、读写只经 `download/hive.py`，见 [IB2 全部数据一个 hive 布局](2026-10-20-ib2-data-hive-single-entry.md)；本篇 data/ 按来源平铺的部分不再成立。
+- 外层检查：`ls -a IB2` 只有 `.env AGENTS.md CLAUDE.md PERFORMANCE.md RESULT.md RESULT2.md trials.csv`，以及 `data/ download/ scripts/ sellput/ strategy/ temp/ test/`（外加本地工具生成的 `.ruff_cache`）；`data/` 下只有 `extra/ local/`。

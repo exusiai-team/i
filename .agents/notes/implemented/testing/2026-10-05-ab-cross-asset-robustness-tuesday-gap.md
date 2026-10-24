@@ -10,7 +10,7 @@ A/B 各档（A5、C、B4、B4L、B4X）的每条流（开仓星期几 × 到期 
 
 1. 跨标的验证的工具和产出在 `IB2/sellput/explore/ab_xasset/`。参数一律原样搬过去，不在新标的上重新选参，只用 ThetaData 免费档真实 EOD 盘口。新下载：QQQ 2026-05 → 09、AAPL / AMZN / META / MSFT / GOOGL / NVDA / TSLA 2026-01 → 09（`download/thetadl.py option-eod SYM:14`），以及这 7 只个股的 yfinance 日线（结算价）。
 2. 各档位和以后的候选，除了 README 口径的 12 个条件，还要报**补缺口口径**（`ab_xasset/gapfill.py`）：IWM 的周二到期 2024-04 才挂牌（面板里第一笔周一→周二是 2024-04-22），之前那段 iwm_mon1、iwm_mon1_w4、iwm_fri2 一笔都没有。补缺口口径用同一指数的 RUTW、同参数的真实成交补上这段，单独成流、紧跟原流抢额度，尾部情景对 RUTW 用与 IWM 相同的跌幅。RUTW 合约名义约是 IWM 的 10 倍，所以只报 $100k / $1M（2 种日历 × 2 种 slip，共 8 个条件）。
-3. 每个参数的跨标的结论（下表）写进 README 二.5 和 `strategy.py` 的文档字符串；带回策略的改动只有 [C80 可选稳健档](../feature/2026-10-05-c80-weekend-heavy-robust-tier.md)，其余规则不变。
+3. 每个参数的跨标的结论（下表）写进 README 二.5 和 `strategy.py` 的文档字符串；带回策略的改动只有 C80 可选稳健档（C × 0.80，后并入 [B4G / C80G](../feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md)），其余规则不变。
 
 ### 标的
 
@@ -77,7 +77,7 @@ RUTW 是偏保守的替身：配对日 ror 与 IWM 相关 0.96，但半价差占
 - **收益**：
   - A/B 哪部分是结构、哪部分是 IWM 特调，现在有逐参数的证据：周末流、周五期限结构门槛、iwm_mon2 的 FOMC 规则、spy_fri5 的止盈到处成立；周一→周二的量级、0.20Δ 的位置、宽度的 % 单位是 IWM 特有的。
   - 找到并量化了回测的一个数据盲区：README 的 A/B 回撤没有包含样本期内真实发生过的最大周一→周二罗素跌幅，按补缺口口径各档回撤约翻倍。准备资金时 A5 按 −30%、B4 按 −34% 到 −35% 看。
-  - 补缺口口径让偏周末的档位显出优势，带出了 [C80](../feature/2026-10-05-c80-weekend-heavy-robust-tier.md)，之后又带出了周一→周二降到 1/4 的 [B4G / C80G](../feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md)（两个口径回撤一致）。
+  - 补缺口口径让偏周末的档位显出优势，带出了 C80，之后又带出了周一→周二降到 1/4 的 [B4G / C80G](../feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md)（两个口径回撤一致）。
 - **代价与已知上限**：
   - 补缺口口径只能报 $100k / $1M；RUTW 2024-07 一个月缺数据；RUTW 价差更宽，补缺口那段年化略偏低。
   - 个股只有 2026-02 以来约 25 个周末，GLD / TLT / SLV 只有 2024-07 以来，否定它们的证据弱于权益指数的正面证据。

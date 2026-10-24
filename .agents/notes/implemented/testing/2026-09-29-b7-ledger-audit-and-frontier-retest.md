@@ -164,7 +164,7 @@ P5 P3@0.25% 的浅跌账本中位加深 4.1pp，即把深跌风险挪到了浅�
 
 **仍开着的门（都不是再调 EOD 参数，而是需要新的输入）：**
 
-1. **盘中成交**：目标合约清单在 `b7_research/out/intraday_manifest.json`，但本地没有 IWM/SPY 期权盘中报价，免费档分钟报价返回 PERMISSION_DENIED（[同罗素对冲与盘中数据门槛](2026-09-29-same-index-hedge-and-intraday-data-gate.md)）。见[盘中提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)。
+1. **盘中成交**：目标合约清单在 `b7_research/out/intraday_manifest.json`，但本地没有 IWM/SPY 期权盘中报价，免费档分钟报价返回 PERMISSION_DENIED（[同罗素对冲与盘中数据门槛](2026-09-29-same-index-hedge-and-intraday-data-gate.md)）。见[盘中提案](2026-10-09-intraday-minute-quote-timing.md)。
 2. **新样本**：规则冻结后的真实交易日才是样本外；REP 和本轮的前向检验都已被研究污染。第一个要跟踪的就是 P5s P3@0.25% B4X（参数见第二轮）。
 
 以后做任何新尝试，都要先用 `accounting.simulate` 的 `exec` 口径（完整日历、同账户），并与 F2 前沿比较；只与基线比较、或只与 F1 比较，都不算证据。
@@ -176,7 +176,7 @@ P5 P3@0.25% 的浅跌账本中位加深 4.1pp，即把深跌风险挪到了浅�
 - **J1 失败后继续加约束或换目标**：例如把浅跌上限做成跨日约束、给估计加不确定性扣减。每一个都是新规则；计划只允许 J1、J2 两个规则，J1s 已是唯一事先声明的后续。继续做就是在扫相邻阈值“救活”规则。
 - **直接扩大远价外保险预算或期限搜索**：最强理由是增加灾害赔付；但 P3/P4 在预算上呈单调代价，≥0.5% 预算就被 F2 支配，扩搜也看不到可走的方向。
 - **删掉最大亏损流 `iwm_fri1_w4`**：直接降风险；但三段最深回撤由不同流造成，删掉一个流最多削一段，而且已有删 `iwm_mon2` 的实验显示这会伤到核心收益。
-- **先买大量分钟数据再研究**：数据更贴近实盘，能检验限价和止盈；但权限、字段、历史覆盖及成本都未落实，先冻结目标合约和缺口，走[盘中提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)。
+- **先买大量分钟数据再研究**：数据更贴近实盘，能检验限价和止盈；但权限、字段、历史覆盖及成本都未落实，先冻结目标合约和缺口，走[盘中提案](2026-10-09-intraday-minute-quote-timing.md)。
 
 ## Consequences
 

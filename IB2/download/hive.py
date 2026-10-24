@@ -1,10 +1,10 @@
 """IB2 全部本地数据的唯一布局与读写入口（data/extra，HF bucket silverwolf-x/i 的 extra/ 镜像）。
 
   <数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>      分区深度按数据集固定（LAYOUT）
-    month  option_eod option_oi option_quote_<iv> option_at stock_eod index_eod ohlc_1m
+    month  option_eod option_oi option_quote_<iv> option_at ohlc_1m
     year   option_events（财报事件期权 EOD，年取 entry）
     sym    yf_daily ib_<bar>（一个标的一两个文件）
-    flat   （平铺；现在没有数据集用，ref/ 另行平铺：日历、到期日、利率）
+ref/（日历、到期日、利率）不在 hive 布局里，由 thetaref 平铺读写。
 每个（数据集，标的）只放一个超集规格（dte 最大、时间窗最宽、call+put），更小的 dte 在内存里过滤，不另存子集；
 .nodata（该块确认无数据）、.gaps.json（服务端损坏而跳过的记录）与数据同在分区目录。
 
@@ -28,14 +28,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paths import EXTRA
 
 PARQUET = dict(compression='zstd', compression_level=19)
-LAYOUT = {'option_eod': 'month', 'option_oi': 'month', 'option_at': 'month', 'stock_eod': 'month', 'index_eod': 'month',
-          'ohlc_1m': 'month', 'option_events': 'year',
+LAYOUT = {'option_eod': 'month', 'option_oi': 'month', 'option_at': 'month', 'ohlc_1m': 'month', 'option_events': 'year',
           'yf_daily': 'sym'}
 _KEYS = {'month': {'underlying': pl.String, 'year': pl.Int16, 'month': pl.Int8},
-         'year': {'underlying': pl.String, 'year': pl.Int16}, 'sym': {'underlying': pl.String}, 'flat': {}}
-HIVE_SCHEMA = _KEYS['month']
+         'year': {'underlying': pl.String, 'year': pl.Int16}, 'sym': {'underlying': pl.String}}
 _ENDPOINT = {'option-eod': 'option_eod', 'put-eod': 'option_eod', 'option-oi': 'option_oi', 'option-at-time': 'option_at',
-             'stock-eod': 'stock_eod', 'index-eod': 'index_eod', 'events': 'option_events'}
+             'events': 'option_events'}
 
 
 def depth(dataset: str) -> str:
@@ -58,9 +56,8 @@ def dataset_of(endpoint: str, params: dict | None = None) -> str:
 
 def path(dataset: str, sym: str | None, name: str, y: int | None = None, m: int | None = None, root: Path = EXTRA) -> Path:
     """唯一的拼路径处：按数据集的分区深度放进 underlying= / year= / month= 目录。"""
-    d, p = depth(dataset), root / dataset
-    if d != 'flat':
-        p = p / f'underlying={sym}'
+    d = depth(dataset)
+    p = root / dataset / f'underlying={sym}'
     if d in ('year', 'month'):
         p = p / f'year={y}'
     if d == 'month':
@@ -83,8 +80,6 @@ def dirs(dataset: str, sym: str | None = None, root: Path = EXTRA, a: date | Non
     """某标的在数据集里的叶子分区目录。给 a / b 时按目录名剪枝，只进与 [a, b] 相交的 year= / month= 分区：
     读一天只列 1 个目录，不列全段八十多个（thetadl._sources 每次约 45 → 3 ms，冷回测每单都要调，#114）。"""
     d = depth(dataset)
-    if d == 'flat':
-        return [root / dataset] if (root / dataset).is_dir() else []
     top = root / dataset / f'underlying={sym}'
     if d == 'sym':
         return [top] if top.is_dir() else []
@@ -118,13 +113,13 @@ def scan(dataset: str, sym: str | None = None, a: date | None = None, b: date | 
     """读一个数据集；分区键成列。给 sym 时只读剪枝后的文件（没有文件报 FileNotFoundError），不给则整数据集 glob。
     a / b 只剪分区，不过滤行：同一月文件里的行由调用方按自己的时间列过滤。"""
     keys = _KEYS[depth(dataset)]
-    if sym is None and depth(dataset) != 'flat':
+    if sym is None:
         src = root / dataset / '**' / pattern
     else:
         src = files(dataset, sym, a, b, root, pattern)
         if not src:
             raise FileNotFoundError(f'{dataset} 没有 {sym} 在 {a}..{b} 的文件（{root}）')
-    return pl.scan_parquet(src, hive_partitioning=bool(keys), hive_schema=keys or None)
+    return pl.scan_parquet(src, hive_partitioning=True, hive_schema=keys)
 
 
 def read(dataset: str, sym: str | None = None, a: date | None = None, b: date | None = None, root: Path = EXTRA,

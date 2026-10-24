@@ -3,18 +3,11 @@
 from __future__ import annotations
 
 import math
-from datetime import timedelta
 
 import numpy as np
 import polars as pl
 
 from scripts import spec
-
-
-def curve(result) -> pl.DataFrame:
-    eq = result.equity.select("date", "equity")
-    start = eq["date"][0] - timedelta(days=1)
-    return pl.concat([pl.DataFrame({"date": [start], "equity": [float(result.capital)]}), eq])
 
 
 def summary(result) -> dict:

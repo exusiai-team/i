@@ -200,7 +200,7 @@ $25k 整数张数，官方 `SP.simulate`，VRP ≥ 0.15（`e31_integer_cands.py`
 - **VRP 在实盘的偏差**：要在收盘前用实时报价估算，和 17:15 ET 的 EOD 报价有差距。
 - **重访条件**：
   - 有更长的真实期权数据（付费档）时，重跑全部对照；
-  - 用 1-min 盘口重跑时，按 [sell-put-intraday-quote-backtest](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)；
+  - 用 1-min 盘口重跑时，按 [sell-put-intraday-quote-backtest](../testing/2026-10-09-intraday-minute-quote-timing.md)；
   - SOXL 价格大幅变化时，重看 0.05Δ 与 0.10Δ 的颗粒度取舍；
   - 要给 SOXL 21 天规则加第二个标的时，用 `explore/spread/e12_cross.py` 重跑分散对照。
 
