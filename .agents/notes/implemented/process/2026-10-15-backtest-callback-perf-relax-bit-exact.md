@@ -27,7 +27,7 @@ Status: implemented
 
 ### 配腿结果落盘（`IB2/scripts/engine/market.py` `_day_leg_rows`）
 
-`minute_path` 的配腿结果（分钟、腿序号、bid、ask 四个数组）按 (腿, 天, 文件组, 原始文件指纹) 存成一个 .npy，放 `scripts/_cache/legs/`。run / evaluate / bitcheck 查的是同一批单，进程内 memo 跨进程不命中，落盘后命中只读几 KB。原始文件一变，指纹就变，缓存自动作废。瓶颈在每单打开当天缓存、解析一百多个行组的元数据，不在解码量：162 次查询里 polars scan 0.27 s、pyarrow 只读元数据 0.08 s、读整天 0.59 s。
+`minute_path` 的配腿结果（分钟、腿序号、bid、ask 四个数组）按 (腿, 天, 文件组, 原始文件指纹) 存成一个 .npy，放 `scripts/_cache/legs/`。run / evaluate / bitcheck 查的是同一批单，进程内 memo 跨进程不命中，落盘后命中只读几 KB。原始文件一变，指纹就变，缓存自动作废。当时的瓶颈在每单打开按天的原始分钟缓存、解析一百多个行组的元数据，不在解码量：162 次查询里 polars scan 0.27 s、pyarrow 只读元数据 0.08 s、读整天 0.59 s。按天的缓存后来已删，没命中时 `_raw_day` 直接对原始月文件按腿读（一单约 8 ms），配腿结果的落盘保留，见 [PERFORMANCE.md](../../../../IB2/PERFORMANCE.md) 第七轮。
 
 ### 第一轮的 10 项（都逐位相同）
 
@@ -36,10 +36,10 @@ Status: implemented
 - 远期：已排序链用相邻比较代替 `np.unique`，`np.median` 手写；
 - 加载：`_sources` 目录扫描按进程 memo，EOD 链按需落已过滤缓存（加载 1.01 → 0.19 s）；
 - `scipy.stats` 延迟到 `dsr` 里导入（CLI 导入 0.55 → 0.18 s）；
-- `minute_path` 按 (腿, 天, 文件组) memo 当天整段；
+- `minute_path` 在进程内按 (腿, 天, 文件组) memo 当天整段（`_day_paths`）；
 - `quotes` 按 (合约, 天, 时刻) memo；
 - RV 门槛只转最后 n+1 行，`view.closes` 给 numpy 收盘价视图；
-- 分钟快照建多个月时每月一个 spawn 子进程，峰值不随月数涨。
+- 分钟快照建多个月时交给 spawn 子进程，每个子进程建 `SNAP_MONTHS_PER_PROC` 个月就退出，峰值不随月数涨。
 
 ## Alternatives considered
 

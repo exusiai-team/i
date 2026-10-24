@@ -56,5 +56,5 @@ IB2 经过 #41、#97、#107、#113、#114 多轮探索与重构，核心代码�
 
 - [IB2 数据单一 hive 入口](../architecture/2026-10-20-ib2-data-hive-single-entry.md)：stock_eod / index_eod 与 flat 深度由本篇删除。
 - [FREE 单请求流水线](../process/2026-09-29-thetadata-free-serial-pipeline.md)：PID 锁检查与 stock-eod 端点由本篇删除。
-- [stock-eod 按年切块](../process/2026-09-30-thetadata-rpm0-stock-year-chunk.md)：端点已删，按年切块不再适用。
+- stock-eod 按年切块：端点已删，按年切块不再适用；FREE 默认不限速与锁外解码被否的结论并入上面的 FREE 单请求流水线一篇。
 - [sellput 代码清理](../architecture/2026-10-08-sellput-code-cleanup.md)：同一类"只留现行代码、已删脚本从 git 取回"的清理。

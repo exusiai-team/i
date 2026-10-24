@@ -54,7 +54,7 @@ Status: implemented
 - **读一律用整个数据集 glob 再按 `underlying` 过滤**：写法最通用，polars 自己剪枝。实测（`sellput/explore/hive_paths/bench_scan.py`，IWM）不行：polars 每次先列出数据集下全部文件，单日读 13.5 → 214 ms，EOD 全段 116 → 199 ms。现行做法是带标的的 `scan` 先按目录剪枝；只有核对和探索才用整数据集 glob。
 - **thetadl / market 也改成纯 `hive.scan`、删掉按文件名选源**：彻底统一。否掉的原因：`_sources` / `_cover` 要按文件名判断规格和覆盖区间，market 的缓存键要按文件算指纹。只列文件名比读进分区快，单日读只列 1 个目录（#114）。
 - **只统一期权三类，yf / ib / theta raw 保持平铺**：迁移量小。用户否掉（2026-10-23）：要求"全部数据进 hive，读写统一调用 hive.py"。
-- **股票 / 指数 EOD 继续按年切块**：请求少（全历史 5 次对 40 次，见 [stock-eod 按年切块](../../implemented/process/2026-09-30-thetadata-rpm0-stock-year-chunk.md)）。否掉的原因：当年块必须靠 `_partial` 加水位续传，与"只下整块"冲突。现在改为按月，与期权同一条规则。
+- **股票 / 指数 EOD 继续按年切块**：请求少（全历史 5 次对 40 次，实测按年 11–17 秒、按月 26–29 秒，数据逐值相同）。否掉的原因：当年块必须靠 `_partial` 加水位续传，与"只下整块"冲突。现在改为按月，与期权同一条规则。
 - **IB K 线也放进 `data/extra`**：一个根最简单。用户要求放到别处（"起码不是 extra 里面"），所以设了 `data/local`。
 
 ## Consequences
@@ -80,5 +80,4 @@ Status: implemented
 相关：
 - [IB2 目录分三层](2026-09-28-ib2-layout-data-download-explore.md)：它的 data/ 按来源平铺部分被本篇取代；
 - [ThetaData 保留原始响应](2026-09-30-thetadata-raw-storage-read-views.md)：原样保存、读时生成视图仍然成立，存放路径和 `_partial` 由本篇取代；
-- [研究入口统一经 load_range](2026-09-30-thetadata-research-load-range.md)：块对齐与水位部分被本篇取代；
-- [Value 按清单分批下载](../process/2026-10-08-theta-value-manifest-batches.md)。
+- [研究入口统一经 load_range](2026-09-30-thetadata-research-load-range.md)：块对齐与水位部分被本篇取代。

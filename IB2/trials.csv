@@ -26,7 +26,7 @@ T024,2026-10-05,R1 稳健性邻域评分/阶梯形状,9,yes,rejected,.agents/not
 T025,2026-10-05,R2 轮（按市值预算/邻域重选/填充流）,5,yes,rejected,.agents/notes/rejected/feature/2026-10-05-r2-net-budget-reweight-c-structure.md
 T026,2026-10-05,跨标的验证后（FOMC/CPI/按 σ 宽度/个股周期权）,7,yes,rejected,.agents/notes/implemented/testing/2026-10-05-ab-cross-asset-robustness-tuesday-gap.md
 T027,2026-10-05,到期与平仓（IBKR 规则/动态平仓/到期带）,12,yes,rejected,.agents/notes/implemented/feature/2026-10-05-ibkr-expiry-handling-short-buyback.md
-T028,2026-10-05,C80 周末重仓稳健档（旧档）,1,design,kept,.agents/notes/implemented/feature/2026-10-05-c80-weekend-heavy-robust-tier.md
+T028,2026-10-05,C80 周末重仓稳健档（旧档）,1,design,kept,.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md
 T029,2026-10-05,选档网格（结构 × 比例爬山）,5200,yes,grid,.agents/notes/implemented/testing/2026-10-05-real-performance-audit-tails-expiry-cost.md
 T030,2026-10-08,B4G/C80G 之后（整体 × k/收紧周一上限/挪预算）,3,yes,rejected,.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md
 T031,2026-10-08,B4G/C80G 周一→周二降权（旧进取/稳健档）,2,design,kept,.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md
@@ -34,7 +34,7 @@ T032,2026-10-08,开仓择时 RUT 长历史（88 格）,88,yes,rejected,.agents/n
 T033,2026-10-08,闲置现金计息 K1/K1s/K2/K3/安慰剂,5,yes,rejected,.agents/notes/implemented/testing/2026-10-08-u3-idle-cash-interest.md
 T034,2026-10-08,CPI 后一天卖 put 价差（18 个组合）,19,yes,rejected,.agents/notes/rejected/feature/2026-10-08-post-cpi-day-put-spread-stream.md
 T035,2026-10-08,周末风险拆周四/周五两个时点,2,yes,rejected,.agents/notes/rejected/feature/2026-10-08-split-weekend-entry-thu-fri.md
-T036,2026-10-09,R 系 R1/R15/R2（13:30 开仓取代旧档）,3,design,kept,.agents/notes/implemented/feature/2026-10-09-r-tiers-replace-current-1330-entry.md
+T036,2026-10-09,R 系 R1/R15/R2（13:30 开仓取代旧档）,3,design,kept,.agents/notes/implemented/testing/2026-10-09-long-eod-refine.md
 T037,2026-10-09,长 EOD 上改进 R 系（停损/结构/刹车等）,10,yes,rejected,.agents/notes/implemented/testing/2026-10-09-long-eod-refine.md
 T038,2026-10-09,1-min 盘口回测（IWM 流）,11,yes,adopted,.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md
 T039,2026-10-09,I 系 I1/I15/I2（13:30 盘中重选）,3,design,kept,.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md

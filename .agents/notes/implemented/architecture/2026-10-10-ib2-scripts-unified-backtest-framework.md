@@ -1,4 +1,4 @@
-# Agent Note: IB2/scripts 统一回测框架——口径常量化、策略做成插件，RESULT.md 的 23 档全部迁入并按真实报价重跑
+# Agent Note: IB2/scripts 统一回测框架——口径常量化、策略做成插件，RESULT.md 的现行各档全部迁入并按真实报价重跑
 
 Status: implemented
 
@@ -8,7 +8,7 @@ Status: implemented
 
 - **文档**：推进流程、准入门槛、探索方向分散在 Claude memory、`sellput/README.md`、几篇 process 笔记里，已经出现互相矛盾的版本。
 - **代码**：回测是 `sellput/explore/` 下几十个研究脚本串起来的旧链。
-  - 窗口有 `windows.py`，但不少脚本仍手写日期；
+  - 窗口常量在 `sellput/explore/windows.py`，但不少脚本仍手写日期；
   - 准入要按顺序手工跑 `s15_lbasis.py` → `s26_spec.py`；
   - `trials.csv` 靠手工登记。
 - **成交**：旧链按"中间价让 1/4 个价差"（slip 0.5）成交，这不是真实能成交的价格。
@@ -37,7 +37,7 @@ Claude memory 只放个人偏好。
 ### 框架分层（`IB2/scripts/`，用法见 `scripts/README.md`）
 
 - **`spec.py`**：口径常量的唯一定义处，策略与评估代码不许手写这些字面量。
-  - 窗口 IS / OOS / FULL，向前滚动的折 `FOLDS`；
+  - 窗口 IS / OOS / FULL（取代旧链的 `windows.py`；FWD 段已删，见[删除 FWD 段](../process/2026-10-10-drop-fwd-segment.md)）；
   - 本金 $25k / $1M；
   - 佣金、乘数；
   - 在场上限 `MAX_INPLAY = 1.0`；
@@ -66,9 +66,9 @@ Claude memory 只放个人偏好。
 - `Need(eod_max_dte, minutes, raw_dte, extra)`：要多长到期的 EOD 链、要预先缓存哪些分钟时刻的整条链、读哪组原始文件的 dte、附加哪些原始列（如 `volume`）。
 - 分钟快照按 (date, minute, expiration, strike, right) 排序落盘，文件名带 `SNAP_VERSION`。早先用 `group_by` 生成，行序随哈希变，同一份数据建两次缓存回测结果可能不同。
 - 链表加载后是单块，`right` 列是 `Enum(["C", "P"])`；整列 numpy 只转一次，各链取视图。
-- 日线读 `data/yf/<T>.parquet`；没有时读不复权的 `raw_<T>`，按 `market.SPLITS` 把拆股前的价格还原成当时的真实成交价（SOXL 2021-03-02 1 拆 15）。
+- 日线只读 hive `yf_daily`（唯一的日线来源），经 `yfdata.daily` 按 `SPLITS` 把拆股前的价格还原成当时的真实成交价（SOXL 2021-03-02 1 拆 15）；`SPLITS` 定义在 `download/yfdata.py`，`market.SPLITS` 是它的再导出。数据布局见 [IB2 全部数据一个 hive 布局](2026-10-20-ib2-data-hive-single-entry.md)。
 
-### 23 档怎么迁
+### 迁入时的 23 档怎么迁
 
 | 档 | 文件 | 做法 |
 |---|---|---|
@@ -80,7 +80,7 @@ Claude memory 只放个人偏好。
 
 ### 验证纪律
 
-- **改框架或 plugin 后**：全部变体 × (FULL, OOS, $1M) 的 equity / trades / events 与改前用 `DataFrame.equals` 比。
+- **改框架或 plugin 后**：用 `python -m scripts bitcheck --base <改前> --only <代表档…>` 核对所选变体 × (FULL, OOS, $1M) 的 equity / trades / events 与改前逐表相同；全量（全部变体）要先经用户同意（AGENTS 七.1）。
 - **性能改写**：另报改前改后的耗时与峰值 RSS；旧代码在 `IB2/temp/` 的 worktree 上用同一份缓存跑。
 - 这两条写在 AGENTS 七与 PERFORMANCE 二。
 
@@ -117,7 +117,7 @@ Claude memory 只放个人偏好。
 - **判定翻转**：VC2 对 V2 算进步；VSC15 对 VS15、V15 对 L15、V2 对 L2、VS1 对 V1 不算进步。RESULT 的状态列没有改，由用户定。
 - **性能**（两轮 pyinstrument 剖析，结果都逐位不变，细节在 PERFORMANCE.md 三）：
   - VS15 run 14.7 s / 2.53 GB → 2.3 s / 1.61 GB；
-  - 全部 23 档 evaluate 15.5 s / 1.64 GB。
+  - 当时全部 23 档 evaluate 15.5 s / 1.64 GB。
 
 ## Alternatives considered
 
@@ -154,7 +154,7 @@ Claude memory 只放个人偏好。
   - 一条命令出准入判定和榜单，口径只有一处定义。
   - 新策略写一个文件（同机制的只写参数）就能 run / evaluate。
   - 回测成交是能在实盘复现的价格；分钟快照可复现。
-  - 23 档全部在一个引擎里，可以直接互相比。
+  - 各档全部在一个引擎里，可以直接互相比。
 - **代价**：
   - 榜单数字整体下了一个台阶，与旧链（以及旧笔记里的 L 榜数字）不能直接比。旧链榜保留在 RESULT.md 的"历史对照"。
   - 现行各档的比例是在旧成交假设下选出来的，在新框架里未必最优。
@@ -165,7 +165,7 @@ Claude memory 只放个人偏好。
   - 闲置现金利息；
   - 盘中 VIX。
 - **SOXL 的同跌一列会低于 −100%**：在场上限只在开仓时查，权益缩水后在场风险会超过上限。
-- **以后改框架或 plugin**：先跑全部变体的逐位核对。有变化就逐条说明原因，写进 PR 与 issue。
+- **以后改框架或 plugin**：先跑代表档的 bitcheck（挑能覆盖改动所涉插件与数据路径的几档）。有变化就逐条说明原因，写进 PR 与 issue。
 - **分支现状**：#62 的工作经 PR #60 squash 进 `dev`；`dev` 上还有 #41 未收尾的轮次，`main` 要等 #41 一起合。
 
 ## Related notes
@@ -174,8 +174,9 @@ Claude memory 只放个人偏好。
 - [探索目标与 Calmar 门槛](../process/2026-10-09-exploration-objective-calmar-gate.md)：硬规矩的来由，对应 `gate.hard_rule`。
 - [高负载代码规范](../process/2026-10-09-high-performance-code-rules.md)：旧链的性能规则与实测，现行规则在 `IB2/PERFORMANCE.md`。
 - [删除 FWD 段](../process/2026-10-10-drop-fwd-segment.md)：窗口只剩 IS / OOS 的由来（#58，同一 PR）。
+- [IB2 删已否机制与历史残留](../simplification/2026-10-23-ib2-purge-rejected-mechanisms-and-legacy.md)：此后删掉的变体与框架机制（`Tier` 字段、stop 条件单等）。
 - 各档的设计：
-  - [VS 系](../feature/2026-10-09-vs-tiers-spy-fri-tue-slot.md)、[VSC15 / VC2](../feature/2026-10-09-vsc-vc-tiers-vol-scaled-tail-caps.md)、[V 系](../feature/2026-10-09-v-tiers-inverse-vol-sizing.md)、[L 系与 E1](../feature/2026-10-09-l-tiers-full-l-reselect.md)、[R / I 系](../feature/2026-10-09-r-tiers-replace-current-1330-entry.md)；
+  - [VS 系](../feature/2026-10-09-vs-tiers-spy-fri-tue-slot.md)、[VSC15 / VC2](../feature/2026-10-09-vsc-vc-tiers-vol-scaled-tail-caps.md)、[V 系](../feature/2026-10-09-v-tiers-inverse-vol-sizing.md)、[L 系与 E1](../feature/2026-10-09-l-tiers-full-l-reselect.md)；
   - [额度顺序](../bug-fix/2026-10-09-l-basis-quota-order-follows-entry-time.md)；
   - [B3](../feature/2026-09-29-b3-book-tail-budget.md)、[B4](../feature/2026-09-29-b4-iwm-fri2-leftover-budget.md)、[B4X](../feature/2026-09-29-b4x-optional-leverage-survival-cap.md)、[B4G / C80G](../feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md)；
   - [计划 C](../feature/2026-09-26-weekend-put-spread-iwm.md)；

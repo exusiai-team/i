@@ -4,7 +4,7 @@ Status: rejected — 修正 iq 分钟缓存的数据缺口后，VS15 VIX 停损�
 
 ## Problem
 
-[R 系](../../implemented/feature/2026-10-09-r-tiers-replace-current-1330-entry.md)给持有 ≥ 2 天的流都加了收盘 2 倍停损：开仓日之后、到期前，某个 15:50 的买回成本 ≥ 3 倍权利金就平。
+R 系（见[在长 EOD 上继续改进](../../implemented/testing/2026-10-09-long-eod-refine.md)）给持有 ≥ 2 天的流都加了收盘 2 倍停损：开仓日之后、到期前，某个 15:50 的买回成本 ≥ 3 倍权利金就平。
 issue #41 记录 12–13 逐条复查了现行档里带这个停损的 5 条多天流（`explore/intraday/e9_stops.py`，口径 L，止盈照旧）。结果是有 4 条去掉停损后，逐笔和账户层都更好：
 停损在磨跌里把仓位割在低点，之后市场常常收回。唯一例外是 spy_fri2_d15_w2：宽 2%、持有 2 天，不停损时最坏一笔 −70%。
 

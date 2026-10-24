@@ -10,7 +10,7 @@ Status: implemented
 
 pyinstrument 剖析一次真实的 SPY 全天请求（dte10）：27 s 里 15 s 在 gRPC `__next__` 等网络，8 s 在 SDK 解码循环本身。
 同一份录下的响应（2,350 条消息、91.9 万行）离线解码要 22.2 s，内存增量 379 MB。
-盘中报价每条消息是一个合约的全天（391 行 × 13 列），解码量远大于 [FREE 时期否掉锁外解码](2026-09-30-thetadata-rpm0-stock-year-chunk.md) 时测的 EOD 小请求。
+盘中报价每条消息是一个合约的全天（391 行 × 13 列），解码量远大于 [FREE 时期否掉锁外解码](2026-09-29-thetadata-free-serial-pipeline.md) 时测的 EOD 小请求。
 
 同时网络本身也慢、也不稳。本机到 `mdds-01.thetadata.us` 的流量走 mihomo（Sparkle）TUN 的 `MATCH → 🐟 漏网之鱼` 节点，只收不解码的吞吐在 0.02–1.3 MB/s 之间。
 连接常被切断（`UNAVAILABLE: Stream removed (End of TCP stream)`），250 行的股票 EOD 请求 6 次断 2 次；会话不受影响，下一次请求照常成功。
@@ -66,7 +66,7 @@ pyinstrument 剖析一次真实的 SPY 全天请求（dte10）：27 s 里 15 s �
   - `thetadata` 升级（改了 `_convert_response_stream` 或 proto）时，跑 `test_thetadecode`，并用新录的真实响应逐值核对。
   - 服务端改成批量行推流时，重新剖析解码占比。
   - 换了网络路由后，重测断流率，决定 `DROP_RETRIES` 是否还需要。
-  - [锁外解码否决](2026-09-30-thetadata-rpm0-stock-year-chunk.md) 只对 FREE 的 EOD 小请求成立；盘中报价由本篇接管。
+  - [锁外解码否决](2026-09-29-thetadata-free-serial-pipeline.md) 只对 FREE 的 EOD 小请求成立；盘中报价由本篇接管。
 
 ## Verification
 

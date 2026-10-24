@@ -101,7 +101,7 @@ wide 暴露的缺陷：结构分数 ratio = 年化 / |回撤| 与杠杆无关，
 ## Consequences
 
 - README 结论速览与二.5 新增"在长 EOD 上继续改进"。新三档：稳健 = wide+eff+stop2+grade，进取 / 放大 = 同一组 × 1.5 / × 2（`lev`），都已过盘中验证；只加 stop2 的版本在盘中成交下不比 r3 好，已撤下。
-  用户 2026-10-09 批准用它们（13:30 开仓）取代现行三档，`strategy.TIERS`（R1 / R15 / R2）与 `plan.py` 已改，见 [现行档换成 R 系](../feature/2026-10-09-r-tiers-replace-current-1330-entry.md)。
+  用户 2026-10-09 批准用它们（13:30 开仓）取代现行三档，`strategy.TIERS`（R1 / R15 / R2）与 `plan.py` 已改（之后 R 系又被 L / V / VS 系取代，见 [L 系重选](../feature/2026-10-09-l-tiers-full-l-reselect.md)）。
 - 19 个变体里按滚动分数挑每个角色最好的，这个分数对被挑中的变体偏乐观；保留段对稳健候选仍然更好（47.3% / −3.5% 对 30.4% / −2.2%）。
 - 代码：`R3.portfolio` / `U.run` 加 `size(t, eq, peak)` 钩子（缺省倍数 1，`base` 变体与 r3 逐位相同）；`transfer.panel` 有 `panel_<SYM>_x` 时一并读入（格子不重叠；按格子惰性读，见[高负载代码规范](../process/2026-10-09-high-performance-code-rules.md)）；`u_long_select` 的终选在训练段年化相同时按 模式 / 起点 / 种子 定序（之前 imap_unordered 的到达顺序会在完全等价的几组之间随机挑，评估结果不变）。
 - **重访信号**：盘中线若在候选上检验收盘 / 盘中停损，再决定 stop2；IWM 周五→周二流的样本到 2027 年后再看；拿到 2016 起的数据后整套重跑。
