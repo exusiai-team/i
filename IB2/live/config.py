@@ -1,4 +1,4 @@
-"""实盘配置与 Nautilus 节点（README 三：dry / paper / live）。账号不进仓库：IB_ACCOUNT 环境变量（paper 的 DU…）。
+"""实盘配置与 Nautilus 节点（README 三：dry / paper / live）。账号不进仓库：IB_ACCOUNT 写在 live/.env（paper 的 DU…）。
 
 IB 适配层的实测结论（nautilus_trader 2.0.0rc8、2026-10-30 paper 网关）：
   - 符号用 RAW（ID 形如 `IWM   261103P00265000=OPT.AMEX`）。SIMPLIFIED 下美股期权的 OSI ID 反查不出合约（IB 200），
@@ -11,26 +11,38 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from pathlib import Path
 
+from dotenv import load_dotenv
 from nautilus_trader.adapters import interactive_brokers as ib
-from nautilus_trader.common import Environment, LoggerConfig
+from nautilus_trader.common import Environment, LoggerConfig, LogLevel
 from nautilus_trader.live import LiveNode
 from nautilus_trader.model import ClientId, InstrumentId, TraderId, new_generic_spread_id
 
 HOST = "127.0.0.1"
-PORTS = {"dry": 4002, "paper": 4002, "live": 4001}     # dry 连 paper 网关、照常对账，只是不下单
+PORTS = {"dry": 4002, "paper": 4002, "live": 4001}     # dry 默认连 paper 网关、照常对账，只是不下单
+# dry 可改连真账户的会话：真账户在别处（TWS / 手机）登录时，paper 共享的行情会被停（IB 10197 competing live session），
+# 手动下单看价要连正在下单的那个真账户会话。tws = TWS 真账户的 API 端口（TWS 里要开 Enable ActiveX and Socket Clients）
+GATEWAYS = {"paper": 4002, "live": 4001, "tws": 7496}
+LIVE_PORTS = {4001, 7496}                               # 连这些端口用真账户 IB_LIVE_ACCOUNT，其余用 paper 的 IB_ACCOUNT
 IB_CLIENT = ClientId.from_str("IB")
-# 中文环境的网关报中文时区名，ibapi 不认；按网关所在机器的时区登记。网关换成英文环境后这行可删
-os.environ.setdefault("IBAPI_TIMEZONE_ALIASES", "台北标准时间=Asia/Taipei")
+ENV = Path(__file__).resolve().parent / ".env"          # IB_ACCOUNT / IB_LIVE_ACCOUNT / IB_LIVE（不入库，模板 .env.example）；终端里已设的变量优先
+load_dotenv(ENV)
+# 网关报 Windows 时区名（中文环境“台北标准时间”、英文环境“Taiwan Standard Time”），ibapi 不认；按网关所在机器的时区登记，
+# 多条用分号隔开（逗号不认，2026-10-30 实测）
+os.environ.setdefault("IBAPI_TIMEZONE_ALIASES", "台北标准时间=Asia/Taipei;Taiwan Standard Time=Asia/Taipei")
 
 
-def check_mode(mode: str) -> None:
+def check_mode(mode: str, port: int) -> str:
+    """检查模式与账号，返回该端口对应的账号。"""
     if mode not in PORTS:
         raise SystemExit(f"--mode 只能是 {list(PORTS)}")
     if mode == "live" and os.environ.get("IB_LIVE") != "1":
-        raise SystemExit("live 需要 --mode live 且环境变量 IB_LIVE=1")
-    if not os.environ.get("IB_ACCOUNT"):
-        raise SystemExit("需要环境变量 IB_ACCOUNT（dry 也要：对账取持仓）")
+        raise SystemExit(f"live 需要 --mode live 且 IB_LIVE=1（写在 {ENV}）")
+    var = "IB_LIVE_ACCOUNT" if port in LIVE_PORTS else "IB_ACCOUNT"
+    if not os.environ.get(var):
+        raise SystemExit(f"连端口 {port} 需要 {var}（写在 {ENV}，照 .env.example；dry 也要：对账取持仓）")
+    return os.environ[var]
 
 
 def provider_config(load_ids=()) -> ib.InteractiveBrokersInstrumentProviderConfig:
@@ -68,18 +80,22 @@ def today_spreads(port: int, client_id: int) -> set[InstrumentId]:
     return {new_generic_spread_id([(ids[c], r) for c, r in legs]) for legs in combos}
 
 
-def build_node(mode: str, name: str = "IWMW-LIVE", client_base: int = 300) -> LiveNode:
-    """client_base：同一网关上每个进程的 IB client_id 要不同（行情 + 1、执行 + 2、启动前列组合单 + 3 / + 4）。"""
-    check_mode(mode)
-    port = PORTS[mode]
+def build_node(mode: str, name: str = "IWMW-LIVE", client_base: int = 300, gateway: str | None = None,
+               log_level: LogLevel = LogLevel.INFO) -> LiveNode:
+    """client_base：同一网关上每个进程的 IB client_id 要不同（行情 + 1、执行 + 2、启动前列组合单 + 3 / + 4）。
+    gateway：只给 dry 用（GATEWAYS）；log_level：Nautilus 写到终端的日志级别（dry 用 WARNING，免得刷掉价格行）。"""
+    if gateway and mode != "dry":
+        raise SystemExit("--gateway 只用于 dry（paper / live 模式的网关由模式决定）")
+    port = GATEWAYS[gateway] if gateway else PORTS.get(mode, 0)
+    account = check_mode(mode, port)
     pc = provider_config(today_spreads(port, client_base + 3))
     return (LiveNode.builder(name, TraderId.from_str(f"{name}-001"), Environment.LIVE)
-            .with_logging(LoggerConfig(is_colored=sys.stdout.isatty()))          # 写进文件时不要 ANSI 颜色码
+            .with_logging(LoggerConfig(stdout_level=log_level, is_colored=sys.stdout.isatty()))   # 写进文件时不要 ANSI 颜色码
             .with_reconciliation(True)
             .with_timeout_connection(20)
             .add_data_client(None, ib.InteractiveBrokersDataClientFactory(), ib.InteractiveBrokersDataClientConfig(
                 host=HOST, port=port, client_id=client_base + 1, market_data_type=ib.MarketDataType.REALTIME,
                 instrument_provider=pc))
             .add_exec_client(None, ib.InteractiveBrokersExecutionClientFactory(), ib.InteractiveBrokersExecutionClientConfig(
-                host=HOST, port=port, client_id=client_base + 2, account_id=os.environ["IB_ACCOUNT"], instrument_provider=pc))
+                host=HOST, port=port, client_id=client_base + 2, account_id=account, instrument_provider=pc))
             .build())
