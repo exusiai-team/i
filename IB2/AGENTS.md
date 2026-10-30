@@ -19,7 +19,7 @@ Claude 本机 memory 只放个人偏好，不放项目规则；项目规则一�
 ## 二、推进流程
 
 1. **开 issue。** 写清目的和做法。issue 正文只写当前状态，随时改；每一轮的过程按"记录 N"写在评论里。
-2. **开 base 分支。** 从 `main` 切 `i<N>/base`（N 是 issue 号），开一个总 PR（base → `main`，草稿）。#41 的 base 是历史上的 `dev`。
+2. **开 base 分支。** 从 `main` 切 `i<N>/base`（N 是 issue 号），开一个总 PR（base → `main`，草稿）。
 3. **每轮探索：**
    - 从 base 切 `i<N>/r<k>-<slug>`，PR 指向 base；
    - 每完成一个阶段节点（脚本跑通、得出结论、修完 bug、改完文档）就 commit 并 push，commit message 写对应的 issue 记录编号；
@@ -39,6 +39,7 @@ Git 约定：
 - 仓库只允许 squash 合并，不产生 merge commit；
 - PR 标题写 `type(scope): #N 第k轮——摘要`，type 取 feat / fix / refactor / test / docs / explore / data；
 - `main` 只接受 base 分支的总 PR 和与探索无关的小修（如下载器）；合并由用户决定。
+- 不开长期分支（`dev` 已于 2026-10-30 以一次性 merge commit 并入 `main` 后退役，逐条历史见 tag `archive/dev-2026-10-30`）；实盘代码的分支、tag、hotfix 规矩见 [live/README.md](live/README.md)。
 - commit 只放代码、文档、单测和 RESULT.md 引用的结果表。探索的中间产物——日志（`.log`）、剖析输出（`.txt`）、json 清单 / 进度、中间 parquet / pickle、PR 评论草稿——一律不入库（`.gitignore` 已挡住 `sellput/explore/` 下的这几类），要留的数字写进 issue 记录或 PR 正文（用户 2026-10-23）。`git add` 按文件点名，不用 `git add -A <目录>`。
 
 ## 三、探索方向
@@ -190,6 +191,7 @@ IB2/
     earn.py            按固定事件表（explore/earn/_events.parquet）下原始事件期权盘口（经 thetadl events）→ option_events
   data/extra/          只放从数据源下载的原始数据，全部按 hive 分区（见下；不入库，同步到 HF bucket 的 extra/）
   data/local/          只留本机的原始数据（ib_<bar>），同样的 hive 布局，不同步 bucket
+  live/                IB 实盘下单与手动策略（README.md：目录、运行模式、提交与发布规矩）；runs/ 不入库
   temp/                本地临时 worktree 与草稿（不入库，见二.5）
   test/                download/ 的离线单测、
                        接口试用 notebook 及其样例数据（futu.parquet、ib.parquet）
