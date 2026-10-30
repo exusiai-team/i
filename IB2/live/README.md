@@ -35,7 +35,7 @@ IB2/live/
 
 | 模式 | 端口 | 行为 | 启用方式 |
 |---|---|---|---|
-| `dry` | 4002（`--gateway live` 4001、`tws` 7496） | 取行情与持仓、出目标单，挂单期内实时打印理想挂单价，不下单（手动下单照着挂） | 默认 |
+| `dry` | 4002（`--gateway live` 改 4001） | 取行情与持仓、出目标单，挂单期内实时打印理想挂单价，不下单（手动下单照着挂） | 默认 |
 | `paper` | 4002 | 模拟账户下单 | `--mode paper` |
 | `live` | 4001 | 真实下单 | `--mode live` **且** 环境变量 `IB_LIVE=1`，缺一个都拒绝 |
 
@@ -43,11 +43,11 @@ IB2/live/
 
 ### 启动命令
 
-一律在 `IB2/` 目录用 `uv run` 跑（用仓库根的 `.venv`，不用另建项目）。先开好 IB Gateway（paper 4002 / live 4001）或 TWS。`live/.env` 默认已填当前模拟账户：
+一律在 `IB2/` 目录用 `uv run` 跑（用仓库根的 `.venv`，不用另建项目）。先开好 IB Gateway（paper 4002 / live 4001）。`live/.env` 默认已填当前模拟账户：
 
 ```ini
 IB_ACCOUNT=DUM614343  # 模拟账户：连 paper 网关（4002）时用；dry 也要（启动对账取持仓）
-IB_LIVE_ACCOUNT=      # 真账户 U…：连真账户会话（--gateway live / tws、--mode live）时用
+IB_LIVE_ACCOUNT=      # 真账户 U…：连真账户会话（--gateway live、--mode live）时用
 # IB_LIVE=1           # 只有 --mode live 才打开
 ```
 
@@ -58,8 +58,7 @@ cd E:\GithubProject\i\IB2
 
 # 手动下单看价（dry：只打印理想挂单价，不下单）
 uv run python -m live.run                                                 # paper 网关：等到开仓时刻出目标单，挂单期内有变化就打印一行
-uv run python -m live.run --gateway tws                                   # 连你正在手动下单的真账户 TWS（7496），按真持仓定张数，仍不下单
-uv run python -m live.run --gateway live                                  # 同上，连真账户 IB Gateway（4001）
+uv run python -m live.run --gateway live                                  # 连真账户网关（4001），按真持仓定张数，仍不下单
 uv run python -m live.run --stream iwm_fri2_d25_w2                        # 不看星期几，20 秒后出（试看，挂单期照样 29 分钟）
 uv run python -m live.run --qty 5 --every 2                               # 张数封顶 5、每 2 秒刷新
 
@@ -88,10 +87,9 @@ dry 每行的样子（两腿报价或理想价变了才打）：
 
 看价连 paper 还是真账户，**行权价和挂单价都一样**：同一份 IB 行情、同一条算法；只有**张数**不同（要扣掉各自账上持仓占的在场亏损与尾部预算）。
 
-**给真账户手动下单时要连真账户的会话（`--gateway tws` / `live`），不能连 paper 看价**：paper 的行情借的是真账户的订阅，
-真账户在别处（TWS、手机）登录时 paper 收不到行情，日志报 `10197 No market data during competing live session`，
-IWM 没报价、链取不到，到开仓时刻就跳过（2026-10-30 实测）。连 TWS 前在 TWS 里打开 API：
-Global Configuration → API → Settings → Enable ActiveX and Socket Clients，端口 7496。
+**真账户网关开着时要用 `--gateway live` 看价，不能连 paper**：paper 的行情借的是真账户的订阅，
+真账户网关（或手机等别的会话）登录着时 paper 收不到行情，日志报 `10197 No market data during competing live session`，
+IWM 没报价、链取不到，到开仓时刻就跳过（2026-10-30 实测）。只开 paper 网关时照常连 paper 即可。
 
 启动晚了也不要紧：IWM 报价没到会每秒重试预取直到开仓时刻，开仓时刻链还没到齐会再等最多 60 秒。
 
@@ -110,7 +108,7 @@ Global Configuration → API → Settings → Enable ActiveX and Socket Clients�
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `--mode` | `dry` | `dry` / `paper` / `live`，见上表 |
-| `--gateway` | `paper` | 只用于 dry：`paper`（4002）、`live`（真账户 IB Gateway 4001）、`tws`（真账户 TWS 7496）；都不下单 |
+| `--gateway` | `paper` | 只用于 dry：`paper`（4002）、`live`（真账户网关 4001）；都不下单 |
 | `--variant` | `IWMWG60` | 档位，取 `strategy/iwmw.py` 的 `VARIANTS`（只支持只做 IWM 的档） |
 | `--equity` | `spec.CAPITAL`（$25k） | 定仓用的权益 |
 | `--stream` | — | 只走这条流、不看星期几；不给 `--at` 就 20 秒后开仓。paper / live 只挂 1 分钟，dry 照样整段挂单期 |
@@ -120,7 +118,7 @@ Global Configuration → API → Settings → Enable ActiveX and Socket Clients�
 | `--every` | `1` | dry 打印理想挂单价的间隔（秒） |
 | `--client-base` | `300` | IB client_id 基数（行情 +1、执行 +2、启动前列组合单 +3 / +4）；同时开两个进程时错开 |
 
-环境变量（写在 `live/.env`）：`IB_ACCOUNT`（模拟账户 `DU…`，连 4002 必填）、`IB_LIVE_ACCOUNT`（真账户 `U…`，连 4001 / 7496 必填）、
+环境变量（写在 `live/.env`）：`IB_ACCOUNT`（模拟账户 `DU…`，连 4002 必填）、`IB_LIVE_ACCOUNT`（真账户 `U…`，连 4001 必填）、
 `IB_LIVE=1`（`--mode live` 必填）。
 
 IWMWG60 只有两条流：`iwm_mon1_d25_w2`（周一开、次日到期）、`iwm_fri2_d25_w2`（周五开、下周二到期）；别的档以 `strategy/iwmw.py` 里该档 `weights` 的键为准。

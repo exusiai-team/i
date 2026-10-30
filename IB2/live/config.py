@@ -21,10 +21,10 @@ from nautilus_trader.model import ClientId, InstrumentId, TraderId, new_generic_
 
 HOST = "127.0.0.1"
 PORTS = {"dry": 4002, "paper": 4002, "live": 4001}     # dry 默认连 paper 网关、照常对账，只是不下单
-# dry 可改连真账户的会话：真账户在别处（TWS / 手机）登录时，paper 共享的行情会被停（IB 10197 competing live session），
-# 手动下单看价要连正在下单的那个真账户会话。tws = TWS 真账户的 API 端口（TWS 里要开 Enable ActiveX and Socket Clients）
-GATEWAYS = {"paper": 4002, "live": 4001, "tws": 7496}
-LIVE_PORTS = {4001, 7496}                               # 连这些端口用真账户 IB_LIVE_ACCOUNT，其余用 paper 的 IB_ACCOUNT
+# dry 可改连真账户网关：真账户网关（或手机等别的会话）登录着时，paper 共享的行情会被停（IB 10197 competing live session），
+# 这时手动下单看价要连真账户网关
+GATEWAYS = {"paper": 4002, "live": 4001}
+LIVE_PORTS = {4001}                                     # 连这些端口用真账户 IB_LIVE_ACCOUNT，其余用 paper 的 IB_ACCOUNT
 IB_CLIENT = ClientId.from_str("IB")
 ENV = Path(__file__).resolve().parent / ".env"          # IB_ACCOUNT / IB_LIVE_ACCOUNT / IB_LIVE（不入库，模板 .env.example）；终端里已设的变量优先
 load_dotenv(ENV)

@@ -1,7 +1,7 @@
 """IWMW 开仓执行入口。账号写在 live/.env（照 .env.example）。在 IB2/ 目录运行：
 
     uv run python -m live.run                   # dry：连 paper 网关出目标单，挂单期内实时打印理想挂单价，不下单（手动下单看价）
-    uv run python -m live.run --gateway tws     # dry 连正在手动下单的真账户 TWS（7496）：按真持仓定张数，仍不下单
+    uv run python -m live.run --gateway live    # dry 连真账户网关（4001）：真网关登录时 paper 没行情就用它，按真持仓定张数，仍不下单
     uv run python -m live.run --mode paper      # paper 账户下单
     uv run python -m live.run --mode live       # 真实下单（.env 里要 IB_LIVE=1）
     uv run python -m live.run --mode paper --stream iwm_fri2_d25_w2 --qty 1    # paper 试单：20 秒后按这条流开 1 组
@@ -33,7 +33,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mode", default="dry", choices=("dry", "paper", "live"))
     ap.add_argument("--gateway", choices=tuple(GATEWAYS),
-                    help="dry 连哪个会话（默认 paper）：live = 真账户 IB Gateway 4001，tws = 真账户 TWS 7496；仍不下单")
+                    help="dry 连哪个网关（默认 paper 4002）；live = 真账户网关 4001，仍不下单")
     ap.add_argument("--variant", default=DEFAULT_VARIANT)
     ap.add_argument("--equity", type=float, default=spec.CAPITAL, help="定仓用的权益（默认口径 L 的 $25k）")
     ap.add_argument("--stream", help="只走这条流、不看星期几（试单 / 试看）；不给 --at 就 20 秒后开仓")
