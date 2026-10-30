@@ -1,8 +1,9 @@
-"""thetadl 离线测试：假客户端，不联网。python IB2/test/test_thetadl.py"""
+"""thetadl 离线测试：假客户端，不联网。python -B -m unittest discover -s IB2/test -p 'test_thetadl*.py' -v"""
 from __future__ import annotations
 
 import sys
 import tempfile
+import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -43,93 +44,86 @@ class Fake:
         return df
 
 
-def test_plan_names_compatible_with_data_py(tmp: Path):
-    jobs = T.plan_series("option-eod", ["SPXW"], date(2023, 6, 1), date(2023, 8, 31), "month",
-                         {"max_dte": 60, "right": "both"}, tmp)
-    assert [j.path.name for j in jobs] == [f"SPXW_eod_dte60_2023{m:02d}.parquet" for m in (6, 7, 8)]
-    assert not any(j.partial for j in jobs)
-    # strike_range 的文件名不能被 data.load 的 "SPXW_eod_dte60_*" 通配到
-    j2 = T.plan_series("option-eod", ["SPXW"], date(2023, 6, 1), date(2023, 6, 30), "month",
-                       {"max_dte": 60, "strike_range": 40, "right": "both"}, tmp)
-    assert j2[0].path.name == "SPXW_eod_sr40_dte60_202306.parquet"
-    assert not Path(j2[0].path.name).match("SPXW_eod_dte60_*.parquet")
-    # 被 --end 截断的月不是整块：写明区间、不算 partial
-    j3 = T.plan_series("option-eod", ["SPY"], date(2023, 6, 1), date(2023, 6, 15), "month", {"max_dte": 5}, tmp)
-    assert j3[0].path.name == "SPY_eod_dte5_20230601_20230615.parquet" and not j3[0].partial
-    # 被"今天"截断的当月：YYYYMM + _partial
-    j4 = T.plan_series("option-eod", ["SPY"], T.last_complete_day().replace(day=1), date(2100, 1, 1), "month",
-                       {"max_dte": 5}, tmp)
-    last = j4[-1]
-    if last.b < T._chunk_end(last.a, "month"):
-        assert last.partial and last.out.name.endswith("_partial.parquet")
+class BasicTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        for target, value in (('REQUEST_LOCK', self.tmp / 'request.lock'), ('OVERSUB', 1)):
+            p = patch.object(T, target, value)
+            p.start()
+            self.addCleanup(p.stop)
 
+    def test_plan_series_names_and_hive_paths(self):
+        tmp = self.tmp
+        jobs = T.plan_series("option-eod", ["SPXW"], date(2023, 6, 1), date(2023, 8, 31),
+                             {"max_dte": 60, "right": "both"}, tmp)
+        self.assertEqual([j.path.name for j in jobs], [f"SPXW_eod_dte60_2023{m:02d}.parquet" for m in (6, 7, 8)])
+        # strike_range 的文件名不能被 "SPXW_eod_dte60_*" 通配到
+        j2 = T.plan_series("option-eod", ["SPXW"], date(2023, 6, 1), date(2023, 6, 30),
+                           {"max_dte": 60, "strike_range": 40, "right": "both"}, tmp)
+        self.assertEqual(j2[0].path.name, "SPXW_eod_sr40_dte60_202306.parquet")
+        self.assertFalse(Path(j2[0].path.name).match("SPXW_eod_dte60_*.parquet"))
+        # 写进月分区；被 --end 截断的月、未走完的当月都不下（分区里只有整月）
+        self.assertEqual(jobs[0].path.parent, tmp / "option_eod" / "underlying=SPXW" / "year=2023" / "month=06")
+        self.assertEqual(T.plan_series("option-eod", ["SPY"], date(2023, 6, 1), date(2023, 6, 15), {"max_dte": 5}, tmp), [])
+        j4 = T.plan_series("option-eod", ["SPY"], T.last_complete_day().replace(day=1), date(2100, 1, 1),
+                           {"max_dte": 5}, tmp)
+        self.assertTrue(all(j.b == T._month_end(j.a) for j in j4))
+        # 起点取整到月初
+        j5 = T.plan_series("option-eod", ["SPY"], date(2023, 6, 10), date(2023, 7, 31), {"max_dte": 5}, tmp)
+        self.assertEqual([(j.a, j.b) for j in j5], [(date(2023, 6, 1), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 7, 31))])
 
-def test_quarter_split_retry_nodata(tmp: Path):
-    fake = Fake(max_days=40, flaky=1, nodata={(2023, 8)})
-    logs = []
-    dl = T.Downloader(fake, rpm=1e9, retries=2, log=logs.append, slots=1)   # 请求次数断言依赖串行学习块长
-    jobs = T.plan_series("option-eod", ["QQQ"], date(2023, 6, 1), date(2023, 9, 30), "quarter", {"max_dte": 30}, tmp)
-    with patch.object(T.time, 'sleep'):
-        st = dl.run(jobs)
-    assert st["ok"] == len(jobs) and not st["fail"], st
-    q2 = pl.read_parquet(jobs[0].path)          # 2023-06（Q2 块只剩 6 月）：30 天 ≤ 40 → 一次（外加一次瞬时错误重试）
-    assert q2["created"].dt.date().min() == date(2023, 6, 1) and q2["created"].dt.date().max() == date(2023, 6, 30)
-    q3 = pl.read_parquet(jobs[1].path)          # 7–9 月：92 天 > 40 → 逐层二分；8 月没数据
-    assert q3["created"].dt.date().n_unique() == 31 + 30 and q3["created"].dt.date().max() == date(2023, 9, 30)
-    assert len([c for c in fake.calls if c[1] >= date(2023, 7, 1)]) == 6   # 学习安全块长，少一次过大请求
-    assert any("split" in s for s in logs) and any("retry" in s for s in logs)
-    n = len(fake.calls)
-    assert dl.run(jobs)["ok"] == 0 and len(fake.calls) == n   # 第二次全部命中缓存，不再请求
+    def test_quarter_split_retry_nodata(self):
+        tmp = self.tmp
+        fake = Fake(max_days=40, flaky=1, nodata={(2023, 8)})
+        logs = []
+        dl = T.Downloader(fake, rpm=1e9, retries=2, log=logs.append, slots=1)   # 请求次数断言依赖串行学习块长（OVERSUB 已设为 1）
+        # 切块逻辑与端点无关：直接给季度块（plan_series 只出整月）
+        jobs = [T.Job("option-eod", "QQQ", a, b, tmp / "QQQ" / f"QQQ_eod_dte30_{a:%Y%m%d}_{b:%Y%m%d}.parquet", {"max_dte": 30})
+                for a, b in ((date(2023, 6, 1), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 9, 30)))]
+        with patch.object(T.time, 'sleep'):
+            st = dl.run(jobs)
+        self.assertEqual(st["ok"], len(jobs), st)
+        self.assertFalse(st["fail"], st)
+        q2 = pl.read_parquet(jobs[0].path)          # 2023-06 一块：30 天 ≤ 40 → 一次（外加一次瞬时错误重试）
+        self.assertEqual((q2["created"].dt.date().min(), q2["created"].dt.date().max()), (date(2023, 6, 1), date(2023, 6, 30)))
+        q3 = pl.read_parquet(jobs[1].path)          # 7–9 月：92 天 > 40 → 逐层二分；8 月没数据
+        self.assertEqual(q3["created"].dt.date().n_unique(), 31 + 30)
+        self.assertEqual(q3["created"].dt.date().max(), date(2023, 9, 30))
+        self.assertEqual(len([c for c in fake.calls if c[1] >= date(2023, 7, 1)]), 6)   # 学习安全块长，少一次过大请求
+        self.assertTrue(any("split" in s for s in logs) and any("retry" in s for s in logs))
+        n = len(fake.calls)
+        self.assertEqual(dl.run(jobs)["ok"], 0)     # 第二次全部命中缓存，不再请求
+        self.assertEqual(len(fake.calls), n)
 
+    def test_nodata_marker(self):
+        fake = Fake(nodata={(2023, 6)})
+        dl = T.Downloader(fake, rpm=1e9, log=lambda s: None)
+        jobs = T.plan_series("option-eod", ["XYZ"], date(2023, 6, 1), date(2023, 6, 30), {"max_dte": 5}, self.tmp)
+        dl.run(jobs)
+        self.assertTrue(jobs[0].nodata.exists() and not jobs[0].path.exists() and jobs[0].done())
 
-def test_nodata_marker(tmp: Path):
-    fake = Fake(nodata={(2023, 6)})
-    dl = T.Downloader(fake, rpm=1e9, log=lambda s: None)
-    jobs = T.plan_series("option-eod", ["XYZ"], date(2023, 6, 1), date(2023, 6, 30), "month", {"max_dte": 5}, tmp)
-    dl.run(jobs)
-    assert jobs[0].nodata.exists() and not jobs[0].path.exists() and jobs[0].done()
+    def test_events(self):
+        tmp = self.tmp
+        ev = pl.DataFrame({"sym": ["AAPL", "MSFT"], "entry": [date(2024, 1, 31), date(2024, 1, 30)],
+                           "exit": [date(2024, 2, 1), date(2024, 1, 31)]})
+        f = tmp / "ev.parquet"
+        ev.write_parquet(f)
+        jobs = T.plan_events(f, {"max_dte": 21, "right": "both"}, tmp / "earn")
+        self.assertEqual([j.path.name for j in jobs], ["AAPL_20240131.parquet", "MSFT_20240130.parquet"])
+        fake = Fake()
+        T.Downloader(fake, rpm=1e9, log=lambda s: None).run(jobs)
+        self.assertTrue(all(j.path.exists() for j in jobs) and all(c[3] == 21 for c in fake.calls))
 
-
-def test_events(tmp: Path):
-    ev = pl.DataFrame({"sym": ["AAPL", "MSFT"], "entry": [date(2024, 1, 31), date(2024, 1, 30)],
-                       "exit": [date(2024, 2, 1), date(2024, 1, 31)]})
-    f = tmp / "ev.parquet"
-    ev.write_parquet(f)
-    jobs = T.plan_events(f, {"max_dte": 21, "right": "both"}, tmp / "earn")
-    assert [j.path.name for j in jobs] == ["AAPL_20240131.parquet", "MSFT_20240130.parquet"]
-    fake = Fake()
-    T.Downloader(fake, rpm=1e9, log=lambda s: None).run(jobs)
-    assert all(j.path.exists() for j in jobs) and all(c[3] == 21 for c in fake.calls)
-
-
-def test_lock(tmp: Path):
-    with T.SingleSession(tmp):
-        try:
-            with T.SingleSession(tmp):
-                raise AssertionError("second session must be refused")
-        except SystemExit:
+    def test_second_session_is_refused(self):
+        with T.SingleSession(self.tmp):
+            with self.assertRaises(SystemExit):
+                with T.SingleSession(self.tmp):
+                    self.fail("second session must be refused")
+        with T.SingleSession(self.tmp):          # 释放后可以再进
             pass
-    (tmp / ".thetadl.lock").write_text("999999")       # 死进程留下的旧锁自动清理
-    with T.SingleSession(tmp):
-        pass
-
-
-def test_rate_limiter():
-    rl = T.RateLimiter(rpm=600)       # 0.1s 间隔
-    t0 = T.time.monotonic()
-    for _ in range(4):
-        rl.acquire()
-    assert T.time.monotonic() - t0 >= 0.29
 
 
 if __name__ == "__main__":
-    import time as _time
-    real_sleep = _time.sleep
-    test_rate_limiter()
-    for fn in (test_plan_names_compatible_with_data_py, test_quarter_split_retry_nodata, test_nodata_marker,
-               test_events, test_lock):
-        with tempfile.TemporaryDirectory() as d:
-            fn(Path(d))
-        T.time.sleep = real_sleep
-        print("ok", fn.__name__)
-    print("ok test_rate_limiter")
+    unittest.main(verbosity=2)

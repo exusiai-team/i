@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-用户订阅了一个月 Options Value（见 [IB2/TODO.md](../../../../IB2/TODO.md)、issue #5），要在 30 天内下完 2020 起的 EOD 和 1 分钟报价。
+用户订阅了一个月 Options Value（见 [IB2/TODO.md](https://github.com/silverwolfxai/i/blob/d2c6e57/IB2/TODO.md)、issue #5），要在 30 天内下完 2020 起的 EOD 和 1 分钟报价。
 [FREE 单请求流水线](2026-09-29-thetadata-free-serial-pipeline.md) 有两处写死的免费档假设：
 
 - `FIRST = date(2023, 6, 1)`：`plan_series` 和 `load_range` 把起点截到 2023-06，Value 能拿的 2020-01 → 2023-05 根本不会被请求。
@@ -44,6 +44,7 @@ value = 1 是 2026-10-08 用真实 Value 账户认证后读到的；其余代码
 `Downloader(slots=N)` 起 N 个网络线程，从同一个任务迭代器领任务；一个后台线程写盘。`--workers` 仍是"已下载、待写盘的结果上限"，在请求前占名额，所以 `workers=1` 时下载与写盘严格串行，与旧基线一致。
 
 - 盘中逐日端点（分钟报价）的瓶颈是 SDK 的 Python 解码，线程受 GIL 限制不加速，改用共享登录会话的子进程，见[盘中子命令](../feature/2026-10-08-thetadata-intraday-endpoints.md)。下面说的线程模型适用于 EOD 端点。
+  2026-10-11 起解码换成 numba，收完响应流就提前放槽，见[换掉官方 SDK 的逐值解码](2026-10-11-thetadata-fast-decode-network-first.md)。
 - N 个线程共用一个 `ThetaClient`。SDK 每次调用都走同一个 gRPC channel 发一元流式请求，gRPC Python 的 channel 和 stub 是线程安全的；2026-10-08 的 1 / 2 槽实测见 Consequences。
 - 计数（`requests`、`retried`、`resumed_parts`、`skipped`）、`limits`、`timings` 都在 `Downloader._lock` 内修改。
 - `PERMISSION_DENIED` 让所有网络线程领完手上的任务后停止；`stopped` 是还没被领走的任务数，已经在途的那一个照常记成失败。

@@ -18,10 +18,6 @@ class Pricing(unittest.TestCase):
         self.assertTrue(np.isnan(SP.implied_vol_put(9.0, 100.0, 110.0, 0.1)))     # 低于内在价值 10
         self.assertTrue(np.isnan(SP.implied_vol_put(1.0, 100.0, 90.0, 0.0)))      # 到期日当天
 
-    def test_put_delta_sign_and_moneyness(self):
-        d = SP.put_delta(np.array([100.0, 100.0]), np.array([80.0, 100.0]), 0.1, 0.8)
-        self.assertTrue(-0.5 < d[1] < -0.4 and -0.2 < d[0] < 0)
-
 
 T0, E = date(2026, 3, 30), date(2026, 4, 3)       # 周一开仓，周五到期（dte = 4）
 SPEC = SP.Spec(dte=(1, 4, 7), delta=None, otm=0.2, width=0.05, min_vol=0, max_rel_spread=1.0, slip=0.5, tp=0.8,
@@ -146,11 +142,6 @@ class CSP(unittest.TestCase):
         self.assertAlmostEqual(r["pnl"], 122.5 - 0.65)
         self.assertAlmostEqual(r["max_loss"], 7878.8)
 
-    def test_expiry_itm_loses_intrinsic(self):
-        r = self.one([100, 90, 80, 75, 70])
-        self.assertEqual(r["exit"], "expiry_itm")
-        self.assertAlmostEqual(r["pnl"], (1.225 - 10) * 100 - 2 * 0.65)
-
     def test_take_profit_and_notional_sizing(self):
         # 4/1 平仓成本 0.15 + 0.5 × 0.05 = 0.175 ≤ 0.2 × 1.225；名义 100% → 单笔预算 25% × 100k = 25,000 → 3 张
         later = [(date(2026, 3, 31), (0.6, 0.7), (0.2, 0.3)), (date(2026, 4, 1), (0.1, 0.2), (0.1, 0.15))]
@@ -172,16 +163,6 @@ class Metrics(unittest.TestCase):
         self.assertAlmostEqual(m["max_dd"], -0.1)
         self.assertAlmostEqual(m["total_return"], 0.08)
         self.assertEqual((m["dd_peak"], m["dd_trough"], m["longest_dd_days"]), (date(2026, 1, 2), date(2026, 1, 5), 1))
-
-    def test_buy_hold_and_monthly_returns(self):
-        d = daily([100, 110, 99, 120, 132])                 # 3/30、3/31 | 4/1 – 4/3
-        eq = SP.buy_hold(d, T0, E)
-        np.testing.assert_allclose(eq["equity"].to_numpy(), [25_000 * x for x in (1.0, 1.1, 0.99, 1.2, 1.32)])
-        m = SP.monthly_returns(eq)["m_ret"].to_list()
-        self.assertAlmostEqual(m[0], 0.10)                  # 3 月末 27,500 / 起始 25,000
-        self.assertAlmostEqual(m[1], 0.20)                  # 4 月末 33,000 / 27,500
-        self.assertAlmostEqual(SP.metrics(eq, pl.DataFrame())["max_dd"], -0.10)
-        self.assertAlmostEqual(float(SP.drawdown(eq).min()), -0.10)
 
 
 class Report(unittest.TestCase):

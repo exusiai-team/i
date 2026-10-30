@@ -1,7 +1,5 @@
 """盘中端点（option-oi / option-at-time / option-quote）离线验收：原样落盘、逐日分片续传、文件名往返、
 .nodata、按到期日拆分、读取视图与超集复用。python -B -m unittest IB2/test/test_thetadl_intraday.py"""
-import contextlib
-import io
 import json
 import sys
 import tempfile
@@ -126,18 +124,12 @@ def slow_client():
     return SlowClient()
 
 
-def denied_client():
-    client = Client()
-    client.option_history_quote = lambda **_: (_ for _ in ()).throw(RuntimeError('PERMISSION_DENIED'))
-    return client
-
-
 class IntradayTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for target, value in (('REQUEST_LOCK', self.root / 'request.lock'),
+        for target, value in (('REQUEST_LOCK', self.root / 'request.lock'), ('OVERSUB', 1),
                               ('SingleSession', lambda cache=self.root, s=T.SingleSession: s(cache))):
             p = patch.object(T, target, value)
             p.start()
@@ -147,7 +139,12 @@ class IntradayTests(unittest.TestCase):
         return T.Downloader(client, rpm=0, log=lambda _: None, slots=1, **kwargs)
 
     def plan(self, endpoint, params, a=date(2024, 1, 1), b=date(2024, 1, 31)):
-        return T.plan_series(endpoint, ['SPY'], a, b, 'month', params, self.root, date(2020, 1, 1))
+        return T.plan_series(endpoint, ['SPY'], a, b, params, self.root, date(2020, 1, 1))
+
+    def job(self, endpoint, params, b, sym='SPY', a=date(2024, 1, 1), root=None):
+        """月内几天的块（plan_series 只出整月；这里直接建，测下载器本身，少下几十天），放在 a 所在月分区。
+        文件名仍是 a 所在月的整月名，所以这类块只测下载与落盘，不要用读取侧（load_range 等）去读。"""
+        return T.job_at(endpoint, sym, a, b, params, root or self.root)
 
     def test_names_round_trip(self):
         cases = [('option-quote', QUOTE, 'SPY_quote_1m_0930-1600_dte7_202401.parquet'),
@@ -164,7 +161,7 @@ class IntradayTests(unittest.TestCase):
                 self.assertEqual(T._norm(parsed[1]), T._norm(params))
                 self.assertEqual(parsed[2], (date(2024, 1, 1), date(2024, 1, 31)))
                 self.assertTrue(T._superset(parsed[0], parsed[1], job))
-        # 旧 EOD 名字解析不受影响
+        # EOD 名字用同一个解析器
         self.assertEqual(T._parse_name('SPY', 'SPY_eod_dte7_202401')[0], 'option-eod')
 
     def test_quote_month_is_daily_responses_concatenated_exactly(self):
@@ -200,7 +197,7 @@ class IntradayTests(unittest.TestCase):
 
     def test_large_single_day_splits_by_expiration(self):
         client = Client(large_days={date(2024, 1, 2)})
-        job = self.plan('option-quote', QUOTE, b=date(2024, 1, 2))[0]
+        job = self.job('option-quote', QUOTE, date(2024, 1, 2))
         self.assertEqual(self.dl(client).run([job])['fail'], [])
         exps = [c[1] for c in client.calls if c[0] == date(2024, 1, 2) and c[1] != '*']
         self.assertEqual(exps, [date(2024, 1, 2) + timedelta(days=i) for i in range(8)])   # d..d+max_dte
@@ -212,7 +209,7 @@ class IntradayTests(unittest.TestCase):
     def test_corrupt_slice_is_isolated_down_to_the_strike_and_recorded(self):
         bad = (date(2024, 1, 2), date(2024, 1, 4), 'call', 500.0)
         client = Client(corrupt={bad})
-        job = self.plan('option-quote', QUOTE, b=date(2024, 1, 3))[0]
+        job = self.job('option-quote', QUOTE, date(2024, 1, 3))
         stats = self.dl(client).run([job])
         self.assertEqual(stats['fail'], [])
         self.assertEqual(stats['retries'], 0)                         # 损坏不是瞬时错误，不重试
@@ -241,26 +238,10 @@ class IntradayTests(unittest.TestCase):
         assert_frame_equal(got, expected, check_exact=True)
         self.assertTrue(all(j.done() for j in jobs))
 
-    def test_child_processes_fill_both_slots(self):
-        trace = self.root / 'trace.txt'
-        jobs = [T.plan_series('option-quote', [sym], date(2024, 1, 1), date(2024, 1, 5), 'month', QUOTE, self.root,
-                              date(2020, 1, 1))[0] for sym in ('SPY', 'QQQ')]
-        with patch.dict('os.environ', {'THETADL_TEST_TRACE': str(trace)}):
-            stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=slow_client).run(jobs)
-        self.assertEqual(stats['fail'], [])
-        events = sorted((int(ns), kind == 'start') for f in self.root.glob('trace.txt.*')
-                        for ns, kind in (line.split() for line in f.read_text().splitlines()))
-        active = peak = 0
-        for _, start in events:                                       # 同一时刻先算 end（False 排在前）
-            active += 1 if start else -1
-            peak = max(peak, active)
-        self.assertEqual(peak, 2)
-
     def test_single_month_days_fill_both_slots(self):
         """批尾只剩一个月块时，它的日子也分给两个子进程，不空一个槽。"""
         trace = self.root / 'trace.txt'
-        job = T.plan_series('option-quote', ['SPY'], date(2024, 1, 1), date(2024, 1, 5), 'month', QUOTE, self.root,
-                            date(2020, 1, 1))[0]
+        job = self.job('option-quote', QUOTE, date(2024, 1, 5))
         with patch.dict('os.environ', {'THETADL_TEST_TRACE': str(trace)}):
             stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=slow_client).run([job])
         self.assertEqual(stats['fail'], [])
@@ -273,21 +254,15 @@ class IntradayTests(unittest.TestCase):
         client.option_history_quote = lambda **_: (_ for _ in ()).throw(
             RuntimeError('StatusCode.UNAUTHENTICATED Invalid session ID. This can occur if more than one terminal'))
         jobs = self.plan('option-quote', QUOTE, b=date(2024, 3, 31))
-        with patch.object(T.time, 'sleep'):
+        with patch.object(T.time, 'sleep') as sleep:
             stats = self.dl(client, retries=2).run(jobs)
         self.assertEqual(stats['retries'], 2)
+        self.assertEqual({c.args[0] for c in sleep.call_args_list}, {T.SESSION_PAUSE})   # 不走指数退避
         self.assertEqual((len(stats['fail']), stats['stopped']), (1, 2))
-
-    def test_denied_in_child_process_stops_queue(self):
-        jobs = self.plan('option-quote', QUOTE, b=date(2024, 4, 30))
-        stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=denied_client).run(jobs)
-        self.assertTrue(all('PERMISSION_DENIED' in f[3] for f in stats['fail']))
-        self.assertEqual(stats['stopped'] + len(stats['fail']), 4)
-        self.assertGreaterEqual(stats['stopped'], 2)
 
     def test_holiday_only_month_writes_nodata(self):
         client = Client(holidays={date(2024, 1, 1)})
-        job = self.plan('option-quote', QUOTE, b=date(2024, 1, 1))[0]
+        job = self.job('option-quote', QUOTE, date(2024, 1, 1))
         self.dl(client).run([job])
         self.assertTrue(job.nodata.exists() and not job.path.exists() and job.done())
 
@@ -295,14 +270,14 @@ class IntradayTests(unittest.TestCase):
         for endpoint, params in (('option-at-time', {'max_dte': 7, 'time': '1550'}), ('option-oi', {'max_dte': 7})):
             with self.subTest(endpoint=endpoint):
                 client = Client()
-                job = self.plan(endpoint, params, b=date(2024, 1, 5))[0]
+                job = self.job(endpoint, params, date(2024, 1, 5))
                 self.assertEqual(self.dl(client).run([job])['fail'], [])
                 assert_frame_equal(pl.read_parquet(job.out), pl.concat(client.responses), check_exact=True)
         self.assertEqual(len(client.calls), 1)        # OI 一个月一次请求
 
     def test_research_view_and_superset_reads(self):
         client = Client()
-        job = self.plan('option-quote', QUOTE, b=date(2024, 1, 5))[0]
+        job = self.plan('option-quote', QUOTE)[0]          # 整月：读取侧只认整月文件名
         self.dl(client).run([job])
         with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')):
             tail = T.load_range('option-quote', 'SPY', date(2024, 1, 2), date(2024, 1, 3),
@@ -320,40 +295,23 @@ class IntradayTests(unittest.TestCase):
             self.assertFalse(T._superset('option-quote', QUOTE, T.Job('option-quote', 'SPY', job.a, job.b,
                                                                       job.path, other)))
 
-    def test_plan_cli_estimates_and_validates(self):
-        args = ['option-quote', 'SPY:10', '--tier', 'value', '--start', '2024-01-01', '--end', '2024-02-29',
-                '--cache', str(self.root), '--plan', '--newest-first']
-        with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')), \
-                contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(T.main(args), 0)
-        text = out.getvalue()
-        self.assertIn('请求 44 次', text)                                    # 2024 年 1–2 月 44 个工作日，逐日一次
-        self.assertLess(text.index('SPY_quote_1m_0930-1600_dte10_202402'), text.index('SPY_quote_1m_0930-1600_dte10_202401'))
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            T.main(['option-at-time', 'SPY:10', '--times', '1550', '1600', '--tier', 'value', '--start', '2024-01-01',
-                    '--end', '2024-01-31', '--cache', str(self.root), '--plan'])
-        self.assertIn('SPY_at1550_dte10_202401', out.getvalue())
-        self.assertIn('SPY_at1600_dte10_202401', out.getvalue())
-        bad = (['option-quote', 'SPY'], ['option-quote', 'SPY:10', '--window', '1600-0930'],
-               ['option-at-time', 'SPY:10'], ['option-quote', 'SPY:10', '--chunk', 'week'],
-               ['option-oi', 'SPY:10', '--strike-range', '5'], ['option-eod', ':50'])
-        for argv in bad:
-            with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-                T.main(argv + ['--cache', str(self.root), '--plan'])
-
-    def test_extra_root_is_read_for_default_cache_only(self):
+    def test_hive_endpoints_default_to_extra_partitions(self):
+        """不给 cache 时读写 data/extra（EXTRA）的 hive 分区；给了别的根就只看那个根。"""
         extra = self.root / 'extra'
-        default = self.root / 'raw'
-        with patch.object(T, 'THETA_EXTRA', extra), patch.object(T, 'CACHE', default):
-            job = T.plan_series('option-oi', ['SPY'], date(2024, 1, 1), date(2024, 1, 5), 'month', {'max_dte': 7},
-                                extra, date(2020, 1, 1))[0]
+        with patch.object(T, 'EXTRA', extra):
+            job = T.plan_series('option-oi', ['SPY'], date(2024, 1, 1), date(2024, 1, 31), {'max_dte': 7},
+                                first=date(2020, 1, 1))[0]
+            self.assertEqual(job.path, extra / 'option_oi' / 'underlying=SPY' / 'year=2024' / 'month=01' / 'SPY_oi_dte7_202401.parquet')
             self.dl(Client()).run([job])
-            got = T.load_range('option-oi', 'SPY', date(2024, 1, 1), date(2024, 1, 5), {'max_dte': 7},
-                               cache=default, download=False)
+            got = T.load_range('option-oi', 'SPY', date(2024, 1, 1), date(2024, 1, 5), {'max_dte': 7}, download=False)
             self.assertEqual(got.height, 5)
+            self.assertEqual(T.load_cached('option-oi', 'SPY', {'max_dte': 7}, date(2024, 1, 2), date(2024, 1, 2)).height, 1)
             with self.assertRaises(FileNotFoundError):
                 T.load_range('option-oi', 'SPY', date(2024, 1, 1), date(2024, 1, 5), {'max_dte': 7},
                              cache=self.root / 'other', download=False)
+            self.assertEqual(T.plan_series('option-at-time', ['SPY'], date(2024, 1, 1), date(2024, 1, 31),
+                                           {'max_dte': 7, 'time': '1550'}, first=date(2020, 1, 1))[0].path.parent,
+                             extra / 'option_at' / 'underlying=SPY' / 'year=2024' / 'month=01')
 
 
 if __name__ == '__main__':

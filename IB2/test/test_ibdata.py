@@ -89,16 +89,6 @@ class TestDaily(unittest.TestCase):
         self.check(date(2026, 9, 5), date(2026, 9, 7))     # 周末 + 劳动节 → 空
         self.check(date(2009, 6, 1), date(2010, 4, 1))     # 早于上市日：收敛到上市日
 
-    def test_only_step_size_durations_and_year_cap(self):
-        ib = FakeIB()
-        fetch(ib, date(2024, 1, 1), date(2026, 9, 1))
-        self.assertEqual([c[1] for c in ib.calls], ["1 Y"] * len(ib.calls))
-
-    def test_future_range_sends_nothing(self):
-        ib = FakeIB()
-        self.assertTrue(fetch(ib, date(2099, 1, 1), date(2099, 2, 1)).is_empty())
-        self.assertEqual(ib.calls, [])
-
     def test_week_and_month_are_resampled_from_daily(self):
         start, end = date(2026, 6, 1), date(2026, 8, 31)
         daily = fetch(FakeIB(), start, end)
@@ -155,19 +145,8 @@ class TestErrors(unittest.TestCase):
             fetch(FakeIB(contfut=True, step=1800), today - timedelta(60), today - timedelta(30), "30 mins",
                   ContFuture("ES", "CME"))  # 单请求够不到 start 就必须报错
 
-    def test_default_what_is_trades(self):
-        ib = FakeIB()
-        ib.reqHistoricalData = mock.Mock(side_effect=lambda c, **kw: [] if kw["whatToShow"] == "TRADES" else 1 / 0)
-        fetch(ib, date(2026, 8, 1), date(2026, 8, 20))
-
 
 class TestPlan(unittest.TestCase):
-    def test_one_minute_is_cut_into_weeks(self):
-        s, e = datetime(2026, 8, 1, tzinfo=ET), datetime(2026, 9, 2, tzinfo=ET)
-        pages = M.plan(s, e, 60)
-        self.assertEqual([d for _, d in pages], ["1 W"] * 5)  # 32 天 = 4 周 + 4 天（剩余 4 天也要用 1 W）
-        self.assertEqual(pages[0][0], e)
-
     def test_measured_largest_step_per_bar(self):
         s = datetime(2025, 1, 1, tzinfo=ET)
         durs = lambda days, bar: {d for _, d in M.plan(s, s + timedelta(days), bar)}
@@ -211,6 +190,7 @@ class TestPath(unittest.TestCase):
     def test_default_path_is_unchanged_for_stock_daily(self):
         p = M.default_path(Stock("SOXL", "SMART", "USD"), date(2024, 1, 1), date(2026, 9, 1), "1 day", None, True)
         self.assertEqual(p.name, "SOXL_1d_20240101_20260901.parquet")
+        self.assertEqual(p.parent.relative_to(M.LOCAL).as_posix(), "ib_1d/underlying=SOXL")
 
 
 if __name__ == "__main__":

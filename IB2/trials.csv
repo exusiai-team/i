@@ -1,0 +1,148 @@
+id,date,direction,n_variants,saw_oos,outcome,note
+T001,2026-09-26,远价外窄 spread/QQQ/SOXX/参考价口径,1,yes,adopted,.agents/notes/implemented/feature/2026-09-26-sell-put-safety-margin-research.md
+T002,2026-09-26,SOXL spread 入场/到期/止盈/长腿/止损,1,yes,adopted,.agents/notes/implemented/feature/2026-09-26-soxl-put-credit-spread-account-backtest.md
+T003,2026-09-26,每轮赚 2% 加仓/Kelly/一轮再开,1,yes,rejected,.agents/notes/rejected/feature/2026-09-26-put-spread-size-for-2pct-per-round-compounding.md
+T004,2026-09-26,合成期权延长历史/TQQQ 分散,1,yes,rejected,.agents/notes/implemented/feature/2026-09-26-put-spread-vs-csp-per-round.md
+T005,2026-09-26,周末 spread 其他日/标的/IV/窄翼/CPI,1,yes,rejected,.agents/notes/implemented/feature/2026-09-26-weekend-put-spread-iwm.md
+T006,2026-09-27,SOXL 分仓/止损/W2/深短腿/每天可开,1,yes,adopted,.agents/notes/implemented/feature/2026-09-27-soxl-spread-entry-exit-friday-round.md
+T007,2026-09-28,SPX 30 天/尾部对冲/VIX 期权/财报等,1,yes,rejected,.agents/notes/implemented/feature/2026-09-28-iwm-spy-weekday-put-spread-tiers.md
+T008,2026-09-28,A/B 止盈/止损/平仓/厚度门槛,58,yes,rejected,.agents/notes/implemented/feature/2026-09-28-weekday-spread-entry-exit-thresholds.md
+T009,2026-09-28,call 价差/铁鹰/ETF 周末/联合重配/CPI,1,yes,rejected,.agents/notes/implemented/feature/2026-09-28-weekday-spread-fomc-and-sizing.md
+T010,2026-09-28,预算分给 SPY/QQQ/平日加仓/压成本,1,yes,rejected,.agents/notes/implemented/feature/2026-09-28-weekday-spread-generality-and-alpha-ledger.md
+T011,2026-09-28,按贵不贵调仓/周末日历对角,1,yes,rejected,.agents/notes/implemented/feature/2026-09-28-weekday-spread-weekend-heavy-tier-c.md
+T012,2026-09-28,B2 之后换翼/因素倾斜/占用上限,15,yes,rejected,.agents/notes/rejected/feature/2026-09-28-b2-capital-granularity-and-tail-budget.md
+T013,2026-09-29,B3/B4 之后因素倾斜/加流/平滑定仓,1,yes,rejected,.agents/notes/implemented/feature/2026-09-29-b4-iwm-fri2-leftover-budget.md
+T014,2026-09-29,B4/B4X 之后局部选腿/提前平仓/保护 put,1,yes,rejected,.agents/notes/implemented/testing/2026-09-29-b7-ledger-audit-and-frontier-retest.md
+T015,2026-09-29,同日重审（保护 put 4 结构 × 4 预算）,16,yes,rejected,.agents/notes/implemented/testing/2026-09-29-b7-ledger-audit-and-frontier-retest.md
+T016,2026-09-29,反向罗素配对（卖 RUTW 买 IWM put）,1,yes,rejected,.agents/notes/implemented/testing/2026-09-29-same-index-hedge-and-intraday-data-gate.md
+T017,2026-09-29,IWM 搭配 RUTW put（4 档 × 2 个 h）,8,yes,rejected,.agents/notes/implemented/testing/2026-09-29-same-index-hedge-and-intraday-data-gate.md
+T018,2026-09-29,新支付结构/信用信息（72 个配对）,72,yes,rejected,.agents/notes/implemented/testing/2026-09-29-payoff-shapes-credit-information-round2.md
+T019,2026-09-30,多收益源 M1/M2/M3/M5（M2 8 配置）,11,yes,rejected,.agents/notes/implemented/testing/2026-09-30-multi-engine-round1-harness-and-results.md
+T020,2026-09-30,B4 叠加层 delta 对冲/周二持 SPY,4,yes,rejected,.agents/notes/rejected/feature/2026-09-30-b4-overlays-delta-hedge-and-midweek-sleeve.md
+T021,2026-09-30,B4 空闲日条件流,3,yes,rejected,.agents/notes/rejected/feature/2026-09-30-b4-idle-day-conditional-streams.md
+T022,2026-09-30,跳出 B4：周末方差溢价价差（4 档 × 12 配置）,48,yes,rejected,.agents/notes/rejected/feature/2026-09-30-outside-b4-weekend-vrp-spread-and-design-map.md
+T023,2026-09-30,新周末标的 IBIT/RUTW,4,yes,rejected,.agents/notes/rejected/feature/2026-09-30-new-weekend-underlyings-ibit-rutw.md
+T024,2026-10-05,R1 稳健性邻域评分/阶梯形状,9,yes,rejected,.agents/notes/implemented/testing/2026-10-05-r1-robustness-audit-neighbourhood-score.md
+T025,2026-10-05,R2 轮（按市值预算/邻域重选/填充流）,5,yes,rejected,.agents/notes/rejected/feature/2026-10-05-r2-net-budget-reweight-c-structure.md
+T026,2026-10-05,跨标的验证后（FOMC/CPI/按 σ 宽度/个股周期权）,7,yes,rejected,.agents/notes/implemented/testing/2026-10-05-ab-cross-asset-robustness-tuesday-gap.md
+T027,2026-10-05,到期与平仓（IBKR 规则/动态平仓/到期带）,12,yes,rejected,.agents/notes/implemented/feature/2026-10-05-ibkr-expiry-handling-short-buyback.md
+T028,2026-10-05,C80 周末重仓稳健档（旧档）,1,design,kept,.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md
+T029,2026-10-05,选档网格（结构 × 比例爬山）,5200,yes,grid,.agents/notes/implemented/testing/2026-10-05-real-performance-audit-tails-expiry-cost.md
+T030,2026-10-08,B4G/C80G 之后（整体 × k/收紧周一上限/挪预算）,3,yes,rejected,.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md
+T031,2026-10-08,B4G/C80G 周一→周二降权（旧进取/稳健档）,2,design,kept,.agents/notes/implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md
+T032,2026-10-08,开仓择时 RUT 长历史（88 格）,88,yes,rejected,.agents/notes/implemented/testing/2026-10-08-unified-basis-and-entry-selection.md
+T033,2026-10-08,闲置现金计息 K1/K1s/K2/K3/安慰剂,5,yes,rejected,.agents/notes/implemented/testing/2026-10-08-u3-idle-cash-interest.md
+T034,2026-10-08,CPI 后一天卖 put 价差（18 个组合）,19,yes,rejected,.agents/notes/rejected/feature/2026-10-08-post-cpi-day-put-spread-stream.md
+T035,2026-10-08,周末风险拆周四/周五两个时点,2,yes,rejected,.agents/notes/rejected/feature/2026-10-08-split-weekend-entry-thu-fri.md
+T036,2026-10-09,R 系 R1/R15/R2（13:30 开仓取代旧档）,3,design,kept,.agents/notes/implemented/testing/2026-10-09-long-eod-refine.md
+T037,2026-10-09,长 EOD 上改进 R 系（停损/结构/刹车等）,10,yes,rejected,.agents/notes/implemented/testing/2026-10-09-long-eod-refine.md
+T038,2026-10-09,1-min 盘口回测（IWM 流）,11,yes,adopted,.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md
+T039,2026-10-09,I 系 I1/I15/I2（13:30 盘中重选）,3,design,kept,.agents/notes/implemented/testing/2026-10-09-intraday-minute-quote-timing.md
+T040,2026-10-09,完整 L 执行上的选法与集成（E_L/E_ALL）,5,yes,rejected,.agents/notes/implemented/feature/2026-10-09-l-tiers-full-l-reselect.md
+T041,2026-10-09,L 系 L1/L15/L2 与 E1,4,design,kept,.agents/notes/implemented/feature/2026-10-09-l-tiers-full-l-reselect.md
+T042,2026-10-09,V 系按波动定仓（VIX/已实现 × 上限 1.5/2.0）,4,design,adopted,.agents/notes/implemented/feature/2026-10-09-v-tiers-inverse-vol-sizing.md
+T043,2026-10-09,V 系定仓细化（带定仓重选/波动估计/倒挂减仓）,6,yes,rejected,.agents/notes/rejected/feature/2026-10-09-v-tiers-sizing-refinements.md
+T044,2026-10-09,VS 系：选档加 SPY 周五→周二（× 1/1.5/2）,3,design,adopted,.agents/notes/implemented/feature/2026-10-09-vs-tiers-spy-fri-tue-slot.md
+T045,2026-10-09,持有到期流加卖 call 价差（铁鹰）,4,yes,rejected,.agents/notes/rejected/feature/2026-10-09-iron-condor-call-wing.md
+T046,2026-10-09,选档爬山目标去掉最好一年,3,yes,rejected,.agents/notes/rejected/feature/2026-10-09-selection-trim-best-year.md
+T047,2026-10-09,VSC15/VC2 平静时放宽尾部上限,3,design,adopted,.agents/notes/rejected/feature/2026-10-09-vol-scaled-tail-caps.md
+T048,2026-10-10,VS15 多天流收盘停损换成 VIX > 30 灾难停损（除 spy_fri2）,12,yes,adopted,.agents/notes/implemented/feature/2026-10-10-vs15-vix-disaster-stop.md
+T049,2026-10-09,SPY 周四流 Δ × 宽 × 出场规则网格（E4，逐笔）,84,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T050,2026-10-09,SPY 周四流宽 8% / 不停损账户层（E5）,3,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T051,2026-10-09,尾部预算按预期收益 / 尾部占用分配（E7）,3,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T052,2026-10-09,开仓 IV / 偏斜 / VRP 信号（E8）,7,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T053,2026-10-09,单条多天流去掉停损（E9 one_<流>）,5,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T054,2026-10-10,VS15 去掉一条流（E14 drop_<流>；去 iwm_mon1 2026-10-10 采纳（E19），其余维持）,6,yes,adopted,https://github.com/silverwolfxai/i/issues/41
+T055,2026-10-10,IWM 周五→周二 Δ × 宽 36 格按半年稳定性（E15；Δ0.10 宽 4% 账户层否决见 T056）,36,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T056,2026-10-10,VS15b：iwm_fri2 换 Δ0.10 宽 4%、比例 ×1–3（E16）,5,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T057,2026-10-10,VS1 去掉 iwm_mon1（E19，随 VS15 采纳；VIX 停损推到其余 6 档的变体已计在 T048）,1,yes,adopted,https://github.com/silverwolfxai/i/issues/41
+T058,2026-10-10,E20：VS15 五条流改用 Section 1256 指数期权（IWM→RUTW、SPY→SPXW，15:50 配对；记录 26 事先登记；只收 spy_fri2，实盘 ≥10 张才换）,5,yes,adopted,https://github.com/silverwolfxai/i/issues/41
+T059,2026-10-10,修正 iq 缓存缺口后复查：VIX 停损 7 档撤回（变体已计在 T048）、VS1 / VS15 恢复 iwm_mon1（E19 old_exit_with_mon1）,2,yes,adopted,https://github.com/silverwolfxai/i/issues/41
+T060,2026-10-10,E21：修正数据后原样重跑 VS 选档（FINAL|稳健，spy_thu6 Δ0.40→0.15、比例重配；记录 30 事先登记；$25k 全段 Calmar 更低，维持现行）,1,yes,rejected,https://github.com/silverwolfxai/i/issues/41
+T061,2026-10-10,E22（旧链，原 #61 关闭后并入）：现行档周集中度自检（VS1 / VS15 / L2 / V2 × $25k / $1M，去掉最好 1 / 3 / 5 周；#41 记录 32 / 35，只报不判）,1,yes,report,https://github.com/silverwolfxai/i/issues/41
+T062,2026-10-10,"VS15 盘中开仓改限价单：k ∈ {0, 0.5} × 追 / 不追（VS15M0 / M0C / M5 / M5C；#41 记录 36 事先登记；M5 进榜，M0C / M5C 算进步未进榜，M0 不算）",4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T063,2026-10-10,限价开仓（k = 0.5、不追）套到 VS1 / V15 / V1 / V2 的稳健性检验（VS1M5 / V15M5 / V1M5 / V2M5；#41 记录 38 事先登记；4 个都算进步、都进榜，但都跳过同一笔 2026-08-28；IS 段 4 / 5）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T064,2026-10-10,新框架下删 SPY 周四流 spy_thu6_d40_w16：VS15X / VS15XR（额度按比例补回）/ VS15M5X / VS15M5XR（#41 记录 40 事先登记；市价版两个不算进步，限价版两个算进步、进榜，但 IS 段不成立）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T065,2026-10-10,新框架下收盘停损：不设（NS）/ 3 倍（S3）× VS15 / VS15M5（VS15NS / VS15S3 / VS15M5NS / VS15M5S3；#41 记录 42 事先登记；S3 两个算进步、进榜，NS 两个不算）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T066,2026-10-10,停损 3 倍叠加删周四流 VS15M5XS3 / VS15M5XRS3（对两个母档都要进步）；套到 VS1M5S3 / V15M5S3（#41 记录 44 事先登记；4 个都算进步、进榜）,4,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T067,2026-10-10,停损改成与权利金厚薄无关：按最大亏损 50% / 75%（VS15M5W50 / W75）、2 倍权利金但中间价触发（VS15M5MID）（#41 记录 46 事先登记；MID 算进步进榜，W50 / W75 从未触发、等于不设停损）,3,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T068,2026-10-10,中间价触发停损 × 3 倍（VS15M5MIDS3，对两个母档都要进步）；中间价触发套到 VS1M5MID / VS15MID（#41 记录 48 事先登记；套档两个算进步进榜，MIDS3 重叠不算）,3,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T069,2026-10-10,iwm_fri2 宽 2% 换成宽 3% / 4%（对手价成交下重开；VS15F3 / VS15F4 / VS15M5F3 / VS15M5F4；#41 记录 50 事先登记；4 个都不算进步）,4,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T070,2026-10-11,IWM 限价单挂到 15:00（VS15M5T15 / VS1M5T15；检验 M5 领先是价格还是少开单；#41 记录 52 事先登记；2 个都不算进步，OOS 领先来自那笔没成交）,2,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T071,2026-10-11,IWM / SPY 流换成现金交割的 MRUT / XSP（VS15IXR 跑完不算进步；XSP 的 VS15IXS / VS15IX / VS15MIDIX 因现金交割省买回上限仅约 $4k 未跑；#41 记录 54–56）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T072,2026-10-11,权利金厚度动态开仓门槛 Tier.thin（VS15PT / VS15MIDPT 1/3 分位，VS15PT25 1/4 分位作邻域；#41 记录 58 事先登记；3 个都不算进步，领先全部来自 OOS）,3,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T073,2026-10-11,到期前夜收盘按 σ 距离整组平仓（VS15 逐笔反事实，只做诊断、未进框架；#41 记录 58；各距离分组都更差）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T074,2026-10-11,跨日尾部预算预留 Tier.reserve：周四的单先替周五 iwm_fri2 预留（VS15RF / VS15MIDRF 全额，VS15RF50 一半作邻域；#41 记录 60 事先登记；3 个都不算进步，全段回撤加深到 −17%，来自 OOS 2026-08 的 iwm_fri2 放大）,3,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T075,2026-10-11,到期日盘中条件停损 Tier.xstop：到期日 09:45–15:49 每分钟按收盘停损线触发、对手价整组平（VS15XE 对手价触发、VS15MIDXE 中间价触发、VS15XE3 倍数 3 作邻域；#41 记录 63 事先登记；3 个都不算进步，年化更低、回撤加深到 −20% / −27%）,3,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T076,2026-10-11,同一周五开仓、iwm_fri2 的比例按到期日拆到周二 + 周三（新流 iwm_fri3_d25_w2）：VS15W50 / VS15MIDW50 对半，VS15W33 三分之一作邻域，VS15W100 全挪周三作拆解；#41 记录 66 事先登记；4 个都不算进步，全段回撤加深到 −20% 到 −38%,4,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T077,2026-10-12,限价开仓穿价确认 Order.confirm：组合对手价比限价再好 1 个 $0.01 才成交（VS15M5P1 对 VS15M5；#41 第30轮；不算进步，全段 39.6% / −11.8%，成交 503→410 笔）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T078,2026-10-12,限价开仓持续确认 Order.confirm：组合对手价连续 2 个有报价分钟触及限价才成交（VS15M5H2 对 VS15M5；#41 第30轮；不算进步，全段 39.3% / −12.1%，成交 503→415 笔）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T079,2026-10-12,周一 IWM 流（iwm_mon1_d25_w8 / iwm_mon2_d10_w8）改在 09:45 开（VS15AM 对 VS15；#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T080,2026-10-12,周一 IWM 流改在 09:45 开，套到 VS15MID（#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T081,2026-10-12,周一 IWM 流改在 10:30 开，邻域（#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T082,2026-10-12,iwm_fri2 换成同 Δ、同宽、同比例的周一 09:45 → 周二，拆解（#41 记录 73 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T083,2026-10-12,周一两条 IWM 流宽 8% 改 2%（VS15MW2 对 VS15；#41 记录 76 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T084,2026-10-12,周一两条 IWM 流宽 8% 改 2%，套到 VS15MID（#41 记录 76 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T085,2026-10-12,周一两条 IWM 流宽 8% 改 4%，邻域（#41 记录 76 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T086,2026-10-12,只把 iwm_mon1 宽 8% 改 2%，拆解（#41 记录 76 事先登记）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T087,2026-10-12,只做 IWM：VS15M5XRS3 去掉 RUTW 补位（#41 记录 78，用户定的范围，不作进步判定）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T088,2026-10-12,只做 IWM：VS15 去掉 RUTW 补位（#41 记录 78，用户定的范围，不作进步判定）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T089,2026-10-12,iwm_mon1 宽 8%→2%，只做 IWM（#41 记录 78 主变体）,1,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T090,2026-10-12,iwm_mon1 宽 8%→2%，套到 VS15I（#41 记录 78 套档）,1,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T091,2026-10-12,iwm_mon1 宽 8%→4%（#41 记录 78 邻域）,1,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T092,2026-10-12,iwm_mon1 宽 8%→2%，保留 RUTW 补位（#41 记录 78 拆解）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T093,2026-10-12,纯 IWM：VS15M5XRS3IM1W2 再去掉两条 SPY 流（#41 记录 80，回应只做 IWM，只报）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T094,2026-10-13,IWM 周二到期挂牌前 iwm_fri2 改开 iwm_fri1_d25_w2（#41 记录 82 主变体）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T095,2026-10-13,同上套到 VS15M1W2I（#41 记录 82 套档）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T096,2026-10-13,"现行最优档 + 平静时放宽小跌情景上限 cap_vol (0.047, 1.25)（#41 记录 84 主变体）",1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T097,2026-10-13,同上套到 VS15M1W2I（#41 记录 84 套档）,1,yes,progress,https://github.com/silverwolfxai/i/issues/41
+T098,2026-10-13,清理拆解 IWMWVT：纯 IWM 再去掉 iwm_mon2（#41 记录 86）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T099,2026-10-13,清理拆解 IWMWV：尾部情景换成 IWM 同跌（#41 记录 86）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T100,2026-10-13,IWMW（原名 IWM）核心档：只留 iwm_fri2 + iwm_mon1，去掉 SPY、iwm_mon2、混合情景、波动倍数（#41 记录 86，用户要求清理）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/41
+T101,2026-10-13,QQQW：周五 → 周二 + 周一 → 周二，宽度、情景 × k（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T102,2026-10-13,QQQWR：同上，原样 2% 宽度、IWM 跌幅（拆解）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T103,2026-10-13,QQQWF1：周五 → 周一 + 周一 → 周二（邻域：周一到期挂牌更早）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T104,2026-10-13,SPYW：周五 → 周二 + 周一 → 周二，宽度、情景 × k（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T105,2026-10-13,SPYWR：同上，原样 2% 宽度、IWM 跌幅（拆解）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T106,2026-10-13,SPYWF1：周五 → 周一 + 周一 → 周二（邻域：周一到期挂牌更早）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T107,2026-10-13,SOXLW：周五 → 下周五，周二收盘平（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T108,2026-10-13,SOXLW5：周五 → 下周五，持有到期（邻域）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T109,2026-10-13,SOXLWR：周五 → 下周五、周二收盘平，原样 2% 宽度、IWM 跌幅（拆解）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T110,2026-10-13,SOXXW：周五 → 下周五，周二收盘平（2025-06 前只有部分周有周五到期）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T111,2026-10-13,SOXXW5：周五 → 下周五，持有到期（邻域）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T112,2026-10-13,GLDW：周五收盘 → 周一到期（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T113,2026-10-13,SLVW：周五收盘 → 周一到期（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T114,2026-10-13,TLTW：周五收盘 → 周一到期（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T115,2026-10-13,EEMW：周五收盘 → 下周五，周二收盘平（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T116,2026-10-13,XLEW：周五收盘 → 下周五，周二收盘平（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T117,2026-10-13,IBITW：周五收盘 → 下周五，周二收盘平（只有 EOD）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T118,2026-10-13,NVDAW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T119,2026-10-13,TSLAW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T120,2026-10-13,AAPLW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T121,2026-10-13,AMZNW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T122,2026-10-13,GOOGLW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T123,2026-10-13,METAW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T124,2026-10-13,MSFTW：周五收盘 → 周一到期（只有 EOD，2026 起）（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T125,2026-10-13,QQQW：规则本体：周五 → 周二 + 周一 → 周二，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T126,2026-10-13,SPYW：规则本体：周五 → 周二 + 周一 → 周二，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T127,2026-10-13,SOXLWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T128,2026-10-13,SOXXWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T129,2026-10-13,EEMWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T130,2026-10-13,XLEWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T131,2026-10-13,IBITWF：扩展 F：周五 → 下周五、周二收盘平，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T132,2026-10-13,GLDWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T133,2026-10-13,SLVWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T134,2026-10-13,TLTWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T135,2026-10-13,NVDAWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T136,2026-10-13,TSLAWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T137,2026-10-13,AAPLWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T138,2026-10-13,AMZNWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T139,2026-10-13,GOOGLWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T140,2026-10-13,METAWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T141,2026-10-13,MSFTWM：扩展 M：周五 → 周一，按 k 动态换算（#97 IWMW 跨标的）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T142,2026-10-13,IWMWC 对 IWMW：日历精细化（长周末周五 → 周二、周五休市改周四、半天市 12:30）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T143,2026-10-13,IWMWS 对 IWMW：限价开仓分段让价（先挂中间价，没成交再挂 k = 0.5）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T144,2026-10-13,IWMWS3 对 IWMW：限价开仓分段让价（先挂中间价，没成交再挂 k = 0.5）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T145,2026-10-13,IWMWG 对 IWMW：周五门槛换成 IWM 20 日已实现波动 < 28%（Tier.rv_gate）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T146,2026-10-13,IWMWG60 对 IWMW：周五门槛换成 IWM 60 日已实现波动 < 26%（Tier.rv_gate）,1,yes,no-progress,https://github.com/silverwolfxai/i/issues/97
+T147,2026-10-13,#97 第6轮周五门槛扫描（线性近似；两种用法各 283 个单因子、两两组合 86、整数阈值 28；只登记试验数）,680,yes,grid,https://github.com/silverwolfxai/i/issues/97

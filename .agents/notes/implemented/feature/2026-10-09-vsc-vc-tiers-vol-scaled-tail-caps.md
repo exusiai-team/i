@@ -10,7 +10,7 @@ VS15 版只差向前滚动最差一折回撤深 0.4pp，V2 版只差保留段 Ca
 
 ## Decision
 
-`strategy.py` 加两档候选（不是默认档，`DEFAULT_TIER` 仍是 R1）：
+`strategy.py` 加两档候选（不是默认档，`DEFAULT_TIER` 是 VS15）。按实盘顺序抢额度后的数字与评审结论见[额度顺序对齐实盘](../../implemented/bug-fix/2026-10-09-l-basis-quota-order-follows-entry-time.md)：
 
 - `TIERS["VSC15"] = TIERS["VS15"]`、`TIERS["VC2"] = TIERS["V2"]`；定仓（`VOL_SIZE`）同 V 系，尾部情景与基础上限同 R15 / R2。
 - `CAP_VOL = {"VSC15": (0.047, 1.25), "VC2": (0.08, 1.5)}`，`cap_mult(tier, rv)` 返回与 `tail_scen(tier)` 等长的倍数：
@@ -36,3 +36,4 @@ VS15 版只差向前滚动最差一折回撤深 0.4pp，V2 版只差保留段 Ca
 - 代价：同跌 3% 在场亏损 VSC15 −31%（VS15 −25%）、VC2 −49%（V2 −38%）；同跌 12% 不变（−50% / −65%），一票否决线不受影响。
   波动从极低突然跳升的周末（2024-08 那类）正是放宽最多的时候。
 - 这两档是本系列第一次在进步标准判否后由用户收档；之后的轮次仍按同一标准判，判定与收不收分开记。
+- 2026-10-10 起 VSC15 / VC2 在新框架下的实现是 `IB2/strategy/vsc15.py`、`vc2.py`，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。

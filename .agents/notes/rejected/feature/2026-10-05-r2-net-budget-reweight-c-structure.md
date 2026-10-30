@@ -39,7 +39,7 @@ R1 体检之后，用户要求继续提升表现。新数据（2026-09-24 之后
 ## Risks
 
 - 只有 3.3 年样本，尾部规则（B4 的上限）本身也取自样本内最坏值；如果以后改用别的尾部口径（比如只看跨时段的最坏值），C 放大的结论要重看。
-  已重看稳健端：[C80 可选稳健档](../../implemented/feature/2026-10-05-c80-weekend-heavy-robust-tier.md)按跨时段最坏值与补缺口口径收了 C × 0.80（不作默认）；进取端 C × 1.24 对 B4 仍未过（[跨标的验证](../../implemented/testing/2026-10-05-ab-cross-asset-robustness-tuesday-gap.md)）。
+  已重看稳健端：C80 可选稳健档（后并入 [B4G / C80G](../../implemented/feature/2026-10-08-b4g-c80g-monday-tuesday-quarter.md)）按跨时段最坏值与补缺口口径收了 C × 0.80（不作默认）；进取端 C × 1.24 对 B4 仍未过（[跨标的验证](../../implemented/testing/2026-10-05-ab-cross-asset-robustness-tuesday-gap.md)）。
 - 重访信号：用户明确接受更深的周五浅跌尾部时，C × 1.2–1.3 是比 B4X 更简单的选择（但同回撤年化低于 B4X：× 1.38 为 340% / −18.8%，B4X 348% / −18.6%）。
 
 复现：`IB2/sellput/explore/opt/r2_net/`、`r2_reweight/`、`r2_cstruct/`、`r2_tiers/`、`r2_b4k/`（`out/summary.txt` 各有完整表），只读本地缓存、禁网。

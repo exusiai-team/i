@@ -65,7 +65,7 @@ Status: implemented
 - **周/月直接请求 IB 原生 `1 week` / `1 month`。** 最强的理由是口径 100% 是 IB 的。否掉是因为 IB 在 endDateTime 处截断当期，
   每个接缝都会产出半根；而日线聚合出的整周 / 整月与原生 bar OHLCV 逐根一致（实测 15 周 + 19 个月）。
 - **保留 ib_async 默认（错误吞成空列表），靠日志发现问题。** 最强的理由是不改库的全局行为。否掉是因为这正是
-  [market-data-failure-must-be-visible](../bug-fix/2026-09-18-market-data-failure-must-be-visible.md) 否过的模式：
+  此前定价模块的"行情失败必须显式报出、不许静默产出空结果"原则（那组笔记随顶层 `IB/` 退出范围已删）否过的模式：
   FX 用错 `whatToShow` 会被读成"这段没数据"。开关只在单次请求期间打开，不影响同一连接上的其它调用。
 - **参数对象 `Args` / `Job` + 闭环校验（`validate_frame`、读回 `equals()`、JSON manifest、`coverage_report`、
   `strict` / `IncompleteFetchError`、5 个退出码、`max_pages`）。** 最强的理由是每个落盘文件都有自证，

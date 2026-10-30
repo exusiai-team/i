@@ -36,7 +36,7 @@ B2（2026-09-28 定义）在 $25k、整数张、无利息、slip 0.5 下年化 2
 | 总占用上限 70% | 对前沿 10/12、中位 +0.72pp，$25k 为负；上限 × 放大 24 组最好只 6/12 对 B2 双优 | 否 |
 | 旧仓亏损时新单 ×1.5 | 对 B2 10/12 双优（$25k .5 302.9% / −16.51%），但 $100k 下 IWM −4% / SPY −2% 最坏 −79.7%（B2 −59.6%），IWM −6% / SPY −4% 为 −106% | 否：额外收益来自叠加尾部；加尾部预算后 0/12 |
 | 统一放大 k + 尾部情景预算 | k = 1.14 时 9/12 对 B2 双优，k = 1.05 / 1.10 / 1.20 / 1.30 分别 0 / 0 / 5 / 0 | 尖峰，本篇不定稿；修正后由 [B3 持仓尾部预算](../../implemented/feature/2026-09-29-b3-book-tail-budget.md) 接管（上限按周五 / 周一分开、取 B2 在 12 个条件中的最坏值、权重不舍入、k 用 1.00–1.30 细网格） |
-| 执行审计 | 80 份 IWM/SPY 原始期权 parquet 都没有盘中时间戳；目标合约同日 EOD 配对 1964/1964，其中 435 条腿 bid = 0 | 全部结论只是 EOD 机制证据，盘中执行由[盘中盘口提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)负责 |
+| 执行审计 | 80 份 IWM/SPY 原始期权 parquet 都没有盘中时间戳；目标合约同日 EOD 配对 1964/1964，其中 435 条腿 bid = 0 | 全部结论只是 EOD 机制证据，盘中执行由[盘中盘口提案](../../implemented/testing/2026-10-09-intraday-minute-quote-timing.md)负责 |
 
 几条机制事实：
 
@@ -54,7 +54,7 @@ B2（2026-09-28 定义）在 $25k、整数张、无利息、slip 0.5 下年化 2
 - **常驻买 put / 同时卖 call 补贴保险**：最强理由是显式改善某些下跌到期情景；不先做，因为长 put 的保费拖累、call 的上涨尾部和执行成本不能略去，既有研究已有否定证据。
 - **修正全部模拟器后再研究**：最强理由是统一口径；只做定仓时点对照，避免新旧绩效不可比。
 
-相关避坑：[B2 定稿](../../implemented/feature/2026-09-28-weekday-spread-tier-b2.md)、[C 中间档](../../implemented/feature/2026-09-28-weekday-spread-weekend-heavy-tier-c.md)（宽 4%、周末重仓已探索）、[开平仓门槛](../../implemented/feature/2026-09-28-weekday-spread-entry-exit-thresholds.md)、[FOMC 与仓位](../../implemented/feature/2026-09-28-weekday-spread-fomc-and-sizing.md)、[广泛性与 alpha 账本](../../implemented/feature/2026-09-28-weekday-spread-generality-and-alpha-ledger.md)、[IWM/SPY 档位来源](../../implemented/feature/2026-09-28-iwm-spy-weekday-put-spread-tiers.md)、[按每轮 2% 加仓的否决](2026-09-26-put-spread-size-for-2pct-per-round-compounding.md)。
+相关避坑：[B2 定稿](../../implemented/feature/2026-09-29-b3-book-tail-budget.md)、[C 中间档](../../implemented/feature/2026-09-28-weekday-spread-weekend-heavy-tier-c.md)（宽 4%、周末重仓已探索）、[开平仓门槛](../../implemented/feature/2026-09-28-weekday-spread-entry-exit-thresholds.md)、[FOMC 与仓位](../../implemented/feature/2026-09-28-weekday-spread-fomc-and-sizing.md)、[广泛性与 alpha 账本](../../implemented/feature/2026-09-28-weekday-spread-generality-and-alpha-ledger.md)、[IWM/SPY 档位来源](../../implemented/feature/2026-09-28-iwm-spy-weekday-put-spread-tiers.md)、[按每轮 2% 加仓的否决](2026-09-26-put-spread-size-for-2pct-per-round-compounding.md)。
 
 ## Acceptance criteria
 

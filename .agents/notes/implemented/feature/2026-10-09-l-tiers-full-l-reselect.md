@@ -105,6 +105,7 @@ L 全段，年化 / 最大回撤：
 - **重访触发**：
   - L 系与 R 系各自累积到一年以上的新保留段后，比一次是否换默认档；
   - SPY 周四流 Δ0.40 的停损刀口单若在实盘频繁出现，回看 `s9_spy.py stops` 的停损倍数。
+- 2026-10-10 起 L 系与 E1 在新框架下的实现是 `IB2/strategy/l.py`、`e1.py`，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。
 
 ## Verification
 

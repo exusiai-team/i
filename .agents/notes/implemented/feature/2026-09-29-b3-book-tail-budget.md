@@ -57,6 +57,7 @@ B3 是 B2 之上的进取档，现在作为对照保留；它的持仓尾部预�
   - 回测用上一日权益和 yfinance 收盘价定仓；实盘在 15:45–15:55 用实时权益与标的价。本地没有 IWM/SPY 分钟 NBBO（b2_execution_audit），盘中可成交性仍未验证。仅把开仓前权益改成先计入当日旧仓损益，B2 回撤就从 −16.8% 变成 −18.6%。
   - 实盘必须完整传入在场仓位，漏报旧仓会让预算失效。
 - **重访信号**：真实账户里 spy_fri5 或 iwm_mon2 长期被削到很少时；出现 IWM 单日 / 周末跌 ≥ 3% 后（先看在场亏损是否在上限内）；改动任一流、门槛或 B2 权重时（上限要随 B2 重算，`select_k.py` 会重出 `TAIL_CAP`）。
+- 2026-10-10 起持仓尾部预算在新框架下是 `IB2/scripts/plugin/weekday.py` 的 `tail_qty`，按真实报价重跑的数字在 `IB2/RESULT.md`，见[统一回测框架](../architecture/2026-10-10-ib2-scripts-unified-backtest-framework.md)。
 
 ## Verification
 
@@ -68,6 +69,6 @@ B3 是 B2 之上的进取档，现在作为对照保留；它的持仓尾部预�
 - `cd IB2/sellput/explore/opt && python plan.py --tier B3 --equity 25000 --replay 2026-09-18`：开 iwm_fri1 1 张、iwm_fri1_w4 13 张、spy_fri5 1 张（B2 当天 iwm_fri1_w4 11 张，iwm_fri1 开不出）。
 - 前序证据：`b2_gate_research/`、`b2_ladder_research/`、`b2_execution_audit/`、`b2_acceptance/`、`b2_overlap_frontier/`（各自 README）。这些目录是 B3 之前的冻结快照，其输入文件校验针对 B3 之前的 `strategy.py`、`plan.py`、README，B3 之后按设计报不一致；B2 的行为没有变，由 `verify.py` 复现 README 数字确认。
 
-相关：[B4 周五→周二吃预算余量](2026-09-29-b4-iwm-fri2-leftover-budget.md)（当前进取基准，原样沿用本档的预算规则与上限）、[B2 进取档](2026-09-28-weekday-spread-tier-b2.md)、[FOMC 规则与档位倍数](2026-09-28-weekday-spread-fomc-and-sizing.md)、[盘中盘口回测提案](../../proposed/testing/2026-09-26-sell-put-intraday-quote-backtest.md)。
+相关：[B4 周五→周二吃预算余量](2026-09-29-b4-iwm-fri2-leftover-budget.md)（当前进取基准，原样沿用本档的预算规则与上限）、B2 进取档、[FOMC 规则与档位倍数](2026-09-28-weekday-spread-fomc-and-sizing.md)、[盘中盘口回测提案](../testing/2026-10-09-intraday-minute-quote-timing.md)。
 
 - 唯一口径 U 下的判定见[试错表 U 重测](../testing/2026-10-08-u-retest-trial-table.md)：B3 之上的因素倾斜与 B2 之后的各方向对现行档 0–2/6；过 R2 线的期限结构 / IWM-SPY 相关倾斜等 13 组都卡在账本尾部（周五或周一同跌深 0.6–14.4pp），维持否决。

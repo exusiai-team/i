@@ -37,6 +37,7 @@ SLOTS = ((4, 1), (0, 1), (0, 2), (4, 2))          # f1、m1、m2、f2
 DS = (0.05, 0.07, 0.10, 0.15, 0.20, 0.25)
 WS = (0.02, 0.04, 0.08, 0.12, 0.16, 0.20)
 CS2 = R.make("cs_2.0")
+SLIPS = (0.5, 1.0)     # 成交表只建这两档；swap 收到其他 slip 直接报错
 
 
 def _job(idx):
@@ -49,7 +50,7 @@ def _job(idx):
             ps, f = P.one(days, cal, i, wd, H, MI, [(d, w) for d in DS for w in WS])
             for p in ps:
                 key = (wd, H, round(p["delta"], 2), round(p["width"], 2))
-                for slip in (0.5, 1.0):
+                for slip in SLIPS:
                     y = I.to_trade(p, f["F"], slip, CS2 if H >= 2 else None)
                     if y is not None:
                         out.setdefault((key, slip), {})[p["t0"]] = (y, p["F0"])
@@ -95,6 +96,8 @@ def _union(key, slip) -> tuple:
 
 
 def swap(trades, sym, slip):
+    if slip not in SLIPS:
+        raise ValueError(f"13:30 成交表只建了 slip {SLIPS}，slip={slip} 会静默退回 EOD 成交")
     tb = table()
     first = {}
     for x in trades:
