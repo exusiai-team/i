@@ -5,7 +5,8 @@
   2. 开仓前 PREFETCH（离开仓不到 PREFETCH 就立即）按 IWM 现价点名请求到期 E 的期权：put 覆盖 [0.92, 1.02] × 现价、
      call 覆盖 [0.98, 1.02] × 现价（平价远期要两边），订阅报价。
   3. 开仓时刻（IWM 13:30 美东，可用 at 改）取报价快照出目标单（选腿、张数、限价全在 signal 层），整份输入与结果写进流水。
-  4. dry 到此为止；paper / live 建价差（买长腿 +1、卖短腿 −1），按限价净价（收为负）买入，DAY 单。
+  4. dry 不下单，挂单期内每 every 按两腿最新报价算理想挂单价（iwmw.work_quote，与下面的跟价同一条），有变化就打印一行，
+     供手动下单照着改价；期满收工。paper / live 建价差（买长腿 +1、卖短腿 −1），按限价净价（收为负）买入，DAY 单。
      挂单不死守一个价：从中间价起挂，每 REPRICE 按两腿最新报价重算（iwmw.work_limit：k 随挂单期从 0 走到 0.5 再到 0.75，
      收的权利金不低于下单时对手价的 CREDIT_FLOOR），标的动了限价跟着动。
      到 LIMIT_TILL 的下一分钟（试单 stream：开仓后 1 分钟）撤掉没成交的部分；不另下市价单。全部成交或终结就收工。
@@ -28,6 +29,8 @@ from live.signal import inputs, iwmw
 ET = journal.ET
 PUT_BAND, CALL_BAND = (0.92, 1.02), (0.98, 1.02)
 PREFETCH = timedelta(minutes=2)     # 开仓前多久取链、订阅报价（实测取链 + 报价到齐约 5 s）
+RETRY = timedelta(seconds=1)        # IWM 报价没到就隔这么久再预取（直到开仓时刻）；开仓时链没到齐也隔这么久再看
+ENTRY_GRACE = timedelta(seconds=60) # 开仓时刻链还没到齐（启动晚、行情农场刚连上）最多再等这么久
 REPRICE = timedelta(seconds=5)      # 挂单期内跟价的间隔
 MAX_REJECTS = 2                     # 改单连续被拒几次就停止跟价
 TERMINAL =("OrderCanceled", "OrderRejected", "OrderDenied", "OrderExpired")
@@ -54,16 +57,17 @@ class IWMWEntry(Strategy):
         return super().__new__(cls)
 
     def __init__(self, mode: str, equity: float, variant: str = iwmw.DEFAULT_VARIANT, stream: str | None = None,
-                 at: time | None = None, qty: int | None = None, allow_repeat: bool = False, on_done=None):
+                 at: time | None = None, qty: int | None = None, allow_repeat: bool = False,
+                 every: timedelta = timedelta(seconds=1), on_done=None):
         """stream：只走这条流、不看星期几（paper 试单）；at：今天的开仓时刻改成这个美东时刻（给了 stream 没给 at = 20 秒后）；
-        qty：张数上限（None = 按策略）；allow_repeat：不查当天是否已下过该流。"""
+        qty：张数上限（None = 按策略）；allow_repeat：不查当天是否已下过该流；every：dry 打印理想挂单价的间隔。"""
         super().__init__(StrategyConfig(strategy_id=StrategyId.from_str("IWMW-001"), order_id_tag="IWMW"))
         self.mode, self.equity, self.variant, self.stream = mode, equity, variant, stream
-        self.at, self.qty_cap, self.allow_repeat = at, qty, allow_repeat
+        self.at, self.qty_cap, self.allow_repeat, self.every = at, qty, allow_repeat, every
         self.tier = iwmw.tier_of(variant)
         self.on_done = on_done
         self.underlying: InstrumentId | None = None
-        self.pending, self.finished = 0, False
+        self.pending, self.finished, self.alerts = 0, False, 0
         self.working: dict = {}             # 在挂的真单：client_order_id → [张数, 已成交]
 
     # ---- 1. 启动：门槛、排预取与开仓时刻 ----
@@ -94,16 +98,25 @@ class IWMWEntry(Strategy):
                 journal.record("skip", stream=s.name, why="entry time passed")
                 continue
             self.pending += 1
+            ctx["at"] = at
             pre = max(at - PREFETCH, now + timedelta(seconds=1))
             self.clock.set_time_alert(f"prefetch-{s.name}", pre.astimezone(timezone.utc), lambda e, c=ctx: self._prefetch(c))
             self.clock.set_time_alert(f"entry-{s.name}", at.astimezone(timezone.utc), lambda e, c=ctx: self._decide(c))
-            till = at if self.stream else max(datetime.combine(self.today, iwmw.LIMIT_TILL[s.sym], ET), at)
-            ctx["till"] = till = till + timedelta(minutes=1)          # 试单只挂 1 分钟
+            ctx["till"] = till = self._till(s, at) + timedelta(minutes=1)
             last = max(last or till, till + timedelta(minutes=1))
         if not self.pending:
             self._done()
             return
         self.clock.set_time_alert("done", last.astimezone(timezone.utc), lambda e: self._done())
+
+    def _till(self, s, at: datetime) -> datetime:
+        """挂单到这一刻（撤单在它的下一分钟）；paper / live 试单 stream 只挂 1 分钟，dry 改了时刻也给整段挂单期。"""
+        if self.stream and self.mode != "dry":
+            return at
+        till = datetime.combine(self.today, iwmw.LIMIT_TILL[s.sym], ET)
+        if self.mode == "dry":
+            till = max(till, at + (till - datetime.combine(self.today, iwmw.entry_time(s), ET)))
+        return max(till, at)
 
     def _gate(self, s) -> dict | None:
         """门槛只依赖前一交易日的日线：启动时算，开仓时刻不再碰 yfinance。过了返回该流的上下文，否则 None。"""
@@ -146,12 +159,24 @@ class IWMWEntry(Strategy):
         journal.record("skip", stream=s.name, why=why, **data)
         self._finish()
 
+    def _later(self, fn, ctx):
+        """RETRY 之后再调一次 fn(ctx)；time alert 的名字不能重复，用计数区分。"""
+        self.alerts += 1
+        t = (datetime.now(ET) + RETRY).astimezone(timezone.utc)
+        self.clock.set_time_alert(f"retry-{self.alerts}", t, lambda e: fn(ctx))
+
     # ---- 2. 预取链与报价 ----
     def _prefetch(self, ctx):
         s, E = ctx["s"], ctx["E"]
         q = self.cache.quote(self.underlying) if self.underlying else None
         if q is None:
-            journal.record("error", stream=s.name, why="no IWM quote at prefetch")
+            if not ctx.get("waiting"):
+                ctx["waiting"] = True
+                journal.record("wait", stream=s.name, why="no IWM quote yet, retrying until entry time")
+            if datetime.now(ET) < ctx["at"]:
+                self._later(self._prefetch, ctx)
+            else:
+                journal.record("error", stream=s.name, why="no IWM quote by entry time")
             return
         ctx["spot"] = spot = (float(q.bid_price) + float(q.ask_price)) / 2
         exp = E.strftime("%Y%m%d")
@@ -174,9 +199,33 @@ class IWMWEntry(Strategy):
 
     # ---- 3. 开仓时刻：快照 → 目标单 ----
     def _decide(self, ctx):
+        s, ids = ctx["s"], ctx["ids"]
+        quoted = sum(self.cache.quote(i) is not None for i in ids.values())
+        if (not ids or quoted < 0.9 * len(ids)) and datetime.now(ET) < ctx["at"] + ENTRY_GRACE:   # 个别深虚值可能一直没报价
+            if not ctx.get("late"):
+                ctx["late"] = True
+                journal.record("wait", stream=s.name, why="chain not ready at entry time", n=len(ids), quoted=quoted)
+            return self._later(self._decide, ctx)
+        p = self._plan(ctx)
+        if p is None:
+            return
+        if not p.ok:
+            print(f"== {s.name}：今天不开（{p.why}）", flush=True)
+            self.unsubscribe_quotes(list(ids.values()), client_id=IB_CLIENT)
+            return self._finish()
+        ctx["legs"] = legs = (ids[(p.short, "P")], ids[(p.long, "P")])
+        self.unsubscribe_quotes([iid for iid in ids.values() if iid not in legs], client_id=IB_CLIENT)
+        if self.mode == "dry":
+            return self._watch(ctx, p)
+        spread = new_generic_spread_id([(legs[1], 1), (legs[0], -1)])
+        self.request_instrument(spread, client_id=IB_CLIENT, callback=lambda rid: self._submit(ctx, spread, p))
+
+    def _plan(self, ctx) -> iwmw.Plan | None:
+        """取报价快照与账上持仓出目标单，整份输入与结果写进流水；链没到齐就跳过这条流（返回 None）。"""
         s, E, ids = ctx["s"], ctx["E"], ctx["ids"]
         if not ids:
-            return self._skip(s, "chain not ready at entry time")
+            self._skip(s, "chain not ready at entry time")
+            return None
         K, call, bid, ask = [], [], [], []
         for (k, r), iid in sorted(ids.items()):
             q = self.cache.quote(iid)
@@ -195,18 +244,39 @@ class IWMWEntry(Strategy):
             p.caps["manual"] = p.qty = self.qty_cap
         journal.record("plan", stream=s.name, plan=p, spot=ctx.get("spot"), rate=ctx["rate"], equity=self.equity,
                        held=legs_held, inplay=inplay, chain={"K": K, "call": call, "bid": bid, "ask": ask})
-        if not p.ok or self.mode == "dry":
-            self.unsubscribe_quotes(list(ids.values()), client_id=IB_CLIENT)
-            return self._finish()
-        ctx["legs"] = legs = (ids[(p.short, "P")], ids[(p.long, "P")])
-        self.unsubscribe_quotes([iid for iid in ids.values() if iid not in legs], client_id=IB_CLIENT)
-        spread = new_generic_spread_id([(legs[1], 1), (legs[0], -1)])
-        self.request_instrument(spread, client_id=IB_CLIENT, callback=lambda rid: self._submit(ctx, spread, p))
+        return p
 
-    # ---- 4. 下单、挂单期内跟价、到期撤单 ----
+    # ---- 4. 挂单期：dry 打印理想挂单价；paper / live 下单、跟价、到期撤单 ----
     def _leg_quotes(self, legs):
         qs = [self.cache.quote(i) for i in legs]
         return tuple(float(q.bid_price) if q else 0.0 for q in qs), tuple(float(q.ask_price) if q else 0.0 for q in qs)
+
+    def _watch(self, ctx, p: iwmw.Plan):
+        s, t0, till = ctx["s"], datetime.now(ET), ctx["till"]
+        print(f"== {s.name} 到期 {p.E}：卖 {p.short:g}P / 买 {p.long:g}P × {p.qty} 组（BAG 买入，净价为负 = 收权利金）\n"
+              f"   下单时对手价 {p.net:+.2f}，权利金底线 {iwmw.credit_floor(p):+.2f}（{iwmw.CREDIT_FLOOR:g} × 对手价），"
+              f"挂单期 {t0:%H:%M:%S} → {till:%H:%M:%S} 美东", flush=True)
+        last = [None]
+        self.clock.set_timer(f"watch-{s.name}", self.every, callback=lambda e: self._show(p, ctx["legs"], t0, till, last))
+        self.clock.set_time_alert(f"watch-end-{s.name}", till.astimezone(timezone.utc), lambda e: self._unwatch(s))
+
+    def _show(self, p: iwmw.Plan, legs, t0: datetime, till: datetime, last: list):
+        """两腿报价或理想价有变化才打一行。"""
+        now = datetime.now(ET)
+        bid, ask = self._leg_quotes(legs)
+        q = iwmw.work_quote(p, bid, ask, (now - t0) / (till - t0))
+        if (key := (bid, ask, q and q["limit"])) == last[0]:
+            return
+        last[0] = key
+        head = f"{now:%H:%M:%S}  卖 {p.short:g}P {bid[0]:.2f}/{ask[0]:.2f}  买 {p.long:g}P {bid[1]:.2f}/{ask[1]:.2f}"
+        print(f"{head}  | 缺报价" if q is None else
+              f"{head}  | 对手 {q['nat']:+.2f}  中间 {q['mid']:+.3f}  k {q['k']:.2f}"
+              f"  → 挂 {q['limit']:+.2f}（收 {-q['limit']:.2f}）× {p.qty}", flush=True)
+
+    def _unwatch(self, s):
+        self.clock.cancel_timer(f"watch-{s.name}")
+        print(f"== {s.name}：挂单期满", flush=True)
+        self._finish()
 
     def _submit(self, ctx, spread: InstrumentId, p: iwmw.Plan):
         s = ctx["s"]
