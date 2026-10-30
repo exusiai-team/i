@@ -161,7 +161,23 @@ def work_limit(p: Plan, bid, ask, frac: float) -> float | None:
     lim = entry_limit(legs_of(p.stream_sym, p.E, p.short, p.long), bid, ask, work_k(frac))
     if lim is None:
         return None
-    return min(lim, math.floor(round(CREDIT_FLOOR * p.net * 100, 6)) / 100)
+    return min(lim, credit_floor(p))
+
+
+def credit_floor(p: Plan) -> float:
+    """改价的权利金底线（净价，收为负）：CREDIT_FLOOR × 下单时对手价，按分取整往多收的方向。"""
+    return math.floor(round(CREDIT_FLOOR * p.net * 100, 6)) / 100
+
+
+def work_quote(p: Plan, bid, ask, frac: float) -> dict | None:
+    """手动挂单看的一行（live.quote）：此刻的对手价、中间价净价，挂单期进度对应的 k 与理想限价（= work_limit，收为负）。"""
+    legs = legs_of(p.stream_sym, p.E, p.short, p.long)
+    lim = work_limit(p, bid, ask, frac)
+    if lim is None:
+        return None
+    nat = float(executable_net(legs, bid, ask))
+    mid = sum(x.ratio * (float(b) + float(a)) / 2 for x, b, a in zip(legs, bid, ask))
+    return {"nat": nat, "mid": mid, "k": work_k(frac), "limit": lim}
 
 
 def entry_time(s: Stream) -> time:

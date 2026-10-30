@@ -96,6 +96,15 @@ def test_work_limit_follows_quotes_and_floor(tier):
     assert iwmw.work_limit(p, (0.0, 0.05), (0.0, 0.06), 0) is None        # 短腿没报价
 
 
+def test_work_quote_line(tier):
+    """live.quote 打印的一行：对手价收 0.66、中间价收 0.685，一半时 k = 0.5、理想限价 = work_limit。"""
+    p = iwmw.plan(stream(tier, "iwm_fri2_d25_w2"), tier, NOW, E, K, CALL, BID, ASK, RATE, 25_000, [], 0.0)
+    q = iwmw.work_quote(p, (0.82, 0.15), (0.86, 0.16), 0.5)
+    assert q["nat"] == pytest.approx(-0.66) and q["mid"] == pytest.approx(-0.685)
+    assert q["k"] == 0.5 and q["limit"] == -0.67
+    assert iwmw.work_quote(p, (0.0, 0.05), (0.0, 0.06), 0) is None
+
+
 def test_plan_rejects_without_quotes(tier):
     s = stream(tier, "iwm_fri2_d25_w2")
     p = iwmw.plan(s, tier, NOW, E, K, CALL, [0.0] * len(K), [0.0] * len(K), RATE, 25_000, [], 0.0)
