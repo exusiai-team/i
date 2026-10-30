@@ -5,15 +5,20 @@
 
 ## 一、目录约定
 
+实盘框架统一用 NautilusTrader（2.0，IB 适配层），不另写 broker 层；IB 适配层的实测结论写在 `config.py` 的文档串里。
+
 ```
 IB2/live/
-  signal/     # 输入行情，输出目标仓位（标的、行权价、到期、张数）；下游只认这个结构
-  broker/     # ib_async 适配层；另有 FakeBroker 供单测
-  risk.py     # 硬闸门：标的白名单、单笔 / 总名义上限、日下单次数、kill switch
-  journal/    # 本地订单 / 成交流水；启动时和 IB 持仓对账，不一致就拒绝下单
-  manual.py   # 手动下单：preview → whatIfOrder 查保证金 → 输入 y 确认 → 下单
-  config.py   # 默认 paper（4002）
-  runs/       # 运行日志，不入库
+  signal/       # 纯函数，不碰 Nautilus：输入行情与账户，输出目标单（行权价、张数、限价、挂单跟价）；可单测
+    iwmw.py     #   IWMW 系开仓信号，机制函数直接 import scripts/plugin/weekday.py
+    inputs.py   #   日线门槛输入（yfinance，与回测同源）与休市日历（ThetaData ref/calendar）
+  strategies/   # Nautilus Strategy：取链、取报价、下 BAG 单、跟价、撤单
+  config.py     # 运行模式、端口、IB 客户端配置、建 LiveNode
+  journal.py    # 决策与订单流水 runs/<美东日期>.jsonl；启动对账由 Nautilus 做
+  run.py        # 入口：python -m live.run --mode dry|paper|live
+  tests/        # signal 的单测（链快照用真实报价）
+  PERFORMANCE.md  # 开仓链路的耗时与提速
+  runs/         # 运行日志与流水，不入库
 ```
 
 ## 二、与回测的关系
