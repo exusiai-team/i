@@ -4,7 +4,7 @@
 用到的机制函数直接 import 回测的同一份（单向依赖，README 二.3），档位参数取 strategy/iwmw.py 的 VARIANTS。
 与回测的差别（决策留档里都记了输入，回测成熟后逐条重放）：
   - 尾部情景的参考价：用到期 E 那组链的平价远期（回测用该分钟最近到期那组的）；两者只差到期间的持有成本；
-  - 权益：用下单时给的权益（run.py --equity，默认 spec.CAPITAL），回测用上一交易日收盘权益；
+  - 权益：用下单时给的权益（main.py --equity，默认 spec.CAPITAL），回测用上一交易日收盘权益；
   - 在场亏损：账上期权腿按 put 价差的到期内在价值最坏值算，不扣开仓收的权利金（比回测保守）。"""
 from __future__ import annotations
 
@@ -167,17 +167,6 @@ def work_limit(p: Plan, bid, ask, frac: float) -> float | None:
 def credit_floor(p: Plan) -> float:
     """改价的权利金底线（净价，收为负）：CREDIT_FLOOR × 下单时对手价，按分取整往多收的方向。"""
     return math.floor(round(CREDIT_FLOOR * p.net * 100, 6)) / 100
-
-
-def work_quote(p: Plan, bid, ask, frac: float) -> dict | None:
-    """手动挂单看的一行（live.quote）：此刻的对手价、中间价净价，挂单期进度对应的 k 与理想限价（= work_limit，收为负）。"""
-    legs = legs_of(p.stream_sym, p.E, p.short, p.long)
-    lim = work_limit(p, bid, ask, frac)
-    if lim is None:
-        return None
-    nat = float(executable_net(legs, bid, ask))
-    mid = sum(x.ratio * (float(b) + float(a)) / 2 for x, b, a in zip(legs, bid, ask))
-    return {"nat": nat, "mid": mid, "k": work_k(frac), "limit": lim}
 
 
 def entry_time(s: Stream) -> time:

@@ -1,4 +1,4 @@
-"""实盘配置与 Nautilus 节点（README 三：dry / paper / live）。账号不进仓库：IB_ACCOUNT 写在 live/.env（paper 的 DU…）。
+"""Nautilus 节点与 IB 连接（README 三：dry / paper / live）。账号不进仓库：IB_ACCOUNT 写在 live/.env（paper 的 DU…）。
 
 IB 适配层的实测结论（nautilus_trader 2.0.0rc8、2026-10-30 paper 网关）：
   - 符号用 RAW（ID 形如 `IWM   261103P00265000=OPT.AMEX`）。SIMPLIFIED 下美股期权的 OSI ID 反查不出合约（IB 200），
@@ -26,7 +26,7 @@ PORTS = {"dry": 4002, "paper": 4002, "live": 4001}     # dry 默认连 paper 网
 GATEWAYS = {"paper": 4002, "live": 4001}
 LIVE_PORTS = {4001}                                     # 连这些端口用真账户 IB_LIVE_ACCOUNT，其余用 paper 的 IB_ACCOUNT
 IB_CLIENT = ClientId.from_str("IB")
-ENV = Path(__file__).resolve().parent / ".env"          # IB_ACCOUNT / IB_LIVE_ACCOUNT / IB_LIVE（不入库，模板 .env.example）；终端里已设的变量优先
+ENV = Path(__file__).resolve().parents[1] / ".env"          # IB_ACCOUNT / IB_LIVE_ACCOUNT / IB_LIVE（不入库，模板 .env.example）；终端里已设的变量优先
 load_dotenv(ENV)
 # 网关报 Windows 时区名（中文环境“台北标准时间”、英文环境“Taiwan Standard Time”），ibapi 不认；按网关所在机器的时区登记，
 # 多条用分号隔开（逗号不认，2026-10-30 实测）

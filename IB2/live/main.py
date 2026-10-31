@@ -1,0 +1,72 @@
+"""唯一入口：--strategy 选插件（live/strategies/），执行端（live/broker/）照插件出的 Job / Order 跑。账号写在 live/.env。
+下不下单只看 --mode：默认 dry（只打印、不下单）；paper 在模拟账户下单；live 真实下单（.env 里还要 IB_LIVE=1）。
+在 IB2/ 目录运行：
+
+    uv run python -m live.main                                   # IWMW dry：到开仓时刻出目标单，挂单期内打印理想挂单价
+    uv run python -m live.main --gateway live                    # dry 连真账户网关（4001）看价，仍不下单
+    uv run python -m live.main --strategy drill                  # 周末演练（只许 dry）：跑完判 PASS / FAIL，任一 FAIL 退出码 1
+    uv run python -m live.main --strategy pair                   # 看价（只许 dry）：IB 的 BTC / ETH，周末也能用
+    uv run python -m live.main --mode paper --stream iwm_fri2_d25_w2 --qty 1    # paper 试单：20 秒后按这条流开 1 组
+
+插件自己的参数见 uv run python -m live.main --strategy <名字> --help。流水在 live/runs/<美东日期>.jsonl。"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))         # IB2：scripts / strategy / live
+# Windows 重定向到文件时 Python 默认按 GBK 写，而 Nautilus 的 Rust 日志写 UTF-8：统一成 UTF-8，免得一个日志里混两种编码
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+STRATEGIES = {"iwmw": "live.strategies.iwmw:IWMW", "pair": "live.strategies.pair:Pair", "drill": "live.strategies.drill:Drill"}
+
+
+def load(name: str):
+    mod, cls = STRATEGIES[name].split(":")
+    return getattr(importlib.import_module(mod), cls)
+
+
+def launch(plugin, mode: str = "dry", gateway: str | None = None, every: float = 1.0, allow_repeat: bool = False,
+           client_base: int = 300) -> int:
+    """装配并跑一个插件：唯一建节点、挂执行端的地方。返回 plugin.finish() 给的退出码。"""
+    from nautilus_trader.common import LogLevel
+
+    from live.broker.executor import Executor
+    from live.broker.node import build_node
+
+    if mode not in plugin.modes:
+        raise SystemExit(f"--strategy {plugin.name} 只许 --mode {'/'.join(plugin.modes)}")
+    if allow_repeat and mode != "paper":
+        raise SystemExit("--allow-repeat 只用于 paper")
+    # dry 终端只留 Nautilus 的 ERROR（10197 没行情、断线都在这级）：2100 / 重复订阅 / Residual Position 这类 WARN 只会淹掉报价行
+    node = build_node(mode, name=f"{plugin.name.upper()}-LIVE", client_base=client_base, gateway=gateway,
+                      log_level=LogLevel.ERROR if mode == "dry" else LogLevel.INFO)
+    node.add_strategy(Executor(plugin, mode, timedelta(seconds=every), allow_repeat, on_done=node.handle().stop))
+    node.run()
+    return plugin.finish()
+
+
+def main(argv=None):
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--strategy", default="iwmw", choices=tuple(STRATEGIES))
+    plugin_cls = load(pre.parse_known_args(argv)[0].strategy)
+
+    from live.broker.node import GATEWAYS
+
+    ap = argparse.ArgumentParser(parents=[pre], description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--mode", default="dry", choices=("dry", "paper", "live"))
+    ap.add_argument("--gateway", choices=tuple(GATEWAYS), help="dry 连哪个网关（默认 paper 4002）；live = 真账户网关 4001，仍不下单")
+    ap.add_argument("--every", type=float, default=1.0, help="dry 打印理想挂单价的间隔（秒）")
+    ap.add_argument("--allow-repeat", action="store_true", help="paper：不查当天是否已下过同名 Job")
+    ap.add_argument("--client-base", type=int, default=300, help="IB client_id 基数（同时开几个进程时错开）")
+    plugin_cls.add_args(ap.add_argument_group(f"{plugin_cls.name} 策略参数"))
+    a = ap.parse_args(argv)
+    sys.exit(launch(plugin_cls.from_args(a), a.mode, a.gateway, a.every, a.allow_repeat, a.client_base))
+
+
+if __name__ == "__main__":
+    main()

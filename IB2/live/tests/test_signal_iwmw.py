@@ -1,28 +1,14 @@
-"""live.signal.iwmw 的单测。链快照是 2026-10-30 12:20 美东 paper 网关上 IWM 11/03 到期的真实报价（那次 1 组真单的输入）。"""
+"""live.signal.iwmw 的单测（链快照见 snapshot.py）。"""
 import sys
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from live.signal import iwmw  # noqa: E402
-
-ET = ZoneInfo("America/New_York")
-H = frozenset({date(2026, 11, 26), date(2026, 12, 25)})
-K = [260.0, 261.0, 262.0, 263.0, 264.0, 265.0, 266.0, 267.0, 268.0, 269.0, 270.0, 271.0, 272.0, 273.0, 273.0, 274.0, 274.0,
-     275.0, 275.0, 276.0, 276.0, 277.0, 277.0, 278.0, 278.0, 279.0, 279.0, 280.0, 280.0, 281.0, 281.0, 282.0, 282.0, 283.0,
-     283.0, 284.0, 284.0, 285.0, 285.0]
-CALL = [False] * 13 + [True, False] * 13
-BID = [0.03, 0.03, 0.03, 0.04, 0.04, 0.05, 0.06, 0.07, 0.09, 0.11, 0.15, 0.19, 0.26, 6.55, 0.35, 5.67, 0.45, 4.83, 0.61,
-       4.04, 0.82, 3.31, 0.0, 2.69, 1.42, 2.07, 0.0, 1.56, 2.31, 1.17, 2.88, 0.81, 3.49, 0.55, 4.3, 0.37, 5.1, 0.24, 5.89]
-ASK = [0.04, 0.04, 0.04, 0.05, 0.05, 0.06, 0.07, 0.08, 0.1, 0.13, 0.16, 0.21, 0.27, 6.66, 0.36, 5.76, 0.47, 4.91, 0.64,
-       4.12, 0.86, 3.38, 0.0, 2.76, 1.46, 2.11, 0.0, 1.6, 2.37, 1.2, 2.95, 0.84, 3.57, 0.58, 4.38, 0.39, 5.2, 0.25, 6.03]
-NOW = datetime(2026, 10, 30, 12, 20, 49, tzinfo=ET)
-E = date(2026, 11, 3)
-RATE = 0.03998
+from live.tests.snapshot import ASK, BID, CALL, NOW, RATE, E, H, K  # noqa: E402
 
 
 @pytest.fixture
@@ -94,15 +80,6 @@ def test_work_limit_follows_quotes_and_floor(tier):
     assert iwmw.work_limit(p, (1.02, 0.20), (1.06, 0.21), 0) == -0.83     # IWM 跌、价差变贵：跟着多收
     assert iwmw.work_limit(p, (0.40, 0.05), (0.44, 0.06), 1) == -0.57     # IWM 涨：夹在 0.85 × 0.66 = 0.561 → 收 0.57
     assert iwmw.work_limit(p, (0.0, 0.05), (0.0, 0.06), 0) is None        # 短腿没报价
-
-
-def test_work_quote_line(tier):
-    """live.quote 打印的一行：对手价收 0.66、中间价收 0.685，一半时 k = 0.5、理想限价 = work_limit。"""
-    p = iwmw.plan(stream(tier, "iwm_fri2_d25_w2"), tier, NOW, E, K, CALL, BID, ASK, RATE, 25_000, [], 0.0)
-    q = iwmw.work_quote(p, (0.82, 0.15), (0.86, 0.16), 0.5)
-    assert q["nat"] == pytest.approx(-0.66) and q["mid"] == pytest.approx(-0.685)
-    assert q["k"] == 0.5 and q["limit"] == -0.67
-    assert iwmw.work_quote(p, (0.0, 0.05), (0.0, 0.06), 0) is None
 
 
 def test_plan_rejects_without_quotes(tier):
