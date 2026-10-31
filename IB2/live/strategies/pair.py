@@ -1,8 +1,8 @@
 """任意两个标的的看价插件（只许 dry）：不用期权、不等开仓时刻，几秒后出一张"卖第一条、买第二条"的价差单，
 挂单期内每秒按两腿报价打理想挂单价。用来随时（周末用 7×24 的加密货币）确认网关有行情、执行端的 dry 打印正常。
 
-    uv run python -m live.main--strategy pair                                          # 默认 BTC / ETH（PAXOS）
-    uv run python -m live.main--strategy pair --legs AAPL:STK:SMART MSFT:STK:SMART --secs 120
+    uv run python -m live.main --strategy pair                                          # 默认 BTC / ETH（PAXOS）
+    uv run python -m live.main --strategy pair --legs AAPL:STK:SMART MSFT:STK:SMART --secs 120
 
 理想价见 common.ramp_order；价位不像期权，只看报价在动、打印节奏对不对。"""
 from __future__ import annotations
