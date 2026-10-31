@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import contextlib
 import io
-import subprocess
 import sys
 import tempfile
 import threading
@@ -26,9 +25,6 @@ class DownloaderTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.addCleanup(self.tmp.cleanup)
-        p = patch.object(T, 'REQUEST_LOCK', self.root / 'request.lock')
-        p.start()
-        self.addCleanup(p.stop)
         session = T.SingleSession
         p = patch.object(T, 'SingleSession', lambda cache=self.root: session(cache))
         p.start()
@@ -43,44 +39,13 @@ class DownloaderTests(unittest.TestCase):
 
     def dl(self, client=None, **kwargs):
         kwargs.setdefault('slots', 1)      # 与 THETADATA_TIER 无关的单槽基线
-        return T.Downloader(client or Fake(), rpm=0, log=lambda _: None, **kwargs)
-
-    def test_request_slot_serializes_processes(self):
-        script = r'''import sys, time, os
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-import thetadl as T
-T.REQUEST_LOCK = Path(sys.argv[2])
-for _ in range(3):
-    with T.request_slot(0, 1):
-        with open(sys.argv[3], 'a') as f:
-            f.write(str(os.getpid()) + ':start\n'); f.flush()
-            time.sleep(0.03)
-            f.write(str(os.getpid()) + ':end\n'); f.flush()
-'''
-        trace = self.root / 'trace.txt'
-        cmd = [sys.executable, '-B', '-c', script, str(Path(T.__file__).resolve().parent), str(T.REQUEST_LOCK), str(trace)]
-        processes = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
-        try:
-            for process in processes:
-                out, err = process.communicate(timeout=30)
-                self.assertEqual(process.returncode, 0, out + err)
-        finally:
-            for process in processes:
-                if process.poll() is None:
-                    process.kill()
-                process.communicate()
-        events = trace.read_text().splitlines()
-        self.assertEqual(len(events), 12)
-        self.assertEqual(len({e.split(':')[0] for e in events}), 2)
-        for i in range(0, len(events), 2):
-            self.assertEqual(events[i].replace(':start', ':end'), events[i + 1])
+        return T.Downloader(client or Fake(), log=lambda _: None, **kwargs)
 
     def test_two_slots_run_together_and_third_request_waits(self):
         inside, release, peak = [], threading.Event(), [0]
         guard = threading.Lock()
         def request():
-            with T.request_slot(0, 2):
+            with T.request_slot(2):
                 with guard:
                     inside.append(1)
                     peak[0] = max(peak[0], len(inside))
@@ -102,9 +67,9 @@ for _ in range(3):
 
     def test_slot_released_after_error_with_two_slots(self):
         for _ in range(3):
-            with self.assertRaises(RuntimeError), T.request_slot(0, 2):
+            with self.assertRaises(RuntimeError), T.request_slot(2):
                 raise RuntimeError('request failed')
-        with T.request_slot(0, 2), T.request_slot(0, 2):
+        with T.request_slot(2), T.request_slot(2):
             pass       # 两个槽都已释放，可以同时再拿
 
     def test_downloader_in_flight_requests_never_exceed_slots(self):
@@ -215,9 +180,9 @@ for _ in range(3):
         with self.assertRaises(ValueError):
             self.dl().run([self.job(), self.job(b=date(2024, 1, 9))])
 
-    def test_plan_rpm_zero_and_cached_run_do_not_authenticate(self):
+    def test_plan_and_cached_run_do_not_authenticate(self):
         args = ['option-eod', 'QQQ', '--start', '2024-01-01', '--end', '2024-01-08', '--max-dte', '7',
-                '--cache', str(self.root), '--rpm', '0']
+                '--cache', str(self.root)]
         with patch.object(T, 'make_client', side_effect=AssertionError('unexpected authentication')), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(T.main(args + ['--plan']), 0)
             jobs = T.plan_series('option-eod', ['QQQ'], date(2024, 1, 1), date(2024, 1, 8),
@@ -226,7 +191,7 @@ for _ in range(3):
             self.assertEqual(T.main(args), 0)
 
     def test_cli_cache_does_not_change_session_lock(self):
-        args = ['option-eod', 'QQQ', '--start', '2024-01-01', '--end', '2024-01-31', '--cache', str(self.root), '--rpm', '0']
+        args = ['option-eod', 'QQQ', '--start', '2024-01-01', '--end', '2024-01-31', '--cache', str(self.root)]
         with patch.object(T, 'SingleSession') as session, patch.object(T, 'make_client', return_value=Fake()), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(T.main(args), 0)
         session.assert_called_once_with()

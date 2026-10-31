@@ -20,7 +20,7 @@ pyinstrument 剖析一次真实的 SPY 全天请求（dte10）：27 s 里 15 s �
 
 ### 解码：`download/thetadecode.py`
 
-`thetadecode.install(client, received)` 只替换这个 client 实例的 `_convert_response_stream`，SDK 类本身不动。`thetadl.make_client` 与 `SharedSession.__call__`（子进程）建 client 时自动装上。
+`thetadecode.install(client, received)` 只替换这个 client 实例的 `_convert_response_stream`，SDK 类本身不动。`thetadl.make_client` 建 client 时自动装上（原来的子进程入口 `SharedSession` 已删除，见[单进程线程池](../architecture/2026-10-31-thetadl-single-process-thread-pool.md)）。
 
 - 先 `list(response_stream)` 收完整条流，再调 `received()`，然后解码。
 - 解码用 numba 一次扫完 protobuf 线格式（`DataTable` → `DataValueList` → `DataValue` oneof），按列建 Arrow 数组。输出与 SDK 逐值、逐类型、逐行序相同；zstd 19 落盘的 parquet 字节也相同。
@@ -41,7 +41,7 @@ pyinstrument 剖析一次真实的 SPY 全天请求（dte10）：27 s 里 15 s �
 
 ### 下载规范
 
-写进 `IB2/PERFORMANCE.md` 四「ThetaData 下载」，`IB2/AGENTS.md` 四的下载规则链过去：慢先查网络再查代码，建 client 只经 `make_client` / `SharedSession`，收流循环里不做逐值 Python 工作，快慢用成对实测比较。
+写进 `IB2/PERFORMANCE.md` 四「ThetaData 下载」，`IB2/AGENTS.md` 四的下载规则链过去：慢先查网络再查代码，建 client 只经 `make_client`，收流循环里不做逐值 Python 工作，快慢用成对实测比较。
 
 ## Alternatives considered
 

@@ -31,7 +31,7 @@ def _get(call):
     """一次请求：占一个请求槽，瞬时错误按 thetadl 的分类重试；无数据返回 None。"""
     for attempt in range(5):
         try:
-            with T.request_slot(T.DEFAULT_RPM, T.SLOTS):
+            with T.request_slot(T.SLOTS):
                 return call()
         except Exception as e:  # noqa: BLE001
             kind = T._kind(e)

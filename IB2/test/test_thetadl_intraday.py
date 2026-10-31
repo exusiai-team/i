@@ -3,6 +3,8 @@
 import json
 import sys
 import tempfile
+import threading
+import time as clock
 import unittest
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -99,29 +101,24 @@ class Client:
         return pl.DataFrame({'symbol': 'SPY', 'expiration': [str(start + timedelta(days=i)) for i in range(60)]})
 
 
-def child_client():
-    """spawn 子进程按名字导入本模块取假客户端（client_factory 必须可 pickle）。"""
-    return Client(holidays={date(2024, 1, 15)})
-
-
 class SlowClient(Client):
-    """每次请求记 (时刻, start / end)，用来量跨进程的在途峰值。每个进程写自己的 <THETADL_TEST_TRACE>.<pid>：
-    Windows 上多个进程追加同一个文件不是原子的，会丢行（丢一个 end，峰值就多算 1，main 上 20 次挂 12 次）。"""
+    """每次请求记在途数与发请求的线程，用来量在途峰值、看日子是否分到了多个线程。"""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.guard, self.active, self.peak, self.threads = threading.Lock(), 0, 0, set()
 
     def option_history_quote(self, **kwargs):
-        import os
-        import time as clock
-        path = f"{os.environ['THETADL_TEST_TRACE']}.{os.getpid()}"
-        with open(path, 'a') as f:
-            f.write(f'{clock.perf_counter_ns()} start\n')
-        clock.sleep(0.15)
-        with open(path, 'a') as f:
-            f.write(f'{clock.perf_counter_ns()} end\n')
-        return super().option_history_quote(**kwargs)
-
-
-def slow_client():
-    return SlowClient()
+        with self.guard:
+            self.active += 1
+            self.peak = max(self.peak, self.active)
+            self.threads.add(threading.get_ident())
+        try:
+            clock.sleep(0.15)
+            return super().option_history_quote(**kwargs)
+        finally:
+            with self.guard:
+                self.active -= 1
 
 
 class IntradayTests(unittest.TestCase):
@@ -129,14 +126,13 @@ class IntradayTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for target, value in (('REQUEST_LOCK', self.root / 'request.lock'), ('OVERSUB', 1),
-                              ('SingleSession', lambda cache=self.root, s=T.SingleSession: s(cache))):
+        for target, value in (('OVERSUB', 1), ('SingleSession', lambda cache=self.root, s=T.SingleSession: s(cache))):
             p = patch.object(T, target, value)
             p.start()
             self.addCleanup(p.stop)
 
     def dl(self, client, **kwargs):
-        return T.Downloader(client, rpm=0, log=lambda _: None, slots=1, **kwargs)
+        return T.Downloader(client, log=lambda _: None, slots=1, **kwargs)
 
     def plan(self, endpoint, params, a=date(2024, 1, 1), b=date(2024, 1, 31)):
         return T.plan_series(endpoint, ['SPY'], a, b, params, self.root, date(2020, 1, 1))
@@ -227,11 +223,11 @@ class IntradayTests(unittest.TestCase):
         self.assertEqual(T._kind(RuntimeError('StatusCode.INVALID_ARGUMENT Wrong number of data fields, expecting 11, got 6')),
                          'corrupt')
 
-    def test_daily_months_download_in_spawned_processes(self):
+    def test_daily_months_download_in_day_threads(self):
         jobs = self.plan('option-quote', QUOTE, b=date(2024, 2, 29))
-        stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=child_client).run(jobs)
+        stats = T.Downloader(Client(holidays={date(2024, 1, 15)}), log=lambda _: None, slots=2).run(jobs)
         self.assertEqual(stats['fail'], [])
-        self.assertEqual(stats['requests'], 23 + 21)                       # 子进程的计数汇总回父进程
+        self.assertEqual(stats['requests'], 23 + 21)
         expected = pl.concat([quotes(d) for d in (date(2024, 1, 1) + timedelta(days=i) for i in range(60))
                               if d.weekday() < 5 and d != date(2024, 1, 15)])
         got = pl.concat([pl.read_parquet(j.out) for j in jobs])
@@ -239,13 +235,13 @@ class IntradayTests(unittest.TestCase):
         self.assertTrue(all(j.done() for j in jobs))
 
     def test_single_month_days_fill_both_slots(self):
-        """批尾只剩一个月块时，它的日子也分给两个子进程，不空一个槽。"""
-        trace = self.root / 'trace.txt'
+        """批尾只剩一个月块时，它的日子也分给多个线程，两个槽都用上，在途不超过槽数。"""
         job = self.job('option-quote', QUOTE, date(2024, 1, 5))
-        with patch.dict('os.environ', {'THETADL_TEST_TRACE': str(trace)}):
-            stats = T.Downloader(Client(), rpm=0, log=lambda _: None, slots=2, client_factory=slow_client).run([job])
+        client = SlowClient()
+        stats = T.Downloader(client, log=lambda _: None, slots=2).run([job])
         self.assertEqual(stats['fail'], [])
-        self.assertEqual(len(list(self.root.glob('trace.txt.*'))), 2)              # 两个子进程都发过请求
+        self.assertEqual(client.peak, 2)
+        self.assertGreaterEqual(len(client.threads), 2)
         self.assertEqual(pl.read_parquet(job.out)['timestamp'].dt.date().unique().sort().to_list(),
                          [date(2024, 1, d) for d in range(1, 6)])
 

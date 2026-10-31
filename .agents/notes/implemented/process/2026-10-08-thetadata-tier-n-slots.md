@@ -33,6 +33,8 @@ value = 1 是 2026-10-08 用真实 Value 账户认证后读到的；其余代码
 
 ### N 个请求槽
 
+2026-10-31 起槽改成进程内信号量，跨进程文件锁与 `--rpm` 已删除，见[单进程线程池](../architecture/2026-10-31-thetadl-single-process-thread-pool.md)；本节保留当时的理由。
+
 `request_slot(rpm, slots)` 依次尝试 `%TEMP%/thetadata-request.<i>.lock`（i = 0..N-1）的非阻塞 OS 文件锁，拿到任意一个即发请求，SDK 读完响应流才释放；全满时每 50 ms 重试。
 
 - 每次 `open` 都是独立的文件描述，POSIX flock 和 Windows msvcrt 在同一进程的不同线程之间同样互斥，所以线程和进程共用一套槽，不需要再叠一层进程内互斥量。
