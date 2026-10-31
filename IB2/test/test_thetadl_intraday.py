@@ -297,7 +297,7 @@ class IntradayTests(unittest.TestCase):
         with patch.object(T, 'EXTRA', extra):
             job = T.plan_series('option-oi', ['SPY'], date(2024, 1, 1), date(2024, 1, 31), {'max_dte': 7},
                                 first=date(2020, 1, 1))[0]
-            self.assertEqual(job.path, extra / 'option_oi' / 'underlying=SPY' / 'year=2024' / 'month=01' / 'SPY_oi_dte7_202401.parquet')
+            self.assertEqual(job.path, extra / 'option_oi' / 'underlying=SPY' / 'year=2024' / 'SPY_oi_dte7_202401.parquet')
             self.dl(Client()).run([job])
             got = T.load_range('option-oi', 'SPY', date(2024, 1, 1), date(2024, 1, 5), {'max_dte': 7}, download=False)
             self.assertEqual(got.height, 5)

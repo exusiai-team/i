@@ -1,7 +1,7 @@
 """富途 OpenAPI 历史 1 分钟 K 线（美股股票 / ETF，含盘前盘后，不复权）→ data/extra/ohlc_1m/（hive 分区，同步到 HF bucket）。
 
-  data/extra/ohlc_1m/underlying=<SYM>/year=YYYY/month=MM/<SYM>_ohlc_1m_ext_YYYYMM.parquet
-  该月确认没有数据（上市前等）写同名 .nodata。
+  data/extra/ohlc_1m/underlying=<SYM>/year=YYYY/<SYM>_ohlc_1m_ext_YYYYMM-YYYYMM.parquet
+  按月下载、先写月文件 <SYM>_ohlc_1m_ext_YYYYMM（该月确认没有数据写同名 .nodata），写完由 hive.compact 并进该年的区间文件。
 
 原样保存 request_history_kline(fields=ALL) 返回的全部列、类型和行序（code、name、time_key 字符串为美东时间等），
 不改名、不转换；zstd 19 落盘。只下整月（--through 月及以前，默认上个月），已有文件或 .nodata 的月份跳过。
@@ -67,14 +67,26 @@ def month_bounds(y: int, m: int) -> tuple[date, date]:
     return date(y, m, 1), nxt - timedelta(days=1)
 
 
+def covered(sym: str, root: Path = EXTRA) -> set[tuple[int, int]]:
+    """已有的月份：月文件、hive.compact 并成的区间文件（YYYYMM-YYYYMM）与 .nodata 覆盖的 (年, 月)。"""
+    out = set()
+    for f in hive.files(DATASET, sym, root=root, pattern=f'{sym}_ohlc_1m_ext_*'):
+        s = hive.span(f.name)
+        if s and s[0] == f'{sym}_ohlc_1m_ext':
+            ym = s[1]
+            while ym <= s[2]:
+                out.add(divmod(ym, 100))
+                ym = hive.next_month(ym)
+    return out
+
+
 def todo(syms, start, through, root: Path = EXTRA) -> list[tuple[str, tuple]]:
-    """还没下的月份（parquet 与 .nodata 都不在），按（标的，自然季度）成组：[(标的, ((年, 月), …))]，一组一次请求。"""
+    """还没下的月份（月文件、区间文件、.nodata 都没覆盖），按（标的，自然季度）成组：[(标的, ((年, 月), …))]，一组一次请求。"""
     out = []
     for s in syms:
-        group, key = [], None
+        group, key, have = [], None, covered(s, root)
         for y, m in months(start, through):
-            p = month_path(s, y, m, root)
-            if p.exists() or p.with_suffix('.nodata').exists():
+            if (y, m) in have:
                 continue
             if (y, (m - 1) // 3) != key and group:
                 out.append((s, tuple(group)))
@@ -182,6 +194,8 @@ def download(q, jobs, workers: int = WORKERS, limiter: RateLimiter | None = None
             if k % 20 == 0 or k == len(jobs):
                 dt = time.perf_counter() - t0
                 log.info('%d / %d 个标的月，%d 行，%.0f s（每个 %.3f s）', done, total, stats['rows'], dt, dt / done)
+    for folder in sorted({month_path(s, y, m, root).parent for s, ms in jobs for y, m in ms}):
+        hive.compact(folder, log.info)       # 月文件并进该年的区间文件（当年每月重写）
     return stats
 
 

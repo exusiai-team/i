@@ -197,12 +197,12 @@ class DownloaderTests(unittest.TestCase):
         session.assert_called_once_with()
 
     def test_option_eod_is_monthly_in_hive(self):
-        """按自然月、只下整月，写进 option_eod/underlying=/year=/month=；读 3/5..3/31 也整月请求，之后离线可读。"""
+        """按自然月、只下整月，写进 option_eod/underlying=/year=；读 3/5..3/31 也整月请求，之后离线可读。"""
         params = {'max_dte': 7}
         jobs = T.plan_series('option-eod', ['QQQ'], date(2024, 1, 15), date(2024, 3, 20), params, self.root)
         self.assertEqual([j.path.relative_to(self.root).as_posix() for j in jobs],
-                         ['option_eod/underlying=QQQ/year=2024/month=01/QQQ_eod_dte7_202401.parquet',
-                          'option_eod/underlying=QQQ/year=2024/month=02/QQQ_eod_dte7_202402.parquet'])
+                         ['option_eod/underlying=QQQ/year=2024/QQQ_eod_dte7_202401.parquet',
+                          'option_eod/underlying=QQQ/year=2024/QQQ_eod_dte7_202402.parquet'])
         fake = Fake()
         with patch.object(T, 'make_client', return_value=fake):
             self.assertEqual(T.load_range('option-eod', 'QQQ', date(2024, 3, 5), date(2024, 3, 31), params,
@@ -212,6 +212,25 @@ class DownloaderTests(unittest.TestCase):
             self.assertEqual(T.load_range('option-eod', 'QQQ', date(2024, 3, 1), date(2024, 3, 10), params,
                                           cache=self.root).height, 10)
         self.assertEqual(T.hive.scan('option_eod', 'QQQ', root=self.root).collect().height, 31)
+
+    def test_option_eod_months_merge_into_one_range_file_and_second_run_is_offline(self):
+        """连续两个月下完，年目录里只剩一个区间文件（行 = 逐月下载按月拼）；再跑一遍 Job.done() 认区间覆盖，不发请求。"""
+        params = {'max_dte': 7}
+        jobs = T.plan_series('option-eod', ['QQQ'], date(2024, 1, 1), date(2024, 2, 29), params, self.root)
+        self.assertEqual(len(jobs), 2)
+        self.assertFalse(any(j.done() for j in jobs))
+        fake = Fake()
+        stats = self.dl(fake).run(jobs)
+        self.assertEqual((stats['ok'], stats['fail']), (2, []))
+        yd = jobs[0].path.parent
+        self.assertEqual(sorted(p.name for p in yd.iterdir()), ['QQQ_eod_dte7_202401-202402.parquet'])
+        want = pl.concat([_raw(date(2024, 1, 1), date(2024, 1, 31)), _raw(date(2024, 2, 1), date(2024, 2, 29))])
+        self.assertTrue(pl.read_parquet(yd / 'QQQ_eod_dte7_202401-202402.parquet').equals(want))
+        self.assertTrue(all(j.done() for j in jobs))
+        calls = len(fake.calls)
+        stats = self.dl(fake).run(jobs)
+        self.assertEqual((len(fake.calls), stats['ok']), (calls, 0))
+        self.assertEqual(sorted(p.name for p in yd.iterdir()), ['QQQ_eod_dte7_202401-202402.parquet'])
 
     def test_load_range_empty_ranges_do_not_authenticate(self):
         with patch.object(T, 'make_client', side_effect=AssertionError('unexpected network')), \

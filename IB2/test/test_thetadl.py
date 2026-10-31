@@ -63,8 +63,8 @@ class BasicTests(unittest.TestCase):
                            {"max_dte": 60, "strike_range": 40, "right": "both"}, tmp)
         self.assertEqual(j2[0].path.name, "SPXW_eod_sr40_dte60_202306.parquet")
         self.assertFalse(Path(j2[0].path.name).match("SPXW_eod_dte60_*.parquet"))
-        # 写进月分区；被 --end 截断的月、未走完的当月都不下（分区里只有整月）
-        self.assertEqual(jobs[0].path.parent, tmp / "option_eod" / "underlying=SPXW" / "year=2023" / "month=06")
+        # 写进年分区（option_eod 一年一个区间文件，月文件写完才并）；被 --end 截断的月、未走完的当月都不下（分区里只有整月）
+        self.assertEqual(jobs[0].path.parent, tmp / "option_eod" / "underlying=SPXW" / "year=2023")
         self.assertEqual(T.plan_series("option-eod", ["SPY"], date(2023, 6, 1), date(2023, 6, 15), {"max_dte": 5}, tmp), [])
         j4 = T.plan_series("option-eod", ["SPY"], T.last_complete_day().replace(day=1), date(2100, 1, 1),
                            {"max_dte": 5}, tmp)

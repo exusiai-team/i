@@ -50,7 +50,7 @@ class TestPaths(unittest.TestCase):
     def test_month_path_and_bounds(self):
         root = Path('/r')
         self.assertEqual(fd.month_path('SPY', 2024, 4, root).as_posix(),
-                         '/r/ohlc_1m/underlying=SPY/year=2024/month=04/SPY_ohlc_1m_ext_202404.parquet')
+                         '/r/ohlc_1m/underlying=SPY/year=2024/SPY_ohlc_1m_ext_202404.parquet')
         self.assertEqual([str(x) for x in fd.month_bounds(2024, 2)], ['2024-02-01', '2024-02-29'])
         self.assertEqual([str(x) for x in fd.month_bounds(2025, 12)], ['2025-12-01', '2025-12-31'])
 
@@ -69,9 +69,21 @@ class TestTodo(unittest.TestCase):
             p.parent.mkdir(parents=True)
             p.touch()
             n = fd.month_path('SPY', 2026, 2, root).with_suffix('.nodata')
-            n.parent.mkdir(parents=True)
-            n.touch()
+            n.touch()                    # 按年分区：月文件与 .nodata 在同一个年目录
             self.assertEqual(fd.todo(['SPY'], (2026, 1), (2026, 3), root), [('SPY', ((2026, 3),))])
+
+    def test_skips_months_covered_by_range_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            yd = fd.month_path('SPY', 2025, 1, root).parent
+            yd.mkdir(parents=True)
+            (yd / 'SPY_ohlc_1m_ext_202501-202511.parquet').touch()                  # 区间文件盖住 1..11 月
+            (fd.month_path('SPY', 2026, 1, root).parent).mkdir(parents=True)
+            (fd.month_path('SPY', 2026, 1, root).parent / 'SPY_ohlc_1m_ext_202601-202602.nodata').touch()
+            (yd / 'QQQ_ohlc_1m_ext_202512.parquet').touch()                         # 别的标的 / 规格不算
+            self.assertEqual(fd.covered('SPY', root), {(2025, m) for m in range(1, 12)} | {(2026, 1), (2026, 2)})
+            self.assertEqual(fd.todo(['SPY'], (2025, 10), (2026, 3), root),
+                             [('SPY', ((2025, 12),)), ('SPY', ((2026, 3),))])
 
     def test_request_range_is_quarter_aligned(self):
         # 起点固定在季度第一天（服务器按请求起点决定半天市盘后的补位，见模块说明）；终点到最后一个要的月
@@ -130,25 +142,30 @@ class TestDownload(unittest.TestCase):
             st = fd.download(q, fd.todo(['QQQ'], (2026, 7), (2026, 9), root), workers=2, limiter=Limiter(), root=root)
             self.assertEqual(len(q.calls), 1)
             self.assertEqual((st['ok'], st['nodata'], st['rows']), (3, 0, 18))
-            for m in (7, 8, 9):
-                got = pl.read_parquet(fd.month_path('QQQ', 2026, m, root))
-                want = pl.from_pandas(frame('QQQ', [f'2026-{m:02d}-01', f'2026-{m:02d}-15']))
-                self.assertTrue(got.equals(want), m)          # 列、类型、行序与单独请求这个月相同
+            # 写完月文件后并成一个区间文件：列、类型、行序与逐月单独请求再按月拼起来相同，月文件已删
+            out = fd.month_path('QQQ', 2026, 7, root).with_name('QQQ_ohlc_1m_ext_202607-202609.parquet')
+            self.assertEqual(sorted(p.name for p in out.parent.iterdir()), [out.name])
+            want = pl.concat([pl.from_pandas(frame('QQQ', [f'2026-{m:02d}-01', f'2026-{m:02d}-15'])) for m in (7, 8, 9)])
+            self.assertTrue(pl.read_parquet(out).equals(want))
             self.assertEqual(list(root.rglob('*.tmp')), [])
+            self.assertEqual(fd.todo(['QQQ'], (2026, 7), (2026, 9), root), [])     # 区间文件算已下
 
     def test_only_missing_months_written_and_empty_months_nodata(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             keep = fd.month_path('GAP', 2026, 8, root)
             keep.parent.mkdir(parents=True)
-            keep.write_bytes(b'old')
+            old = pl.from_pandas(frame('GAP', ['2026-08-03'], n=1))                   # 8 月已有，内容与假服务器的不同
+            old.write_parquet(keep)
             jobs = fd.todo(['GAP', 'EMPTY'], (2026, 7), (2026, 9), root)
             st = fd.download(FakeQ(), jobs, workers=2, limiter=Limiter(), root=root)
-            self.assertEqual(keep.read_bytes(), b'old')        # 已有的月份不覆盖
-            self.assertTrue(fd.month_path('GAP', 2026, 7, root).exists())
-            self.assertTrue(fd.month_path('GAP', 2026, 9, root).with_suffix('.nodata').exists())
-            for m in (7, 8, 9):
-                self.assertTrue(fd.month_path('EMPTY', 2026, m, root).with_suffix('.nodata').exists())
+            # 月文件并成区间文件：GAP 的 7 月（新下）+ 8 月（已有，不覆盖）+ 9 月（.nodata，只被区间盖住）；EMPTY 三个月全空 → 区间 .nodata
+            g = keep.with_name('GAP_ohlc_1m_ext_202607-202609.parquet')
+            jul = pl.from_pandas(frame('GAP', ['2026-07-01', '2026-07-15']))
+            self.assertTrue(pl.read_parquet(g).equals(pl.concat([jul, old])))
+            self.assertEqual(sorted(p.name for p in g.parent.iterdir()), [g.name])
+            e = fd.month_path('EMPTY', 2026, 7, root).with_name('EMPTY_ohlc_1m_ext_202607-202609.nodata')
+            self.assertEqual(sorted(p.name for p in e.parent.iterdir()), [e.name])
             self.assertEqual((st['ok'], st['nodata']), (1, 4))
 
 

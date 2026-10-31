@@ -212,11 +212,14 @@ python download/futudata.py ohlc-1m [SYM ...] --through 2026-09      # 富途 1 
 # Value 订阅（--tier value 或 THETADATA_TIER=value；2020 起、2 并发），盘中端点必须给 max_dte：
 python download/thetadl.py option-quote SPY:10 --tier value --newest-first       # 全天 1 分钟 NBBO → hive option_quote_1m
 python download/thetadl.py option-oi SPY:120 --tier value                        # → hive option_oi
-python download/hive.py audit                                                    # 复查：同一分区不能混入两种规格
+python download/hive.py audit                                                    # 复查：同一分区不能混入两种规格、区间不能重叠
+python download/hive.py compact                                                  # 把 option_eod / option_oi / ohlc_1m 的月文件并成年文件（下载器写完会自己并）
 uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock   # 整个目录一条命令同步（只增不删、已传的自动跳过），传后逐路径核对
 ```
 thetadl 全部端点**只下整月**（events 一事件一块），直接写进 hive 分区；未走完的当月、被 `--end` 截断的月不下，
-分区里只有整月文件。分区里已有能推出整块的超集（如有 dte120 时要 dte50）就不下载，
+分区里只有整月文件。`option_eod`、`option_oi`、`ohlc_1m`（`hive.COMPACT`）一个标的一年只留一个区间文件 `<规格>_YYYYMM-YYYYMM`：
+下载器照旧按月下载、写月文件，写完由 `hive.compact` 把同规格的连续月份原样拼进该年的区间文件、逐月核对后删月文件，当年每月重写一次
+（小文件太多，用户 2026-10-31；见[小数据集按年存](../.agents/notes/proposed/architecture/2026-10-31-hive-year-files-for-small-datasets.md)）。分区里已有能推出整块的超集（如有 dte120 时要 dte50）就不下载，
 分区只放一个超集规格（更小的 dte 由 `load_range` 在内存过滤）。`--cache` 只用来把根指到临时目录（单测）。
 
 ### data/extra：全部数据一个 hive 布局
@@ -228,17 +231,17 @@ import hive
 hive.scan('option_quote_1m', 'IWM', a, b)   # LazyFrame：先按目录名剪出与 [a, b] 相交的分区，再 hive 载入；underlying / year / month 成列
 hive.read('yf_daily', 'SPY')                # 整表（不带分区键列）
 hive.scan('ohlc_1m')                        # 整个数据集 glob（核对、探索；每次要列全部文件，约 0.2 s）
-hive.path('option_eod', 'QQQ', 'QQQ_eod_dte120_202401.parquet', 2024, 1)   # 唯一拼路径处；hive.write 原子写 zstd 19
+hive.path('option_quote_1m', 'QQQ', 'QQQ_quote_1m_0930-1600_dte10_202401.parquet', 2024, 1)   # 唯一拼路径处；hive.write 原子写 zstd 19
 ```
 
 | 数据集 | 分区 | 文件 | 写入者 |
 |---|---|---|---|
-| `option_eod` | 标的 / 年 / 月 | `<SYM>_eod_dte<N>_<YYYYMM>`（66 档 dte120，2020-01 起，call+put）；put-eod 写 `_put_eod_dte<N>`，已有超集时不写 | `thetadl.py option-eod` / `put-eod` |
-| `option_oi` | 标的 / 年 / 月 | `<SYM>_oi_dte<N>_<YYYYMM>`（06:30 ET 发布，反映前一交易日；66 档 dte120） | `thetadl.py option-oi` |
+| `option_eod` | 标的 / 年 | `<SYM>_eod_dte<N>_<YYYYMM-YYYYMM>`（66 档 dte120，2020-01 起，call+put；一年一个区间文件）；put-eod 写 `_put_eod_dte<N>`，已有超集时不写 | `thetadl.py option-eod` / `put-eod` |
+| `option_oi` | 标的 / 年 | `<SYM>_oi_dte<N>_<YYYYMM-YYYYMM>`（06:30 ET 发布，反映前一交易日；66 档 dte120；一年一个区间文件） | `thetadl.py option-oi` |
 | `option_quote_1m`、`option_quote_<iv>` | 标的 / 年 / 月 | `<SYM>_quote_<iv>_<HHMM>-<HHMM>_dte<N>_<YYYYMM>`（1m：指数 5 档 0930-1615 dte45，其余 0930-1600 dte10），逐日请求、按月成文件 | `thetadl.py option-quote` |
 | `option_at` | 标的 / 年 / 月 | `<SYM>_at<HHMM>_dte<N>_<YYYYMM>`：某一美东时点的最后 NBBO | `thetadl.py option-at-time` |
 | `option_events` | 标的 / 年 | `<SYM>_<YYYYMMDD>`（入场日）：财报事件期权 EOD；事件表在 `sellput/explore/earn/_events.parquet` | `earn.py`（经 `thetadl.py events`） |
-| `ohlc_1m` | 标的 / 年 / 月 | `<SYM>_ohlc_1m_ext_<YYYYMM>`：富途 1 分钟 K 线原样 13 列（60 档，2020-01 起） | `futudata.py ohlc-1m` |
+| `ohlc_1m` | 标的 / 年 | `<SYM>_ohlc_1m_ext_<YYYYMM-YYYYMM>`：富途 1 分钟 K 线原样 13 列（60 档，2020-01 起；一年一个区间文件） | `futudata.py ohlc-1m` |
 | `yf_daily` | 标的 | `<T>.parquet`（`^` 换成 `_`）：OHLC（按拆股调整过）+ adj（复权收盘）+ volume，全历史。全部日线（框架的日历、交割、信号，`margin.load_daily`）只读它，经 `yfdata.daily` 按 `SPLITS` 还原真实成交价。yf 只留这一个数据集（用户 2026-10-23）：日内线用 `ohlc_1m` | `yfdata.yf_daily` |
 | `ib_<bar>`（在 `data/local/`，不同步 bucket） | 标的 | `<SYM>_<bar>_[WHAT_][ETH_]<start>_<end>.parquet` | `ibdata.py` |
 | `ref/` | 平铺 | `calendar/`、`expirations/`、`rate/` | `thetaref.py` |
