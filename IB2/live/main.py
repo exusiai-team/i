@@ -6,6 +6,7 @@
     uv run python -m live.main --gateway live                    # dry 连真账户网关（4001）看价，仍不下单
     uv run python -m live.main --strategy drill                  # 周末演练（只许 dry）：跑完判 PASS / FAIL，任一 FAIL 退出码 1
     uv run python -m live.main --strategy pair                   # 看价（只许 dry）：IB 的 BTC / ETH，周末也能用
+    uv run python -m live.main --strategy pair --secs 1200       # 任何插件都能用 --secs 指定挂单期（dry 的显示时长）
     uv run python -m live.main --mode paper --stream iwm_fri2_d25_w2 --qty 1    # paper 试单：20 秒后按这条流开 1 组
 
 插件自己的参数见 uv run python -m live.main --strategy <名字> --help。流水在 live/runs/<美东日期>.jsonl。"""
@@ -31,7 +32,7 @@ def load(name: str):
 
 
 def launch(plugin, mode: str = "dry", gateway: str | None = None, every: float = 1.0, allow_repeat: bool = False,
-           client_base: int = 300) -> int:
+           client_base: int = 300, secs: float | None = None) -> int:
     """装配并跑一个插件：唯一建节点、挂执行端的地方。返回 plugin.finish() 给的退出码。"""
     from nautilus_trader.common import LogLevel
 
@@ -45,27 +46,40 @@ def launch(plugin, mode: str = "dry", gateway: str | None = None, every: float =
     # dry 终端只留 Nautilus 的 ERROR（10197 没行情、断线都在这级）：2100 / 重复订阅 / Residual Position 这类 WARN 只会淹掉报价行
     node = build_node(mode, name=f"{plugin.name.upper()}-LIVE", client_base=client_base, gateway=gateway,
                       log_level=LogLevel.ERROR if mode == "dry" else LogLevel.INFO)
-    node.add_strategy(Executor(plugin, mode, timedelta(seconds=every), allow_repeat, on_done=node.handle().stop))
+    node.add_strategy(Executor(plugin, mode, timedelta(seconds=every), allow_repeat, on_done=node.handle().stop,
+                               secs=None if secs is None else timedelta(seconds=secs)))
     node.run()
     return plugin.finish()
 
 
+class Parser(argparse.ArgumentParser):
+    """参数错了只打一行（不打整段 usage）：error: … ，全部参数用 --help 看。"""
+
+    def error(self, message):
+        self.exit(2, f"error: {message}（全部参数：uv run python -m live.main --strategy <名字> --help）\n")
+
+
+USAGE = "uv run python -m live.main [--strategy NAME] [--mode dry|paper|live] [--secs N] …"
+
+
 def main(argv=None):
-    pre = argparse.ArgumentParser(add_help=False)
+    pre = Parser(add_help=False)
     pre.add_argument("--strategy", default="iwmw", choices=tuple(STRATEGIES))
     plugin_cls = load(pre.parse_known_args(argv)[0].strategy)
 
     from live.broker.node import GATEWAYS
 
-    ap = argparse.ArgumentParser(parents=[pre], description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = Parser(parents=[pre], usage=USAGE, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mode", default="dry", choices=("dry", "paper", "live"))
     ap.add_argument("--gateway", choices=tuple(GATEWAYS), help="dry 连哪个网关（默认 paper 4002）；live = 真账户网关 4001，仍不下单")
     ap.add_argument("--every", type=float, default=1.0, help="dry 打印理想挂单价的间隔（秒）")
+    ap.add_argument("--secs", type=float, help="每个 Job 的挂单期 = 真正出单起这么多秒（dry 就是显示时长；paper / live 到点撤单）；"
+                                               "不给 = 插件自己的挂单期")
     ap.add_argument("--allow-repeat", action="store_true", help="paper：不查当天是否已下过同名 Job")
     ap.add_argument("--client-base", type=int, default=300, help="IB client_id 基数（同时开几个进程时错开）")
     plugin_cls.add_args(ap.add_argument_group(f"{plugin_cls.name} 策略参数"))
     a = ap.parse_args(argv)
-    sys.exit(launch(plugin_cls.from_args(a), a.mode, a.gateway, a.every, a.allow_repeat, a.client_base))
+    sys.exit(launch(plugin_cls.from_args(a), a.mode, a.gateway, a.every, a.allow_repeat, a.client_base, a.secs))
 
 
 if __name__ == "__main__":

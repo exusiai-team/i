@@ -41,10 +41,11 @@ class Executor(Strategy):
         return super().__new__(cls)
 
     def __init__(self, plugin: Plugin, mode: str, every: timedelta = timedelta(seconds=1), allow_repeat: bool = False,
-                 on_done=None):
+                 on_done=None, secs: timedelta | None = None):
         tag = plugin.name.upper()
         super().__init__(StrategyConfig(strategy_id=StrategyId.from_str(f"{tag}-001"), order_id_tag=tag))
         self.plugin, self.mode, self.every, self.allow_repeat, self.on_done = plugin, mode, every, allow_repeat, on_done
+        self.secs = secs                    # --secs：覆盖每个 Job 的挂单期（till = at + secs）
         self.ids: dict[tuple, object] = {}  # Contract.key → InstrumentId
         self.pending, self.finished, self.alerts = 0, False, 0
         self.working: dict = {}             # 在挂的真单：client_order_id → 状态
@@ -110,6 +111,8 @@ class Executor(Strategy):
         last, jobs = None, self.plugin.jobs(now, self.mode)
         console.job_width([j.name for j in jobs])
         for job in jobs:
+            if self.secs is not None:
+                job.till = job.at + ENTRY_GRACE + self.secs  # 先按最晚出单排收工；出单那刻再改成 now + secs（_decide）
             if self.mode != "dry" and not self.allow_repeat and journal.submitted_today(job.name):
                 journal.record("skip", job=job.name, why="already submitted today")
                 continue
@@ -197,6 +200,8 @@ class Executor(Strategy):
         if any(self._iid(c) is None for c, _ in o.legs):
             return self._skip(job, "leg not loaded", legs=[c for c, _ in o.legs])
         job.ctx["_order"] = o
+        if self.secs is not None:
+            job.till = datetime.now(ET) + self.secs          # --secs 从真正出单那一刻算（开仓时刻报价没到齐会晚出）
         if self.mode == "dry":
             return self._watch(job, o)
         if len(o.legs) == 1:

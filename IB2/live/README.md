@@ -83,7 +83,9 @@ uv run python -m live.main --qty 5 --every 2                               # 张
 
 # 周末也能跑（dry，IB 的 PAXOS 加密货币 7×24；这两个插件只许 dry）
 uv run python -m live.main --strategy drill                                # 演练 7 种情况，约 30 秒，跑完判 PASS / FAIL，任一 FAIL 退出码 1
+uv run python -m live.main --strategy drill --secs 300                     # 每张单挂 5 分钟（--secs 任何插件都能用）
 uv run python -m live.main --strategy pair                                 # 看价：BTC / ETH 60 秒
+uv run python -m live.main --strategy pair --secs 1200                     # 看 20 分钟
 uv run python -m live.main --strategy pair --legs ETH:CRYPTO:PAXOS LTC:CRYPTO:PAXOS --secs 120   # 换标的（符号:证券类型:交易所；股票只在交易日有价）
 
 # 自动下单
@@ -154,7 +156,8 @@ dry 的终端只留 Nautilus 的 ERROR（10197、断线），其余是本程序�
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `--strategy` | `iwmw` | 插件：`iwmw`、`pair`（只许 dry：`--legs`、`--secs`） |
+| `--strategy` | `iwmw` | 插件：`iwmw`、`pair`（只许 dry：`--legs`）、`drill`（只许 dry：`--cases`） |
+| `--secs` | 插件自己的 | 任何插件都能用：每个 Job 的挂单期 = 真正出单起这么多秒（开仓时刻报价没到齐、晚出了也照样给满）。dry 就是显示时长；paper / live 到点撤掉未成交部分 |
 | `--mode` | `dry` | `dry` / `paper` / `live`，见上表 |
 | `--gateway` | `paper` | 只用于 dry：`paper`（4002）、`live`（真账户网关 4001）；都不下单 |
 | 下面五个是 `iwmw` 插件的 | | |
