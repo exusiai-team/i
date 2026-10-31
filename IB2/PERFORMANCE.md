@@ -256,11 +256,12 @@ QQQW 也建 IWM / SPY 的快照（尾部情景要两边该分钟的远期），�
 | 触发 | 必须这样做 | 不要这样做 |
 |---|---|---|
 | 下载慢 | 先查网络：只收不解码量一次吞吐（本机经 mihomo，2026-10-11 为 0.02–1.3 MB/s），看日志里 `reconnect` 有多少；再用 pyinstrument 分清等网络（gRPC `__next__` / `lock.acquire`）和本地 CPU | 先改代码、加进程、加 `--workers` |
-| 建 ThetaData client 下载数据 | 只经 `thetadl.make_client()`；子进程用 `SharedSession`。两者都自动装上 `thetadecode`（numba 解码，比官方 SDK 快约 19 倍，输出逐值相同）。新环境先 `pip install numba` | 直接 `ThetaClient(...)` 下大批数据（走 SDK 逐值解码，约 4 万行/秒） |
+| 建 ThetaData client 下载数据 | 只经 `thetadl.make_client()`，一个进程一个 client，全部线程共用；它自动装上 `thetadecode`（numba nogil 解码，比官方 SDK 快约 19 倍，输出逐值相同）。新环境先 `pip install numba` | 直接 `ThetaClient(...)` 下大批数据（走 SDK 逐值解码，约 4 万行/秒）；为盘中端点开子进程（每个子进程一条冷 TLS 连接，见下一行） |
+| 盘中逐日端点的并行 | 单进程线程池（`Downloader._days`，槽数 × `OVERSUB` 个线程按天领取），共用一条 HTTP/2 连接，在途由 `request_slot` 信号量封顶。2026-10-31 实测 QQQ 1m dte2 四天 147 万行，成对交替两轮：旧版 spawn 4 个子进程 18.8 / 16.5 s，线程池 10.5 / 10.0 s，SDK 请求累计 33 → 20 s，输出按键排序后相等 | 子进程池 + `SharedSession`；跨进程文件锁当请求槽（轮询 50 ms）；`--rpm` 节流（官方只限并发） |
 | 改收流或解码代码 | 先收完整条流再解码，收完立刻放请求槽（`thetadecode.install(client, received)`） | 在收流循环里逐值做 Python 工作（会占住 HTTP/2 窗口，流被拉长、更容易断） |
 | 改 `thetadecode.py`，或升级 `thetadata` SDK | 跑 `test/test_thetadecode.py`；录一次真实请求的 `ResponseData`，同一份字节分别用 SDK 与 `thetadecode.decode` 解，比较 `DataFrame.equals(null_equal=True)` 和 zstd19 parquet 字节 | 只看"跑得通"；换解码后不核对就继续下载 |
 | `Stream removed (End of TCP stream)` | 链路断开，`_kind` 为 `dropped`，1 s 后重发（`DROP_RETRIES` 次）；断得频繁就换代理节点或给 `thetadata.us` 单独配路由 | 给断流加长退避；把它当成会话失效重新登录 |
-| 执行者（网络线程、盘中子进程）个数 | 槽数 × `thetadl.OVERSUB`（2）：收完响应流就放槽，解码、拼接、写分片在槽外做，由另一个执行者顶上槽。2026-10-16 实测 RUTW 1m dte45 五天 84.5s → 68.3s、三天 50.3s → 35.3s，输出逐值相同；EOD / 持仓量卡在服务端出数据（SPY 一个月收流 0.3–0.5 MB/s，同一代理拉 HF 约 20 MB/s），没有变化 | 执行者只开槽数那么多（解码的时候槽空着，1m 端点约 30%） |
+| 执行者（网络线程、盘中逐日线程）个数 | 槽数 × `thetadl.OVERSUB`（2）：收完响应流就放槽，解码、拼接、写分片在槽外做，由另一个执行者顶上槽。2026-10-16 实测 RUTW 1m dte45 五天 84.5s → 68.3s、三天 50.3s → 35.3s，输出逐值相同；EOD / 持仓量卡在服务端出数据（SPY 一个月收流 0.3–0.5 MB/s，同一代理拉 HF 约 20 MB/s），没有变化 | 执行者只开槽数那么多（解码的时候槽空着，1m 端点约 30%） |
 | 想更快 | 按研究需要收紧 `--max-dte`、`--right`、`--window`；先下宽的超集，窄的由本地推导；Value 两个槽已用满 | 加 `--strike-range`（实测更慢）；预投超过账户并发的请求；指望 flat file / Bulk Quote（分别要 Pro / Standard） |
 | 改 `thetadecode` 的中间数组 | 按列存、每格 13 字节（`num` 兼放文本起点、`aux` int32 兼放文本长度），不 `tobytes()` 复制整个缓冲；numba 函数开 `nogil`。2026-10-16 本地重放 139 万行 1m 报价：解码峰值 +1.3 GB → +0.6 GB，输出逐值相同；SPXW 一天 520 万行、4 个子进程同时解码时，原来会超过 15 GB 内存 | 每格另开文本起止两个 int64（每格 33 字节）；为读表头把整个解压缓冲复制一份 |
 | 怀疑请求切块、gRPC 窗口或收流 CPU 拖慢 | 2026-10-16 小量实测已排除：EOD 首包 0.3–0.8 s，耗时与字节数成正比（BAC 一个月 2.8 MB 8.6 s、一季 9.5 MB 29.3 s）；收流 4.1 s 只用 1.2 s CPU；`grpc.http2.lookahead_bytes` 放大到 64 MB 不变快；股票 EOD 两个槽占用 99%。下载/解码再拆、背压改按字节，估计只省 1m 批尾约 2–5% | 把 EOD 改成按季或按年请求；为提速重写下载流水线 |

@@ -55,9 +55,6 @@ class DeriveTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.addCleanup(self.tmp.cleanup)
-        p = patch.object(T, 'REQUEST_LOCK', self.root / 'request.lock')
-        p.start()
-        self.addCleanup(p.stop)
         session = T.SingleSession
         p = patch.object(T, 'SingleSession', lambda cache=self.root: session(cache))
         p.start()
@@ -68,7 +65,7 @@ class DeriveTests(unittest.TestCase):
 
     def download(self, jobs, server=None, **kwargs):
         server = server or Server()
-        stats = T.Downloader(server, rpm=0, log=lambda _: None, **kwargs).run(jobs)
+        stats = T.Downloader(server, log=lambda _: None, **kwargs).run(jobs)
         self.assertEqual(stats['fail'], [])
         return server, stats
 

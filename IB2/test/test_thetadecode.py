@@ -119,22 +119,22 @@ class DecodeTests(unittest.TestCase):
             client._convert_response_stream(iter(broken))
 
     def test_slot_released_once_stream_received(self):
-        """收完流就放槽：同一槽号在 with 块还没退出时已能被别人拿到；钩子只生效一次，退出时不重复释放。"""
-        import tempfile
-        from unittest.mock import patch
-        with tempfile.TemporaryDirectory() as tmp, patch.object(T, 'REQUEST_LOCK', Path(tmp) / 'slot.lock'):
-            with T.request_slot(slots=1):
-                with self.assertRaises((BlockingIOError, PermissionError)):
-                    with T._locked_file(T._slot_path(0), blocking=False):
-                        pass
-                T._stream_received()
-                T._stream_received()
-                with T._locked_file(T._slot_path(0), blocking=False):
-                    pass
-            with T.request_slot(slots=1):       # 没调钩子：照旧在退出时释放
-                pass
-            with T._locked_file(T._slot_path(0), blocking=False):
-                pass
+        """收完流就放槽：with 块还没退出时槽已能被别人拿到；钩子只生效一次，退出时不重复释放。"""
+        def free():
+            sem = T._SEMAPHORES[1]
+            if sem.acquire(blocking=False):
+                sem.release()
+                return True
+            return False
+        with T.request_slot(slots=1):
+            self.assertFalse(free())
+            T._stream_received()
+            T._stream_received()
+            self.assertTrue(free())
+        self.assertTrue(free())                 # BoundedSemaphore：重复释放会报错，这里没报
+        with T.request_slot(slots=1):           # 没调钩子：照旧在退出时释放
+            self.assertFalse(free())
+        self.assertTrue(free())
 
     def test_dropped_stream_is_its_own_kind(self):
         self.assertEqual(T._kind(RuntimeError('StatusCode.UNAVAILABLE Stream removed (End of TCP stream)')), 'dropped')

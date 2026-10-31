@@ -49,10 +49,9 @@ class BasicTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        for target, value in (('REQUEST_LOCK', self.tmp / 'request.lock'), ('OVERSUB', 1)):
-            p = patch.object(T, target, value)
-            p.start()
-            self.addCleanup(p.stop)
+        p = patch.object(T, 'OVERSUB', 1)
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_plan_series_names_and_hive_paths(self):
         tmp = self.tmp
@@ -78,7 +77,7 @@ class BasicTests(unittest.TestCase):
         tmp = self.tmp
         fake = Fake(max_days=40, flaky=1, nodata={(2023, 8)})
         logs = []
-        dl = T.Downloader(fake, rpm=1e9, retries=2, log=logs.append, slots=1)   # 请求次数断言依赖串行学习块长（OVERSUB 已设为 1）
+        dl = T.Downloader(fake, retries=2, log=logs.append, slots=1)   # 请求次数断言依赖串行学习块长（OVERSUB 已设为 1）
         # 切块逻辑与端点无关：直接给季度块（plan_series 只出整月）
         jobs = [T.Job("option-eod", "QQQ", a, b, tmp / "QQQ" / f"QQQ_eod_dte30_{a:%Y%m%d}_{b:%Y%m%d}.parquet", {"max_dte": 30})
                 for a, b in ((date(2023, 6, 1), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 9, 30)))]
@@ -99,7 +98,7 @@ class BasicTests(unittest.TestCase):
 
     def test_nodata_marker(self):
         fake = Fake(nodata={(2023, 6)})
-        dl = T.Downloader(fake, rpm=1e9, log=lambda s: None)
+        dl = T.Downloader(fake, log=lambda s: None)
         jobs = T.plan_series("option-eod", ["XYZ"], date(2023, 6, 1), date(2023, 6, 30), {"max_dte": 5}, self.tmp)
         dl.run(jobs)
         self.assertTrue(jobs[0].nodata.exists() and not jobs[0].path.exists() and jobs[0].done())
@@ -113,7 +112,7 @@ class BasicTests(unittest.TestCase):
         jobs = T.plan_events(f, {"max_dte": 21, "right": "both"}, tmp / "earn")
         self.assertEqual([j.path.name for j in jobs], ["AAPL_20240131.parquet", "MSFT_20240130.parquet"])
         fake = Fake()
-        T.Downloader(fake, rpm=1e9, log=lambda s: None).run(jobs)
+        T.Downloader(fake, log=lambda s: None).run(jobs)
         self.assertTrue(all(j.path.exists() for j in jobs) and all(c[3] == 21 for c in fake.calls))
 
     def test_second_session_is_refused(self):

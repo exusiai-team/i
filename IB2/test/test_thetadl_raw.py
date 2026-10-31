@@ -39,9 +39,6 @@ class RawTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        lock = patch.object(T, 'REQUEST_LOCK', self.root / 'request.lock')
-        lock.start()
-        self.addCleanup(lock.stop)
 
     def test_all_endpoints_preserve_entire_response_exactly(self):
         for ep in set(T.ENDPOINTS) - T.INTRADAY:      # 盘中端点见 test_thetadl_intraday.py

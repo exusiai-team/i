@@ -1,0 +1,64 @@
+"""下载流程 A/B：QQQ 1 分钟 NBBO 小样本（默认 dte2、4 天），比较旧代码（main，spawn 子进程）与新代码（单进程线程池）。
+输出写到本目录 _out/<tag>/（临时 hive 根，不碰 data/extra）；pyinstrument 报告写 _out/<tag>/profile.txt。
+
+python sellput/explore/redis_dl/bench.py --code new|old [--tag x] [--dte 2] [--start 2026-10-20] [--end 2026-10-23]   （在 IB2 目录运行）
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import sys
+import time
+from datetime import date
+from pathlib import Path
+
+os.environ.setdefault('THETADATA_TIER', 'value')
+HERE = Path(__file__).resolve().parent
+IB2 = HERE.parents[2]
+OLD = IB2 / 'temp' / 'dl-main' / 'IB2' / 'download'     # git worktree add IB2/temp/dl-main main
+
+PARAMS = {'max_dte': 2, 'strike_range': None, 'right': 'both', 'interval': '1m', 'start': '0930', 'end': '1600'}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--code', choices=['new', 'old'], default='new')
+    ap.add_argument('--tag', default=None)
+    ap.add_argument('--slots', type=int, default=2)
+    ap.add_argument('--dte', type=int, default=2)
+    ap.add_argument('--start', type=date.fromisoformat, default=date(2026, 10, 20))
+    ap.add_argument('--end', type=date.fromisoformat, default=date(2026, 10, 23))
+    a = ap.parse_args()
+    sys.path.insert(0, str(OLD if a.code == 'old' else IB2 / 'download'))
+    import thetadl as T
+    from pyinstrument import Profiler
+    T.ENV = IB2 / '.env'
+    root = HERE / '_out' / (a.tag or a.code)
+    shutil.rmtree(root, ignore_errors=True)
+    job = T.job_at('option-quote', 'QQQ', a.start, a.end, {**PARAMS, 'max_dte': a.dte}, root)
+    log = lambda s: print(s, flush=True)
+    t0 = time.monotonic()
+    with T.SingleSession(root):
+        client = T.make_client('value')
+        t_login = time.monotonic() - t0
+        if a.code == 'old':
+            dl = T.Downloader(client, slots=a.slots, log=log,
+                              client_factory=T.SharedSession.of(client) if a.slots > 1 else None)
+        else:
+            dl = T.Downloader(client, slots=a.slots, log=log)
+        prof = Profiler(interval=0.001)
+        t0 = time.monotonic()
+        with prof:
+            stats = dl.run([job], workers=a.slots * T.OVERSUB)
+        t1 = time.monotonic()
+    cpu = os.times()
+    size = job.path.stat().st_size if job.path.exists() else 0
+    print(f'{a.code}: rows={stats["rows"]:,} file={size / 1e6:.1f}MB wall={t1 - t0:.1f}s login={t_login:.1f}s '
+          f'sdk_req_sum={stats["request_seconds"]:.1f}s retries={stats["retries"]} '
+          f'proc_cpu={cpu.user + cpu.system:.1f}s children_cpu={cpu.children_user + cpu.children_system:.1f}s')
+    (root / 'profile.txt').write_text(prof.output_text(unicode=True), encoding='utf-8')
+
+
+if __name__ == '__main__':
+    main()
