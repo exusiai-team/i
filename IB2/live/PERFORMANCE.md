@@ -6,7 +6,8 @@
 ## 一、先量再改
 
 - **按流水量分段。** `live/runs/<日期>.jsonl` 每行带毫秒时间戳，分段耗时直接从相邻两行算，不另写计时代码。
-  kind 依次是：start → gate → prefetch → chain → plan → submit → order（Submitted / Accepted / Updated / Filled）→ reprice → done。
+  kind 依次是：start → streams → gate → prefetch → chain → plan → submit → order（Submitted / Accepted / Updated / Filled）→ reprice → done
+  （dry 没有 submit 之后的几步，挂单期满记一行 dry）。
 - **Python 侧用 pyinstrument 或 perf_counter 单测一段**（`temp/` 下写一次性脚本，输入取流水里 plan 那行的链快照）。
 - **网关侧看 node 日志的时间戳**：Building → Connected data / execution → Trader started。
 - **量关键路径要用真单走定时路径**：`--stream <流> --qty 1`（20 秒后开仓）或 `--at HH:MM:SS`，同一天重复试单加 `--allow-repeat`。
@@ -57,12 +58,12 @@
 - **IB Gateway 界面用英文。** 中文界面下 IB 回传的 `deltaNeutralOrderType` 是中文，适配层改单时原样回传，IB 拒改
   （"包含非 ASCII 符号"）；时区名也会是 `台北标准时间`，要靠 `IBAPI_TIMEZONE_ALIASES` 兜。改单连续被拒 2 次就停止跟价。
 - **组合单不用 GTD**：IB 回 inactive、不给错误码。挂 DAY 单，由策略到期自己撤。
-- **启动前预加载当天全部组合单的价差合约**（`config.today_spreads`）：rc8 执行端连接时只为一种价差加载合约，
+- **启动前预加载当天全部组合单的价差合约**（`broker/node.today_spreads`）：rc8 执行端连接时只为一种价差加载合约，
   当天有两种以上不同腿的组合单（例如周一平周五的仓、再开周一的仓）时，启动对账找不到其余价差的合约，节点直接起不来。
   排查这类"对账失败但没有原因"的问题：开 `LoggerConfig(stdout_level=LogLevel.TRACE)`，看失败前最后收到的 IB 消息号
   （101 = 已完成订单、61 = 持仓），别凭猜。
 - 同一网关上同时开几个进程时，用 `--client-base` 错开 IB client_id；撤别的进程留下的单要用同一个 client_id 连上去撤。
 - 跑真单的命令不要套比挂单期还短的 `timeout`：进程被杀时单子还挂在 IB 上（DAY 单要到收盘才失效）。
-- 日志一律 UTF-8：`run.py` 入口把 stdout / stderr 切到 UTF-8（Windows 重定向时 Python 默认写 GBK，与 Rust 日志的 UTF-8 混在一个文件里），
+- 日志一律 UTF-8：`main.py` 入口把 stdout / stderr 切到 UTF-8（Windows 重定向时 Python 默认写 GBK，与 Rust 日志的 UTF-8 混在一个文件里），
   写进文件时关 Nautilus 的颜色码（`LoggerConfig(is_colored=False)`）。
 - 改了链路就用 paper 真单重量一遍，把新数字更新进第二节。

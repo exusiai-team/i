@@ -5,22 +5,38 @@
 
 ## 一、目录约定
 
-实盘框架统一用 NautilusTrader（2.0，IB 适配层），不另写 broker 层；IB 适配层的实测结论写在 `config.py` 的文档串里。
+策略和执行端分开：策略是插件，只说"看哪些合约、何时出单、出什么单"；执行端统一用 NautilusTrader（2.0，IB 适配层），
+负责取链、订阅报价、dry 打印、下单、跟价、撤单。两边只通过 `core/plugin.py` 的约定说话，**策略不 import Nautilus / IB**（有单测守着）。
 
 ```
 IB2/live/
-  signal/       # 纯函数，不碰 Nautilus：输入行情与账户，输出目标单（行权价、张数、限价、挂单跟价）；可单测
-    iwmw.py     #   IWMW 系开仓信号，机制函数直接 import scripts/plugin/weekday.py
-    inputs.py   #   日线门槛输入（yfinance，与回测同源）与休市日历（ThetaData ref/calendar）
-  strategies/   # Nautilus Strategy：取链、取报价、下 BAG 单、跟价、撤单；dry 只打印理想挂单价
-  config.py     # 运行模式、端口、IB 客户端配置、建 LiveNode；启动时读 .env
-  .env          # IB_ACCOUNT / IB_LIVE，不入库（模板 .env.example）
-  journal.py    # 决策与订单流水 runs/<美东日期>.jsonl；启动对账由 Nautilus 做
-  run.py        # 唯一入口：uv run python -m live.run --mode dry|paper|live
-  tests/        # signal 的单测（链快照用真实报价）：uv run python -m pytest live/tests
+  core/plugin.py  # 唯一约定：Contract（与券商无关的合约）、Job（何时出单、挂到何时）、Order（腿、张数、限价函数、dry 打印）、Plugin 基类
+  strategies/     # 策略插件，只依赖 core、signal、journal 与 common；插件之间不互相 import
+    common.py     #   插件共用的小工具：命令行合约写法、看价单（ramp_order）
+    iwmw.py       #   IWMW：门槛、按现价要链、出目标单
+    pair.py       #   任意两个标的看价（只许 dry）：周末用 BTC / ETH 自检网关行情与 dry 打印
+    drill.py      #   周末演练（只许 dry）：单腿、按现价选腿、错开多单、不开、过时、缺链、假合约，组合成一个插件，跑完自判 PASS / FAIL
+  signal/         # 纯函数：输入行情与账户，输出目标单（行权价、张数、限价、挂单跟价）；可单测
+    iwmw.py       #   IWMW 系开仓信号，机制函数直接 import scripts/plugin/weekday.py
+    inputs.py     #   日线门槛输入（yfinance，与回测同源）与休市日历（ThetaData ref/calendar）
+  broker/         # 执行端，唯一碰 Nautilus / IB 的地方；只依赖 core 与 journal
+    executor.py   #   通用 Nautilus Strategy：按插件的 Job / Order 跑，没有任何策略逻辑
+    board.py      #   dry 报价表（纯格式化）
+    contracts.py  #   Contract ↔ IB 合约字典互译
+    node.py       #   端口、账号、建 LiveNode；IB 适配层的实测结论写在文档串里；启动时读 .env
+  .env            # IB_ACCOUNT / IB_LIVE，不入库（模板 .env.example）
+  journal.py      # 决策与订单流水 runs/<美东日期>.jsonl（含"今天下过没有"）；启动对账由 Nautilus 做
+  main.py         # 唯一入口：uv run python -m live.main --strategy <插件> --mode dry|paper|live（默认 dry，不下单）；
+                  #   launch() 是唯一装配节点的地方，跑完返回插件 finish() 给的退出码
+  tests/          # 单测（链快照用真实报价，snapshot.py）：signal、插件、报价行、分层守门（test_layers.py）、
+                  #   本机有 10-30 实盘流水时逐笔重放 IWMW：uv run python -m pytest live/tests
   PERFORMANCE.md  # 开仓链路的耗时与提速
-  runs/         # 运行日志与流水，不入库
+  runs/           # 运行日志与流水，不入库
 ```
+
+加新策略：在 `strategies/` 写一个 `Plugin` 子类（`jobs` / `chain` / `decide`，参数用 `add_args` / `from_args`），
+在 `main.py` 的 `STRATEGIES` 登记名字。执行端不用改。几个插件共用的东西放 `strategies/common.py`；
+分层（core / signal 不依赖别人，strategies 不碰 broker 和 Nautilus、插件不互相 import，broker 不碰 strategies / signal）由 `tests/test_layers.py` 守着。
 
 ## 二、与回测的关系
 
@@ -39,7 +55,7 @@ IB2/live/
 | `paper` | 4002 | 模拟账户下单 | `--mode paper` |
 | `live` | 4001 | 真实下单 | `--mode live` **且** 环境变量 `IB_LIVE=1`，缺一个都拒绝 |
 
-账号和密码不进仓库：账号写在 `live/.env`（已 gitignore，模板 `live/.env.example`），`config.py` 启动时自动读；终端里已设的同名变量优先。
+账号和密码不进仓库：账号写在 `live/.env`（已 gitignore，模板 `live/.env.example`），`broker/node.py` 启动时自动读；终端里已设的同名变量优先。
 
 ### 启动命令
 
@@ -56,33 +72,53 @@ IB_LIVE_ACCOUNT=      # 真账户 U…：连真账户会话（--gateway live、-
 ```powershell
 cd E:\GithubProject\i\IB2
 
-# 手动下单看价（dry：只打印理想挂单价，不下单）
-uv run python -m live.run                                                 # paper 网关：等到开仓时刻出目标单，挂单期内有变化就打印一行
-uv run python -m live.run --gateway live                                  # 连真账户网关（4001），按真持仓定张数，仍不下单
-uv run python -m live.run --stream iwm_fri2_d25_w2                        # 不看星期几，20 秒后出（试看，挂单期照样 29 分钟）
-uv run python -m live.run --qty 5 --every 2                               # 张数封顶 5、每 2 秒刷新
+# 下不下单只看 --mode：不写就是 dry（只打印、不下单）
+
+# IWMW 手动下单看价（dry，交易日）
+uv run python -m live.main                                                 # paper 网关：等到开仓时刻出目标单，挂单期内有变化就打印一行
+uv run python -m live.main --gateway live                                  # 连真账户网关（4001），按真持仓定张数，仍不下单
+uv run python -m live.main --stream iwm_fri2_d25_w2                        # 不看是星期几，20 秒后出（周末与休市日仍不开；挂单期照样 29 分钟）
+uv run python -m live.main --qty 5 --every 2                               # 张数封顶 5、每 2 秒刷新
+
+# 周末也能跑（dry，IB 的 PAXOS 加密货币 7×24；这两个插件只许 dry）
+uv run python -m live.main --strategy drill                                # 演练 7 种情况，约 30 秒，跑完判 PASS / FAIL，任一 FAIL 退出码 1
+uv run python -m live.main --strategy pair                                 # 看价：BTC / ETH 60 秒
+uv run python -m live.main --strategy pair --legs ETH:CRYPTO:PAXOS LTC:CRYPTO:PAXOS --secs 120   # 换标的（符号:证券类型:交易所；股票只在交易日有价）
 
 # 自动下单
-uv run python -m live.run --mode paper                                    # paper 下单，挂单期内自动跟价
-uv run python -m live.run --mode live                                     # 真实下单（.env 里要 IB_LIVE=1）
-uv run python -m live.run --mode paper --stream iwm_fri2_d25_w2 --qty 1   # paper 试单：20 秒后按这条流开 1 组，挂 1 分钟
-uv run python -m live.run --mode paper --stream iwm_fri2_d25_w2 --qty 1 --allow-repeat   # 当天再试一次
-uv run python -m live.run --client-base 400                               # 和另一个进程同时开时错开 client_id
+uv run python -m live.main --mode paper                                    # paper 下单，挂单期内自动跟价
+uv run python -m live.main --mode live                                     # 真实下单（.env 里要 IB_LIVE=1）
+uv run python -m live.main --mode paper --stream iwm_fri2_d25_w2 --qty 1   # paper 试单：20 秒后按这条流开 1 组，挂 1 分钟
+uv run python -m live.main --mode paper --stream iwm_fri2_d25_w2 --qty 1 --allow-repeat   # 当天再试一次
+uv run python -m live.main --client-base 400                               # 和另一个进程同时开时错开 client_id
 
-# 单测
+# 单测（不连网关）；改了执行端再跑一遍上面的 drill
 uv run python -m pytest live/tests -q
 ```
 
 当天没有该开的流就立即退出；有就等到开仓时刻（IWM 13:30 美东）出目标单。dry 打印到挂单期满（13:59 的下一分钟）自动停，
 手动成交后可直接 Ctrl+C；paper / live 全部成交或挂单期满撤单后自动停。流水在 `runs/<美东日期>.jsonl`。
 
-dry 每行的样子（两腿报价或理想价变了才打）：
+dry 报价表（`broker/board.py`，与策略无关，任何插件都一样）。所有在看的单共用一张表，有变化才打一块；纯 ASCII、定宽对齐：
 
 ```
-13:45:12  卖 276P 0.82/0.86  买 270P 0.15/0.16  | 对手 -0.66  中间 -0.685  k 0.50  → 挂 -0.67（收 0.67）× 12
+13:45:12 | 276P 0.82 / 0.86 = | 270P 0.15 / 0.16 =
+         | job       left legs        combo bid combo ask       lim  pos       chg | note
+         | iwm_fri2 14:48 -276P +270P     -0.71     -0.66     -0.67  60%           | x 12 = credit $804
+13:45:13 | 276P 0.83 / 0.86 ^ (old) | 270P 0.15 / 0.15 v (lock)
+         | iwm_fri2 14:47 -276P +270P     -0.71     -0.68     -0.68 100%     -0.01 | x 12 = credit $816
 ```
 
-理想价与 paper / live 的自动跟价同一条（`iwmw.work_limit`）：k 随挂单期从 0（中间价）走到 0.5 再到 0.75，
+- 每块第一行是**行情**：每个合约只报一次，bid / ask 加中间价相对上一块的动向（`^` 涨、`v` 跌、`=` 不变）；
+  `(old)` = 报价超过 5 秒没更新，`(lock)` / `(cross)` = bid 等于 / 高于 ask。
+- 下面每张单一行（顺序固定），只写这张单的**决定**：`left` 挂单期剩余；`legs` 带符号比例（`-` 卖、`+` 买，`+3LTC` = 买 3 份）；
+  `combo` 由各腿按比例合成（ask = 买进组合要付的：买腿取 ask、卖腿取 bid），单腿买 1 份时写 `-`；
+  `lim` 理想限价，就是 IB 下单框里填的组合净价（负数 = 收钱）；`pos` = lim 在组合中间价 0% 到组合 ask 100% 之间走到哪了；
+  `chg` = lim 比上一块变了多少，没变空着；`note` 是插件的备注（IWMW：全部成交的张数与总额，夹在权利金底线上标 `FLOOR`）。
+- 列名在单子开始或期满、列宽变了、或隔 20 块时重印。单子开始时打一行 `== Job 开始看价：…`，期满打一行小结（块数、理想价与中间价的区间、末价），小结同样写进流水（kind = dry）。
+- 流水事件行是 `时刻 [kind] Job 原因 k=v`，kind 和 Job 两列定宽。
+
+IWMW 的理想价与 paper / live 的自动跟价同一条（`iwmw.work_limit`）：k 随挂单期从 0（中间价）走到 0.5 再到 0.75，
 收的权利金不低于下单时对手价的 0.85 倍。
 
 看价连 paper 还是真账户，**行权价和挂单价都一样**：同一份 IB 行情、同一条算法；只有**张数**不同（要扣掉各自账上持仓占的在场亏损与尾部预算）。
@@ -95,20 +131,25 @@ IWM 没报价、链取不到，到开仓时刻就跳过（2026-10-30 实测）�
 
 ### 常见日志
 
+dry 的终端只留 Nautilus 的 ERROR（10197、断线），其余是本程序的行：`时刻 [kind] Job 原因 k=v`（流水的人话回显，全精度原文在 `runs/<日期>.jsonl`）、
+`== ` 开头的单子标题与挂单期满小结、报价行。下表的 WARN 只在 paper / live 的终端出现。
+
 | 日志 | 意思 |
 |---|---|
 | `10197 No market data during competing live session` | 真账户在别处登录、paper 没行情，见上；改连真账户会话 |
 | `2100 API client has been unsubscribed from account data` | 另一个客户端接管了账户推送，无害 |
 | `2103 / 2104 / 2119 Market data farm ...` | 行情农场断开 / 恢复 / 连接中，无害；断开时报价会晚到 |
 | `Residual Position(...)` | 收工时账上还有持仓（Nautilus 只是列出来），无害 |
-| `unrecognized IB Gateway timezone` | 网关报的 Windows 时区名没登记，在 `config.py` 的 `IBAPI_TIMEZONE_ALIASES` 里加一条（分号隔开） |
+| `unrecognized IB Gateway timezone` | 网关报的 Windows 时区名没登记，在 `broker/node.py` 的 `IBAPI_TIMEZONE_ALIASES` 里加一条（分号隔开） |
 
 ### 参数
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
+| `--strategy` | `iwmw` | 插件：`iwmw`、`pair`（只许 dry：`--legs`、`--secs`） |
 | `--mode` | `dry` | `dry` / `paper` / `live`，见上表 |
 | `--gateway` | `paper` | 只用于 dry：`paper`（4002）、`live`（真账户网关 4001）；都不下单 |
+| 下面五个是 `iwmw` 插件的 | | |
 | `--variant` | `IWMWG60` | 档位，取 `strategy/iwmw.py` 的 `VARIANTS`（只支持只做 IWM 的档） |
 | `--equity` | `spec.CAPITAL`（$25k） | 定仓用的权益 |
 | `--stream` | — | 只走这条流、不看星期几；不给 `--at` 就 20 秒后开仓。paper / live 只挂 1 分钟，dry 照样整段挂单期 |
