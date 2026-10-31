@@ -13,11 +13,11 @@ from datetime import datetime, time, timedelta
 
 from scripts import spec
 
-from live import journal
+from live import console, journal
 from live.core.plugin import Contract, Job, Order, Plugin
 from live.signal import inputs, iwmw
 
-ET = journal.ET
+ET = console.ET
 UNDERLYING = Contract("STK", "IWM", primary="ARCA")
 PUT_BAND, CALL_BAND = (0.92, 1.02), (0.98, 1.02)
 STREAM_DELAY = timedelta(seconds=20)    # 给了 --stream 没给 --at：多久后开仓；dry 启动晚了也按这个延迟补出
@@ -69,8 +69,8 @@ class IWMW(Plugin):
             t0 = None
             if at <= now and mode == "dry" and self.at is None and now < till:
                 t0, at = at, now + STREAM_DELAY
-                print(f"== {s.name}：开仓时刻 {t0:%H:%M} 已过，挂单期到 {till:%H:%M} 美东，"
-                      f"{STREAM_DELAY.seconds} 秒后按此刻报价补出目标单", flush=True)
+                console.event(s.name, "late", f"开仓时刻 {t0:%H:%M} 已过，挂单期到 {till:%H:%M} 美东，"
+                                              f"{STREAM_DELAY.seconds} 秒后按此刻报价补出目标单")
             elif self.stream and mode != "dry":
                 till = at                                       # paper / live 试单只挂 1 分钟
             elif mode == "dry":                                 # dry 改了时刻也给整段挂单期
@@ -119,7 +119,7 @@ class IWMW(Plugin):
         journal.record("plan", stream=s.name, plan=p, spot=job.ctx.get("spot"), rate=job.ctx["rate"], equity=self.equity,
                        held=held, inplay=inplay, chain={"K": K, "call": call, "bid": bid, "ask": ask})
         if not p.ok:
-            print(f"== {s.name}：今天不开（{p.why}）", flush=True)
+            console.event(s.name, "skip", f"今天不开：{p.why}")
             return None
         put = {c.strike: c for c in quotes if c.right == "P"}
         return Order(legs=[(put[p.short], -1), (put[p.long], +1)], qty=p.qty,

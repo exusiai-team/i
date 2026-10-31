@@ -8,8 +8,8 @@ BROKER_LIBS = ("nautilus_trader", "ibapi", "ib_async")
 ALLOWED = {
     "core": (),
     "signal": (),
-    "strategies": ("live.core", "live.signal", "live.journal", "live.strategies.common"),
-    "broker": ("live.core", "live.journal"),
+    "strategies": ("live.core", "live.signal", "live.journal", "live.console", "live.strategies.common"),
+    "broker": ("live.core", "live.journal", "live.console"),
 }
 
 

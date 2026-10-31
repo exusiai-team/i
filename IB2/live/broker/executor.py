@@ -16,13 +16,13 @@ from datetime import datetime, timedelta, timezone
 from nautilus_trader.model import OrderSide, Price, Quantity, StrategyId, TimeInForce, new_generic_spread_id
 from nautilus_trader.trading import Strategy, StrategyConfig
 
-from live import journal
-from live.broker.board import JobRow, LegQ, Tape, name_of
+from live import console, journal
+from live.broker.board import JobRow, LegQ, leg_name, panel, tick_line
 from live.broker.contracts import Subs, of_instrument, to_ib
 from live.broker.node import IB_CLIENT
 from live.core.plugin import Contract, Job, Order, Plugin
 
-ET = journal.ET
+ET = console.ET
 PREFETCH = timedelta(minutes=2)     # 开仓前多久取链、订阅报价（实测取链 + 报价到齐约 5 s）
 RETRY = timedelta(seconds=1)        # chain 还缺输入 / 开仓时报价没到齐：隔这么久再看
 ENTRY_GRACE = timedelta(seconds=60) # 开仓时刻报价没到齐最多再等这么久
@@ -50,7 +50,7 @@ class Executor(Strategy):
         self.working: dict = {}             # 在挂的真单：client_order_id → 状态
         self.subs = Subs()                  # 报价订阅的引用计数
         self.watches: dict[str, dict] = {}  # dry 在看的单（插入顺序 = 表里的行序）
-        self.tape, self.tape_key = Tape(), None
+        self.board, self.tick_key = console.Board(), None
 
     # ---- 合约与报价（执行端唯一认 Nautilus / IB 的地方） ----
     def _load(self, contracts: list[Contract], then):
@@ -107,8 +107,9 @@ class Executor(Strategy):
         watch = self.plugin.watch()
         if watch:
             self._load(watch, lambda got: self._watched(watch, got))
-        last = None
-        for job in self.plugin.jobs(now, self.mode):
+        last, jobs = None, self.plugin.jobs(now, self.mode)
+        console.job_width([j.name for j in jobs])
+        for job in jobs:
             if self.mode != "dry" and not self.allow_repeat and journal.submitted_today(job.name):
                 journal.record("skip", job=job.name, why="already submitted today")
                 continue
@@ -135,6 +136,7 @@ class Executor(Strategy):
         if self.finished:
             return
         self.finished = True
+        self.board.close()
         journal.record("done")
         if self.on_done:
             self.on_done()
@@ -205,40 +207,44 @@ class Executor(Strategy):
 
     # ---- 4. 挂单期：dry 打印；paper / live 下单、跟价、到期撤单 ----
     def _watch(self, job: Job, o: Order):
-        """dry：登记到报价表（broker/board.py），所有在看的单共用一个定时器、每次打一整块，不逐单交错。"""
+        """dry：登记到报价面板（broker/board.py），所有在看的单共用一个定时器、一张面板。"""
         t0 = job.t0 or datetime.now(ET)
         prec = [self.cache.instrument(self._iid(c)).price_precision for c, _ in o.legs]
-        print(f"== {job.name} 开始看价：{o.head}，挂单期 {t0:%H:%M:%S} - {job.till:%H:%M:%S} 美东", flush=True)
-        self.watches[job.name] = {"job": job, "o": o, "t0": t0, "prec": prec, "row": JobRow(job.name, o.legs, prec)}
+        head = o.head or "  ".join(f"{r:+d} {leg_name(c)}" for c, r in o.legs)
+        console.event(job.name, "open", f"{head}, until {job.till:%H:%M:%S}")
+        self.watches[job.name] = {"job": job, "o": o, "t0": t0, "row": JobRow(job.name, o.legs, prec, o.qty)}
         if len(self.watches) == 1:
             self.clock.set_timer("tape", self.every, callback=lambda e: self._print_tape())
         self.clock.set_time_alert(f"watch-end-{job.name}", _utc(job.till), lambda e: self._unwatch(job))
 
     def _print_tape(self):
-        """各单的腿价或理想价有变化才打一块：行情一行（每个合约一次）+ 每单一行。"""
+        """终端：每秒原地刷新底部面板（LEFT 要走）；不是终端：腿价或理想价有变化才逐单写一行 tick。"""
         now = datetime.now(ET)
-        market, rows, key = {}, [], []
+        rows, key = [], []
         for w in self.watches.values():
             job, o = w["job"], w["o"]
             qs, bid, ask = self._leg_quotes(o.legs)
             lim = o.limit(bid, ask, (now - w["t0"]) / (job.till - w["t0"]))
-            for (c, _), q, p in zip(o.legs, qs, w["prec"]):
-                market.setdefault(c.key, (name_of(c), p, q))
             rows.append((w, qs, lim))
             key.append((job.name, bid, ask, lim))
-        if not rows or key == self.tape_key:
+        tty = console.console.is_terminal
+        if not rows or (not tty and key == self.tick_key):
             return
-        self.tape_key = key
+        self.tick_key = key
         cells = [(w["row"].cells(w["job"].till - now, qs, lim), w["o"].note(lim) if w["o"].note and lim is not None else "")
                  for w, qs, lim in rows]
-        print(self.tape.block(now, list(market.values()), cells), flush=True)
+        if tty:
+            return self.board.show(panel(cells))
+        for c, note in cells:
+            console.console.print(tick_line(now, c, note, console.job_width()))
 
     def _unwatch(self, job: Job):
         w = self.watches.pop(job.name)
         if not self.watches:
             self.clock.cancel_timer("tape")
+            self.board.close()
         self._unsubscribe([c for c, _ in w["o"].legs])
-        print(f"== {job.name} 挂单期满：{w['row'].summary_text()}", flush=True)
+        console.event(job.name, "close", w["row"].summary_text())
         journal.record("dry", echo=False, job=job.name, **w["row"].summary())
         self._finish()
 

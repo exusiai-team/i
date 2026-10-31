@@ -11,7 +11,7 @@
 ```
 IB2/live/
   core/plugin.py  # 唯一约定：Contract（与券商无关的合约）、Job（何时出单、挂到何时）、Order（腿、张数、限价函数、dry 打印）、Plugin 基类
-  strategies/     # 策略插件，只依赖 core、signal、journal 与 common；插件之间不互相 import
+  strategies/     # 策略插件，只依赖 core、signal、journal、console 与 common；插件之间不互相 import
     common.py     #   插件共用的小工具：命令行合约写法、看价单（ramp_order）
     iwmw.py       #   IWMW：门槛、按现价要链、出目标单
     pair.py       #   任意两个标的看价（只许 dry）：周末用 BTC / ETH 自检网关行情与 dry 打印
@@ -19,13 +19,14 @@ IB2/live/
   signal/         # 纯函数：输入行情与账户，输出目标单（行权价、张数、限价、挂单跟价）；可单测
     iwmw.py       #   IWMW 系开仓信号，机制函数直接 import scripts/plugin/weekday.py
     inputs.py     #   日线门槛输入（yfinance，与回测同源）与休市日历（ThetaData ref/calendar）
-  broker/         # 执行端，唯一碰 Nautilus / IB 的地方；只依赖 core 与 journal
+  broker/         # 执行端，唯一碰 Nautilus / IB 的地方；只依赖 core、journal 与 console
     executor.py   #   通用 Nautilus Strategy：按插件的 Job / Order 跑，没有任何策略逻辑
-    board.py      #   dry 报价表（纯格式化）
+    board.py      #   dry 报价面板的排版（纯格式化）
     contracts.py  #   Contract ↔ IB 合约字典互译
     node.py       #   端口、账号、建 LiveNode；IB 适配层的实测结论写在文档串里；启动时读 .env
   .env            # IB_ACCOUNT / IB_LIVE，不入库（模板 .env.example）
   journal.py      # 决策与订单流水 runs/<美东日期>.jsonl（含"今天下过没有"）；启动对账由 Nautilus 做
+  console.py      # 终端输出（rich）：事件行、挂单期底部面板、结果表
   main.py         # 唯一入口：uv run python -m live.main --strategy <插件> --mode dry|paper|live（默认 dry，不下单）；
                   #   launch() 是唯一装配节点的地方，跑完返回插件 finish() 给的退出码
   tests/          # 单测（链快照用真实报价，snapshot.py）：signal、插件、报价行、分层守门（test_layers.py）、
@@ -99,24 +100,31 @@ uv run python -m pytest live/tests -q
 当天没有该开的流就立即退出；有就等到开仓时刻（IWM 13:30 美东）出目标单。dry 打印到挂单期满（13:59 的下一分钟）自动停，
 手动成交后可直接 Ctrl+C；paper / live 全部成交或挂单期满撤单后自动停。流水在 `runs/<美东日期>.jsonl`。
 
-dry 报价表（`broker/board.py`，与策略无关，任何插件都一样）。所有在看的单共用一张表，有变化才打一块；纯 ASCII、定宽对齐：
+终端输出（`console.py` 用 rich 上屏，`broker/board.py` 排版，与策略无关）。不加颜色、无边框、纯空格分列，两种行：
+
+**事件行**在上方滚动：`时刻  Job  kind  详情`，前三列定宽，可 `grep stagger-a` 看一张单的全过程。
 
 ```
-13:45:12 | 276P 0.82 / 0.86 = | 270P 0.15 / 0.16 =
-         | job       left legs        combo bid combo ask       lim  pos       chg | note
-         | iwm_fri2 14:48 -276P +270P     -0.71     -0.66     -0.67  60%           | x 12 = credit $804
-13:45:13 | 276P 0.83 / 0.86 ^ (old) | 270P 0.15 / 0.15 v (lock)
-         | iwm_fri2 14:47 -276P +270P     -0.71     -0.68     -0.68 100%     -0.01 | x 12 = credit $816
+13:30:00  iwm_fri2   open     到期 2026-11-06 卖 276P / 买 270P × 2 组…, until 13:59:00
+13:59:00  iwm_fri2   close    1740 ticks, 1740 priced, lim -1.36..-1.28, last -1.28
 ```
 
-- 每块第一行是**行情**：每个合约只报一次，bid / ask 加中间价相对上一块的动向（`^` 涨、`v` 跌、`=` 不变）；
-  `(old)` = 报价超过 5 秒没更新，`(lock)` / `(cross)` = bid 等于 / 高于 ask。
-- 下面每张单一行（顺序固定），只写这张单的**决定**：`left` 挂单期剩余；`legs` 带符号比例（`-` 卖、`+` 买，`+3LTC` = 买 3 份）；
-  `combo` 由各腿按比例合成（ask = 买进组合要付的：买腿取 ask、卖腿取 bid），单腿买 1 份时写 `-`；
-  `lim` 理想限价，就是 IB 下单框里填的组合净价（负数 = 收钱）；`pos` = lim 在组合中间价 0% 到组合 ask 100% 之间走到哪了；
-  `chg` = lim 比上一块变了多少，没变空着；`note` 是插件的备注（IWMW：全部成交的张数与总额，夹在权利金底线上标 `FLOOR`）。
-- 列名在单子开始或期满、列宽变了、或隔 20 块时重印。单子开始时打一行 `== Job 开始看价：…`，期满打一行小结（块数、理想价与中间价的区间、末价），小结同样写进流水（kind = dry）。
-- 流水事件行是 `时刻 [kind] Job 原因 k=v`，kind 和 Job 两列定宽。
+**挂单期面板**固定在屏幕底部原地刷新，全部期满即消失、不留在滚动记录里：
+
+```
+JOB        LEFT  QTY  LEG                   BID     ASK     LIM  POS  NOTE
+iwm_fri2  14:48  x12  combo               -0.71   -0.66   -0.67  60%  x 12 = credit $804
+                  -1  IWM 2026-11-03 276P  0.82    0.86
+                  +1  IWM 2026-11-03 270P  0.15    0.16
+```
+
+- 每张单一行 `combo`，下面每条腿一行。`QTY`：combo 行是组数，腿行是每组里这条腿的比例（`-` 卖、`+` 买，`+3` = 买 3 份）。
+- `combo` 由各腿按比例合成（ask = 买进组合要付的：买腿取 ask、卖腿取 bid），单腿买 1 份时写 `-`；
+  `LIM` 理想限价，就是 IB 下单框里填的组合净价（负数 = 收钱）；`POS` = LIM 在组合中间价 0% 到组合 ask 100% 之间走到哪了；
+  `NOTE` 是插件的备注（IWMW：全部成交的张数与总额，夹在权利金底线上标 `FLOOR`），没有备注就没有这列。超过 5 秒没更新的腿显示成暗色。
+- 单子开始打一条 `open`，期满打一条 `close` 小结（块数、理想价区间、末价），小结同样写进流水（kind = dry）。
+- **输出重定向到文件时**不刷新面板，改为每次有变化逐单写一行 `tick`（与事件行同一套列，末尾带各腿报价）：
+  `13:45:12  iwm_fri2   tick     14:48      -0.71      -0.66      -0.67   60%  -1 IWM 2026-11-03 276P 0.82/0.86  +1 IWM 2026-11-03 270P 0.15/0.16`
 
 IWMW 的理想价与 paper / live 的自动跟价同一条（`iwmw.work_limit`）：k 随挂单期从 0（中间价）走到 0.5 再到 0.75，
 收的权利金不低于下单时对手价的 0.85 倍。
@@ -131,8 +139,8 @@ IWM 没报价、链取不到，到开仓时刻就跳过（2026-10-30 实测）�
 
 ### 常见日志
 
-dry 的终端只留 Nautilus 的 ERROR（10197、断线），其余是本程序的行：`时刻 [kind] Job 原因 k=v`（流水的人话回显，全精度原文在 `runs/<日期>.jsonl`）、
-`== ` 开头的单子标题与挂单期满小结、报价行。下表的 WARN 只在 paper / live 的终端出现。
+dry 的终端只留 Nautilus 的 ERROR（10197、断线），其余是本程序的事件行 `时刻  Job  kind  详情`（流水的人话回显，全精度原文在 `runs/<日期>.jsonl`）
+和底部的挂单期面板。下表的 WARN 只在 paper / live 的终端出现。
 
 | 日志 | 意思 |
 |---|---|

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from live import journal
+from live import console, journal
 from live.core.plugin import Contract, Job, Plugin
 from live.strategies.common import ramp_order
 
@@ -124,11 +124,12 @@ class Bogus(Case):
 
 
 def _brief(r: dict) -> str:
-    """结果表里一条流水的缩写：kind 加最能说明它的那个值（0 也要显示）。"""
-    for k, fmt in (("why", "{}"), ("priced", "{} priced"), ("n", "n={}"), ("short", "sell {}")):
-        if r.get(k) is not None:
-            return f"{r['kind']}:{fmt.format(r[k])}"
-    return r["kind"]
+    """结果表 OUTCOME 里一条流水的缩写（0 也要显示）。"""
+    if r["kind"] == "pick":
+        return f"sell {r['short']}"
+    if r["kind"] == "dry":
+        return f"dry {r['priced']} priced"
+    return str(r.get("why") or r["kind"])
 
 
 CASES = {c.name: c for c in (Single, Pick, Stagger, Skip, Late, NoChain, Bogus)}
@@ -178,14 +179,16 @@ class Drill(Plugin):
 
     def finish(self) -> int:
         """对这次运行的流水逐个 Job 判 PASS / FAIL；任一 FAIL 返回 1。"""
-        rows = journal.rows_since(self.t0)
-        print("\n== 演练结果", flush=True)
-        ok_all = True
+        all_rows = journal.rows_since(self.t0)
+        ok_all, out = True, []
         for job in (j for j in EXPECT if j in self.owner):
-            mine = [r for r in rows if r.get("job") == job]
+            mine = [r for r in all_rows if r.get("job") == job]
             miss = [(k, w) for k, w in EXPECT[job] if not any(
                 r["kind"] == k and w in str(r.get("why", "")) and (k != "dry" or r.get("priced", 0) > 0) for r in mine)]
             ok_all &= not miss
-            seen = "  ".join(_brief(r) for r in mine if r["kind"] != "wait")
-            print(f"{'PASS' if not miss else 'FAIL'}  {job:10s} {seen}" + (f"   缺 {miss}" if miss else ""), flush=True)
+            chain = next((f"n={r['n']}" for r in mine if r["kind"] == "chain"), "-")
+            seen = ", ".join(_brief(r) for r in mine if r["kind"] not in ("wait", "chain"))
+            out.append(["PASS" if not miss else "FAIL", job, chain, seen + (f"; missing {miss}" if miss else "")])
+        console.console.print()
+        console.console.print(console.table(["RESULT", "JOB", "CHAIN", "OUTCOME"], out))
         return 0 if ok_all else 1

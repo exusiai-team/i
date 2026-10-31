@@ -5,9 +5,10 @@ import dataclasses
 import json
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-ET = ZoneInfo("America/New_York")
+from live import console
+from live.console import ET
+
 RUNS = Path(__file__).resolve().parent / "runs"
 
 
@@ -48,23 +49,24 @@ def _tidy(x):
     return x
 
 
-def _echo(kind: str, data: dict) -> str:
-    """一行人话：[kind] job why 其余 k=v，kind 与 job 定宽成列（值是标量就直接写，容器写紧凑 JSON），超长截断。"""
+def _echo(data: dict) -> tuple[str, str]:
+    """回显的 (Job, detail)：Job 取 job（IWMW 的流水写 stream）；detail = why 加其余 k=v（值是标量就直接写，容器写紧凑 JSON），超长截断。"""
     d = _tidy(json.loads(json.dumps(data, ensure_ascii=False, default=_default)))
-    job, why = str(d.pop("job", "")), str(d.pop("why", ""))
+    job, why = str(d.pop("job", "") or d.pop("stream", "")), str(d.pop("why", ""))
     rest = " ".join(f"{k}={v if not isinstance(v, (dict, list)) else json.dumps(v, ensure_ascii=False, separators=(',', ':'))}"
                     for k, v in d.items())
-    line = " ".join(x for x in (f"[{kind}]".ljust(9) + job.ljust(11), why, rest) if x.strip()).rstrip()
-    return line if len(line) <= 300 else line[:297] + "..."
+    detail = " ".join(x for x in (why, rest) if x)
+    return job, detail if len(detail) <= 300 else detail[:297] + "..."
 
 
 def record(kind: str, echo: bool = True, **data) -> dict:
-    """写一行流水（原样、全精度）；echo 时在终端回显一行人话（已另有人话输出的记录给 echo=False）。"""
+    """写一行流水（原样、全精度）；echo 时在终端回显一条事件行（已另有人话输出的记录给 echo=False）。"""
     now = datetime.now(ET)
     row = {"ts": now.isoformat(), "kind": kind, **data}
     RUNS.mkdir(exist_ok=True)
     with open(RUNS / f"{now.date()}.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False, default=_default) + "\n")
     if echo:
-        print(f"{now:%H:%M:%S} {_echo(kind, data)}", flush=True)
+        job, detail = _echo(data)
+        console.event(job, kind, detail, now=now)
     return row

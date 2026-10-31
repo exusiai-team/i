@@ -1,32 +1,27 @@
-"""dry 报价表：与策略无关，任何插件的 Order 都按它打。纯格式化，不碰 Nautilus，可单测。纯 ASCII、定宽对齐（列宽只增不减，前后对得齐）。
+"""dry 报价面板：与策略无关，任何插件的 Order 都按它显示。纯格式化，不碰 Nautilus，可单测；怎么上屏见 live/console.py。
 
-每次有变化打一块：第一行是这一刻的行情（每个合约只报一次），下面每张在看的单一行（固定顺序），只写这张单的决定。
-单子集合变了（有单开始 / 期满）或每 REHEAD 块重印一次列名。
+终端里挂单期内底部原地刷新（每张在看的单一行 combo，下面每条腿一行）：
 
-01:18:13 | BTC 77126.75 / 77129.00 ^ | ETH 2238.60 / 2238.75 ^ | LTC 55.07 / 55.10 ^
-         | job        left  legs        combo bid  combo ask        lim   pos     chg | note
-         | single     0:07  +BTC                -          -   77128.35   42%   +9.56 |
-         | stagger-a  0:05  -ETH +3LTC   -2073.54   -2073.30   -2073.36   50%   -0.53 |
+JOB        LEFT  QTY  LEG                   BID     ASK     LIM  POS
+iwm_fri2   0:42   x2  combo               -1.44   -1.28   -1.36  35%
+                  -1  IWM 2026-11-06 276P  2.10    2.14
+                  +1  IWM 2026-11-06 270P  0.70    0.82
 
-  行情：bid / ask，动向 ^ 涨 v 跌 = 不变（中间价相对上一块）；(old) 报价超过 STALE 秒没更新，(lock) / (cross) bid 等于 / 高于 ask。
-  每张单：left 挂单期剩余；legs 带符号比例（-卖 +买，+3LTC = 买 3 份）；combo 由各腿按比例合成（ask = 买进组合要付的：
-  买腿 ask、卖腿 bid）；lim 理想限价（就是 IB 下单框里填的组合净价，负数 = 收钱）；pos = lim 在 combo 中间价 0% → combo ask 100%
-  之间走到哪了；chg = lim 比上一块变了多少；note 是插件的备注。单腿买 1 份时 combo 就是那条腿，不另写。"""
+  QTY：combo 行是组数，腿行是每组里这条腿的比例（-卖 +买）；combo 由各腿按比例合成（ask = 买进组合要付的：买腿 ask、卖腿 bid），
+  单腿买 1 份时 combo 写 -；LIM 理想限价（IB 下单框里填的组合净价，负数 = 收钱）；POS = LIM 在 combo 中间价 0% → combo ask 100%
+  之间走到哪了；NOTE（插件给了备注才有这列）。超过 STALE 秒没更新的腿显示成暗色。
+输出不是终端时每次有变化逐单写一行 tick（与事件行同一套列，末尾带各腿报价），可 grep。"""
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from live.console import KIND_W, table
 from live.core.plugin import Contract
 
 STALE = 5.0                                 # 秒
-REHEAD = 20
-LEAD = " " * 8                              # 与 HH:MM:SS 同宽
-COLS = ("job", "left", "legs", "combo bid", "combo ask", "lim", "pos", "chg")
-LEFT_ALIGNED = {"job", "legs"}
-PRICES = ("combo bid", "combo ask", "lim", "chg")       # 价格列共用一个宽度（留出正负号），空着的 chg 也不会让后面变宽
-FIXED = {"left": 5, "pos": 4}
+PRICE_W = 9
 
 
 @dataclass
@@ -36,12 +31,13 @@ class LegQ:
     age: float | None = None                # 报价距今秒数；None = 没报价
 
 
-def name_of(c: Contract) -> str:
-    return f"{c.strike:g}{c.right or ''}" if c.strike is not None else c.symbol
-
-
-def signed(c: Contract, r: int) -> str:
-    return f"{'+' if r > 0 else '-'}{abs(r) if abs(r) != 1 else ''}{name_of(c)}"
+def leg_name(c: Contract) -> str:
+    """面板里的腿：期权 IWM 2026-11-06 276P，期货 ES 2026-12，外汇 EUR.USD，其余只写代码。"""
+    if c.strike is not None:
+        return f"{c.symbol} {c.expiry} {c.strike:g}{c.right or ''}"
+    if c.expiry is not None:
+        return f"{c.symbol} {c.expiry:%Y-%m}"
+    return f"{c.symbol}.{c.currency}" if c.sec == "CASH" else c.symbol
 
 
 def combo(ratios, qs: list[LegQ]) -> tuple[float, float] | None:
@@ -53,29 +49,33 @@ def combo(ratios, qs: list[LegQ]) -> tuple[float, float] | None:
     return bid, ask
 
 
-class JobRow:
-    """一张单的状态：上一块的 lim（算 chg）与整段统计（小结）。cells() 给出这一块该填的各列。"""
+def _px(x: float, p: int) -> str:
+    return f"{x:.{p}f}" if x > 0 else "-"
 
-    def __init__(self, name: str, legs: list[tuple[Contract, int]], precision: list[int]):
-        self.name, self.ratios, self.P = name, [r for _, r in legs], max(precision)
-        self.legs = " ".join(signed(c, r) for c, r in legs)
+
+class JobRow:
+    """一张单的状态与整段统计（小结）。cells() 给出这一刻该填的各格。"""
+
+    def __init__(self, name: str, legs: list[tuple[Contract, int]], precision: list[int], qty: int = 1):
+        self.name, self.qty, self.prec, self.P = name, qty, precision, max(precision)
+        self.ratios, self.names = [r for _, r in legs], [leg_name(c) for c, _ in legs]
         self.single = self.ratios == [1]
-        self.prev_lim, self.n, self.lims, self.mids = None, 0, [], []
+        self.n, self.lims, self.mids = 0, [], []
 
     def cells(self, left: timedelta, qs: list[LegQ], limit: float | None) -> dict:
         self.n += 1
         secs = max(math.ceil(left.total_seconds()), 0)        # 向上取整：只有真到点才显示 0:00
         P, c = self.P, combo(self.ratios, qs)
-        out = {"job": self.name, "left": f"{secs // 60}:{secs % 60:02d}", "legs": self.legs,
-               "combo bid": "-", "combo ask": "-", "lim": "-", "pos": "", "chg": ""}
+        out = {"job": self.name, "left": f"{secs // 60}:{secs % 60:02d}", "qty": f"x{self.qty}",
+               "bid": "-", "ask": "-", "lim": "-", "pos": "",
+               "legs": [(f"{r:+d}", n, _px(q.bid, p), _px(q.ask, p), q.age is None or q.age > STALE)
+                        for r, n, q, p in zip(self.ratios, self.names, qs, self.prec)]}
         if c is not None and not self.single:
-            out["combo bid"], out["combo ask"] = f"{c[0]:.{P}f}", f"{c[1]:.{P}f}"
+            out["bid"], out["ask"] = f"{c[0]:.{P}f}", f"{c[1]:.{P}f}"
         if c is not None and limit is not None:
             mid = (c[0] + c[1]) / 2
             out["lim"] = f"{limit:.{P}f}"
             out["pos"] = f"{(limit - mid) / (c[1] - mid):.0%}" if c[1] != mid else "-"
-            out["chg"] = "" if self.prev_lim is None or limit == self.prev_lim else f"{limit - self.prev_lim:+.{P}f}"
-            self.prev_lim = limit
             self.lims.append(limit)
             self.mids.append(mid)
         return out
@@ -90,51 +90,26 @@ class JobRow:
     def summary_text(self) -> str:
         s, P = self.summary(), self.P
         if not s["priced"]:
-            return f"打了 {s['lines']} 块，没有一块有价"
-        return (f"打了 {s['lines']} 块（有价 {s['priced']}），lim {s['limit'][0]:.{P}f} ~ {s['limit'][1]:.{P}f}，"
-                f"combo 中间价 {s['mid'][0]:.{P + 1}f} ~ {s['mid'][1]:.{P + 1}f}，末价 {s['last']:.{P}f}")
+            return f"{s['lines']} ticks, none priced"
+        return (f"{s['lines']} ticks, {s['priced']} priced, lim {s['limit'][0]:.{P}f}..{s['limit'][1]:.{P}f}, "
+                f"last {s['last']:.{P}f}")
 
 
-class Tape:
-    """整张表：行情行 + 各单的行，定宽对齐。列宽只增不减。"""
+def panel(rows: list[tuple[dict, str]]):
+    """终端底部的面板：rows = [(JobRow.cells 的结果, 备注)]。"""
+    note = any(n for _, n in rows)
+    heads = ["JOB", "LEFT", "QTY", "LEG", "BID", "ASK", "LIM", "POS"] + (["NOTE"] if note else [])
+    t = table(heads, [], right={"LEFT", "QTY", "BID", "ASK", "LIM", "POS"})
+    for c, n in rows:
+        t.add_row(c["job"], c["left"], c["qty"], "combo", c["bid"], c["ask"], c["lim"], c["pos"], *([n] if note else []))
+        for r, name, b, a, stale in c["legs"]:
+            t.add_row("", "", r, name, b, a, "", "", *([""] if note else []), style="dim" if stale else None)
+    return t
 
-    def __init__(self):
-        self.prev_mid: dict[str, float] = {}
-        self.w: dict[str, int] = {k: max(len(k), FIXED.get(k, 0)) for k in COLS}
-        self.mw: dict[str, list[int]] = {}               # 行情：合约名 → [名宽, 价宽]
-        self.heads_for, self.blocks = None, 0
 
-    def _fit(self, col: str, s: str) -> str:
-        return s.ljust(self.w[col]) if col in LEFT_ALIGNED else s.rjust(self.w[col])
-
-    def _market_cell(self, name: str, p: int, q: LegQ) -> str:
-        w = self.mw.setdefault(name, [len(name), 0])
-        if q.age is None or not (q.bid > 0 or q.ask > 0):
-            return f"{name.ljust(w[0])} no quote"
-        b, a = f"{q.bid:.{p}f}", f"{q.ask:.{p}f}"
-        w[1] = max(w[1], len(b), len(a))
-        mid, pm = (q.bid + q.ask) / 2, self.prev_mid.get(name)
-        self.prev_mid[name] = mid
-        move = "=" if pm is None or mid == pm else "^" if mid > pm else "v"
-        flag = " (old)" if q.age > STALE else " (lock)" if q.bid == q.ask else " (cross)" if q.bid > q.ask else ""
-        return f"{name.ljust(w[0])} {b.rjust(w[1])} / {a.rjust(w[1])} {move}{flag}"
-
-    def block(self, now: datetime, market: list[tuple[str, int, LegQ]], rows: list[tuple[dict, str]]) -> str:
-        """market：[(合约名, 价位小数位, 报价)]（去重、固定顺序）；rows：[(JobRow.cells 的结果, 备注)]。"""
-        lines = [f"{now:%H:%M:%S} | " + " | ".join(self._market_cell(*m) for m in market)]
-        before = dict(self.w)
-        for cells, _ in rows:                               # 先按这一块所有行定列宽，再统一排版
-            for k in COLS:
-                self.w[k] = max(self.w[k], len(cells[k]))
-        price = max(self.w[k] for k in PRICES)
-        price = max(price, max((len(cells["lim"]) + 1 for cells, _ in rows), default=0))   # chg 比 lim 多一个正负号
-        for k in PRICES:
-            self.w[k] = price
-        body = [" ".join(self._fit(k, cells[k]) for k in COLS) + " | " + note for cells, note in rows]
-        names = tuple(cells["job"] for cells, _ in rows)
-        if names != self.heads_for or self.w != before or self.blocks >= REHEAD:   # 单子或列宽变了、或隔了 REHEAD 块
-            self.heads_for, self.blocks = names, 0
-            lines.append(f"{LEAD} | " + " ".join(self._fit(k, k) for k in COLS) + " | note")
-        self.blocks += 1
-        lines += [f"{LEAD} | {b}".rstrip() for b in body]
-        return "\n".join(lines)
+def tick_line(now: datetime, c: dict, note: str, job_w: int) -> str:
+    """不是终端时的一行：与事件行同一套列（时刻、Job、kind = tick），末尾带各腿报价。"""
+    nums = "  ".join(c[k].rjust(PRICE_W) for k in ("bid", "ask", "lim"))
+    legs = "  ".join(f"{r} {name} {b}/{a}" for r, name, b, a, _ in c["legs"])
+    return (f"{now:%H:%M:%S}  {c['job']:<{job_w}}  {'tick':<{KIND_W}}  {c['left']:>5}  {nums}  {c['pos']:>4}"
+            f"  {legs}" + (f"  {note}" if note else "")).rstrip()

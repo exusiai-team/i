@@ -53,12 +53,13 @@ def test_subs_refcount_keeps_shared_quotes():
 
 def test_journal_echo_is_tidy():
     from live.journal import _echo
-    line = _echo("pick", {"job": "pick", "btc": 77141.0, "mids": {"ETH": 2238.7250000000004}, "n": None})
-    assert line == '[pick]   pick        btc=77141.0 mids={"ETH":2238.725}'
-    assert _echo("chain", {"job": "bogus", "n": 0}) == "[chain]  bogus       n=0"
-    assert _echo("skip", {"job": "late", "why": "entry time passed"}) == "[skip]   late        entry time passed"
-    assert _echo("start", {"strategy": "drill"}) == "[start]              strategy=drill"   # 没有 job 也对齐到第 21 列
-    assert len(_echo("plan", {"chain": list(range(500))})) == 300
+    assert _echo({"job": "pick", "btc": 77141.0, "mids": {"ETH": 2238.7250000000004}, "n": None}) == \
+        ("pick", 'btc=77141.0 mids={"ETH":2238.725}')
+    assert _echo({"job": "bogus", "n": 0}) == ("bogus", "n=0")
+    assert _echo({"job": "late", "why": "entry time passed"}) == ("late", "entry time passed")
+    assert _echo({"stream": "iwm_fri2", "ok": True}) == ("iwm_fri2", "ok=True")      # IWMW 的流水用 stream
+    assert _echo({"strategy": "drill"}) == ("", "strategy=drill")
+    assert len(_echo({"chain": list(range(500))})[1]) == 300
 
 
 def _chain():
