@@ -15,11 +15,13 @@ import thetadl as T  # noqa: E402
 from thetadata._proto.v3grpc import endpoints_pb2 as pb, endpoints_pb2_grpc as pbg  # noqa: E402
 from thetadata.client import ContractSpec  # noqa: E402
 
+DTE = int(os.environ.get('PROBE_DTE', '2'))
+
 
 def request(client, d):
     qi = pb.QueryInfo(auth_token=client.auth_token, email_hint=client.email, query_parameters={'client': 'python'})
     q = pb.OptionHistoryQuoteRequestQuery(contract_spec=ContractSpec(symbol='QQQ', expiration='*', strike='*', right='both'))
-    q.interval, q.date, q.start_time, q.end_time, q.max_dte = '1m', d.isoformat(), '09:30:00', '16:00:00', 10
+    q.interval, q.date, q.start_time, q.end_time, q.max_dte = '1m', d.isoformat(), '09:30:00', '16:00:00', DTE
     return pb.OptionHistoryQuoteRequest(query_info=qi, params=q)
 
 

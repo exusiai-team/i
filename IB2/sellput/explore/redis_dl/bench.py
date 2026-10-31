@@ -27,6 +27,7 @@ def main():
     ap.add_argument('--tag', default=None)
     ap.add_argument('--slots', type=int, default=2)
     ap.add_argument('--dte', type=int, default=2)
+    ap.add_argument('--syms', nargs='+', default=['QQQ'])
     ap.add_argument('--start', type=date.fromisoformat, default=date(2026, 10, 20))
     ap.add_argument('--end', type=date.fromisoformat, default=date(2026, 10, 23))
     a = ap.parse_args()
@@ -36,7 +37,7 @@ def main():
     T.ENV = IB2 / '.env'
     root = HERE / '_out' / (a.tag or a.code)
     shutil.rmtree(root, ignore_errors=True)
-    job = T.job_at('option-quote', 'QQQ', a.start, a.end, {**PARAMS, 'max_dte': a.dte}, root)
+    jobs = [T.job_at('option-quote', s, a.start, a.end, {**PARAMS, 'max_dte': a.dte}, root) for s in a.syms]
     log = lambda s: print(s, flush=True)
     t0 = time.monotonic()
     with T.SingleSession(root):
@@ -50,10 +51,10 @@ def main():
         prof = Profiler(interval=0.001)
         t0 = time.monotonic()
         with prof:
-            stats = dl.run([job], workers=a.slots * T.OVERSUB)
+            stats = dl.run(jobs, workers=a.slots * T.OVERSUB)
         t1 = time.monotonic()
     cpu = os.times()
-    size = job.path.stat().st_size if job.path.exists() else 0
+    size = sum(j.path.stat().st_size for j in jobs if j.path.exists())
     print(f'{a.code}: rows={stats["rows"]:,} file={size / 1e6:.1f}MB wall={t1 - t0:.1f}s login={t_login:.1f}s '
           f'sdk_req_sum={stats["request_seconds"]:.1f}s retries={stats["retries"]} '
           f'proc_cpu={cpu.user + cpu.system:.1f}s children_cpu={cpu.children_user + cpu.children_system:.1f}s')
