@@ -91,6 +91,7 @@ Git 约定：
   - 本机只开一个 ThetaData 下载进程，在后台跑；
   - `--max-dte` 设成研究实际要的最长到期，宁可一次下一个宽集合（call+put、最大 dte），小集合就能从本地派生；
   - 不为提速加 `--strike-range`（实测更慢）；`--workers` 默认已是槽数 × `OVERSUB`，不用再调；
+  - 上传 HF bucket 一律按文件夹同步（`hf buckets sync <目录>`，整个 `data/extra` 或一个数据集目录），不逐文件 upload；先 `--dry-run` 看计划；上传由用户决定，agent 不自行上传（用户 2026-10-31）；
   - 下载器的设计见[下载器笔记](../.agents/notes/implemented/process/2026-09-29-thetadata-free-serial-pipeline.md)；提速与排查按 [PERFORMANCE.md](PERFORMANCE.md) 四。
 
 ## 五、怎么判
@@ -212,7 +213,7 @@ python download/futudata.py ohlc-1m [SYM ...] --through 2026-09      # 富途 1 
 python download/thetadl.py option-quote SPY:10 --tier value --newest-first       # 全天 1 分钟 NBBO → hive option_quote_1m
 python download/thetadl.py option-oi SPY:120 --tier value                        # → hive option_oi
 python download/hive.py audit                                                    # 复查：同一分区不能混入两种规格
-uvx hf buckets sync data/extra/<数据集> hf://buckets/silverwolf-x/i/extra/<数据集>   # 按数据集目录同步，传后逐路径核对
+uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock   # 整个目录一条命令同步（只增不删、已传的自动跳过），传后逐路径核对
 ```
 thetadl 全部端点**只下整月**（events 一事件一块），直接写进 hive 分区；未走完的当月、被 `--end` 截断的月不下，
 分区里只有整月文件。分区里已有能推出整块的超集（如有 dte120 时要 dte50）就不下载，

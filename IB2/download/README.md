@@ -54,5 +54,5 @@ python download/futudata.py ohlc-1m [SYM ...] --through 2026-09   # 本机开 Op
 python download/yfdata.py SOXL ^VIX
 python download/earn.py
 python download/hive.py audit
-uvx hf buckets sync data/extra/<数据集> hf://buckets/silverwolf-x/i/extra/<数据集>
+uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock   # 按文件夹同步，不逐文件上传；先 --dry-run；上传由用户决定
 ```
