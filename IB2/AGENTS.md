@@ -219,7 +219,7 @@ uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thet
 thetadl 全部端点**只下整月**（events 一事件一块），直接写进 hive 分区；未走完的当月、被 `--end` 截断的月不下，
 分区里只有整月文件。`option_eod`、`option_oi`、`ohlc_1m`（`hive.COMPACT`）一个标的一年只留一个区间文件 `<规格>_YYYYMM-YYYYMM`：
 下载器照旧按月下载、写月文件，写完由 `hive.compact` 把同规格的连续月份原样拼进该年的区间文件、逐月核对后删月文件，当年每月重写一次
-（小文件太多，用户 2026-10-31；见[小数据集按年存](../.agents/notes/proposed/architecture/2026-10-31-hive-year-files-for-small-datasets.md)）。分区里已有能推出整块的超集（如有 dte120 时要 dte50）就不下载，
+（小文件太多，用户 2026-10-31；见[小数据集按年存](../.agents/notes/implemented/architecture/2026-10-31-hive-year-files-for-small-datasets.md)）。分区里已有能推出整块的超集（如有 dte120 时要 dte50）就不下载，
 分区只放一个超集规格（更小的 dte 由 `load_range` 在内存过滤）。`--cache` 只用来把根指到临时目录（单测）。
 
 ### data/extra：全部数据一个 hive 布局
