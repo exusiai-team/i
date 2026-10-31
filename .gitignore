@@ -12,3 +12,7 @@ __pycache__/
 /IB2/sellput/explore/**/*.parquet
 /IB2/sellput/explore/**/*.pkl
 /IB2/temp/
+# 实盘运行日志、订单流水、成交回报（IB2/live/README.md 四）
+/IB2/live/runs/
+# 实盘账号（IB2/live/README.md 三；模板见 .env.example）
+/IB2/live/.env
