@@ -22,6 +22,7 @@ IB2/live/
   broker/         # 执行端，唯一碰 Nautilus / IB 的地方；只依赖 core、journal 与 console
     executor.py   #   通用 Nautilus Strategy：按插件的 Job / Order 跑，没有任何策略逻辑
     board.py      #   dry 报价面板的排版（纯格式化）
+    naulog.py     #   Nautilus 日志改写：跟读 runs/nautilus-<日期>.log，error / warn 压成一行事件
     contracts.py  #   Contract ↔ IB 合约字典互译
     node.py       #   端口、账号、建 LiveNode；IB 适配层的实测结论写在文档串里；启动时读 .env
   .env            # IB_ACCOUNT / IB_LIVE，不入库（模板 .env.example）
@@ -141,15 +142,25 @@ IWM 没报价、链取不到，到开仓时刻就跳过（2026-10-30 实测）�
 
 ### 常见日志
 
-dry 的终端只留 Nautilus 的 ERROR（10197、断线），其余是本程序的事件行 `时刻  Job  kind  详情`（流水的人话回显，全精度原文在 `runs/<日期>.jsonl`）
-和底部的挂单期面板。下表的 WARN 只在 paper / live 的终端出现。
+终端上只有本程序的事件行 `时刻  Job  kind  详情`（流水的人话回显，全精度原文在 `runs/<日期>.jsonl`）和底部的挂单期面板。
+Nautilus 不直接写终端：INFO 起全量写 `runs/nautilus-<日期>.log`，`broker/naulog.py` 跟读这个文件，把 error（paper / live 再加 warn）
+压成 Job 列为 `-` 的事件行：认得的 IB 代码换成一句话，同一批的多个合约合并进括号，60 秒内重复的不再打。例如
 
-| 日志 | 意思 |
+```
+02:10:21  -          error    10197 真账户在别处登录，paper 没行情：退出别处的会话，或 --gateway live（BTC.USD LTC.USD ETH.USD）
+```
+
+| 事件行里的代码 | 意思 |
 |---|---|
-| `10197 No market data during competing live session` | 真账户在别处登录、paper 没行情，见上；改连真账户会话 |
-| `2100 API client has been unsubscribed from account data` | 另一个客户端接管了账户推送，无害 |
-| `2103 / 2104 / 2119 Market data farm ...` | 行情农场断开 / 恢复 / 连接中，无害；断开时报价会晚到 |
-| `Residual Position(...)` | 收工时账上还有持仓（Nautilus 只是列出来），无害 |
+| `10197` | 真账户在别处登录、paper 没行情，见上；退出别处会话或改连真账户网关 |
+| `326` | client_id 被另一个进程占着，换 `--client-base` |
+| `502 / 504` | 连不上网关：IB Gateway 没开或端口不对 |
+| `1100 / 1101 / 1102` | 网关与 IB 服务器断线 / 重连 |
+| `2100` | 另一个客户端接管了账户推送，无害（warn，只在 paper / live） |
+| `2103 / 2104 / 2119` | 行情农场断开 / 恢复 / 连接中，无害；断开时报价会晚到（warn） |
+| `Residual Position(...)` | 收工时账上还有持仓（Nautilus 只是列出来），无害（warn） |
+
+参数写错时只打一行 `error: …`，全部参数用 `--strategy <名字> --help` 看。
 | `unrecognized IB Gateway timezone` | 网关报的 Windows 时区名没登记，在 `broker/node.py` 的 `IBAPI_TIMEZONE_ALIASES` 里加一条（分号隔开） |
 
 ### 参数

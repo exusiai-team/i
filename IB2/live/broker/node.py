@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
 from nautilus_trader.adapters import interactive_brokers as ib
-from nautilus_trader.common import Environment, LoggerConfig, LogLevel
+from nautilus_trader.common import Environment, FileWriterConfig, LoggerConfig, LogLevel
 from nautilus_trader.live import LiveNode
 from nautilus_trader.model import ClientId, InstrumentId, TraderId, new_generic_spread_id
+
+from live.journal import ET, RUNS
 
 HOST = "127.0.0.1"
 PORTS = {"dry": 4002, "paper": 4002, "live": 4001}     # dry 默认连 paper 网关、照常对账，只是不下单
@@ -80,17 +82,23 @@ def today_spreads(port: int, client_id: int) -> set[InstrumentId]:
     return {new_generic_spread_id([(ids[c], r) for c, r in legs]) for legs in combos}
 
 
-def build_node(mode: str, name: str = "IWMW-LIVE", client_base: int = 300, gateway: str | None = None,
-               log_level: LogLevel = LogLevel.INFO) -> LiveNode:
+def log_path() -> Path:
+    """Nautilus 的日志文件：终端上看到的是 naulog.Tail 压过的事件行，原文在这里。"""
+    return RUNS / f"nautilus-{datetime.now(ET).date()}.log"
+
+
+def build_node(mode: str, name: str = "IWMW-LIVE", client_base: int = 300, gateway: str | None = None) -> LiveNode:
     """client_base：同一网关上每个进程的 IB client_id 要不同（行情 + 1、执行 + 2、启动前列组合单 + 3 / + 4）。
-    gateway：只给 dry 用（GATEWAYS）；log_level：Nautilus 写到终端的日志级别（dry 用 WARNING，免得刷掉价格行）。"""
+    gateway：只给 dry 用（GATEWAYS）。Nautilus 不写终端，INFO 起全量写 log_path()；终端由 naulog.Tail 挑级别改写后再打。"""
     if gateway and mode != "dry":
         raise SystemExit("--gateway 只用于 dry（paper / live 模式的网关由模式决定）")
     port = GATEWAYS[gateway] if gateway else PORTS.get(mode, 0)
     account = check_mode(mode, port)
     pc = provider_config(today_spreads(port, client_base + 3))
+    RUNS.mkdir(exist_ok=True)
     return (LiveNode.builder(name, TraderId.from_str(f"{name}-001"), Environment.LIVE)
-            .with_logging(LoggerConfig(stdout_level=log_level, is_colored=sys.stdout.isatty()))   # 写进文件时不要 ANSI 颜色码
+            .with_logging(LoggerConfig(stdout_level=LogLevel.OFF, fileout_level=LogLevel.INFO, is_colored=False,
+                                       file_config=FileWriterConfig(str(RUNS), log_path().stem), fileout_sync_on_flush=True))
             .with_reconciliation(True)
             .with_timeout_connection(20)
             .add_data_client(None, ib.InteractiveBrokersDataClientFactory(), ib.InteractiveBrokersDataClientConfig(

@@ -34,21 +34,24 @@ def load(name: str):
 def launch(plugin, mode: str = "dry", gateway: str | None = None, every: float = 1.0, allow_repeat: bool = False,
            client_base: int = 300, secs: float | None = None) -> int:
     """装配并跑一个插件：唯一建节点、挂执行端的地方。返回 plugin.finish() 给的退出码。"""
-    from nautilus_trader.common import LogLevel
-
     from live.broker.executor import Executor
-    from live.broker.node import build_node
+    from live.broker.naulog import Tail
+    from live.broker.node import build_node, log_path
 
     if mode not in plugin.modes:
         raise SystemExit(f"--strategy {plugin.name} 只许 --mode {'/'.join(plugin.modes)}")
     if allow_repeat and mode != "paper":
         raise SystemExit("--allow-repeat 只用于 paper")
-    # dry 终端只留 Nautilus 的 ERROR（10197 没行情、断线都在这级）：2100 / 重复订阅 / Residual Position 这类 WARN 只会淹掉报价行
-    node = build_node(mode, name=f"{plugin.name.upper()}-LIVE", client_base=client_base, gateway=gateway,
-                      log_level=LogLevel.ERROR if mode == "dry" else LogLevel.INFO)
-    node.add_strategy(Executor(plugin, mode, timedelta(seconds=every), allow_repeat, on_done=node.handle().stop,
-                               secs=None if secs is None else timedelta(seconds=secs)))
-    node.run()
+    # dry 终端只看 Nautilus 的 error（10197 没行情、断线都在这级）：2100 / 重复订阅 / Residual Position 这类 warn 只会淹掉事件行
+    tail = Tail(log_path(), show=("error",) if mode == "dry" else ("error", "warn"))
+    tail.start()
+    try:
+        node = build_node(mode, name=f"{plugin.name.upper()}-LIVE", client_base=client_base, gateway=gateway)
+        node.add_strategy(Executor(plugin, mode, timedelta(seconds=every), allow_repeat, on_done=node.handle().stop,
+                                   secs=None if secs is None else timedelta(seconds=secs)))
+        node.run()
+    finally:
+        tail.close()
     return plugin.finish()
 
 
