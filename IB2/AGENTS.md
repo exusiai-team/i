@@ -174,6 +174,7 @@ IB2/
   AGENTS.md CLAUDE.md  推进规范（本文件；CLAUDE.md 只引用它）
   RESULT.md            策略结果汇总
   RESULT2.md           IWMW 跨标的检验（#97）
+  IWM.md               IWM 周末溢价三档（IWMWG60 / IWMW / VS15M5XRS3IM1W2）的异同与开平仓流程
   PERFORMANCE.md       高负载代码规范（剖析、惰性读、memo、策略插件怎么写才快）
   trials.csv           试验登记表（DSR 打折用的变体数）
   scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）；
