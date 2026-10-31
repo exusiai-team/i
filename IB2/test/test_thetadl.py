@@ -73,6 +73,17 @@ class BasicTests(unittest.TestCase):
         j5 = T.plan_series("option-eod", ["SPY"], date(2023, 6, 10), date(2023, 7, 31), {"max_dte": 5}, tmp)
         self.assertEqual([(j.a, j.b) for j in j5], [(date(2023, 6, 1), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 7, 31))])
 
+    def test_last_complete_day_weekend_counts_today(self):
+        for today, want in ((date(2026, 10, 30), date(2026, 10, 29)),      # 周五：当天 EOD 可能没出
+                            (date(2026, 10, 31), date(2026, 10, 31)),      # 周六：没有交易，当天走完
+                            (date(2026, 11, 1), date(2026, 11, 1)),        # 周日
+                            (date(2026, 11, 2), date(2026, 11, 1))):       # 周一
+            with patch.object(T, 'et_today', return_value=today):
+                self.assertEqual(T.last_complete_day(), want)
+        with patch.object(T, 'et_today', return_value=date(2026, 10, 31)):    # 周六：10 月是整月，能排
+            jobs = T.plan_series("option-eod", ["SPY"], date(2026, 10, 1), date(2026, 10, 31), {"max_dte": 5}, self.tmp)
+        self.assertEqual([(j.a, j.b) for j in jobs], [(date(2026, 10, 1), date(2026, 10, 31))])
+
     def test_quarter_split_retry_nodata(self):
         tmp = self.tmp
         fake = Fake(max_days=40, flaky=1, nodata={(2023, 8)})

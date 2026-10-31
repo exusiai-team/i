@@ -67,8 +67,10 @@ def et_today() -> date:
 
 
 def last_complete_day() -> date:
-    """ThetaData 按美东日期判断"未来"，当天 EOD 可能还没出 → 最多取到美东昨天。"""
-    return et_today() - timedelta(days=1)
+    """ThetaData 按美东日期判断"未来"，当天 EOD 可能还没出 → 最多取到美东昨天；
+    美东当天是周末时没有交易、没有数据要出，当天也算走完（周六 10-31 就能下整个 10 月）。休市日不特判。"""
+    today = et_today()
+    return today if today.weekday() >= 5 else today - timedelta(days=1)
 
 
 # ------------------------------------------------------------------ 锁
@@ -282,7 +284,14 @@ def _slim_oi(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.Da
     return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
+def _not_today(b: date) -> date:
+    """日线类端点（EOD、OI）服务端拒绝含美东当天的区间（"Cannot fetch current-day data"）；
+    周末当天算走完（last_complete_day），请求时把终点收到美东昨天，周末没有数据，结果不变。"""
+    return min(b, et_today() - timedelta(days=1))
+
+
 def fetch_option_eod(client, sym, a, b, p):
+    b = _not_today(b)
     raw = client.option_history_eod(start_date=a, end_date=b, symbol=sym, expiration="*", right=p.get("right", "both"),
                                     max_dte=p.get("max_dte"), strike_range=p.get("strike_range"))
     return raw
@@ -293,6 +302,7 @@ def fetch_put_eod(client, sym, a, b, p):
 
 
 def fetch_option_oi(client, sym, a, b, p):
+    b = _not_today(b)
     return client.option_history_open_interest(symbol=sym, expiration="*", start_date=a, end_date=b,
                                                right=p.get("right", "both"), max_dte=p.get("max_dte"))
 
