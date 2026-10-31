@@ -36,6 +36,8 @@ Status: implemented
 
 ### 请求与流水线
 
+2026-10-31 起请求锁换成进程内信号量，`--rpm` 已删除，跨进程只剩会话锁，见[单进程线程池](../architecture/2026-10-31-thetadl-single-process-thread-pool.md)。
+
 - **请求锁**：`request_slot` 在本机临时目录持有固定路径的 OS 文件锁（Windows msvcrt，POSIX flock；付费档扩成 N 个槽 `%TEMP%/thetadata-request.<i>.lock`，见[按订阅档决定起点与请求槽数](2026-10-08-thetadata-tier-n-slots.md)），
   请求开始前获取，直到 SDK 完整消费响应流才释放。锁与 cache、symbol、端点无关；进程异常退出由 OS 释放，锁文件保留以避免删除再创建的竞态。
   `--rpm N` 时下次开始时间存在 `%TEMP%/thetadata-request.lock`，不同入口共用一套配额。多台机器或未调用 `request_slot` 的程序不在控制范围内。
