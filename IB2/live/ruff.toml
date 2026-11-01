@@ -1,0 +1,3 @@
+# live/ 的 lint：只开抓 bug 的规则（未定义名、重名遮蔽、没用的 import、语法错）。pre-commit 跑它（仓库根 .pre-commit-config.yaml）。
+[lint]
+select = ["F", "E9"]

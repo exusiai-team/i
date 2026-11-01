@@ -313,6 +313,12 @@ ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、�
 - Running programs, scripts, tests, builds, git, and package managers.
 - About to use Bash to read, search, or edit files? Stop and use the dedicated tool.
 
+### Running code here
+- Run Python from `IB2/` as `uv run python …` (deps live in the root `.venv`, listed in the untracked root `requirements.txt`).
+- Scratch scripts go in `IB2/temp/`, not `/tmp`: Git Bash's `/tmp` is not the directory Windows Python sees.
+- Commits run `.pre-commit-config.yaml` (ruff + `IB2/live` tests, blocks `.env`). Fix the failure; never `--no-verify`.
+- Never rename a remote branch that has an open PR: GitHub closes the PR for good.
+
 ### When unsure
 - Ambiguous requirement or destructive action (delete files, overwrite results,
   force push, drop data) → **AskUserQuestion** before acting. Do not guess.

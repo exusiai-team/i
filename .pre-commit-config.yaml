@@ -1,0 +1,22 @@
+# 提交前的护栏（IB2/AGENTS.md 九）。装一次：uv tool install pre-commit && pre-commit install
+# 手动全跑：pre-commit run --all-files
+repos:
+  - repo: local
+    hooks:
+      - id: no-env-files
+        name: .env 不入库（账号、API key）
+        language: fail
+        entry: ".env 不入库：git rm --cached 它，模板写进 .env.example"
+        files: '(^|/)\.env$'
+      - id: live-ruff
+        name: IB2/live ruff（IB2/live/ruff.toml）
+        language: system
+        entry: uvx ruff check IB2/live
+        files: '^IB2/live/.*\.py$'
+        pass_filenames: false
+      - id: live-pytest
+        name: IB2/live 单测（不连网关，约 1 秒）
+        language: system
+        entry: uv run python -m pytest IB2/live/tests -q
+        files: '^IB2/(live/|AGENTS\.md)'
+        pass_filenames: false

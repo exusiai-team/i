@@ -1,6 +1,7 @@
 /*
 !/.agents/
 !/IB2/
+!/.pre-commit-config.yaml
 /IB2/data/
 __pycache__/
 *.pyc
@@ -16,3 +17,5 @@ __pycache__/
 /IB2/live/runs/
 # 实盘账号（IB2/live/README.md 三；模板见 .env.example）
 /IB2/live/.env
+# ThetaData API key 等（IB2/AGENTS.md 八）
+/IB2/.env

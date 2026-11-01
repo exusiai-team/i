@@ -36,6 +36,7 @@ tests/           单测，tests/test_layers.py 守分层
 | `live` | 4001 | 真实下单；还要 `IB_LIVE=1` |
 
 ```powershell
+uv run python -m live.main --doctor                        # 先自检：账号、网关端口、时区别名、残留挂单，一项一行
 uv run python -m live.main                                 # IWMW dry：当天该开就等到 13:30 美东出单
 uv run python -m live.main --gateway live                  # 连真账户网关看价，仍不下单
 uv run python -m live.main --mode paper --stream iwm_fri2_d25_w2 --qty 1   # paper 试单：20 秒后开 1 组
@@ -52,7 +53,22 @@ IWMW 一天的流程：启动时按前一交易日日线判门槛 → 开仓前 
 paper / live 同一天同名 Job 只下一次（看流水里有没有 submit，`--allow-repeat` 例外）。
 
 Nautilus 不写终端，日志全量在 `runs/nautilus-<日期>.log`，终端只显示压过的 error / warn 一行事件。
-真账户网关（或手机）登录着时，paper 收不到行情（IB 10197），要用 `--gateway live` 看价。
+
+常见报错（先跑 `--doctor`；版本相关的坑与原因见 [PERFORMANCE.md](PERFORMANCE.md) 五）：
+
+| 现象 | 原因 | 怎么办 |
+|---|---|---|
+| dry 不出报价，日志有 10197 | 真账户网关或手机登录着，paper 的行情被停 | `--gateway live` 看价 |
+| 326 | client_id 被另一个还连着的进程占了 | 关掉它，或换 `--client-base` |
+| `unrecognized IB Gateway timezone "…"` | 网关报的 Windows 时区名没登记 | 加进 `broker/node.py` 的 `IBAPI_TIMEZONE_ALIASES`，分号隔开 |
+| 启动对账失败、没有原因 | 当天有 rc8 没加载的价差合约 | 开 TRACE 看最后收到的 IB 消息号，见 PERFORMANCE.md 五 |
+| 进程退出后 IB 上还挂着单 | 进程被杀，DAY 单要到收盘才失效 | `--doctor` 列出残留单，用同一个 client_id 连上去撤 |
+
+没有网关（周末、网关没开）时，改了代码只跑 `uv run python -m pytest live/tests -q`：`test_executor.py` 用 `tests/fakes.py` 的假 clock / cache
+走完 dry 与 paper 的一个 Job，`test_board.py` 核对面板与事件行的列。网关上的行为（报价、下单回报）测不了，照实说没验证，不反复探端口。
+
+终端输出全在 `console.py` 与 `broker/board.py`，`test_board.py` 守住格式：纯 ASCII，不加颜色和边框；时刻、Job、kind 三列定宽，数字列右对齐；
+面板逐腿列出标的（期权写到期日和行权价）；报错只占一行，全文进日志。
 
 ## 四、提交与发布
 
