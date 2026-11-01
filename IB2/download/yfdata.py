@@ -45,8 +45,14 @@ def yf_daily(ticker: str, start: str = "1990-01-01", root: Path = EXTRA) -> pl.D
     p = hive.path('yf_daily', k, f'{k}.parquet', root=root)
     if p.exists() and (time.time() - p.stat().st_mtime) < 12 * 3600:
         return hive.read('yf_daily', k, root=root)
+    import warnings
+
     import yfinance as yf
-    h = yf.Ticker(ticker).history(start=start, auto_adjust=False, actions=False)
+    from pandas.errors import Pandas4Warning
+    # yfinance 1.7.0（PyPI 最新）内部仍写 inplace=True，pandas 3.1 为此报弃用警告；调用方没有可改的写法，只静音它自己的这一类警告
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', category=Pandas4Warning, module=r'yfinance(\.|$)')
+        h = yf.Ticker(ticker).history(start=start, auto_adjust=False, actions=False)
     df = pl.from_pandas(h.reset_index()).select(
         pl.col("Date").dt.date().alias("date"), pl.col("Open").alias("open"), pl.col("High").alias("high"),
         pl.col("Low").alias("low"), pl.col("Close").alias("close"), pl.col("Adj Close").alias("adj"),

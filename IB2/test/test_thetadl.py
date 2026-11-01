@@ -63,8 +63,8 @@ class BasicTests(unittest.TestCase):
                            {"max_dte": 60, "strike_range": 40, "right": "both"}, tmp)
         self.assertEqual(j2[0].path.name, "SPXW_eod_sr40_dte60_202306.parquet")
         self.assertFalse(Path(j2[0].path.name).match("SPXW_eod_dte60_*.parquet"))
-        # 写进月分区；被 --end 截断的月、未走完的当月都不下（分区里只有整月）
-        self.assertEqual(jobs[0].path.parent, tmp / "option_eod" / "underlying=SPXW" / "year=2023" / "month=06")
+        # 写进年分区（option_eod 一年一个区间文件，月文件写完才并）；被 --end 截断的月、未走完的当月都不下（分区里只有整月）
+        self.assertEqual(jobs[0].path.parent, tmp / "option_eod" / "underlying=SPXW" / "year=2023")
         self.assertEqual(T.plan_series("option-eod", ["SPY"], date(2023, 6, 1), date(2023, 6, 15), {"max_dte": 5}, tmp), [])
         j4 = T.plan_series("option-eod", ["SPY"], T.last_complete_day().replace(day=1), date(2100, 1, 1),
                            {"max_dte": 5}, tmp)
@@ -72,6 +72,17 @@ class BasicTests(unittest.TestCase):
         # 起点取整到月初
         j5 = T.plan_series("option-eod", ["SPY"], date(2023, 6, 10), date(2023, 7, 31), {"max_dte": 5}, tmp)
         self.assertEqual([(j.a, j.b) for j in j5], [(date(2023, 6, 1), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 7, 31))])
+
+    def test_last_complete_day_weekend_counts_today(self):
+        for today, want in ((date(2026, 10, 30), date(2026, 10, 29)),      # 周五：当天 EOD 可能没出
+                            (date(2026, 10, 31), date(2026, 10, 31)),      # 周六：没有交易，当天走完
+                            (date(2026, 11, 1), date(2026, 11, 1)),        # 周日
+                            (date(2026, 11, 2), date(2026, 11, 1))):       # 周一
+            with patch.object(T, 'et_today', return_value=today):
+                self.assertEqual(T.last_complete_day(), want)
+        with patch.object(T, 'et_today', return_value=date(2026, 10, 31)):    # 周六：10 月是整月，能排
+            jobs = T.plan_series("option-eod", ["SPY"], date(2026, 10, 1), date(2026, 10, 31), {"max_dte": 5}, self.tmp)
+        self.assertEqual([(j.a, j.b) for j in jobs], [(date(2026, 10, 1), date(2026, 10, 31))])
 
     def test_quarter_split_retry_nodata(self):
         tmp = self.tmp

@@ -2,7 +2,9 @@
 
 下载代码都在本目录，数据落在 `IB2/data/extra/`，与 HF bucket `silverwolf-x/i` 的 `extra/` 逐路径一致。布局和读写规则见 `IB2/AGENTS.md` 八。
 
-原则：dte 是距到期日的上限，大的包含小的，所以每类只存最大的一档（超集），更小的 dte 由 `thetadl.load_range` 在内存里过滤。只存整月，当月不下。
+原则：dte 是距到期日的上限，大的包含小的，所以每类只存最大的一档（超集），更小的 dte 由 `thetadl.load_range` 在内存里过滤。只存整月，当月不下：整月要等美东日期过了月末最后一天，月末落在周末时（如 2026-10-31 周六）当天就算走完，不用等到下月 1 日；EOD、OI 请求时终点收到美东昨天。
+
+EOD、OI、富途 K 线一个标的一年一个文件（`<规格>_YYYYMM-YYYYMM`）：下载器按月下载，写完自动并进该年的文件，当年每月重写一次；1 分钟报价仍是一个月一个文件。
 
 ## HF bucket 上的数据
 
@@ -54,5 +56,6 @@ python download/futudata.py ohlc-1m [SYM ...] --through 2026-09   # 本机开 Op
 python download/yfdata.py SOXL ^VIX
 python download/earn.py
 python download/hive.py audit
-uvx hf buckets sync data/extra/<数据集> hf://buckets/silverwolf-x/i/extra/<数据集>
+python download/hive.py compact      # 月文件并成年文件（迁移旧布局用；下载器写完会自己并）
+uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock   # 按文件夹同步，不逐文件上传；先 --dry-run；上传由用户决定
 ```

@@ -70,7 +70,11 @@ class DeriveTests(unittest.TestCase):
         return server, stats
 
     def read(self, jobs):
-        return pl.concat([pl.read_parquet(j.out) for j in jobs if j.out.exists()])
+        """各块下载后月文件已并进同目录的区间文件：按块的规格取目录里的 parquet（区间文件或月文件），按起月顺序拼。"""
+        H = T.hive
+        found = {f: H.span(f.name) for j in jobs for f in j.path.parent.glob('*.parquet')
+                 if H.span(f.name) and H.span(f.name)[0] == H.span(j.path.name)[0]}
+        return pl.concat([pl.read_parquet(f) for f in sorted(found, key=lambda f: found[f][1])])
 
     def direct(self, endpoint, params, **kwargs):
         """同一任务在空目录里直接下载的结果，作为读取视图的对照。"""
@@ -92,6 +96,7 @@ class DeriveTests(unittest.TestCase):
         view = self.view('put-eod', {'max_dte': 10})
         self.assertEqual(before, self.hashes())
         self.assertFalse(any(j.out.exists() for j in self.jobs('put-eod', {'max_dte': 10})))
+        self.assertEqual(list(self.root.rglob('*put_eod*')), [])       # 区间文件也不写子集
         assert_frame_equal(view, self.direct('put-eod', {'max_dte': 10}), check_exact=True)
 
     def test_smaller_dte_and_single_right_from_superset(self):
@@ -114,9 +119,10 @@ class DeriveTests(unittest.TestCase):
                 self.assertEqual(len(server.calls), 2)
 
     def test_corrupt_source_falls_back_to_network(self):
-        sup = self.jobs('option-eod', {'max_dte': 50, 'right': 'both'})
-        self.download(sup)
-        sup[0].path.write_bytes(b'broken' * 20)
+        self.download(self.jobs('option-eod', {'max_dte': 50, 'right': 'both'}))
+        sup = list(self.root.rglob('QQQ_eod_dte50_*.parquet'))
+        self.assertEqual([p.name for p in sup], ['QQQ_eod_dte50_202401-202402.parquet'])     # 超集已并成区间文件
+        sup[0].write_bytes(b'broken' * 20)
         server, _ = self.download(self.jobs('put-eod', {'max_dte': 10}, b=date(2024, 1, 31)))
         self.assertEqual(len(server.calls), 1)
 
@@ -153,8 +159,9 @@ class DeriveTests(unittest.TestCase):
         """内容指纹（给派生缓存判断失效用）：只改修改时间（HF 下载、同步、touch）、换路径（硬链接、拷贝）指纹不变，改写内容就变。"""
         import os
         import shutil
-        self.download(self.jobs('option-eod', {'max_dte': 50}))
-        files = sorted(self.root.rglob('QQQ_eod_dte50_*.parquet'))
+        self.download(self.jobs('option-eod', {'max_dte': 50}, a=date(2023, 11, 1)))
+        files = sorted(self.root.rglob('QQQ_eod_dte50_*.parquet'))        # 2023、2024 各一个年区间文件
+        self.assertEqual(len(files), 2)
         first = [T.fingerprint(f) for f in files]
         self.assertEqual(len(set(first)), len(files))
         for f in files:

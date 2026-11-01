@@ -1,6 +1,7 @@
 """ThetaData 原始下载器 → data/extra 的 hive 分区（路径由 hive.path 给，数据集由 hive.dataset_of 给）：
   期权 EOD / put EOD → option_eod，OI → option_oi，报价 → option_quote_<iv>，at-time → option_at，
-  均按 underlying=/year=/month= 只下整月；events → option_events（underlying=/year=）。
+  均只下整月：报价、at-time 按 underlying=/year=/month= 一个月一个文件，EOD、OI 按 underlying=/year= 一年一个区间文件
+  （按月写完由 hive.compact 并进去）；events → option_events（underlying=/year=）。
   标的日线不在这里下：只用 yfdata 的 yf_daily。
 
 提速手段（按收益排序）：
@@ -67,8 +68,10 @@ def et_today() -> date:
 
 
 def last_complete_day() -> date:
-    """ThetaData 按美东日期判断"未来"，当天 EOD 可能还没出 → 最多取到美东昨天。"""
-    return et_today() - timedelta(days=1)
+    """ThetaData 按美东日期判断"未来"，当天 EOD 可能还没出 → 最多取到美东昨天；
+    美东当天是周末时没有交易、没有数据要出，当天也算走完（周六 10-31 就能下整个 10 月）。休市日不特判。"""
+    today = et_today()
+    return today if today.weekday() >= 5 else today - timedelta(days=1)
 
 
 # ------------------------------------------------------------------ 锁
@@ -282,7 +285,14 @@ def _slim_oi(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.Da
     return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
+def _not_today(b: date) -> date:
+    """日线类端点（EOD、OI）服务端拒绝含美东当天的区间（"Cannot fetch current-day data"）；
+    周末当天算走完（last_complete_day），请求时把终点收到美东昨天，周末没有数据，结果不变。"""
+    return min(b, et_today() - timedelta(days=1))
+
+
 def fetch_option_eod(client, sym, a, b, p):
+    b = _not_today(b)
     raw = client.option_history_eod(start_date=a, end_date=b, symbol=sym, expiration="*", right=p.get("right", "both"),
                                     max_dte=p.get("max_dte"), strike_range=p.get("strike_range"))
     return raw
@@ -293,6 +303,7 @@ def fetch_put_eod(client, sym, a, b, p):
 
 
 def fetch_option_oi(client, sym, a, b, p):
+    b = _not_today(b)
     return client.option_history_open_interest(symbol=sym, expiration="*", start_date=a, end_date=b,
                                                right=p.get("right", "both"), max_dte=p.get("max_dte"))
 
@@ -578,8 +589,22 @@ class Job:
         return self.path.with_suffix('.parts') / key
 
     def done(self) -> bool:
-        """已缓存：.nodata，或文件是完整的原始响应（0 字节、截断等损坏文件不算）。"""
-        return self.nodata.exists() or _is_raw(self.path)
+        """已缓存：.nodata，或文件是完整的原始响应（0 字节、截断等损坏文件不算），
+        或（hive.COMPACT 的数据集）月文件已并进同目录同规格的区间文件。只认同规格：被别的超集覆盖由 main 的超集检查报告。"""
+        if self.nodata.exists() or _is_raw(self.path):
+            return True
+        own = hive.span(self.path.name)
+        if own is None or hive.dataset_of(self.endpoint, self.params) not in hive.COMPACT:
+            return False
+        try:
+            names = [e.name for e in os.scandir(self.path.parent)]
+        except OSError:
+            return False
+        for name in names:
+            s = hive.span(name)
+            if s and s[0] == own[0] and s[1] <= own[1] <= s[2] and (s[3] or _is_raw(self.path.parent / name)):
+                return True
+        return False
 
 
 def _months(start: date, end: date):
@@ -621,6 +646,7 @@ def _root(job: 'Job') -> Path:
 
 def _name(endpoint: str, sym: str, params: dict, a: date, b: date) -> str:
     """块文件名（与 _parse_name 互逆），时间标签只有整月 YYYYMM 一种，取 a 所在月（b 不入名）。
+    hive.COMPACT 的数据集写完后由 hive.compact 并成 YYYYMM-YYYYMM 区间文件，_parse_name 两种都认。
     单测为提速直接建的月内短块也用这个名字：它们只测下载器本身，不要当作覆盖整月的数据去读。"""
     tag = f"{a:%Y%m}"
     if endpoint == "option-eod":
@@ -679,16 +705,17 @@ _SORT = {'option-eod': ['date', 'expiration', 'right', 'strike'], 'put-eod': ['d
 
 
 def _tag_span(tag: str) -> tuple[date, date]:
-    """文件名里的 YYYYMM → 该月 (月初, 月末)。"""
-    a = date(int(tag[:4]), int(tag[4:]), 1)
-    return a, _month_end(a)
+    """文件名里的 YYYYMM → 该月 (月初, 月末)；hive.compact 拼成的 YYYYMM-YYYYMM → (起月月初, 止月月末)。"""
+    lo, _, hi = tag.partition('-')
+    hi = hi or lo
+    return date(int(lo[:4]), int(lo[4:]), 1), _month_end(date(int(hi[:4]), int(hi[4:]), 1))
 
 
 @lru_cache(maxsize=None)
 def _parse_name(sym: str, stem: str):
     """文件名 → (端点, 参数, 区间)；不是本下载器的命名返回 None。命名规则见 _name。
     纯函数、按 (标的, 文件名) memo：返回的 params 是共享的，调用方不要原地改。"""
-    tag = r'(?P<tag>\d{6})'
+    tag = r'(?P<tag>\d{6}(?:-\d{6})?)'
     s = re.escape(sym)
     tail = rf'(?:_sr(?P<sr>\d+))?(?:_(?P<right>call|put))?_dte(?P<dte>\d+|None)_{tag}'
     for endpoint, pattern in (('put-eod', rf'{s}_put_eod_dte(?P<dte>\d+|None)_{tag}'),
@@ -1084,6 +1111,7 @@ class Downloader:
         taken = [0]
         stop = threading.Event()
         inflight = threading.BoundedSemaphore(workers)   # 已下载、待写盘的结果数上限，控制内存
+        touched = set()                                  # 写过月文件的 COMPACT 年目录，全部写完后并成区间文件
         def failure(job, error):
             with mutex:
                 stats['fail'].append((job.sym, job.a, job.b, f'{type(error).__name__} {str(error)[:200]}'))
@@ -1099,6 +1127,8 @@ class Downloader:
                 stats['ok'] += 1
                 stats['rows'] += rows
                 count = stats['ok'] + len(stats['fail'])
+                if hive.dataset_of(job.endpoint, job.params) in hive.COMPACT:
+                    touched.add(job.path.parent)
             self.log(f'[{count}/{len(todo)}] {job.sym} {job.a}..{job.b} rows={rows} {seconds:.1f}s')
         def fetcher(pool):
             # 每个网络线程依次领取任务；同一时刻在途请求数由 request_slot 的 N 个槽兜底。
@@ -1133,6 +1163,11 @@ class Downloader:
             if self._days is not None:
                 self._days.shutdown()
                 self._days = None
+        for folder in sorted(touched):
+            try:
+                hive.compact(folder, self.log)
+            except (OSError, ValueError, pl.exceptions.PolarsError) as error:   # 月文件照样能读，下次再并
+                self.log(f'WARN 合并 {folder} 失败，月文件保留：{type(error).__name__} {str(error)[:200]}')
         if stop.is_set():
             stats['stopped'] = len(todo) - taken[0]
         stats.update(requests=self.requests - before[0], retries=self.retried - before[1],

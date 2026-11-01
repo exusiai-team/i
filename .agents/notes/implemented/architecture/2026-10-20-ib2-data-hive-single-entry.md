@@ -20,8 +20,8 @@ Status: implemented
 ## Decision
 
 - **布局**：所有本地数据一律放在 `<根>/<数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>`。分区深度按数据集固定，在 `download/hive.py` 的 `LAYOUT` 里登记，有三种：
-  - `month`：`option_eod`、`option_oi`、`option_quote_<iv>`、`option_at`、`ohlc_1m`；
-  - `year`：`option_events`；
+  - `month`：`option_quote_<iv>`、`option_at`；
+  - `year`：`option_events`；`option_eod`、`option_oi`、`ohlc_1m` 自 2026-10-31 起也按年，一个标的一年一个区间文件，见[小数据集按年存](2026-10-31-hive-year-files-for-small-datasets.md)；
   - `sym`：`yf_daily`、`yf_adj`、`yf_raw`、`yf_<iv>`、`ib_<bar>`；
   - `ref/` 平铺（不经 LAYOUT）。stock_eod / index_eod 与 flat 深度已删，见 [IB2 删已否机制与历史残留](../simplification/2026-10-23-ib2-purge-rejected-mechanisms-and-legacy.md)。
 - **两个根**：
