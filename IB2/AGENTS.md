@@ -193,7 +193,7 @@ IB2/
     earn.py            按固定事件表（explore/earn/_events.parquet）下原始事件期权盘口（经 thetadl events）→ option_events
   data/extra/          只放从数据源下载的原始数据，全部按 hive 分区（见下；不入库，同步到 HF bucket 的 extra/）
   data/local/          只留本机的原始数据（ib_<bar>），同样的 hive 布局，不同步 bucket
-  live/                IB 实盘下单与手动策略（README.md：目录、运行模式、提交与发布规矩）；runs/ 不入库
+  live/                IB 实盘下单（README.md 给人：运行、报错、发布；AGENTS.md 给改代码的 agent：分层、验证）；runs/ 不入库
   temp/                本地临时 worktree 与草稿（不入库，见二.5）
   test/                download/ 的离线单测、
                        接口试用 notebook 及其样例数据（futu.parquet、ib.parquet）
@@ -315,9 +315,9 @@ ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、�
 
 ### Running code here
 - Run Python from `IB2/` as `uv run python …` (deps live in the root `.venv`, listed in the untracked root `requirements.txt`).
-- Scratch scripts go in `IB2/temp/`, not `/tmp`: Git Bash's `/tmp` is not the directory Windows Python sees.
-- Commits run `.pre-commit-config.yaml` (ruff + `IB2/live` tests, blocks `.env`). Fix the failure; never `--no-verify`.
-- Never rename a remote branch that has an open PR: GitHub closes the PR for good.
+- Scratch scripts go in `IB2/temp/`: Git Bash's `/tmp` is a different directory from the one Windows Python sees.
+- Commits pass through `.pre-commit-config.yaml` (ruff + `IB2/live` tests + `.env` guard). When a hook fails, fix the cause and commit again.
+- Pick the branch name before opening its PR: renaming the remote branch closes an open PR for good.
 
 ### When unsure
 - Ambiguous requirement or destructive action (delete files, overwrite results,
