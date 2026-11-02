@@ -15,6 +15,13 @@ class AltOnly(unittest.TestCase):
             self.assertEqual(replace(a, weights=b.weights), b)
             self.assertEqual(set(iwmw.IWMW(new).needs()), {"IWM"})
 
+    def test_fri2_only(self):
+        # F2 = IWMWG60 只留周五 → 周二（iwm_fri2_d25_w2），不开周一 → 周二；比例与其余设定照母档
+        a, b = iwmw.VARIANTS["IWMWG60F2"], iwmw.VARIANTS["IWMWG60"]
+        self.assertEqual(a.weights, {"iwm_fri2_d25_w2": b.weights["iwm_fri2_d25_w2"]})
+        self.assertEqual(replace(a, weights=b.weights), b)
+        self.assertEqual(set(iwmw.IWMW("IWMWG60F2").needs()), {"IWM"})
+
     def test_alt_before_listing(self):
         # #115：FB = IWMWG60 + 挂牌前替身流（Tier.alt），其余相同
         a, b = iwmw.VARIANTS["IWMWG60FB"], iwmw.VARIANTS["IWMWG60"]

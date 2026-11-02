@@ -63,6 +63,8 @@ VARIANTS["IWMWG60"] = replace(VARIANTS["IWMW"], rv_gate=(60, 0.26))      # 同�
 #   IWM 周一到期 2021-10-18 挂牌起就是同一套规则，用来逐年看更长年份（含 2022 熊市）的稳健性。F1 = 只开周五 → 周一
 for _b in ("IWMWG60", "IWMW"):
     VARIANTS[_b + "F1"] = replace(VARIANTS[_b], weights={"iwm_fri1_d25_w2": FRI})
+# F2 = 只开周五 → 周二（iwm_fri2），不开周一 → 周二：周一流不再加仓，周五仓照 IWMWG60 的比例与尾部预算
+VARIANTS["IWMWG60F2"] = replace(VARIANTS["IWMWG60"], weights={"iwm_fri2_d25_w2": FRI})
 # FB = 只在周二到期挂牌前用替身流（Tier.alt），挂牌后照 IWMWG60：F1 的最大回撤（2024-08-05）在挂牌后，原档同一周末赚钱
 VARIANTS["IWMWG60FB"] = replace(VARIANTS["IWMWG60"], alt={"iwm_fri2_d25_w2": "iwm_fri1_d25_w2"})
 # #115 记录 3：F1 的大亏都在周一收盘结算在恐慌低点，同一周末周五 → 周二多一天权利金、吃到周二反弹，多数反而赚钱。
