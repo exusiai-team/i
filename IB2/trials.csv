@@ -151,3 +151,14 @@ T149,2026-10-23,IWMWF1 对 IWMWG60F1,1,yes,no-progress,https://github.com/exusia
 T150,2026-10-23,IWMWG60F3 对 IWMWG60F1,1,yes,no-progress,https://github.com/exusiai-team/i/issues/115
 T151,2026-10-23,IWMWG60F3H 对 IWMWG60F1,1,yes,no-progress,https://github.com/exusiai-team/i/issues/115
 T152,2026-10-23,IWMWG60FB 对 IWMWG60,1,yes,progress,https://github.com/exusiai-team/i/issues/115
+T153,2026-11-02,满仓考察：去尾部预算、比例 1，只受在场上限,1,yes,progress,https://github.com/exusiai-team/i/issues/121
+T154,2026-11-02,满仓拆解：只去尾部预算,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T155,2026-11-02,满仓下周五流 Δ × 宽 诊断网格（Δ0.15–0.30 × 宽 2–4%，去掉与 FULL 相同的一格；IWM2.md 第 5 节）,11,yes,grid,https://github.com/exusiai-team/i/issues/121
+T156,2026-11-02,满仓杠杆曲线：两流比例 × 0.25 / 0.5 / 0.75（IWM2.md 第 5 节）,3,yes,grid,https://github.com/exusiai-team/i/issues/121
+T157,2026-11-02,比例 1 时尾部上限 c = 0.75 / 1 / 1.5 / 2 的前沿（c = 0.5 与 IWMWG60 逐位相同不计；IWM2.md 第 5 节）,4,yes,grid,https://github.com/exusiai-team/i/issues/121
+T158,2026-11-02,尾部上限跟 IWM RV20 走：IWMWG60RV 对 IWMWG60（IWM2.md 第 8 节）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T159,2026-11-02,尾部上限跟 IWM RV20 走：IWMWG60RVT 对 IWMWG60（IWM2.md 第 8 节）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T160,2026-11-02,尾部上限跟 IWM RV20 走：IWMWG60FBRV 对 IWMWG60FB（IWM2.md 第 8 节）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T161,2026-11-02,尾部上限按波动阶段：IWMWG60RVC 对 IWMWG60（IWM2.md 第 9 节）,1,yes,progress,https://github.com/exusiai-team/i/issues/121
+T162,2026-11-02,尾部上限按波动阶段：IWMWG60RVCU 对 IWMWG60（IWM2.md 第 9 节）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T163,2026-11-02,尾部上限按波动阶段：IWMWG60FBRVC 对 IWMWG60FB（IWM2.md 第 9 节）,1,yes,progress,https://github.com/exusiai-team/i/issues/121

@@ -69,6 +69,24 @@ VARIANTS["IWMWG60FB"] = replace(VARIANTS["IWMWG60"], alt={"iwm_fri2_d25_w2": "iw
 #   周二到期挂牌前没有周五 → 周二，改开周五 → 周三（IWM 周三到期 2021-10-13 起）：F3 持有到期，F3H 周二收盘整组平（Tier.hold）
 VARIANTS["IWMWG60F3"] = replace(VARIANTS["IWMWG60"], weights={"iwm_fri3_d25_w2": FRI})
 VARIANTS["IWMWG60F3H"] = replace(VARIANTS["IWMWG60F3"], hold=2)
+# 满仓考察：FULL = 去掉尾部预算、两条流比例都取 1，张数只受框架在场上限（最大亏损合计 ≤ 权益）卡；
+#   NT = 只去掉尾部预算、比例照旧（拆解：看两道卡各自起多大作用）
+VARIANTS["IWMWG60NT"] = replace(VARIANTS["IWMWG60"], cap_c=None)
+VARIANTS["IWMWG60FULL"] = replace(VARIANTS["IWMWG60NT"], weights=dict.fromkeys(VARIANTS["IWMWG60"].weights, 1.0))
+# #121 IWM2.md 第 8 节：尾部上限跟 IWM 20 日已实现波动走（Tier.cap_rv）。平静周 Δ0.25 的短腿离现价近、权利金薄，普通慢跌就穿短腿；
+#   RV60 门槛挡掉高波动段后，RV20 高的周每单位风险收益最高、最差单最浅（挂牌前含 2022、IS、OOS 三段同向）。
+#   τ = IS 里周五流开仓前 RV20 的中位数 0.184；RV = 主变体，RVT = 只收紧不放宽（拆解），FBRV = 套到含 2022 的 FB 上
+RV_CAP = (20, 0.184, 0.5, 1.5)
+VARIANTS["IWMWG60RV"] = replace(VARIANTS["IWMWG60"], cap_rv=RV_CAP)
+VARIANTS["IWMWG60RVT"] = replace(VARIANTS["IWMWG60"], cap_rv=RV_CAP[:3] + (1.0,))
+VARIANTS["IWMWG60FBRV"] = replace(VARIANTS["IWMWG60FB"], cap_rv=RV_CAP)
+# #121 IWM2.md 第 9 节：RV 的失败出在波动扩张时加了仓（2024-08-02 RV5 > RV20）。按波动所处阶段定倍数（Tier.cap_phase）：
+#   RV20 ≥ τ 且 RV5 ≤ RV20（高、在回落）三段都是每单位风险收益最高、最差单最浅 → × 1.5；RV20 < τ 且回落（越来越平静）
+#   是 OOS 与挂牌前亏损集中处（IS 不差）→ × 0.5；扩张不动。RVC = 主变体，RVCU = 只放宽（拆解），FBRVC = 套到含 2022 的 FB
+PHASE = (0.184, 1.5, 0.5)
+VARIANTS["IWMWG60RVC"] = replace(VARIANTS["IWMWG60"], cap_phase=PHASE)
+VARIANTS["IWMWG60RVCU"] = replace(VARIANTS["IWMWG60"], cap_phase=PHASE[:2] + (1.0,))
+VARIANTS["IWMWG60FBRVC"] = replace(VARIANTS["IWMWG60FB"], cap_phase=PHASE)
 
 XV, XNOTES, XSTART, XGROUPS = {}, {}, {}, {}
 

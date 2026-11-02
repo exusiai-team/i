@@ -1,6 +1,6 @@
 # IWM 周末溢价策略
 
-**档位**：IWMWG60（默认）、IWMW（可选）、VS15M5XRS3IM1W2（历史母档）；以 IWMWG60 为基准，差别见第 4 节。挂牌前替身 IWMWG60FB（候选）见第 8 节。
+**档位**：IWMWG60（默认）、IWMW（可选）、VS15M5XRS3IM1W2（历史母档）；以 IWMWG60 为基准，差别见第 4 节。挂牌前替身 IWMWG60FB（候选）见第 8 节。满仓考察与亏损剖析见 [IWM2.md](IWM2.md)。
 **做什么**：周五卖 IWM 周二到期的 put 价差，收周末两天定价偏高的时间价值；张数由尾部预算定；周一可在同一到期加开一组。
 **代码**：参数 [strategy/iwmw.py](strategy/iwmw.py)、[strategy/vs15.py](strategy/vs15.py)；机制 [scripts/plugin/weekday.py](scripts/plugin/weekday.py)；实盘 [live/signal/iwmw.py](live/signal/iwmw.py)；数字出自 [RESULT.md](RESULT.md)。时间均为美东。
 

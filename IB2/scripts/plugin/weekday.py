@@ -129,6 +129,11 @@ class Tier:
     hold: int | None = None               # 持有这么多个交易日后收盘整组平（hold_due，#97：只有周五到期的标的只吃周末那段）。None = 不设
     rv_gate: tuple | None = None          # (n, thr)：周五开的流不查现行门槛（VIX、VIX / VIX3M、FOMC），改成 IWM 截至前一交易日的 n 日已实现波动 < thr
                                           # 才开（rv_gate_ok，#97 记录 14）；周一流照查现行门槛。None = 照旧
+    cap_rv: tuple | None = None           # (n, τ, 下限, 上限)：当天各情景尾部上限 × clip(IWM 截至前一交易日 n 日已实现波动 / τ, 下限, 上限)
+                                          # （rv_caps，#121：平静周短腿离现价近、权利金薄，慢跌就穿短腿）。None = 照旧
+    cap_phase: tuple | None = None        # (τ, 高且回落倍数, 低且回落倍数)：IWM 截至前一交易日 RV20 ≥ τ 且 RV5 ≤ RV20（波动高、在回落）时
+                                          # 当天各情景尾部上限 × 前者，RV20 < τ 且 RV5 ≤ RV20（平静、还在变平静）时 × 后者，RV5 > RV20（扩张）不动
+                                          # （phase_caps，#121 IWM2.md 第 9 节）。None = 照旧
 
 
 STREAM_STOP = "stream"
@@ -235,6 +240,24 @@ def calm_caps(caps: tuple, tier: Tier, rv: float, scen=TAIL_SCEN) -> tuple:
     thr, hi = tier.cap_vol
     g = min(max(tier.vol[0] / rv, 1.0), hi)
     return tuple(c * (g if max(a, b) <= thr + 1e-9 else 1.0) for c, (a, b) in zip(caps, scen))
+
+
+def rv_caps(caps: tuple, tier: Tier, rv: float | None) -> tuple:
+    """Tier.cap_rv = (n, τ, 下限, 上限)：各情景上限 × clip(rv / τ, 下限, 上限)；没设或 rv 算不出就原样返回。"""
+    if tier.cap_rv is None or rv is None:
+        return caps
+    _, tau, lo, hi = tier.cap_rv
+    g = min(max(rv / tau, lo), hi)
+    return tuple(c * g for c in caps)
+
+
+def phase_caps(caps: tuple, tier: Tier, rv20: float | None, rv5: float | None) -> tuple:
+    """Tier.cap_phase = (τ, up, down)：波动在回落（rv5 ≤ rv20）时，rv20 ≥ τ 各情景上限 × up、rv20 < τ × down；扩张、没设或算不出原样返回。"""
+    if tier.cap_phase is None or rv20 is None or rv5 is None or rv5 > rv20:
+        return caps
+    tau, up, down = tier.cap_phase
+    g = up if rv20 >= tau else down
+    return tuple(c * g for c in caps)
 
 
 def normal_gap(weekday: int, h: int) -> int:
@@ -460,6 +483,10 @@ class WeekdaySpreads(Strategy):
         self._mult = vol_mult(self.tier.vol, rv)
         caps = self.caps.get(t.weekday())
         self._caps = None if caps is None else calm_caps(caps, self.tier, rv, self.tier.scen)    # None = 今天不查尾部预算
+        if self._caps is not None and self.tier.cap_rv is not None and self._prev is not None:
+            self._caps = rv_caps(self._caps, self.tier, self._iwm_rv(v, self._prev, self.tier.cap_rv[0]))
+        if self._caps is not None and self.tier.cap_phase is not None and self._prev is not None:
+            self._caps = phase_caps(self._caps, self.tier, self._iwm_rv(v, self._prev, 20), self._iwm_rv(v, self._prev, 5))
         self._k, self._beta = {}, None
         if self.tier.adapt:
             for u in dict.fromkeys(s.sym for s in self.streams):
@@ -489,8 +516,11 @@ class WeekdaySpreads(Strategy):
 
     def _gate_rv(self, v, gday: date) -> float | None:
         """Tier.rv_gate：IWM 截至 gday（含）的 n 日已实现波动。"""
-        n = self.tier.rv_gate[0]
+        return self._iwm_rv(v, gday, self.tier.rv_gate[0])
 
+    @staticmethod
+    def _iwm_rv(v, gday: date, n: int) -> float | None:
+        """IWM 截至 gday（含）的 n 日已实现波动（rv_gate、cap_rv 共用）。"""
         def f():
             h = v.history(ANCHOR, upto=gday).tail(n + 1)         # 只转最后 n + 1 行（整段 to_list 是 O(历史长度)）
             return rv_n(h["date"].to_list(), h["close"].to_numpy(), n, SPLITS.get(ANCHOR, ()))
