@@ -249,17 +249,8 @@ class RvGate(unittest.TestCase):
         self.assertIsNone(W.rv_gate_ok(fri, W.Tier({"iwm_fri2_d25_w2": 0.5}), 0.50))   # 不设的档照旧
 
 
-class RvCaps(unittest.TestCase):
-    # #121：Tier.cap_rv = (n, τ, 下限, 上限)，各情景上限 × clip(IWM n 日已实现波动 / τ, 下限, 上限)
-    def test_rv_caps(self):
-        t = W.Tier({}, 0.5, cap_rv=(20, 0.2, 0.5, 1.5))
-        np.testing.assert_allclose(W.rv_caps((0.2, 0.5), t, 0.1), (0.1, 0.25))      # 平静：收紧到一半
-        np.testing.assert_allclose(W.rv_caps((0.2, 0.5), t, 0.24), (0.24, 0.6))     # 偏高：放宽 1.2 倍
-        np.testing.assert_allclose(W.rv_caps((0.2, 0.5), t, 0.9), (0.3, 0.75))      # 夹到上限 1.5
-        self.assertEqual(W.rv_caps((0.2, 0.5), t, None), (0.2, 0.5))                # 算不出照原样
-        self.assertEqual(W.rv_caps((0.2, 0.5), W.Tier({}, 0.5), 0.1), (0.2, 0.5))   # 不设照原样
-
-    # Tier.cap_phase = (τ, 高且回落倍数, 低且回落倍数)：按 RV20 高低 × 波动在扩张（RV5 > RV20）还是回落定倍数，扩张不动
+class PhaseCaps(unittest.TestCase):
+    # #121：Tier.cap_phase = (τ, 高且回落倍数, 低且回落倍数)：按 RV20 高低 × 波动在扩张（RV5 > RV20）还是回落定倍数，扩张不动
     def test_phase_caps(self):
         t = W.Tier({}, 0.5, cap_phase=(0.2, 1.5, 0.5))
         np.testing.assert_allclose(W.phase_caps((0.2, 0.4), t, 0.25, 0.20), (0.3, 0.6))    # 高且回落：放宽

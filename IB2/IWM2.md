@@ -135,9 +135,8 @@ uv run python temp/full/tail.py      # 第 2 节：真实跌幅次数、在场�
 uv run python temp/full/study.py     # 第 4 节：全部交易的开仓特征与周一收盘状态 → temp/full/trades_full.csv
 uv run python temp/full/monexit.py   # 第 5.2、5.3 节：周一收盘 EOD 盘口核算、周一流按是否独占分组
 uv run python temp/full/grid.py      # 第 5.4、5.5 节；加参数 cap 跑第 5.6 节
-```
 uv run python temp/full/hedge.py     # 第 8 节 A：周一收盘有条件 delta 对冲
-uv run python -m scripts evaluate IWMWG60RV --vs IWMWG60      # 第 8 节 B（另有 IWMWG60RVT、IWMWG60FBRV 对 IWMWG60FB）
+# 第 8 节 B 的 Tier.cap_rv 与变体 IWMWG60RV / RVT / FBRV 已否（T158–T160），代码已删；要复现就 checkout 提交 dad568c
 uv run python temp/full/volstudy.py  # 第 8 节 B 的证据：每单位风险收益 × RV 分桶，含 2022
 uv run python temp/full/montime.py   # 第 8 节 C：周一 13:30 卖 vs 15:50 卖
 uv run python temp/full/montp.py     # 第 8 节 D、F：周一 13:30 止盈 / 处境不妙就平；H2 短腿相对 5 日低点
