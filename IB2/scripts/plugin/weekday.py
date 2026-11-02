@@ -132,6 +132,11 @@ class Tier:
     cap_phase: tuple | None = None        # (τ, 高且回落倍数, 低且回落倍数)：IWM 截至前一交易日 RV20 ≥ τ 且 RV5 ≤ RV20（波动高、在回落）时
                                           # 当天各情景尾部上限 × 前者，RV20 < τ 且 RV5 ≤ RV20（平静、还在变平静）时 × 后者，RV5 > RV20（扩张）不动
                                           # （phase_caps，#121 IWM2.md 第 9 节）。None = 照旧
+    cap_phase_days: tuple | None = None   # cap_phase 只乘这些星期几（开仓当天）的上限，其余星期原样（#121 IWM2.md 第 10 节：阶段溢价只在周末流上）。None = 每天
+    calm_delta: tuple | None = None       # (Δ, 星期几)：cap_phase 的低且回落阶段，这些星期几开的流改用 Δ 选短腿、上限不乘低且回落倍数
+                                          # （calm_delta_of，#121 IWM2.md 第 10 节：平静时 IV 低，Δ0.25 的短腿离现价太近）。None = 照旧
+    phase_ref: int | None = None          # n：cap_phase 的高低改按 RV20 ≥ τ × RVn 分（τ 是比值），不用绝对阈值
+                                          # （phase_line，#121 IWM2.md 第 11 节：绝对 τ 是刀刃）。None = 按绝对 τ
 
 
 STREAM_STOP = "stream"
@@ -240,13 +245,37 @@ def calm_caps(caps: tuple, tier: Tier, rv: float, scen=TAIL_SCEN) -> tuple:
     return tuple(c * (g if max(a, b) <= thr + 1e-9 else 1.0) for c, (a, b) in zip(caps, scen))
 
 
-def phase_caps(caps: tuple, tier: Tier, rv20: float | None, rv5: float | None) -> tuple:
-    """Tier.cap_phase = (τ, up, down)：波动在回落（rv5 ≤ rv20）时，rv20 ≥ τ 各情景上限 × up、rv20 < τ × down；扩张、没设或算不出原样返回。"""
+def phase_line(tier: Tier, ref: float | None) -> float | None:
+    """cap_phase 的高低分界：τ；Tier.phase_ref 给了就是 τ × RVn（ref），ref 算不出为 None。"""
+    tau = tier.cap_phase[0]
+    if tier.phase_ref is None:
+        return tau
+    return None if ref is None else tau * ref
+
+
+def phase_caps(caps: tuple, tier: Tier, rv20: float | None, rv5: float | None, weekday: int | None = None,
+               ref: float | None = None) -> tuple:
+    """Tier.cap_phase = (τ, up, down)：波动在回落（rv5 ≤ rv20）时，rv20 ≥ 分界（phase_line）各情景上限 × up、低于 × down；
+    扩张、没设或算不出原样返回。Tier.cap_phase_days 给了就只在这些星期几乘。"""
     if tier.cap_phase is None or rv20 is None or rv5 is None or rv5 > rv20:
         return caps
-    tau, up, down = tier.cap_phase
-    g = up if rv20 >= tau else down
+    if tier.cap_phase_days is not None and weekday not in tier.cap_phase_days:
+        return caps
+    line = phase_line(tier, ref)
+    if line is None or calm_delta_of(tier, rv20, rv5, weekday, ref) is not None:
+        return caps
+    _, up, down = tier.cap_phase
+    g = up if rv20 >= line else down
     return tuple(c * g for c in caps)
+
+
+def calm_delta_of(tier: Tier, rv20: float | None, rv5: float | None, weekday: int | None, ref: float | None = None) -> float | None:
+    """Tier.calm_delta：cap_phase 的低且回落阶段（rv20 < 分界且 rv5 ≤ rv20）、在所列星期几时返回改用的 Δ；否则 None。"""
+    if tier.calm_delta is None or tier.cap_phase is None or rv20 is None or rv5 is None:
+        return None
+    line = phase_line(tier, ref)
+    d, days = tier.calm_delta
+    return d if line is not None and weekday in days and rv5 <= rv20 < line else None
 
 
 def normal_gap(weekday: int, h: int) -> int:
@@ -441,6 +470,7 @@ class WeekdaySpreads(Strategy):
         self._day = None
         self._calendar = None
         self._tail_at, self._tail_memo = None, {}
+        self._delta = None
 
     def needs(self):
         m = (ENTRY["IWM"], ENTRY["SPY"])
@@ -472,8 +502,13 @@ class WeekdaySpreads(Strategy):
         self._mult = vol_mult(self.tier.vol, rv)
         caps = self.caps.get(t.weekday())
         self._caps = None if caps is None else calm_caps(caps, self.tier, rv, self.tier.scen)    # None = 今天不查尾部预算
-        if self._caps is not None and self.tier.cap_phase is not None and self._prev is not None:
-            self._caps = phase_caps(self._caps, self.tier, self._iwm_rv(v, self._prev, 20), self._iwm_rv(v, self._prev, 5))
+        self._delta = None                                                                         # None = 用流自己的 Δ
+        if self.tier.cap_phase is not None and self._prev is not None:
+            rv20, rv5 = self._iwm_rv(v, self._prev, 20), self._iwm_rv(v, self._prev, 5)
+            ref = None if self.tier.phase_ref is None else self._iwm_rv(v, self._prev, self.tier.phase_ref)
+            if self._caps is not None:
+                self._caps = phase_caps(self._caps, self.tier, rv20, rv5, t.weekday(), ref)
+            self._delta = calm_delta_of(self.tier, rv20, rv5, t.weekday(), ref)
         self._k, self._beta = {}, None
         if self.tier.adapt:
             for u in dict.fromkeys(s.sym for s in self.streams):
@@ -615,8 +650,9 @@ class WeekdaySpreads(Strategy):
                 return
             width = s.width * k
         # 选腿只依赖此刻的行情与流的参数（不依赖权益、持仓），按 (标的, 到期, Δ, 宽度) 跨回测、跨策略复用
-        pick = v.cached(("weekday.pick", sym, E, s.delta, width, gday),
-                        lambda: self._pick(v, sym, E, s.delta, width, at, gday))
+        delta = s.delta if self._delta is None else self._delta          # Tier.calm_delta
+        pick = v.cached(("weekday.pick", sym, E, delta, width, gday),
+                        lambda: self._pick(v, sym, E, delta, width, at, gday))
         if pick == "defer":
             self.deferred.append((s, sym, weight))       # 当天没有分钟报价：改到收盘用 EOD 盘口
             return

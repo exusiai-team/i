@@ -1,6 +1,7 @@
 """scripts/plugin/weekday.py 的机制：选腿、尾部预算定仓、平静时放宽上限、止盈止损、到期买回、门槛、交易日推算；
 以及各档参数文件（strategy/ 下继承 WeekdaySpreads 的）都能构造、流都在 STREAMS 里。盘口是手写的小链，只检验规则。"""
 import unittest
+from dataclasses import replace
 from datetime import date
 
 import numpy as np
@@ -259,6 +260,33 @@ class PhaseCaps(unittest.TestCase):
         self.assertEqual(W.phase_caps((0.2, 0.4), t, 0.15, 0.16), (0.2, 0.4))
         self.assertEqual(W.phase_caps((0.2, 0.4), t, None, 0.1), (0.2, 0.4))               # 算不出照原样
         self.assertEqual(W.phase_caps((0.2, 0.4), W.Tier({}, 0.5), 0.25, 0.2), (0.2, 0.4))
+
+    # Tier.cap_phase_days：只在这些星期几的上限上乘倍数（第 6 轮：只放大周五流），其余星期原样；None = 每天都乘
+    def test_phase_days(self):
+        t = W.Tier({}, 0.5, cap_phase=(0.2, 1.5, 0.5), cap_phase_days=(4,))
+        np.testing.assert_allclose(W.phase_caps((0.2, 0.4), t, 0.25, 0.20, 4), (0.3, 0.6))     # 周五：乘
+        self.assertEqual(W.phase_caps((0.2, 0.4), t, 0.25, 0.20, 0), (0.2, 0.4))               # 周一：不动
+        np.testing.assert_allclose(W.phase_caps((0.2, 0.4), W.Tier({}, 0.5, cap_phase=(0.2, 1.5, 0.5)), 0.25, 0.20, 0), (0.3, 0.6))
+
+    # Tier.phase_ref = n：高低按 RV20 ≥ τ × RVn 分（τ 成了比值），不用绝对阈值；ref 由调用方传入 RVn
+    def test_phase_ref(self):
+        t = W.Tier({}, 0.5, cap_phase=(1.0, 1.5, 0.5), phase_ref=60)
+        np.testing.assert_allclose(W.phase_caps((0.2, 0.4), t, 0.15, 0.10, 4, ref=0.12), (0.3, 0.6))   # RV20 高于 RV60：放宽
+        np.testing.assert_allclose(W.phase_caps((0.2, 0.4), t, 0.15, 0.10, 4, ref=0.20), (0.1, 0.2))   # 低于：收紧
+        self.assertEqual(W.phase_caps((0.2, 0.4), t, 0.15, 0.10, 4, ref=None), (0.2, 0.4))             # 算不出照原样
+        self.assertEqual(W.calm_delta_of(replace(t, calm_delta=(0.2, (4,))), 0.15, 0.10, 4, ref=0.20), 0.2)
+
+    # Tier.calm_delta = (Δ, 星期几)：低且回落的那些星期几改用 Δ 选短腿，上限不再乘低且回落倍数；别的阶段、别的星期照旧
+    def test_calm_delta(self):
+        t = W.Tier({}, 0.5, cap_phase=(0.2, 1.5, 0.5), calm_delta=(0.20, (4,)))
+        self.assertEqual(W.calm_delta_of(t, 0.15, 0.10, 4), 0.20)                          # 周五低且回落：换 Δ
+        self.assertEqual(W.phase_caps((0.2, 0.4), t, 0.15, 0.10, 4), (0.2, 0.4))           # 且不减半
+        self.assertIsNone(W.calm_delta_of(t, 0.15, 0.10, 0))                               # 周一照旧减半
+        np.testing.assert_allclose(W.phase_caps((0.2, 0.4), t, 0.15, 0.10, 0), (0.1, 0.2))
+        self.assertIsNone(W.calm_delta_of(t, 0.25, 0.20, 4))                               # 高且回落、扩张、算不出：不换
+        self.assertIsNone(W.calm_delta_of(t, 0.15, 0.16, 4))
+        self.assertIsNone(W.calm_delta_of(t, None, 0.10, 4))
+        self.assertIsNone(W.calm_delta_of(W.Tier({}, 0.5, cap_phase=(0.2, 1.5, 0.5)), 0.15, 0.10, 4))
 
 
 if __name__ == "__main__":

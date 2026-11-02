@@ -81,6 +81,22 @@ PHASE = (0.184, 1.5, 0.5)
 VARIANTS["IWMWG60RVC"] = replace(VARIANTS["IWMWG60"], cap_phase=PHASE)
 VARIANTS["IWMWG60RVCU"] = replace(VARIANTS["IWMWG60"], cap_phase=PHASE[:2] + (1.0,))
 VARIANTS["IWMWG60FBRVC"] = replace(VARIANTS["IWMWG60FB"], cap_phase=PHASE)
+# #121 IWM2.md 第 10 节：阶段溢价只在周五流上（FB 周一流"高且回落"IS 15 笔亏 3、OOS 10 笔亏 5，均值 2.3% / 0.2%），
+#   倍数只乘周五的上限（Tier.cap_phase_days）。周一上限不动，而它查的是在场全部仓位，周五仓放大时周一流自动让出额度
+VARIANTS["IWMWG60RVC5"] = replace(VARIANTS["IWMWG60RVC"], cap_phase_days=(4,))
+VARIANTS["IWMWG60FBRVC5"] = replace(VARIANTS["IWMWG60FBRVC"], cap_phase_days=(4,))
+#   RVCD：低且回落的周五不减半，改用 Δ0.20 选短腿（Tier.calm_delta）。平静时 IV 低，Δ0.25 的短腿离现价太近，慢跌就穿；
+#   FB 诊断（temp/r6/delta_phase.py）里这一阶段周五流 Δ0.20 的逐笔合计在 IS / OOS / 挂牌前都高于 Δ0.25 减半（29 / 7.7 / 13.8 对 18 / 2.2 / 7.8）。周一照 RVC
+VARIANTS["IWMWG60RVCD"] = replace(VARIANTS["IWMWG60RVC"], calm_delta=(0.20, (4,)))
+VARIANTS["IWMWG60FBRVCD"] = replace(VARIANTS["IWMWG60FBRVC"], calm_delta=(0.20, (4,)))
+# #121 IWM2.md 第 11 节：RVC 的绝对 τ 是刀刃（τ 换 0.16 / 0.21 全不成立）。高低改按 RV20 相对自己的 RV60 分（Tier.phase_ref），分界取自然的 1，
+#   不拟合：FB 诊断里周五流"RV20 ≥ RV60 且回落"在分界 0.9 / 1.0 / 1.1 下三段都最好、最差单最浅。倍数照 RVC 的 1.5 / 0.5（事先定，不扫）
+VARIANTS["IWMWG60RVR"] = replace(VARIANTS["IWMWG60"], cap_phase=(1.0, 1.5, 0.5), phase_ref=60)
+VARIANTS["IWMWG60FBRVR"] = replace(VARIANTS["IWMWG60FB"], cap_phase=(1.0, 1.5, 0.5), phase_ref=60)
+# 同杠杆对照（第 11 节）：c 统一放大到与候选同年化，用来检验阶段定仓是不是只是加杠杆。C55 配 RVC，FBC555 配 FBRVC，FBC51 配 FBRVR
+VARIANTS["IWMWG60C55"] = replace(VARIANTS["IWMWG60"], cap_c=0.55)
+VARIANTS["IWMWG60FBC555"] = replace(VARIANTS["IWMWG60FB"], cap_c=0.555)
+VARIANTS["IWMWG60FBC51"] = replace(VARIANTS["IWMWG60FB"], cap_c=0.51)
 
 XV, XNOTES, XSTART, XGROUPS = {}, {}, {}, {}
 

@@ -162,3 +162,17 @@ T160,2026-11-02,尾部上限跟 IWM RV20 走：IWMWG60FBRV 对 IWMWG60FB（IWM2.
 T161,2026-11-02,尾部上限按波动阶段：IWMWG60RVC 对 IWMWG60（IWM2.md 第 9 节）,1,yes,progress,https://github.com/exusiai-team/i/issues/121
 T162,2026-11-02,尾部上限按波动阶段：IWMWG60RVCU 对 IWMWG60（IWM2.md 第 9 节）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
 T163,2026-11-02,尾部上限按波动阶段：IWMWG60FBRVC 对 IWMWG60FB（IWM2.md 第 9 节）,1,yes,progress,https://github.com/exusiai-team/i/issues/121
+T164,2026-11-02,阶段倍数只乘周五上限：IWMWG60RVC5 对 IWMWG60RVC（IWM2.md 第 10 节；对 IWMWG60 算进步）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T165,2026-11-02,阶段倍数只乘周五上限：IWMWG60FBRVC5 对 IWMWG60FBRVC（IWM2.md 第 10 节；对 IWMWG60FB 算进步）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T166,2026-11-02,低且回落的周五改用 Δ0.20 不减半：IWMWG60RVCD 对 IWMWG60RVC（IWM2.md 第 10 节；对 IWMWG60 也不算进步）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T167,2026-11-02,低且回落的周五改用 Δ0.20 不减半：IWMWG60FBRVCD 对 IWMWG60FBRVC（IWM2.md 第 10 节）,1,yes,progress,https://github.com/exusiai-team/i/issues/121
+T168,2026-11-02,RVC 邻域稳健性诊断网格：τ ∈ {0.16、0.184、0.21} × (放宽、收紧) ∈ {(1.25、0.75)、(1.5、0.5)、(2、0.5)}，套 IWMWG60 与 FB（IWM2.md 第 10 节 C；只有 τ = 0.184 成立）,18,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T169,2026-11-02,阶段高低改按 RV20 ≥ k × RV60（Tier.phase_ref）诊断网格：k ∈ {0.9、1.0、1.1} × 3 组倍数，套 IWMWG60 与 FB（IWM2.md 第 11 节；IWMWG60 上 1 / 9 成立）,18,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T170,2026-11-02,相对分界的阶段定仓：IWMWG60RVR 对 IWMWG60（IWM2.md 第 11 节）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T171,2026-11-02,相对分界的阶段定仓：IWMWG60FBRVR 对 IWMWG60FB（IWM2.md 第 11 节；换回 20 天后不成立）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T172,2026-11-02,回落时上限 × clip(RV20 / τ、0.5、1.5) 的连续版诊断网格：τ ∈ {0.16、0.184、0.21}，IWMWG60 与 FB（IWM2.md 第 11 节；IWMWG60 上只有 0.184 成立）,6,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T173,2026-11-02,同杠杆对照前沿：IWMWG60 与 FB 的尾部上限 c × s（s = 1.1–1.5），检验阶段定仓是否只是加杠杆（IWM2.md 第 11 节）,10,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T174,2026-11-02,同杠杆对照：IWMWG60RVC 对 IWMWG60C55（c = 0.55，同年化；IWM2.md 第 11 节；形式进步但领先 0.2–0.3 个百分点、去最好一笔 / 一周不成立、配对置信度 0.20）,1,yes,progress,https://github.com/exusiai-team/i/issues/121
+T175,2026-11-02,同杠杆对照：IWMWG60FBRVC 对 IWMWG60FBC555（IWM2.md 第 11 节；换回 20 天不成立）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T176,2026-11-02,同杠杆对照：IWMWG60FBRVR 对 IWMWG60FBC51（IWM2.md 第 11 节；换回 20 天不成立）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T177,2026-11-02,按星期几分开定尾部上限诊断网格：周一 c × {0.5、0.75、1} × 周五 c × {1、1.1、1.2}，IWMWG60 与 FB（Tier.caps；IWM2.md 第 12 节；16 点全在同杠杆前沿下方）,16,yes,no-progress,https://github.com/exusiai-team/i/issues/121
