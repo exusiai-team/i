@@ -131,12 +131,12 @@ class Tier:
                                           # 才开（rv_gate_ok，#97 记录 14）；周一流照查现行门槛。None = 照旧
     cap_phase: tuple | None = None        # (τ, 高且回落倍数, 低且回落倍数)：IWM 截至前一交易日 RV20 ≥ τ 且 RV5 ≤ RV20（波动高、在回落）时
                                           # 当天各情景尾部上限 × 前者，RV20 < τ 且 RV5 ≤ RV20（平静、还在变平静）时 × 后者，RV5 > RV20（扩张）不动
-                                          # （phase_caps，#121 IWM2.md 第 9 节）。None = 照旧
-    cap_phase_days: tuple | None = None   # cap_phase 只乘这些星期几（开仓当天）的上限，其余星期原样（#121 IWM2.md 第 10 节：阶段溢价只在周末流上）。None = 每天
+                                          # （phase_caps，#121 IWM.md 6.4）。None = 照旧
+    cap_phase_days: tuple | None = None   # cap_phase 只乘这些星期几（开仓当天）的上限，其余星期原样（#121 IWM.md 6.4：阶段溢价只在周末流上）。None = 每天
     calm_delta: tuple | None = None       # (Δ, 星期几)：cap_phase 的低且回落阶段，这些星期几开的流改用 Δ 选短腿、上限不乘低且回落倍数
-                                          # （calm_delta_of，#121 IWM2.md 第 10 节：平静时 IV 低，Δ0.25 的短腿离现价太近）。None = 照旧
+                                          # （calm_delta_of，#121 IWM.md 6.4：平静时 IV 低，Δ0.25 的短腿离现价太近）。None = 照旧
     phase_ref: int | None = None          # n：cap_phase 的高低改按 RV20 ≥ τ × RVn 分（τ 是比值），不用绝对阈值
-                                          # （phase_line，#121 IWM2.md 第 11 节：绝对 τ 是刀刃）。None = 按绝对 τ
+                                          # （phase_line，#121 IWM.md 6.4：绝对 τ 是刀刃）。None = 按绝对 τ
 
 
 STREAM_STOP = "stream"

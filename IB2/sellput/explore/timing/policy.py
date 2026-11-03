@@ -57,7 +57,7 @@ RULES = {
     "BW": dict(start="1200", hit=lambda r: r["dd_hi"] <= -0.5 and (r["z_30"] or 0) >= 0 and not on_wall(r), skip=on_wall),
     # 诊断后补（看过结果，只报不判）：13:30 压在 put wall 上就整天不开
     "WSK": dict(start="1330", hit=lambda r: not on_wall(r), skip=None, now_or_never=True),
-    # PLAN #10：非农日（每月第一个周五近似）11:00，其余 13:30（扩样本面板上差中差 t −3.4，见 IWM.md 7.2）
+    # PLAN #10：非农日（每月第一个周五近似）11:00，其余 13:30（扩样本面板上差中差 t −3.4，见 IWM.md 3.3、4.2）
     "NFP": dict(fixed=lambda d: "1100" if d.day <= 7 else "1330"),
 }
 DEADLINE = "1530"

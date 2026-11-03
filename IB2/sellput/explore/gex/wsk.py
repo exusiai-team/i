@@ -1,4 +1,4 @@
-# #121 第4轮：见 IWM.md 7.5。在 IB2/ 下运行：uv run python -B sellput/explore/gex/wsk.py
+# #121 第4轮：见 IWM.md 4.4。在 IB2/ 下运行：uv run python -B sellput/explore/gex/wsk.py
 import polars as pl, numpy as np, math, sys
 from datetime import date
 sys.path.insert(0,'sellput/explore/gex'); sys.path.insert(0,'download'); sys.path.insert(0,'.')

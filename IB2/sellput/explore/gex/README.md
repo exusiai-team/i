@@ -1,6 +1,6 @@
 # gex/：gamma wall / GEX 能否改进 IWMWG60（#121 第4轮）
 
-结论在 [IWM.md 7.5](../../../IWM.md)。全部只用真实持仓量（`option_oi`）、EOD 与 1 分钟报价、IWM 1 分钟 K 线；中间结果在 `out/`（不入库）。
+结论在 [IWM.md 4.4](../../../IWM.md)。全部只用真实持仓量（`option_oi`）、EOD 与 1 分钟报价、IWM 1 分钟 K 线；中间结果在 `out/`（不入库）。
 
 在 `IB2/` 下按顺序运行（`uv run python -B sellput/explore/gex/<脚本>`）：
 
