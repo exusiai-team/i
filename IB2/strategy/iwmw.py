@@ -99,6 +99,14 @@ VARIANTS["IWMWG60FBRVR"] = replace(VARIANTS["IWMWG60FB"], cap_phase=(1.0, 1.5, 0
 VARIANTS["IWMWG60C55"] = replace(VARIANTS["IWMWG60"], cap_c=0.55)
 VARIANTS["IWMWG60FBC555"] = replace(VARIANTS["IWMWG60FB"], cap_c=0.555)
 VARIANTS["IWMWG60FBC51"] = replace(VARIANTS["IWMWG60FB"], cap_c=0.51)
+# #121 第10轮（亏损单逐笔）：大亏一半出在急涨之后的平静回调（2026-05-15、08-14、2025-12-26、12-12、05-05）。急涨后 IV 被压，
+#   Δ0.25 的短腿离现价更近，回调却没跟着变小。研究面（temp/r9/diag.parquet，2021-10 起）上开仓前 5 日涨幅 ÷（20 日日 σ × √5）> 1 的单
+#   IS / OOS / 挂牌前 / 挂牌后、周五流 / 周一流都是每单位 ≈ 0、亏损率 20–36%（其余 0.06–0.09、约 10%）。
+#   事先定：分界取自然的 1σ，不扫。Z = 主变体（两条流都查），FBZ = 套到 FB，ZF = 只查周五（拆解），Z15 = 分界 1.5σ（邻域）
+VARIANTS["IWMWG60Z"] = replace(VARIANTS["IWMWG60"], run_gate=(5, 1.0, (4, 0)))
+VARIANTS["IWMWG60FBZ"] = replace(VARIANTS["IWMWG60FB"], run_gate=(5, 1.0, (4, 0)))
+VARIANTS["IWMWG60ZF"] = replace(VARIANTS["IWMWG60"], run_gate=(5, 1.0, (4,)))
+VARIANTS["IWMWG60Z15"] = replace(VARIANTS["IWMWG60"], run_gate=(5, 1.5, (4, 0)))
 
 XV, XNOTES, XSTART, XGROUPS = {}, {}, {}, {}
 

@@ -137,6 +137,8 @@ class Tier:
                                           # （calm_delta_of，#121 IWM.md 6.4：平静时 IV 低，Δ0.25 的短腿离现价太近）。None = 照旧
     phase_ref: int | None = None          # n：cap_phase 的高低改按 RV20 ≥ τ × RVn 分（τ 是比值），不用绝对阈值
                                           # （phase_line，#121 IWM.md 6.4：绝对 τ 是刀刃）。None = 按绝对 τ
+    run_gate: tuple | None = None         # (n, z, 星期几)：IWM 截至前一交易日的 n 日涨幅 ÷（20 日日 σ × √n）> z 时，这些星期几开的流不开
+                                          # （run_z / run_gate_ok，#121 第10轮：急涨后 IV 被压、Δ0.25 短腿离现价太近）。None = 照旧
 
 
 STREAM_STOP = "stream"
@@ -180,6 +182,28 @@ def rv_gate_ok(s: Stream, tier: Tier, rv: float | None) -> bool | None:
     if tier.rv_gate is None or s.weekday != 4:
         return None
     return rv is not None and rv < tier.rv_gate[1]
+
+
+def run_z(dates: list, closes: np.ndarray, n: int, splits=()) -> float | None:
+    """最后 n 日的对数涨幅 ÷（最后 20 日的日收益 σ × √n），σ 的口径同 rv20（ddof = 1）；拆股处理同 rv20。
+    收盘不够 max(n, 20) + 1 个为 None。"""
+    m = max(n, 20) + 1
+    if len(closes) < m:
+        return None
+    c = np.asarray(closes[-m:], dtype=float).copy()
+    d = dates[-m:]
+    for day, r in splits:
+        c[[x < day for x in d]] /= r
+    x = np.diff(np.log(c))
+    return float(np.log(c[-1] / c[-1 - n]) / (np.std(x[-20:], ddof=1) * math.sqrt(n)))
+
+
+def run_gate_ok(s: Stream, tier: Tier, z: float | None) -> bool:
+    """Tier.run_gate：列出的星期几开的流，z > 阈值就不开；算不出、没列的星期几、不设的档照开。"""
+    g = tier.run_gate
+    if g is None or s.weekday not in g[2] or z is None:
+        return True
+    return z <= g[1]
 
 
 def adapt_k(rv_sym: float, rv_anchor: float) -> float:
@@ -549,6 +573,14 @@ class WeekdaySpreads(Strategy):
         return v.cached(("weekday.gate_rv", n, gday), f)
 
     @staticmethod
+    def _run_z(v, gday: date, n: int) -> float | None:
+        """Tier.run_gate：IWM 截至 gday（含）的 n 日标准化涨幅（run_z）。"""
+        def f():
+            h = v.history(ANCHOR, upto=gday).tail(max(n, 20) + 1)
+            return run_z(h["date"].to_list(), h["close"].to_numpy(), n, SPLITS.get(ANCHOR, ()))
+        return v.cached(("weekday.run_z", n, gday), f)
+
+    @staticmethod
     def _rate(v, day) -> float:
         """day 及以前最后一个 ^IRX 收盘（年化）。"""
         def f():
@@ -642,6 +674,8 @@ class WeekdaySpreads(Strategy):
         if ok is None:
             ok = gate_ok(s, t, Eg, v.close("^VIX", gday), v.close("^VIX3M", gday), self.tier.ts)
         if not ok:
+            return
+        if self.tier.run_gate is not None and not run_gate_ok(s, self.tier, self._run_z(v, gday, self.tier.run_gate[0])):
             return
         width = s.width
         if self.tier.adapt and sym != ANCHOR:

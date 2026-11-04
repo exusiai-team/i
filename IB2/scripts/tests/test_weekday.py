@@ -250,6 +250,31 @@ class RvGate(unittest.TestCase):
         self.assertIsNone(W.rv_gate_ok(fri, W.Tier({"iwm_fri2_d25_w2": 0.5}), 0.50))   # 不设的档照旧
 
 
+class RunGate(unittest.TestCase):
+    # #121 第10轮：Tier.run_gate，IWM 前 n 日涨幅按 20 日 σ 标准化后超过阈值，那几个星期几开的流不开
+    def test_run_z(self):
+        rng = np.random.default_rng(1)
+        c = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 40)))
+        d = [date(2025, 1, 1)] * 40
+        x = np.diff(np.log(c[-21:]))
+        want = np.log(c[-1] / c[-6]) / (np.std(x, ddof=1) * np.sqrt(5))
+        self.assertAlmostEqual(W.run_z(d, c, 5), float(want))
+        self.assertIsNone(W.run_z(d[:20], c[:20], 5))                               # 不够 21 个收盘算 20 日 σ
+        c2 = c.copy()
+        c2[:30] *= 2                                                                # 2:1 拆股：拆股前的成交价是现在的 2 倍
+        self.assertAlmostEqual(W.run_z(d[:30] + [date(2025, 2, 1)] * 10, c2, 5, ((date(2025, 2, 1), 2.0),)), float(want))
+
+    def test_run_gate_ok(self):
+        fri, mon = (W.STREAMS[n] for n in ("iwm_fri2_d25_w2", "iwm_mon1_d25_w2"))
+        t = W.Tier({"iwm_fri2_d25_w2": 0.5}, run_gate=(5, 1.0, (4, 0)))
+        self.assertTrue(W.run_gate_ok(fri, t, 0.99))
+        self.assertFalse(W.run_gate_ok(fri, t, 1.01))                               # 涨超 1σ 不开
+        self.assertFalse(W.run_gate_ok(mon, t, 1.5))                                # 列出的星期几都查
+        self.assertTrue(W.run_gate_ok(fri, t, None))                                # 算不出照开
+        self.assertTrue(W.run_gate_ok(mon, replace(t, run_gate=(5, 1.0, (4,))), 3.0))   # 没列的星期几不查
+        self.assertTrue(W.run_gate_ok(fri, W.Tier({"iwm_fri2_d25_w2": 0.5}), 9.0))     # 不设的档照旧
+
+
 class PhaseCaps(unittest.TestCase):
     # #121：Tier.cap_phase = (τ, 高且回落倍数, 低且回落倍数)：按 RV20 高低 × 波动在扩张（RV5 > RV20）还是回落定倍数，扩张不动
     def test_phase_caps(self):

@@ -177,3 +177,7 @@ T175,2026-11-02,同杠杆对照：IWMWG60FBRVC 对 IWMWG60FBC555（IWM.md 6.5；
 T176,2026-11-02,同杠杆对照：IWMWG60FBRVR 对 IWMWG60FBC51（IWM.md 6.5；换回 20 天不成立）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
 T177,2026-11-02,按星期几分开定尾部上限诊断网格：周一 c × {0.5、0.75、1} × 周五 c × {1、1.1、1.2}，IWMWG60 与 FB（Tier.caps；IWM.md 6.6；16 点全在同杠杆前沿下方）,16,yes,no-progress,https://github.com/exusiai-team/i/issues/121
 T178,2026-11-02,IWMWG60F2：只开周五 → 周二（iwm_fri2），不开周一流（拆解；用户要求拆出的变体）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T179,2026-11-04,IWMWG60Z：开仓前 5 日涨幅 > 1σ（20 日 σ）两条流都不开（第10轮亏损单逐笔，主变体）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T180,2026-11-04,IWMWG60FBZ：同 Z 套到 FB（第10轮，套档）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T181,2026-11-04,IWMWG60ZF：只查周五流（第10轮，拆解）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
+T182,2026-11-04,IWMWG60Z15：分界 1.5σ（第10轮，邻域）,1,yes,no-progress,https://github.com/exusiai-team/i/issues/121
