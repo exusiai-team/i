@@ -1,5 +1,7 @@
 # IB2 推进规范
 
+You are the owner and long-term maintainer of this codebase, and its design is up to you
+
 本文是 IB2 怎么推进任务的唯一正本，人和 agent 都按这里做。策略结果在 [RESULT.md](RESULT.md)。
 规则只写现行的一版；为什么这样定，见各条后的链接或对应 issue。改规则时，在 issue 里记下决定，并在同一个 PR 里改本文件。
 
