@@ -79,6 +79,7 @@ STREAMS = dict([
     _s("iwm_mon1_d25_w4", "IWM", 0, 1, 0.25, 0.04), _s("iwm_mon2_d10_w2", "IWM", 0, 2, 0.10, 0.02),    # #41 记录 76：周一两条流改窄
     _s("iwm_mon2_d10_w4", "IWM", 0, 2, 0.10, 0.04),
     _s("iwm_fri1_d25_w2", "IWM", 4, 1, 0.25, 0.02),                                                  # #41 记录 82：iwm_fri2 挂牌前的替身
+    _s("iwm_fri3_d25_w2", "IWM", 4, 3, 0.25, 0.02),                                                  # #115 记录 3：周五 → 周三
     # 旧档（C80G / B4G / B4XG / 计划 C）的流：名字不带 Δ，IWM 流 Δ 0.20；停损同上（持有 ≥ 2 天才用得上，L 口径给全部流加的 2 倍）
     _s("iwm_fri1", "IWM", 4, 1, 0.20, 0.08), _s("iwm_mon1", "IWM", 0, 1, 0.20, 0.08),
     _s("iwm_mon2", "IWM", 0, 2, 0.20, 0.02), _s("iwm_fri1_w4", "IWM", 4, 1, 0.20, 0.04),
@@ -128,6 +129,16 @@ class Tier:
     hold: int | None = None               # 持有这么多个交易日后收盘整组平（hold_due，#97：只有周五到期的标的只吃周末那段）。None = 不设
     rv_gate: tuple | None = None          # (n, thr)：周五开的流不查现行门槛（VIX、VIX / VIX3M、FOMC），改成 IWM 截至前一交易日的 n 日已实现波动 < thr
                                           # 才开（rv_gate_ok，#97 记录 14）；周一流照查现行门槛。None = 照旧
+    cap_phase: tuple | None = None        # (τ, 高且回落倍数, 低且回落倍数)：IWM 截至前一交易日 RV20 ≥ τ 且 RV5 ≤ RV20（波动高、在回落）时
+                                          # 当天各情景尾部上限 × 前者，RV20 < τ 且 RV5 ≤ RV20（平静、还在变平静）时 × 后者，RV5 > RV20（扩张）不动
+                                          # （phase_caps，#121 IWM.md 6.4）。None = 照旧
+    cap_phase_days: tuple | None = None   # cap_phase 只乘这些星期几（开仓当天）的上限，其余星期原样（#121 IWM.md 6.4：阶段溢价只在周末流上）。None = 每天
+    calm_delta: tuple | None = None       # (Δ, 星期几)：cap_phase 的低且回落阶段，这些星期几开的流改用 Δ 选短腿、上限不乘低且回落倍数
+                                          # （calm_delta_of，#121 IWM.md 6.4：平静时 IV 低，Δ0.25 的短腿离现价太近）。None = 照旧
+    phase_ref: int | None = None          # n：cap_phase 的高低改按 RV20 ≥ τ × RVn 分（τ 是比值），不用绝对阈值
+                                          # （phase_line，#121 IWM.md 6.4：绝对 τ 是刀刃）。None = 按绝对 τ
+    run_gate: tuple | None = None         # (n, z, 星期几)：IWM 截至前一交易日的 n 日涨幅 ÷（20 日日 σ × √n）> z 时，这些星期几开的流不开
+                                          # （run_z / run_gate_ok，#121 第10轮：急涨后 IV 被压、Δ0.25 短腿离现价太近）。None = 照旧
 
 
 STREAM_STOP = "stream"
@@ -171,6 +182,28 @@ def rv_gate_ok(s: Stream, tier: Tier, rv: float | None) -> bool | None:
     if tier.rv_gate is None or s.weekday != 4:
         return None
     return rv is not None and rv < tier.rv_gate[1]
+
+
+def run_z(dates: list, closes: np.ndarray, n: int, splits=()) -> float | None:
+    """最后 n 日的对数涨幅 ÷（最后 20 日的日收益 σ × √n），σ 的口径同 rv20（ddof = 1）；拆股处理同 rv20。
+    收盘不够 max(n, 20) + 1 个为 None。"""
+    m = max(n, 20) + 1
+    if len(closes) < m:
+        return None
+    c = np.asarray(closes[-m:], dtype=float).copy()
+    d = dates[-m:]
+    for day, r in splits:
+        c[[x < day for x in d]] /= r
+    x = np.diff(np.log(c))
+    return float(np.log(c[-1] / c[-1 - n]) / (np.std(x[-20:], ddof=1) * math.sqrt(n)))
+
+
+def run_gate_ok(s: Stream, tier: Tier, z: float | None) -> bool:
+    """Tier.run_gate：列出的星期几开的流，z > 阈值就不开；算不出、没列的星期几、不设的档照开。"""
+    g = tier.run_gate
+    if g is None or s.weekday not in g[2] or z is None:
+        return True
+    return z <= g[1]
 
 
 def adapt_k(rv_sym: float, rv_anchor: float) -> float:
@@ -234,6 +267,39 @@ def calm_caps(caps: tuple, tier: Tier, rv: float, scen=TAIL_SCEN) -> tuple:
     thr, hi = tier.cap_vol
     g = min(max(tier.vol[0] / rv, 1.0), hi)
     return tuple(c * (g if max(a, b) <= thr + 1e-9 else 1.0) for c, (a, b) in zip(caps, scen))
+
+
+def phase_line(tier: Tier, ref: float | None) -> float | None:
+    """cap_phase 的高低分界：τ；Tier.phase_ref 给了就是 τ × RVn（ref），ref 算不出为 None。"""
+    tau = tier.cap_phase[0]
+    if tier.phase_ref is None:
+        return tau
+    return None if ref is None else tau * ref
+
+
+def phase_caps(caps: tuple, tier: Tier, rv20: float | None, rv5: float | None, weekday: int | None = None,
+               ref: float | None = None) -> tuple:
+    """Tier.cap_phase = (τ, up, down)：波动在回落（rv5 ≤ rv20）时，rv20 ≥ 分界（phase_line）各情景上限 × up、低于 × down；
+    扩张、没设或算不出原样返回。Tier.cap_phase_days 给了就只在这些星期几乘。"""
+    if tier.cap_phase is None or rv20 is None or rv5 is None or rv5 > rv20:
+        return caps
+    if tier.cap_phase_days is not None and weekday not in tier.cap_phase_days:
+        return caps
+    line = phase_line(tier, ref)
+    if line is None or calm_delta_of(tier, rv20, rv5, weekday, ref) is not None:
+        return caps
+    _, up, down = tier.cap_phase
+    g = up if rv20 >= line else down
+    return tuple(c * g for c in caps)
+
+
+def calm_delta_of(tier: Tier, rv20: float | None, rv5: float | None, weekday: int | None, ref: float | None = None) -> float | None:
+    """Tier.calm_delta：cap_phase 的低且回落阶段（rv20 < 分界且 rv5 ≤ rv20）、在所列星期几时返回改用的 Δ；否则 None。"""
+    if tier.calm_delta is None or tier.cap_phase is None or rv20 is None or rv5 is None:
+        return None
+    line = phase_line(tier, ref)
+    d, days = tier.calm_delta
+    return d if line is not None and weekday in days and rv5 <= rv20 < line else None
 
 
 def normal_gap(weekday: int, h: int) -> int:
@@ -428,6 +494,7 @@ class WeekdaySpreads(Strategy):
         self._day = None
         self._calendar = None
         self._tail_at, self._tail_memo = None, {}
+        self._delta = None
 
     def needs(self):
         m = (ENTRY["IWM"], ENTRY["SPY"])
@@ -459,6 +526,13 @@ class WeekdaySpreads(Strategy):
         self._mult = vol_mult(self.tier.vol, rv)
         caps = self.caps.get(t.weekday())
         self._caps = None if caps is None else calm_caps(caps, self.tier, rv, self.tier.scen)    # None = 今天不查尾部预算
+        self._delta = None                                                                         # None = 用流自己的 Δ
+        if self.tier.cap_phase is not None and self._prev is not None:
+            rv20, rv5 = self._iwm_rv(v, self._prev, 20), self._iwm_rv(v, self._prev, 5)
+            ref = None if self.tier.phase_ref is None else self._iwm_rv(v, self._prev, self.tier.phase_ref)
+            if self._caps is not None:
+                self._caps = phase_caps(self._caps, self.tier, rv20, rv5, t.weekday(), ref)
+            self._delta = calm_delta_of(self.tier, rv20, rv5, t.weekday(), ref)
         self._k, self._beta = {}, None
         if self.tier.adapt:
             for u in dict.fromkeys(s.sym for s in self.streams):
@@ -488,12 +562,23 @@ class WeekdaySpreads(Strategy):
 
     def _gate_rv(self, v, gday: date) -> float | None:
         """Tier.rv_gate：IWM 截至 gday（含）的 n 日已实现波动。"""
-        n = self.tier.rv_gate[0]
+        return self._iwm_rv(v, gday, self.tier.rv_gate[0])
 
+    @staticmethod
+    def _iwm_rv(v, gday: date, n: int) -> float | None:
+        """IWM 截至 gday（含）的 n 日已实现波动（rv_gate、cap_phase 共用）。"""
         def f():
             h = v.history(ANCHOR, upto=gday).tail(n + 1)         # 只转最后 n + 1 行（整段 to_list 是 O(历史长度)）
             return rv_n(h["date"].to_list(), h["close"].to_numpy(), n, SPLITS.get(ANCHOR, ()))
         return v.cached(("weekday.gate_rv", n, gday), f)
+
+    @staticmethod
+    def _run_z(v, gday: date, n: int) -> float | None:
+        """Tier.run_gate：IWM 截至 gday（含）的 n 日标准化涨幅（run_z）。"""
+        def f():
+            h = v.history(ANCHOR, upto=gday).tail(max(n, 20) + 1)
+            return run_z(h["date"].to_list(), h["close"].to_numpy(), n, SPLITS.get(ANCHOR, ()))
+        return v.cached(("weekday.run_z", n, gday), f)
 
     @staticmethod
     def _rate(v, day) -> float:
@@ -590,6 +675,8 @@ class WeekdaySpreads(Strategy):
             ok = gate_ok(s, t, Eg, v.close("^VIX", gday), v.close("^VIX3M", gday), self.tier.ts)
         if not ok:
             return
+        if self.tier.run_gate is not None and not run_gate_ok(s, self.tier, self._run_z(v, gday, self.tier.run_gate[0])):
+            return
         width = s.width
         if self.tier.adapt and sym != ANCHOR:
             k = self._k.get(sym)
@@ -597,8 +684,9 @@ class WeekdaySpreads(Strategy):
                 return
             width = s.width * k
         # 选腿只依赖此刻的行情与流的参数（不依赖权益、持仓），按 (标的, 到期, Δ, 宽度) 跨回测、跨策略复用
-        pick = v.cached(("weekday.pick", sym, E, s.delta, width, gday),
-                        lambda: self._pick(v, sym, E, s.delta, width, at, gday))
+        delta = s.delta if self._delta is None else self._delta          # Tier.calm_delta
+        pick = v.cached(("weekday.pick", sym, E, delta, width, gday),
+                        lambda: self._pick(v, sym, E, delta, width, at, gday))
         if pick == "defer":
             self.deferred.append((s, sym, weight))       # 当天没有分钟报价：改到收盘用 EOD 盘口
             return

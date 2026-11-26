@@ -59,6 +59,54 @@ VARIANTS = {"IWMW": rule("IWM"),
 # #97 记录 14：周五门槛换成 IWM 已实现波动（Tier.rv_gate）——前一交易日 IWM 20 日 RV ≥ 28% 就不开，周一流照查现行门槛
 VARIANTS["IWMWG"] = replace(VARIANTS["IWMW"], rv_gate=(20, 0.28))
 VARIANTS["IWMWG60"] = replace(VARIANTS["IWMW"], rv_gate=(60, 0.26))      # 同一机制换 60 日窗
+# #115：全程只开替身流 iwm_fri1（周五 → 周一，同 Δ、同宽度、用 iwm_fri2 的比例），不开周一 → 周二；
+#   IWM 周一到期 2021-10-18 挂牌起就是同一套规则，用来逐年看更长年份（含 2022 熊市）的稳健性。F1 = 只开周五 → 周一
+for _b in ("IWMWG60", "IWMW"):
+    VARIANTS[_b + "F1"] = replace(VARIANTS[_b], weights={"iwm_fri1_d25_w2": FRI})
+# F2 = 只开周五 → 周二（iwm_fri2），不开周一 → 周二：周一流不再加仓，周五仓照 IWMWG60 的比例与尾部预算
+VARIANTS["IWMWG60F2"] = replace(VARIANTS["IWMWG60"], weights={"iwm_fri2_d25_w2": FRI})
+# FB = 只在周二到期挂牌前用替身流（Tier.alt），挂牌后照 IWMWG60：F1 的最大回撤（2024-08-05）在挂牌后，原档同一周末赚钱
+VARIANTS["IWMWG60FB"] = replace(VARIANTS["IWMWG60"], alt={"iwm_fri2_d25_w2": "iwm_fri1_d25_w2"})
+# #115 记录 3：F1 的大亏都在周一收盘结算在恐慌低点，同一周末周五 → 周二多一天权利金、吃到周二反弹，多数反而赚钱。
+#   周二到期挂牌前没有周五 → 周二，改开周五 → 周三（IWM 周三到期 2021-10-13 起）：F3 持有到期，F3H 周二收盘整组平（Tier.hold）
+VARIANTS["IWMWG60F3"] = replace(VARIANTS["IWMWG60"], weights={"iwm_fri3_d25_w2": FRI})
+VARIANTS["IWMWG60F3H"] = replace(VARIANTS["IWMWG60F3"], hold=2)
+# 满仓考察：FULL = 去掉尾部预算、两条流比例都取 1，张数只受框架在场上限（最大亏损合计 ≤ 权益）卡；
+#   NT = 只去掉尾部预算、比例照旧（拆解：看两道卡各自起多大作用）
+VARIANTS["IWMWG60NT"] = replace(VARIANTS["IWMWG60"], cap_c=None)
+VARIANTS["IWMWG60FULL"] = replace(VARIANTS["IWMWG60NT"], weights=dict.fromkeys(VARIANTS["IWMWG60"].weights, 1.0))
+# #121 IWM.md 6.4：尾部上限按 RV20 / τ 线性缩放（6.3，T158–T160 已否，代码已删）的失败出在波动扩张时加了仓
+#   （2024-08-02 RV5 > RV20）。按波动所处阶段定倍数（Tier.cap_phase），τ = IS 里周五流开仓前 RV20 的中位数 0.184：
+#   RV20 ≥ τ 且 RV5 ≤ RV20（高、在回落）三段都是每单位风险收益最高、最差单最浅 → × 1.5；RV20 < τ 且回落（越来越平静）
+#   是 OOS 与挂牌前亏损集中处（IS 不差）→ × 0.5；扩张不动。RVC = 主变体，RVCU = 只放宽（拆解），FBRVC = 套到含 2022 的 FB
+PHASE = (0.184, 1.5, 0.5)
+VARIANTS["IWMWG60RVC"] = replace(VARIANTS["IWMWG60"], cap_phase=PHASE)
+VARIANTS["IWMWG60RVCU"] = replace(VARIANTS["IWMWG60"], cap_phase=PHASE[:2] + (1.0,))
+VARIANTS["IWMWG60FBRVC"] = replace(VARIANTS["IWMWG60FB"], cap_phase=PHASE)
+# #121 IWM.md 6.4：阶段溢价只在周五流上（FB 周一流"高且回落"IS 15 笔亏 3、OOS 10 笔亏 5，均值 2.3% / 0.2%），
+#   倍数只乘周五的上限（Tier.cap_phase_days）。周一上限不动，而它查的是在场全部仓位，周五仓放大时周一流自动让出额度
+VARIANTS["IWMWG60RVC5"] = replace(VARIANTS["IWMWG60RVC"], cap_phase_days=(4,))
+VARIANTS["IWMWG60FBRVC5"] = replace(VARIANTS["IWMWG60FBRVC"], cap_phase_days=(4,))
+#   RVCD：低且回落的周五不减半，改用 Δ0.20 选短腿（Tier.calm_delta）。平静时 IV 低，Δ0.25 的短腿离现价太近，慢跌就穿；
+#   FB 诊断（temp/r6/delta_phase.py）里这一阶段周五流 Δ0.20 的逐笔合计在 IS / OOS / 挂牌前都高于 Δ0.25 减半（29 / 7.7 / 13.8 对 18 / 2.2 / 7.8）。周一照 RVC
+VARIANTS["IWMWG60RVCD"] = replace(VARIANTS["IWMWG60RVC"], calm_delta=(0.20, (4,)))
+VARIANTS["IWMWG60FBRVCD"] = replace(VARIANTS["IWMWG60FBRVC"], calm_delta=(0.20, (4,)))
+# #121 IWM.md 6.4：RVC 的绝对 τ 是刀刃（τ 换 0.16 / 0.21 全不成立）。高低改按 RV20 相对自己的 RV60 分（Tier.phase_ref），分界取自然的 1，
+#   不拟合：FB 诊断里周五流"RV20 ≥ RV60 且回落"在分界 0.9 / 1.0 / 1.1 下三段都最好、最差单最浅。倍数照 RVC 的 1.5 / 0.5（事先定，不扫）
+VARIANTS["IWMWG60RVR"] = replace(VARIANTS["IWMWG60"], cap_phase=(1.0, 1.5, 0.5), phase_ref=60)
+VARIANTS["IWMWG60FBRVR"] = replace(VARIANTS["IWMWG60FB"], cap_phase=(1.0, 1.5, 0.5), phase_ref=60)
+# 同杠杆对照（IWM.md 6.5）：c 统一放大到与候选同年化，用来检验阶段定仓是不是只是加杠杆。C55 配 RVC，FBC555 配 FBRVC，FBC51 配 FBRVR
+VARIANTS["IWMWG60C55"] = replace(VARIANTS["IWMWG60"], cap_c=0.55)
+VARIANTS["IWMWG60FBC555"] = replace(VARIANTS["IWMWG60FB"], cap_c=0.555)
+VARIANTS["IWMWG60FBC51"] = replace(VARIANTS["IWMWG60FB"], cap_c=0.51)
+# #121 第10轮（亏损单逐笔）：大亏一半出在急涨之后的平静回调（2026-05-15、08-14、2025-12-26、12-12、05-05）。急涨后 IV 被压，
+#   Δ0.25 的短腿离现价更近，回调却没跟着变小。研究面（temp/r9/diag.parquet，2021-10 起）上开仓前 5 日涨幅 ÷（20 日日 σ × √5）> 1 的单
+#   IS / OOS / 挂牌前 / 挂牌后、周五流 / 周一流都是每单位 ≈ 0、亏损率 20–36%（其余 0.06–0.09、约 10%）。
+#   事先定：分界取自然的 1σ，不扫。Z = 主变体（两条流都查），FBZ = 套到 FB，ZF = 只查周五（拆解），Z15 = 分界 1.5σ（邻域）
+VARIANTS["IWMWG60Z"] = replace(VARIANTS["IWMWG60"], run_gate=(5, 1.0, (4, 0)))
+VARIANTS["IWMWG60FBZ"] = replace(VARIANTS["IWMWG60FB"], run_gate=(5, 1.0, (4, 0)))
+VARIANTS["IWMWG60ZF"] = replace(VARIANTS["IWMWG60"], run_gate=(5, 1.0, (4,)))
+VARIANTS["IWMWG60Z15"] = replace(VARIANTS["IWMWG60"], run_gate=(5, 1.5, (4, 0)))
 
 XV, XNOTES, XSTART, XGROUPS = {}, {}, {}, {}
 

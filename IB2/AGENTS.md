@@ -1,5 +1,7 @@
 # IB2 推进规范
 
+You are the owner and long-term maintainer of this codebase, and its design is up to you
+
 本文是 IB2 怎么推进任务的唯一正本，人和 agent 都按这里做。策略结果在 [RESULT.md](RESULT.md)。
 规则只写现行的一版；为什么这样定，见各条后的链接或对应 issue。改规则时，在 issue 里记下决定，并在同一个 PR 里改本文件。
 
@@ -174,6 +176,7 @@ IB2/
   AGENTS.md CLAUDE.md  推进规范（本文件；CLAUDE.md 只引用它）
   RESULT.md            策略结果汇总
   RESULT2.md           IWMW 跨标的检验（#97）
+  IWM.md               IWM 周末溢价（IWMWG60 等）：规则、利润与亏损来源，按决策链（开不开 → 几点开 → 选腿 → 开多少 → 成交 → 出场 → 容量）的全部检验与待办（#97、#115、#121）
   PERFORMANCE.md       高负载代码规范（剖析、惰性读、memo、策略插件怎么写才快）
   trials.csv           试验登记表（DSR 打折用的变体数）
   scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）；
@@ -192,7 +195,7 @@ IB2/
     earn.py            按固定事件表（explore/earn/_events.parquet）下原始事件期权盘口（经 thetadl events）→ option_events
   data/extra/          只放从数据源下载的原始数据，全部按 hive 分区（见下；不入库，同步到 HF bucket 的 extra/）
   data/local/          只留本机的原始数据（ib_<bar>），同样的 hive 布局，不同步 bucket
-  live/                IB 实盘下单与手动策略（README.md：目录、运行模式、提交与发布规矩）；runs/ 不入库
+  live/                IB 实盘下单（README.md 给人：运行、报错、发布；AGENTS.md 给改代码的 agent：分层、验证）；runs/ 不入库
   temp/                本地临时 worktree 与草稿（不入库，见二.5）
   test/                download/ 的离线单测、
                        接口试用 notebook 及其样例数据（futu.parquet、ib.parquet）
@@ -311,6 +314,12 @@ ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、�
 ### Bash is only for
 - Running programs, scripts, tests, builds, git, and package managers.
 - About to use Bash to read, search, or edit files? Stop and use the dedicated tool.
+
+### Running code here
+- Run Python from `IB2/` as `uv run python …` (deps live in the root `.venv`, listed in the untracked root `requirements.txt`).
+- Scratch scripts go in `IB2/temp/`: Git Bash's `/tmp` is a different directory from the one Windows Python sees.
+- Commits pass through `.pre-commit-config.yaml` (ruff + `IB2/live` tests + `.env` guard). When a hook fails, fix the cause and commit again.
+- Pick the branch name before opening its PR: renaming the remote branch closes an open PR for good.
 
 ### When unsure
 - Ambiguous requirement or destructive action (delete files, overwrite results,

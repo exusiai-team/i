@@ -2,6 +2,7 @@
 下不下单只看 --mode：默认 dry（只打印、不下单）；paper 在模拟账户下单；live 真实下单（.env 里还要 IB_LIVE=1）。
 在 IB2/ 目录运行：
 
+    uv run python -m live.main --doctor                          # 开跑前自检：账号、网关端口、时区别名、残留挂单
     uv run python -m live.main                                   # IWMW dry：到开仓时刻出目标单，挂单期内打印理想挂单价
     uv run python -m live.main --gateway live                    # dry 连真账户网关（4001）看价，仍不下单
     uv run python -m live.main --strategy drill                  # 周末演练（只许 dry）：跑完判 PASS / FAIL，任一 FAIL 退出码 1
@@ -65,7 +66,8 @@ class Parser(argparse.ArgumentParser):
 USAGE = "uv run python -m live.main [--strategy NAME] [--mode dry|paper|live] [--secs N] …"
 
 
-def main(argv=None):
+def parse(argv=None):
+    """解析参数，返回 (插件类, 参数)。不连网关；tests/test_docs.py 用它核对文档里的每条命令。"""
     pre = Parser(add_help=False)
     pre.add_argument("--strategy", default="iwmw", choices=tuple(STRATEGIES))
     plugin_cls = load(pre.parse_known_args(argv)[0].strategy)
@@ -80,8 +82,16 @@ def main(argv=None):
                                                "不给 = 插件自己的挂单期")
     ap.add_argument("--allow-repeat", action="store_true", help="paper：不查当天是否已下过同名 Job")
     ap.add_argument("--client-base", type=int, default=300, help="IB client_id 基数（同时开几个进程时错开）")
+    ap.add_argument("--doctor", action="store_true", help="只自检（账号、网关端口、时区别名、残留挂单）后退出，不跑插件")
     plugin_cls.add_args(ap.add_argument_group(f"{plugin_cls.name} 策略参数"))
-    a = ap.parse_args(argv)
+    return plugin_cls, ap.parse_args(argv)
+
+
+def main(argv=None):
+    plugin_cls, a = parse(argv)
+    if a.doctor:
+        from live.broker import doctor
+        sys.exit(doctor.run(a.client_base))
     sys.exit(launch(plugin_cls.from_args(a), a.mode, a.gateway, a.every, a.allow_repeat, a.client_base, a.secs))
 
 
