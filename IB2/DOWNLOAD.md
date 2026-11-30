@@ -41,19 +41,41 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 - ETF（25）：ARKK、EEM、EWZ、FXI、GDX、GLD、HYG、IBIT、IWM、KRE、QQQ、SLV、SMH、SOXL、SOXX、SPY、SQQQ、TLT、TQQQ、TSLL、USO、UVXY、XBI、XLE、XLF
 - 个股（46）：AAPL、AMD、AMZN、AVGO、BA、BABA、BAC、COIN、FB、GME、GOOGL、HOOD、INTC、JPM、LLY、MARA、META、MRNA、MSFT、MSTR、MU、NFLX、NIO、NKE、NVDA、ORCL、PFE、PLTR、PYPL、SMCI、SNAP、SOFI、TSLA、UNH、WMT、XOM；本月新增 10 只：AMAT、APP、ARM、ASML、COST、CRWD、DELL、LRCX、PANW、TSM
 
-## 二、原始格式迁移（2026-11-30 定：要做）
+## 二、分工与原始格式迁移（2026-11-30 定）
 
-目标：hive 里的原始文件改存 thetadatadx 原生格式（`date` + `ms_of_day`、整数 `expiration`、`C` / `P`、Int32、无浮点尾差、"没有价格"为 0），删掉 `tdxclient.to_official` 转换层；所有读取只经 `thetadl.load_range` / `load_cached` 的视图，原始格式以后可以随意换，只改视图一处。
+目标：hive 里的原始文件改存 thetadatadx 原生格式（`date` + `ms_of_day`、整数 `expiration`、`C` / `P`、Int32、无浮点尾差、"没有价格"为 0），删掉 `tdxclient.to_official` 转换层；读取只经各自的视图（IB2 是 `thetadl.load_range` / `load_cached`，IB3 自己一层），原始格式以后再变只改视图。
 
-| 步 | 做什么 | 范围与说明 | 状态 |
+用户定（2026-11-30）：已有文件**原地改写**，IB3 的 28 个直接读原始文件的冻结脚本（`research/runs/` 27 个、`live/verify.py`）此后不再能运行，以前的册结果不能复现；下载等"下载存原生格式"（A1）做完再开；**IB3 与 IB2 保持隔离**，IB3 自己写读取层；**下载放在另一台本地电脑，下完直接同步 HF bucket**。
+
+三条线互不阻塞，只有标"依赖"的地方要等：
+
+| 线 | 在哪做 | 任务 | 依赖 | 状态 |
+|---|---|---|---|---|
+| **A 下载器代码** | 本机，合进 main 后下载机拉取 | A1 下载存原生格式：`tdxclient` 不再转回官方格式；`thetadl` 自己读已有文件的地方（覆盖判断、超集复用、`hive.compact`、视图）按文件 schema 两种都认；IB2 代表档 bitcheck（读旧文件结果不变） | PR #125 | 待做 |
+| | | A2 新端点 `option-greeks1`、`option-trade-quote`（一天一请求、按月成文件），`hive.LAYOUT` 加数据集 | A1 | 待做 |
+| | | A3 逐行权价下载器（1 秒 / tick，见五「下载器」） | A1 | 待做 |
+| **B 下载** | 另一台本地电脑 | 按下面「下载优先级」跑；每完成一档按文件夹 `hf buckets sync` 上传。它是 bucket 里 ThetaData 数据**唯一的写入方** | 各档注明 | 待开 |
+| **C 本机数据与读取** | 本机 | C1 IB3 读取层：`IB3/scripts/engine/options.py` 作 IB3 唯一的期权数据入口，两种格式都认；`research/gex.py` 改走它；冻结的 28 个不动。测完在 IB3 提交一次，不推送 | 无 | 待做 |
+| | | C2 本机数据换成原生格式：不在本机转换，等 B 档 B5 把旧数据重下成原生格式进了 bucket，从 bucket 同步下来覆盖 | B5 | 待做 |
+| | | C3 收尾：IB2、IB3 视图删掉旧格式分支，`to_official` 只留列表端点的小转换，更新 #113 资料表 | C2 | 待做 |
+
+- 本机不转换 86 GB、改由下载机重下，是为了让 bucket 只有一个写入方：本机改写再上传、下载机同时也在上传，两边会互相覆盖。重下旧数据（2020–26 的 1 分钟 / EOD / OI）用 Value 档也能做，约 2 天，放在最后。
+- 同一账户只能有一个会话：下载机跑着时，本机不能登录 ThetaData（探针、`thetaref`、联网测试都要等它停）。
+
+### 下载优先级（B 线）
+
+排序原则：① 只有 Standard 才拿得到、对 IB3 最有用的先下（订阅到期就没了）；② 只等 A1 就能下的先排上，让下载机在 A2 / A3 写代码期间不空转；③ 2020–26 已有数据的格式重下 Value 档也能做，排最后。
+
+| 档 | 内容 | 依赖 | 估时 |
 |---|---|---|---|
-| 1 | IB3 读取收口到 `thetadl.load_cached(lazy=True)` | 要改：`IB3/research/gex.py`（6 处）、`IB3/scripts/engine/options.py`（3 处）、`IB3/scripts/spec.py` 的 `OPT_QUOTES` 常量。不动：`IB3/research/runs/` 27 个封存脚本、`IB3/live/verify.py`（实盘暂停，live 不动）、`research/legacy/` | 待做 |
-| 2 | 定旧格式文件怎么留 | 第 1 步不动的 28 个脚本直接按官方列名读 `IB2/data/extra`；原地改写会让它们全部失效（含册脚本 `research/runs/book_2.py` 等冻结的留出段脚本）。要在下面两种里定一种：新格式写新的数据集目录、旧目录冻结只读；或原地改写、接受封存脚本不再能复现 | **待定** |
-| 3 | 视图兼容两种格式 | `thetadl` 的 `_slim_option` / `_slim_quote` / `_slim_oi`、`_day`、`_day_between` 按文件 schema 分派；IB2 代表档 bitcheck | 待做 |
-| 4 | 已有 86 GB 换成新格式 | 推荐本地转换：官方格式 → 原生格式是无损的（时间拆开、尾差取整到分、NaN 变 0），不占 API；本地 zstd19 重写约数小时。备选：订阅期内重下，约 2 天 | 待做 |
-| 5 | 本订阅月的新下载直接存原生格式 | 第 3 步做完再开 P0 最省事；先开 P0 的话，本月 ~620 GB 也要在第 4 步一起转 | **待定**（与第 2 步一起定） |
-| 6 | 删转换层 | `tdxclient.to_official` 只留列表端点的小转换；`test_tdxclient.py` 改成测视图 | 待做 |
-| 7 | 同步 HF bucket、更新 #113 资料表 | 按文件夹同步，上传由用户决定 | 待做 |
+| B0 | 2016–19 第二留出段核心：QQQ、SPY、IWM 1 分钟 dte10、SPXW、VIX 1 分钟 dte45 0930-1615、这 5 只的 EOD / OI dte120 → QQQ、SPY 1 分钟 dte45 0930-1615 全段（2016 → 2026-10，含 D3 的 16:00–16:15） | A1 | ~1 天 |
+| B1 | trade_quote QQQ、SPY、IWM、SPXW dte10，先 2022-11 → 2026-10、再 2016 → 2022-10；Greeks 一阶 1 分钟 QQQ、SPY、IWM、SPXW 2016–19 | A2 | ~10 h |
+| B2 | 1 秒 QQQ、SPXW 现价带 2022-11 → 2026-10（成本校准）；tick 抽 20 天 | A3 | ~20 h |
+| B3 | 其余 2016–19：61 只的 1 分钟 + EOD / OI；NDX 类 3 只；新增 10 只（全段） | A1 | ~1.5 天 |
+| B4 | 1 秒 A 档 13 只现价带；trade_quote A 档 12 只；NDXP 1 秒（先一周量）；1 秒 QQQ 全链 2022-11 →；1 秒 QQQ / SPY / SPXW 2016 → 2022-10 回补；1 秒 B 档 | A2、A3 | ~9 天 |
+| B5 | 已有 2020–26 数据重下成原生格式：66 只 1 分钟、EOD / OI（订阅到期后用 Value 也行） | A1 | ~2 天 |
+
+吞吐不够时从后往前砍：B5 改到 Value 档再做 → B4 的 1 秒 B 档 → 1 秒回补只留 QQQ → 1 秒 QQQ 全链只留 2024 起 → NDXP 1 秒 → trade_quote A 档只留 2022-11 起。B0–B2 不砍。
 
 ## 三、新增标的（2026-11-30 定：NDX 类与"加"的两组已并入总目标）
 
@@ -100,9 +122,9 @@ trade_quote 不能代替报价：它只在成交那一刻带 NBBO。2024-06-11 Q
 下载期间同一时间只开一个下载进程；搬移或删除前先确认没有下载在跑。
 
 **开下前要定**
-- [ ] 2016–19 落盘位置：先建 IB3 封存目录，还是先进 `data/extra`
-- [ ] 二的第 2、5 步：旧格式文件怎么留；P0 是否等视图兼容两种格式后再开
+- [ ] 2016–19 落盘位置：先建 IB3 封存目录，还是先进 `data/extra`（下载机直接上传 bucket，若要封存，下载机那边要另设根目录）
 - [ ] IB3 红线"逐笔只限 QQQ 正股成交"：trade_quote、1 秒、tick 用于研究前要改
+- [x] 旧文件原地改写；下载等 A1；IB3 保持隔离；下载放另一台电脑、直传 HF（2026-11-30）
 - [x] 1 秒为主、tick 只抽 20 天（2026-11-30）
 - [x] 新增 10 只：加（2026-11-30）
 - [x] 下载客户端换成 thetadatadx（2026-11-30，PR #125）
@@ -111,16 +133,9 @@ trade_quote 不能代替报价：它只在成交那一刻带 NBBO。2024-06-11 Q
 - [ ] thetadl 加端点 `option-greeks1`、`option-trade-quote`（和 `option-quote` 同形状：一天一请求、按月成文件），`hive.LAYOUT` 加数据集
 - [ ] 逐行权价下载器（1 秒 / tick）：按本地 EOD 定当天现价，选最近两个到期、±3% 的行权价，每个"行权价·日"一个请求（`right='both'`），排满 4 个槽；`RESOURCE_EXHAUSTED` 归为可重试。QQQ 全链 1 秒的行权价清单取本地 1 分钟 dte10 当天出现过的（行权价, 到期）；按"标的 / 年 / 月"成文件，同 `option_quote_1m`
 
-**补下**（4 个槽一直排满，前一档跑完再跑下一档）
-- [ ] P0（thetadl 现成，第 1–2 天）：QQQ、SPY dte45 0930-1615 全段，从近往远 → 66 只 2016–19 的 NBBO 与 EOD / OI → NDX 类先下一个月量一下，再定全段
-- [ ] P1（加完端点后，第 2–4 天）：Greeks 一阶 → trade_quote（QQQ、SPY、IWM、SPXW）→ 1 秒 QQQ、SPXW 现价带（2022-11 起）→ tick 抽样
-- [ ] P1 之后（thetadl 现成，~半天）：新增 10 只的 1 分钟 NBBO dte10 与 EOD / OI dte120，2016 起
-- [ ] P2（第 4–8 天）：1 秒 A 档 13 只现价带 → trade_quote A 档 12 只 → NDXP 1 秒（先一周）
-- [ ] P3（第 8–13 天）：1 秒 QQQ 全链（含现价带，下完后现价带文件成冗余子集）→ 1 秒 QQQ / SPY / SPXW 2016 → 2022-11 回补 → 1 秒 B 档
-- [ ] P4（有余量再做）：见六的"能下但不下"
+**下载（B 线，档次与依赖见二）**：4 个槽一直排满，前一档跑完再跑下一档；每档下完按文件夹同步 HF bucket。
+- [ ] B0 → B1 → B2 → B3 → B4 → B5；有余量再做六的"能下但不下"
 - [ ] 全部下完后用 `hive.py audit` 和逐格核对总目标，缺口另列
-
-**吞吐不够时的砍法**（从后往前）：1 秒 B 档 → 1 秒 2016–2022 回补只留 QQQ → 1 秒 QQQ 全链只留 2024 起 → NDXP 1 秒 → trade_quote A 档只留 2022-11 起 → tick 抽样减到 10 天。P0、P1 不砍。
 
 **每天**
 - [ ] 看前一天日志：失败块、`.nodata` 数、断流次数（`Stream removed`）、累计行数、磁盘余量
