@@ -718,6 +718,9 @@ def _is_raw(path: Path) -> bool:
 PARQUET = dict(compression='zstd', compression_level=19)
 # 续传分片是临时文件，月文件写成后删除：用 zstd 1，少占下载线程的 CPU。
 PART = dict(compression='zstd', compression_level=1)
+# 盘中月文件的压缩级别（--zstd-level）：默认 19。云端队列在 4 核 runner 上用 3——zstd 19 比 3 慢约 24 倍、只小约 13%，
+# 会把 CPU 吃满拖住下载；再由并行作业把 bucket 里这些文件重压成 19（2026-12-01 用户定）。EOD / OI 会反复并成年文件，始终 19。
+DAILY_ZSTD = 19
 
 
 def _atomic_parquet(df: pl.DataFrame | pl.LazyFrame, path: Path, compression: dict = PARQUET):
@@ -1080,7 +1083,7 @@ def _store(job: Job, df: pl.DataFrame | pl.LazyFrame | None):
     job.path.parent.mkdir(parents=True, exist_ok=True)
     rows = _rows(df)
     if rows:
-        _atomic_parquet(df, job.out)
+        _atomic_parquet(df, job.out, {**PARQUET, 'compression_level': DAILY_ZSTD} if job.endpoint in DAILY else PARQUET)
         job.nodata.unlink(missing_ok=True)
     else:
         job.nodata.touch()
@@ -1552,7 +1555,14 @@ def main(argv=None):
     ap.add_argument('--skip-remote', type=Path, default=None,
                     help='文本文件，每行一个相对数据根的路径（远端已有的文件）：月文件或 .nodata 在列的块当已完成，不下载。'
                          '给云端队列用（本地已释放、远端有）；EOD / OI 这类会并成年区间文件的数据集要先把远端文件拉回本地')
+    ap.add_argument('--zstd-level', type=int, default=None,
+                    help='盘中月文件的 zstd 级别（默认 19；云端队列用 3 再并行重压成 19）；EOD / OI 始终 19')
     a = ap.parse_args(argv)
+    if a.zstd_level is not None:
+        if not 1 <= a.zstd_level <= 22:
+            ap.error('zstd-level 必须在 1..22')
+        global DAILY_ZSTD
+        DAILY_ZSTD = a.zstd_level
     first, tier_slots = TIERS[a.tier][1:]
     slots = tier_slots if a.slots is None else a.slots
     if not 1 <= slots <= tier_slots:

@@ -47,3 +47,6 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 - 手动起一轮 / 只跑某几批：`gh workflow run theta-queue.yml -R exusiai-team/i -f only="B1-1 B1-2" -f budget=60`
 - 停：`gh workflow disable theta-queue.yml -R exusiai-team/i`（在跑的那轮另 `gh run cancel`）。
 - 同一 ThetaData 账户只能一个会话：云端队列在跑时，下载机不能跑 `run.py` 下载（只同步可以）。
+- 压缩：云端把盘中月文件先存 zstd 3（4 核上 zstd 19 会吃满 CPU 拖住下载），登记到 bucket `_meta/zstd3/`；
+  `recompress.py`（默认分支 `.github/workflows/theta-recompress.yml`，每小时，4 片并行）把它们重压成 zstd 19，读回逐值比较后才覆盖。
+  手动：`gh workflow run theta-recompress.yml -R exusiai-team/i`。

@@ -1,0 +1,131 @@
+"""把 bucket 里 zstd 3 的盘中月文件并行重压成 zstd 19（issue #10 云端队列的配套；2026-12-01 用户定）。
+python -B IB2/sellput/explore/theta_standard/recompress.py [--shard I --shards N] [--budget-min 300] [--procs 2]
+
+云端队列在 4 核 runner 上把盘中月文件写成 zstd 3（zstd 19 慢约 24 倍，会吃满 CPU 拖住下载），核对上传后把
+「相对数据根路径 \\t 远端 xet_hash」登记到 bucket 的 _meta/zstd3/（只增）。本脚本：
+- 待办 = 登记里「远端当前 xet_hash 仍等于登记值」的文件；重压覆盖后哈希变了，自然出列，不用另记完成清单。
+- 按路径哈希分给 N 个分片（workflow 的 matrix 并行跑）；每个文件：下载 → 读 → 写 zstd 19 → 读回逐值比较 →
+  上传前再查一次远端哈希没变 → 覆盖上传 → 核对远端大小。任何一步不对就跳过这个文件（下一轮再试），不覆盖。
+- 不占 ThetaData 会话，可与下载队列同时跑；只碰盘中月文件（写一次不再改），不碰 EOD / OI（会反复并成年文件）。
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import shutil
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import cloud as C  # noqa: E402
+import polars as pl  # noqa: E402
+from polars.testing import assert_frame_equal  # noqa: E402
+
+R = C.R
+WORK = R.IB2 / 'temp' / 'recompress'
+
+
+def registered() -> dict[str, str]:
+    """拉回 _meta/zstd3 下全部登记（小文件，一次 sync），合成 路径 → 登记时的 xet_hash（后登记的覆盖先登记的）。"""
+    meta = WORK / 'meta'
+    meta.mkdir(parents=True, exist_ok=True)
+    try:
+        R.hf(['uvx', 'hf', 'buckets', 'sync', f'hf://buckets/{R.BUCKET}/{C.META}', str(meta)])
+    except RuntimeError as e:
+        if 'not found' in str(e).lower() or '404' in str(e):
+            return {}
+        raise
+    out = {}
+    for f in sorted(meta.glob('*.tsv')):
+        for line in f.read_text(encoding='utf-8').splitlines():
+            rel, _, h = line.partition('\t')
+            if rel and h:
+                out[rel] = h
+    return out
+
+
+def pending(reg: dict[str, str], shard: int, shards: int) -> list[tuple[str, str]]:
+    """远端当前哈希仍等于登记值、且落在本分片的文件。"""
+    C.HASHES.clear()
+    C.remote_index({k.split('/', 1)[0] for k in reg})
+    mine = [(k, h) for k, h in sorted(reg.items())
+            if C.HASHES.get(k) == h and int(hashlib.md5(k.encode()).hexdigest(), 16) % shards == shard]
+    return mine
+
+
+def remote_entry(rel: str) -> tuple[int | None, str | None]:
+    folder = rel.rsplit('/', 1)[0]
+    C.HASHES.pop(rel, None)
+    sizes = C.remote_index({folder})          # remote_index 按前缀列，目录也是前缀
+    return sizes.get(rel), C.HASHES.get(rel)
+
+
+def one(rel: str, expect: str) -> str:
+    """重压一个文件；返回一行结果。异常折成「跳过」，不覆盖远端。"""
+    src = WORK / 'f' / rel
+    dst = src.with_name(src.stem + '.z19.parquet')
+    src.parent.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    try:
+        R.hf(['uvx', 'hf', 'buckets', 'cp', f'hf://buckets/{R.BUCKET}/{R.REMOTE}/{rel}', str(src)])
+        df = pl.read_parquet(src)
+        df.write_parquet(dst, compression='zstd', compression_level=19)
+        assert_frame_equal(pl.read_parquet(dst), df, check_exact=True)
+        size, h = remote_entry(rel)
+        if h != expect:
+            return f'跳过 {rel}：远端哈希已变（{expect[:8]} → {str(h)[:8]}），不覆盖'
+        R.hf(['uvx', 'hf', 'buckets', 'cp', str(dst), f'hf://buckets/{R.BUCKET}/{R.REMOTE}/{rel}'])
+        size, h = remote_entry(rel)
+        if size != dst.stat().st_size:
+            return f'跳过 {rel}：上传后远端大小 {size} ≠ 本地 {dst.stat().st_size}（下一轮再试）'
+        return (f'ok {rel} {df.height / 1e6:.1f}M行 {src.stat().st_size / 1e6:.0f}→{dst.stat().st_size / 1e6:.0f} MB '
+                f'{time.time() - t0:.0f}s')
+    except Exception as e:  # noqa: BLE001  单个文件失败不停整轮
+        return f'跳过 {rel}：{type(e).__name__} {str(e)[-200:]}'
+    finally:
+        src.unlink(missing_ok=True)
+        dst.unlink(missing_ok=True)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--shard', type=int, default=0)
+    ap.add_argument('--shards', type=int, default=1)
+    ap.add_argument('--budget-min', type=float, default=300, help='到点不再派新文件')
+    ap.add_argument('--procs', type=int, default=2, help='同时重压的文件数（一个 trade-quote 月文件读进来要几 GB 内存）')
+    a = ap.parse_args(argv)
+    t0 = time.time()
+    reg = registered()
+    todo = pending(reg, a.shard, a.shards)
+    print(f'登记 {len(reg)} 个，本分片 {a.shard}/{a.shards} 待重压 {len(todo)} 个', flush=True)
+    done = skipped = 0
+    with ProcessPoolExecutor(a.procs) as ex:
+        futs, it = set(), iter(todo)
+        while True:
+            while len(futs) < a.procs and time.time() - t0 < a.budget_min * 60:
+                nxt = next(it, None)
+                if nxt is None:
+                    break
+                futs.add(ex.submit(one, *nxt))
+            if not futs:
+                break
+            fut = next(as_completed(futs))
+            futs.discard(fut)
+            line = fut.result()
+            done, skipped = done + line.startswith('ok'), skipped + (not line.startswith('ok'))
+            print(f'[{done + skipped}/{len(todo)}] {line}', flush=True)
+    shutil.rmtree(WORK / 'f', ignore_errors=True)
+    msg = f'重压分片 {a.shard}/{a.shards}：完成 {done}，跳过 {skipped}，剩 {len(todo) - done - skipped}，用时 {C.hms(time.time() - t0)}'
+    print(msg, flush=True)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+            f.write(msg + '\n')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

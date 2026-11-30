@@ -24,6 +24,12 @@ Status: implemented
   打一行 tqdm 风格进度，并原地改 issue #10 上带 `<!-- theta-cloud-status -->` 的那条评论（外部观察窗口）。
 - **保护**：盘余 < 10 GB 时 SIGSTOP 下载子进程，上传释放到 > 20 GB 再 SIGCONT；到时间预算（默认 320 分钟）
   SIGTERM 下载、做最后一次同步核对释放；没写成月文件的日分片在 `.parts`，不上传，下一轮重下那个月。
+- **盘中月文件先存 zstd 3，另由并行作业重压成 zstd 19**：4 核 runner 上 trade-quote 的 zstd 19 把 CPU 吃满（实测 99–100%，
+  待压缩积压 8→11 块，下载从 29.5 掉到 8–13 MB/s）；同一文件 zstd 19 比 3 慢约 24 倍、只小约 13%（下载机实测）。
+  `thetadl --zstd-level 3` 只作用于盘中月文件，EOD / OI 始终 19（会反复并成年文件，重压会和覆盖竞争）。核对上传后把
+  「路径 	 远端 xet_hash」登记到 bucket 的 `_meta/zstd3/`（只增）；登记成功才删本地。`recompress.py`（main 上
+  `.github/workflows/theta-recompress.yml`，每小时，matrix 4 片）重压「远端哈希仍等于登记值」的文件：读回逐值比较、
+  上传前再确认哈希没变才覆盖；覆盖后哈希变了自然出列。它不占 ThetaData 会话。
 - **接力与单会话**：workflow `concurrency: thetadata-session`（不取消在跑的），一轮结束 `gh workflow run` 派下一轮，
   cron 每 30 分钟兜底；全部批次完成时 cloud.py 写 `ALL_DONE`，workflow 把自己 disable。下载机不再下载，
   只把 B0-2..B0-5 本地已下的同步上去（同一账户只能一个 ThetaData 会话）。
@@ -36,6 +42,8 @@ Status: implemented
   装不下这批几百 GB 的上传；Pro 档要付费。
 - **每轮把 state.json 存进 bucket 或 artifact 当进度**：实现简单。否掉：bucket 本身就是要核对的东西，另存一份状态会和
   远端实际文件不一致；按远端文件判定完成，中途被杀也不会错。
+- **保持 zstd 19、接受 CPU 限速**：格式不变、不用重压。否掉（用户 2026-12-01 定）：主要瓶颈就是它，下载被拖到网络上限的三分之一。
+- **永久改成 zstd 3**：最简单。否掉：bucket 约大 13–15%；重压能并行、不占下载会话，代价只是多一次下载上传。
 - **workflow 文件放在工作分支、靠 push 触发**：不碰 main。否掉：`schedule` 与 `workflow_dispatch` 只认默认分支上的文件，
   没法自动接力；main 上只多一个调度文件。
 
@@ -45,4 +53,5 @@ Status: implemented
 - 代价：每轮开头要解析全部批次并按数据集列一次远端（几分钟）；被打断的那个月要重下；EOD / OI 批次多一次拉回。
   仓库公开，Actions 日志公开（日志里没有密钥，key 只写进 runner 上的 `IB2/.env`）。
 - 下载机的 `run.py` / `queue.sh` / monitor 看门狗不能再启动下载，否则和 Actions 抢同一账户的会话。
-- 测试：`IB2/test/test_theta_cloud.py`（--skip-remote、核对后只删盘中 parquet、EOD/OI 拉回失败跳批、进度渲染）。
+- 测试：`IB2/test/test_theta_cloud.py`（--skip-remote、核对后只删盘中 parquet、登记失败不删、EOD/OI 拉回失败跳批、进度渲染、
+  --zstd-level 只管盘中月文件、重压逐值一致且哈希变了出列、远端哈希不符不覆盖）。

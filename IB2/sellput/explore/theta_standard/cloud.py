@@ -43,6 +43,9 @@ PAUSE_GB, RESUME_GB = 10, 20
 MARK = '<!-- theta-cloud-status -->'
 DONE_FLAG = HERE / 'ALL_DONE'
 BJ = timezone(timedelta(hours=8))
+ZSTD = 3                 # 盘中月文件的 zstd 级别（thetadl --zstd-level）；不是 19 时登记到 META，由 recompress.py 并行重压成 19
+META = '_meta/zstd3'     # bucket 里的登记目录（只增）：每行「相对数据根路径 \t xet_hash」
+HASHES: dict[str, str] = {}   # remote_index 顺带记下的远端 xet_hash
 
 
 def rel(p: Path) -> str:
@@ -73,6 +76,7 @@ def remote_index(datasets) -> dict[str, int]:
         for it in items:
             if it.get('type', 'file') == 'file' and it['path'].startswith(head):
                 out[it['path'][len(head):]] = it['size']
+                HASHES[it['path'][len(head):]] = it.get('xet_hash', '')
     return out
 
 
@@ -155,7 +159,7 @@ def hydrate(dirs, remote, st: State) -> bool:
 
 
 def run_thetadl(name, args, skip: Path, base: int, est: float, st: State) -> int:
-    cmd = [sys.executable, '-B', str(THETADL), *R.argv(args), '--skip-remote', str(skip)]
+    cmd = [sys.executable, '-B', str(THETADL), *R.argv(args), '--skip-remote', str(skip), '--zstd-level', str(ZSTD)]
     p = subprocess.Popen(cmd, cwd=R.IB2, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          encoding='utf-8', errors='replace', bufsize=1, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
     t0 = time.time()
@@ -266,25 +270,43 @@ def upload_pass(known: dict, st: State) -> bool:
             st.sync_fail += 1
         st.error(f'同步失败：{str(e)[-200:]}')
         return True
-    left = 0
+    ok = {}
     for k, v in pending.items():
         p = R.ROOT / k
-        if remote.get(k) != v or not p.exists() or p.stat().st_size != v:
-            left += 1
-            continue
+        if remote.get(k) == v and p.exists() and p.stat().st_size == v:
+            ok[k] = v
+    low = [k for k in ok if R.is_intraday(k) and k.endswith('.parquet')] if ZSTD != 19 else []
+    if low and not register(low, st):
+        ok = {k: v for k, v in ok.items() if k not in low}     # 没登记上就先不删、不算核对完，下一轮再登记
+    for k, v in ok.items():
         known[k] = v
         with st.lock:
             st.up_files += 1
             st.up_bytes += v
         if R.is_intraday(k) and k.endswith('.parquet'):
-            p.unlink()
+            (R.ROOT / k).unlink()
             with st.lock:
                 st.freed += 1
                 st.freed_bytes += v
+    left = len(pending) - len(ok)
     with st.lock:
         st.syncs += 1
         st.last_sync = time.time()
     return left > 0
+
+
+def register(rels, st: State) -> bool:
+    """把刚核对上的 zstd 3 盘中月文件（路径 + 远端 xet_hash）追加登记到 bucket 的 META（只增，一次一个小文件）。"""
+    tmp = R.IB2 / 'temp' / 'zstd3.tsv'
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(''.join(f'{k}\t{HASHES.get(k, "")}\n' for k in sorted(rels)), encoding='utf-8')
+    name = f"{os.environ.get('GITHUB_RUN_ID', 'local')}-{time.time_ns()}.tsv"
+    try:
+        R.hf(['uvx', 'hf', 'buckets', 'cp', str(tmp), f'hf://buckets/{R.BUCKET}/{META}/{name}'])
+        return True
+    except RuntimeError as e:
+        st.error(f'登记 zstd3 清单失败（先不删本地）：{str(e)[-200:]}')
+        return False
 
 
 def uploader(st: State):
@@ -458,7 +480,10 @@ def main(argv=None) -> int:
     ap.add_argument('--only', nargs='+', default=None, help='只跑这些批')
     ap.add_argument('--budget-min', type=float, default=320, help='本轮下载的时间预算（分钟），到点收尾')
     ap.add_argument('--report', action='store_true', help='更新 issue #10 的状态评论，批次完成另发一条')
+    ap.add_argument('--zstd-level', type=int, default=3, help='盘中月文件的 zstd 级别（默认 3；不是 19 时登记给 recompress.py 重压）')
     a = ap.parse_args(argv)
+    global ZSTD
+    ZSTD = a.zstd_level
     rows = R.select(a.tier or [t for t in M.TIERS if t != 'B0'], a.only)
     st = State(a.budget_min * 60)
     print(f'云端队列：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)

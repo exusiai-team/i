@@ -63,13 +63,15 @@ def test_upload_pass_frees_verified_intraday_only(root, monkeypatch):
         _write(root, rel, n)
     _write(root, 'option_quote_1m/underlying=QQQ/year=2016/month=3/QQQ_c.parts/20160301.parquet', 5)
     _write(root, 'option_quote_1m/underlying=QQQ/year=2016/month=3/QQQ_c.tmp', 5)
-    calls = []
+    calls, regs = [], []
     monkeypatch.setattr(R, 'sync', lambda: calls.append('sync'))
     monkeypatch.setattr(cloud, 'remote_index', lambda ds: {quote: 10, eod: 20, bad: 29})
+    monkeypatch.setattr(cloud, 'register', lambda rels, st: regs.append(sorted(rels)) or True)
     st = cloud.State(60)
     known = {}
     assert cloud.upload_pass(known, st) is True          # bad 大小不符，还没核对上
     assert calls == ['sync']
+    assert regs == [[quote]]                             # 只登记核对上的 zstd 3 盘中 parquet，EOD 不登记
     assert not (root / quote).exists()                   # 核对一致的盘中 parquet 删掉
     assert (root / eod).exists() and (root / bad).exists()
     assert (st.up_files, st.freed, st.freed_bytes) == (2, 1, 10)
@@ -102,3 +104,91 @@ def test_render_progress_line(root):
     assert 'CPU 95%' in line and '待压缩 3 块' in md and '32.9M行' in md
     assert 'B1-1' in line and '45/189 块' in line and '█' in line and 'ETA' in line
     assert md.startswith(cloud.MARK) and '| B1-2 |' in md
+
+
+def test_register_failure_keeps_local_files(root, monkeypatch):
+    quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
+    _write(root, quote, 10)
+    monkeypatch.setattr(R, 'sync', lambda: None)
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {quote: 10})
+    monkeypatch.setattr(cloud, 'register', lambda rels, st: False)
+    st, known = cloud.State(60), {}
+    assert cloud.upload_pass(known, st) is True
+    assert (root / quote).exists() and known == {} and st.freed == 0
+
+
+# ------------------------------------------------------------------ recompress.py
+
+_rspec = importlib.util.spec_from_file_location('theta_recompress', HERE / 'recompress.py')
+rc = importlib.util.module_from_spec(_rspec)
+sys.modules[_rspec.name] = rc
+_rspec.loader.exec_module(rc)
+
+
+class FakeBucket:
+    """把 hf://buckets/<bucket>/<path> 映射到本地目录；list 返回 size 与内容 md5 当 xet_hash。"""
+
+    def __init__(self, base: Path):
+        self.base = base
+
+    def path(self, uri: str) -> Path:
+        return self.base / uri.split('hf://buckets/', 1)[1].split('/', 2)[2]
+
+    def __call__(self, args):
+        import hashlib
+        import json
+        import shutil as sh
+        op = args[3]
+        if op == 'cp':
+            src, dst = args[4], args[5]
+            s = self.path(src) if src.startswith('hf://') else Path(src)
+            d = self.path(dst) if dst.startswith('hf://') else Path(dst)
+            d.parent.mkdir(parents=True, exist_ok=True)
+            sh.copyfile(s, d)
+            return ''
+        if op == 'list':
+            prefix = self.base / args[4].split('/', 2)[2]
+            out = [{'type': 'file', 'path': p.relative_to(self.base).as_posix(), 'size': p.stat().st_size,
+                    'xet_hash': hashlib.md5(p.read_bytes()).hexdigest()}
+                   for p in (prefix.rglob('*') if prefix.is_dir() else []) if p.is_file()]
+            return json.dumps(out)
+        raise AssertionError(args)
+
+
+def test_recompress_rewrites_zstd3_to_19_and_drops_out(tmp_path, monkeypatch):
+    import polars as pl
+    import pyarrow.parquet as pq
+    bucket = FakeBucket(tmp_path / 'bucket')
+    monkeypatch.setattr(R, 'hf', bucket)
+    monkeypatch.setattr(rc, 'WORK', tmp_path / 'work')
+    rel = 'option_trade_quote/underlying=SPY/year=2026/month=10/SPY_tq.parquet'
+    df = pl.DataFrame({'a': list(range(5000)), 'b': [float('nan'), 1.5] * 2500, 'c': ['x', None] * 2500})
+    remote = bucket.base / 'extra' / rel
+    remote.parent.mkdir(parents=True)
+    df.write_parquet(remote, compression='zstd', compression_level=3)
+    cloud.HASHES.clear()
+    cloud.remote_index({'option_trade_quote'})
+    h3 = cloud.HASHES[rel]
+    reg = {rel: h3, 'option_trade_quote/underlying=SPY/gone.parquet': 'x'}
+    assert rc.pending(reg, 0, 1) == [(rel, h3)]
+    assert rc.one(rel, 'stale-hash').startswith('跳过')            # 远端哈希和登记不一致：不覆盖
+    assert rc.one(rel, h3).startswith('ok')
+    pl.testing.assert_frame_equal(pl.read_parquet(remote), df, check_exact=True)
+    assert pq.ParquetFile(remote).metadata.row_group(0).column(0).compression == 'ZSTD'
+    assert rc.pending(reg, 0, 1) == []                               # 哈希变了，自然出列
+    assert sum(len(rc.pending({f'{rel}{i}': 'h' for i in range(40)}, s, 4)) for s in range(4)) == 0
+
+
+def test_zstd_level_only_for_daily_month_files(root, monkeypatch):
+    monkeypatch.setattr(T, 'DAILY_ZSTD', 19)
+    with contextlib.redirect_stdout(io.StringIO()):
+        T.main([*QUOTE, '--cache', str(root), '--plan', '--zstd-level', '3'])
+    assert T.DAILY_ZSTD == 3
+    seen = []
+    monkeypatch.setattr(T, '_atomic_parquet', lambda df, path, comp=T.PARQUET: seen.append(comp['compression_level']))
+    jobs, _, _ = R.plan(QUOTE)
+    eod = T.Job('option-eod', 'QQQ', jobs[0].a, jobs[0].b, root / 'e.parquet', {'max_dte': 7})
+    import polars as pl
+    T._store(jobs[0], pl.DataFrame({'x': [1]}))
+    T._store(eod, pl.DataFrame({'x': [1]}))
+    assert seen == [3, 19]
