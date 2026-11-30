@@ -109,6 +109,8 @@ class State:
         self.syncs = self.sync_fail = 0
         self.last_sync = None
         self.errors: list[str] = []
+        self.recent: list[str] = []                  # 最近几块：标的、月份、行数、用时
+        self.diag = ''                               # 诊断：CPU 占用、待压缩积压
         self.complete = True                         # 下载线程把每一批都做完（没被预算 / 失败打断）
 
     def error(self, msg: str):
@@ -170,6 +172,9 @@ def run_thetadl(name, args, skip: Path, base: int, est: float, st: State) -> int
                 st.batches[name][0] = base + int(m.group(1))
                 st.run_blocks += 1
                 st.run_est += est
+                r = re.search(r'\] (\S+) (\S+) rows=(\d+) ([\d.]+)s', line)
+                if r:
+                    st.recent = (st.recent + [f'{r.group(1)} {r.group(2)[:7]} {int(r.group(3)) / 1e6:.1f}M行 {float(r.group(4)):.0f}s'])[-3:]
         elif line.startswith('FAIL '):
             st.error(f'{name} {line[5:160]}')
     rc = p.wait()
@@ -298,6 +303,26 @@ def uploader(st: State):
 
 # ------------------------------------------------------------------ 监控与外部观察窗口
 
+def cpu() -> tuple[int, int]:
+    """/proc/stat 的总 jiffies 与空闲 jiffies（两次相减得 CPU 占用）。"""
+    try:
+        v = [int(x) for x in Path('/proc/stat').read_text().split('\n', 1)[0].split()[1:]]
+        return sum(v), v[3] + v[4]
+    except (OSError, ValueError, IndexError):
+        return 0, 0
+
+
+def backlog() -> tuple[int, float]:
+    """还在 .parts 里、没压成月文件的块数与大小（GB）：下载快于压缩时会涨。"""
+    n, b = 0, 0
+    for top, dirs, _ in os.walk(R.ROOT):
+        if top.endswith('.parts'):
+            n += 1
+            b += sum(os.path.getsize(os.path.join(t, f)) for t, _, fs in os.walk(top) for f in fs)
+            dirs[:] = []
+    return n, b / 1e9
+
+
 def net() -> tuple[int, int]:
     try:
         rx = tx = 0
@@ -335,7 +360,7 @@ def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> 
         last = f'{int(time.time() - st.last_sync)}s 前' if st.last_sync else '—'
         line = (f'[{datetime.now(BJ):%H:%M}] {cur} | ↓{rx:.1f} ↑{tx:.1f} MB/s | 本地 {local_gb:.1f} GB 盘余 {free_gb:.0f} GB'
                 f'{" 已暂停" if st.paused else ""} | 已传 {st.up_files} 件 {st.up_bytes / 1e9:.2f} GB 释放 {st.freed}'
-                f' | 本批 ETA {batch_eta} | 总 {done}/{total} 块 ETA {total_eta} | 运行 {hms(time.time() - st.t0)}')
+                f' | {st.diag} | 本批 ETA {batch_eta} | 总 {done}/{total} 块 ETA {total_eta} | 运行 {hms(time.time() - st.t0)}')
         run = os.environ.get('GITHUB_RUN_ID')
         url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{run}"
         rows = '\n'.join(f'| {n} | `{bar(v[0], v[1], 12)}` | {v[0]}/{v[1]} | {v[2]} |' for n, v in st.batches.items())
@@ -346,6 +371,7 @@ def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> 
               f'**当前** {cur} · 本批 ETA {batch_eta}\n\n'
               f'↓ {rx:.1f} MB/s · ↑ {tx:.1f} MB/s（近 1 分钟） · 本地 {local_gb:.1f} GB · 盘余 {free_gb:.0f} GB'
               f'{" · **下载已暂停（等上传释放）**" if st.paused else ""}\n\n'
+              f'诊断：{st.diag} · 最近块：{" ／ ".join(st.recent) or "—"}\n\n'
               f'本轮已传 {st.up_files} 个文件 {st.up_bytes / 1e9:.2f} GB · 已释放 {st.freed} 个 {st.freed_bytes / 1e9:.2f} GB'
               f' · 同步 {st.syncs} 次 失败 {st.sync_fail} · 最近同步 {last}\n\n'
               f'**总体** `{bar(done, total)}` {done}/{total} 块 · 剩余 ETA {total_eta}（按本轮速度与 thetadl 估算外推，粗估）\n\n'
@@ -381,7 +407,7 @@ def status_comment() -> str:
 
 def monitor(st: State, report: bool):
     cid = status_comment() if report else ''
-    prev, prev_t = net(), time.time()
+    prev, prev_t, prev_cpu = net(), time.time(), cpu()
     summary = os.environ.get('GITHUB_STEP_SUMMARY')
     md = ''
     while not st.all_done.wait(TICK):
@@ -391,6 +417,12 @@ def monitor(st: State, report: bool):
         prev, prev_t = cur, now
         free = shutil.disk_usage(R.ROOT if R.ROOT.exists() else R.IB2).free / 1e9
         local = sum(scan().values()) / 1e9 if R.ROOT.exists() else 0.0
+        c = cpu()
+        busy = 100 * (1 - (c[1] - prev_cpu[1]) / max(1, c[0] - prev_cpu[0]))
+        prev_cpu = c
+        nb, gb = backlog() if R.ROOT.exists() else (0, 0.0)
+        with st.lock:
+            st.diag = f'CPU {busy:.0f}% / {os.cpu_count()} 核 · 待压缩 {nb} 块 {gb:.1f} GB'
         with st.lock:
             p = st.proc
             if p and hasattr(signal, 'SIGSTOP'):

@@ -97,6 +97,8 @@ def test_render_progress_line(root):
     st = cloud.State(3600)
     st.batches = {'B1-1': [45, 189, '下载中', 1e8], 'B1-2': [0, 328, '待下', 1e8]}
     st.current, st.run_blocks, st.run_est, st.dl_seconds = 'B1-1', 45, 45e8, 900
+    st.diag, st.recent = 'CPU 95% / 4 核 · 待压缩 3 块 1.2 GB', ['SPY 2026-10 32.9M行 120s']
     line, md = cloud.render(st, 8.1, 0.5, 80, 1.2)
+    assert 'CPU 95%' in line and '待压缩 3 块' in md and '32.9M行' in md
     assert 'B1-1' in line and '45/189 块' in line and '█' in line and 'ETA' in line
     assert md.startswith(cloud.MARK) and '| B1-2 |' in md
