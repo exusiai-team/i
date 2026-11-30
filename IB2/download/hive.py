@@ -1,7 +1,7 @@
 """IB2 全部本地数据的唯一布局与读写入口（data/extra，HF bucket silverwolf-x/i 的 extra/ 镜像）。
 
   <数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>      分区深度按数据集固定（LAYOUT）
-    month  option_quote_<iv> option_greeks1_<iv> option_trade_quote option_at
+    month  option_quote_<iv> option_quoteb_<iv> option_greeks1_<iv> option_trade_quote option_at
     year   option_eod option_oi ohlc_1m（COMPACT：一个标的一年一个区间文件 <规格>_YYYYMM-YYYYMM，当年每月重写）
            option_events（财报事件期权 EOD，年取 entry）
     sym    yf_daily ib_<bar>（一个标的一两个文件）
@@ -47,7 +47,7 @@ def depth(dataset: str) -> str:
     """数据集的分区深度：LAYOUT，另有 option_quote_<iv>、option_greeks1_<iv>（按月）、ib_<bar>（按标的）三族。"""
     if dataset in LAYOUT:
         return LAYOUT[dataset]
-    if dataset.startswith(('option_quote_', 'option_greeks1_')):
+    if dataset.startswith(('option_quote_', 'option_greeks1_', 'option_quoteb_')):
         return 'month'
     if dataset.startswith('ib_'):
         return 'sym'
@@ -60,6 +60,8 @@ def dataset_of(endpoint: str, params: dict | None = None) -> str:
         return f"option_quote_{(params or {}).get('interval', '1m')}"
     if endpoint == 'option-greeks1':
         return f"option_greeks1_{(params or {}).get('interval', '1m')}"
+    if endpoint == 'option-quote-band':
+        return f"option_quoteb_{(params or {}).get('interval', '1s')}"
     return _ENDPOINT[endpoint]
 
 

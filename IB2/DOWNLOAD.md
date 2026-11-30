@@ -51,9 +51,9 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 
 | 线 | 在哪做 | 任务 | 依赖 | 状态 |
 |---|---|---|---|---|
-| **A 下载器代码** | 本机，合进 main 后下载机拉取 | A1 下载存原生格式：`tdxclient` 不再转回官方格式；`thetadl` 自己读已有文件的地方（覆盖判断、超集复用、`hive.compact`、视图）按文件 schema 两种都认；IB2 代表档 bitcheck（读旧文件结果不变） | PR #125 | 待做 |
-| | | A2 新端点 `option-greeks1`、`option-trade-quote`（一天一请求、按月成文件），`hive.LAYOUT` 加数据集 | A1 | 待做 |
-| | | A3 逐行权价下载器（1 秒 / tick，见五「下载器」） | A1 | 待做 |
+| **A 下载器代码** | 本机，合进 main 后下载机拉取 | A1 下载存原生格式：`tdxclient` 不再转回官方格式；`thetadl` 自己读已有文件的地方（覆盖判断、超集复用、`hive.compact`、视图）按文件 schema 两种都认；IB2 代表档 bitcheck（读旧文件结果不变） | PR #125 | 完成（4 个整月原生重下，视图与旧文件逐值相同；bitcheck 36 表相同） |
+| | | A2 新端点 `option-greeks1`、`option-trade-quote`（一天一请求、按月成文件），`hive.LAYOUT` 加数据集 | A1 | 完成（QQQ 2024-06 trade_quote 与官方 SDK 同一请求逐位相同；2016-03 greeks1 带标的价） |
+| | | A3 逐行权价下载器 `option-quote-band`（1 秒 / tick；`--band` 现价带 %、`--nexp` 最近 N 个到期，不给就是全链）→ 数据集 `option_quoteb_<iv>` | A1 | 完成（QQQ 2024-06 1 秒 ±3% 最近 2 个到期：5,361 万行、314 MB、557 s，每天 108–128 个合约；抽 3 个合约与官方格式单独请求逐值相同） |
 | **B 下载** | 另一台本地电脑 | 按下面「下载优先级」跑；每完成一档按文件夹 `hf buckets sync` 上传。它是 bucket 里 ThetaData 数据**唯一的写入方** | 各档注明 | 待开 |
 | **C 本机数据与读取** | 本机 | C1 IB3 读取层：`IB3/scripts/engine/options.py` 作 IB3 唯一的期权数据入口，两种格式都认；`research/gex.py` 改走它；冻结的 28 个不动。测完在 IB3 提交一次，不推送 | 无 | 待做 |
 | | | C2 本机数据换成原生格式：不在本机转换，等 B 档 B5 把旧数据重下成原生格式进了 bucket，从 bucket 同步下来覆盖 | B5 | 待做 |
@@ -76,6 +76,49 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 | B5 | 已有 2020–26 数据重下成原生格式：66 只 1 分钟、EOD / OI（订阅到期后用 Value 也行） | A1 | ~2 天 |
 
 吞吐不够时从后往前砍：B5 改到 Value 档再做 → B4 的 1 秒 B 档 → 1 秒回补只留 QQQ → 1 秒 QQQ 全链只留 2024 起 → NDXP 1 秒 → trade_quote A 档只留 2022-11 起。B0–B2 不砍。
+
+### 下载机命令（B 线）
+
+在下载机的 `IB2/` 下运行（拉 main，`IB2/.env` 放 `THETADATA_API_KEY`，`pip install thetadatadx-py`）。每条命令前加 `--plan` 可先看块数与估算；同一时间只跑一条；每条都放后台、输出进日志、末尾写 `EXIT_CODE`。整月才下，当月下不了；已下的块自动跳过，中断后重跑同一条命令即续传。
+
+```
+T="--tier standard"; A="--start 2016-01-01 --end 2019-12-31"; W="--window 0930-1615"
+# B0
+python download/thetadl.py option-quote IWM:10 $T $A
+python download/thetadl.py option-quote SPXW:45 VIX:45 $W $T $A
+python download/thetadl.py option-eod QQQ:120 SPY:120 IWM:120 SPXW:120 VIX:120 $T $A
+python download/thetadl.py option-oi  QQQ:120 SPY:120 IWM:120 SPXW:120 VIX:120 $T $A
+python download/thetadl.py option-quote QQQ:45 SPY:45 $W $T --start 2016-01-01 --newest-first
+# B1
+python download/thetadl.py option-trade-quote QQQ:10 SPY:10 IWM:10 SPXW:10 $W $T --start 2022-11-01 --newest-first
+python download/thetadl.py option-trade-quote QQQ:10 SPY:10 IWM:10 SPXW:10 $W $T --start 2016-01-01 --end 2022-10-31
+python download/thetadl.py option-greeks1 QQQ:45 SPY:45 $W $T $A
+python download/thetadl.py option-greeks1 IWM:10 $T $A
+python download/thetadl.py option-greeks1 SPXW:45 $W $T $A
+# B2（1 秒现价带；tick 抽一整月约 20 个交易日）
+python download/thetadl.py option-quote-band QQQ:10  --interval 1s $W --band 3 --nexp 2 $T --start 2022-11-01 --newest-first
+python download/thetadl.py option-quote-band SPXW:10 --interval 1s $W --band 5 --nexp 2 $T --start 2022-11-01 --newest-first
+python download/thetadl.py option-quote-band QQQ:10 SPXW:10 --interval tick --window 0929-1615 --band 3 --nexp 2 $T --start 2024-06-01 --end 2024-06-30
+# B3（61 只 = 总目标里除 QQQ、SPY、IWM、SPXW、VIX 外的原 66 只；新增 10 只与 NDX 类全段）
+python download/thetadl.py option-quote <个股 / ETF 各 :10，SOXL:30> $T $A
+python download/thetadl.py option-quote SPX:45 RUT:45 RUTW:45 $W $T $A
+python download/thetadl.py option-eod <61 只各 :120> $T $A;  python download/thetadl.py option-oi <同上> $T $A
+python download/thetadl.py option-quote NDX:45 NDXP:45 XND:45 $W $T --start 2016-01-01
+python download/thetadl.py option-eod NDX:120 NDXP:120 XND:120 $T --start 2016-01-01;  python download/thetadl.py option-oi <同上> $T --start 2016-01-01
+python download/thetadl.py option-quote DELL:10 AMAT:10 TSM:10 ARM:10 ASML:10 LRCX:10 CRWD:10 COST:10 APP:10 PANW:10 $T --start 2016-01-01
+python download/thetadl.py option-eod <这 10 只各 :120> $T --start 2016-01-01;  python download/thetadl.py option-oi <同上> $T --start 2016-01-01
+# B4
+python download/thetadl.py option-quote-band SPY:10 IWM:10 NVDA:10 MSFT:10 META:10 AVGO:10 AAPL:10 AMZN:10 GOOGL:10 TSLA:10 AMD:10 SMH:10 TQQQ:10 --interval 1s $W --band 3 --nexp 2 $T --start 2022-11-01 --newest-first
+python download/thetadl.py option-trade-quote NVDA:10 MSFT:10 META:10 AVGO:10 AAPL:10 AMZN:10 GOOGL:10 TSLA:10 AMD:10 SMH:10 TQQQ:10 NDXP:10 $W $T --start 2016-01-01 --newest-first
+python download/thetadl.py option-quote-band NDXP:10 --interval 1s $W --band 3 --nexp 2 $T --start 2026-10-01 --end 2026-10-31   # 先量一个月
+python download/thetadl.py option-quote-band QQQ:10 --interval 1s $W $T --start 2022-11-01 --newest-first          # 全链
+python download/thetadl.py option-quote-band QQQ:10 SPY:10 --interval 1s $W --band 3 --nexp 2 $T --start 2016-01-01 --end 2022-10-31
+python download/thetadl.py option-quote-band SPXW:10 --interval 1s $W --band 3 --nexp 2 $T --start 2016-01-01 --end 2022-10-31
+python download/thetadl.py option-quote-band TLT:10 GLD:10 IBIT:10 --interval 1s $W --band 3 --nexp 2 $T --start 2022-11-01
+# B5（下载机的数据根原本没有 2020–26 旧文件：把 B0 / B3 里各条的 $A 换成 --start 2020-01-01 再跑一遍）
+# 每档下完同步（只增不删；同名文件覆盖 bucket 里的官方格式旧文件，即"原地改写"）：
+uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock --exclude "**/*.parts/**"
+```
 
 ## 三、新增标的（2026-11-30 定：NDX 类与"加"的两组已并入总目标）
 
@@ -130,8 +173,9 @@ trade_quote 不能代替报价：它只在成交那一刻带 NBBO。2024-06-11 Q
 - [x] 下载客户端换成 thetadatadx（2026-11-30，PR #125）
 
 **下载器**（按 IB2 规矩开分支、走 PR）
-- [ ] thetadl 加端点 `option-greeks1`、`option-trade-quote`（和 `option-quote` 同形状：一天一请求、按月成文件），`hive.LAYOUT` 加数据集
-- [ ] 逐行权价下载器（1 秒 / tick）：按本地 EOD 定当天现价，选最近两个到期、±3% 的行权价，每个"行权价·日"一个请求（`right='both'`），排满 4 个槽；`RESOURCE_EXHAUSTED` 归为可重试。QQQ 全链 1 秒的行权价清单取本地 1 分钟 dte10 当天出现过的（行权价, 到期）；按"标的 / 年 / 月"成文件，同 `option_quote_1m`
+- [x] A1 下载存原生格式、视图认两种格式（e445a64）
+- [x] A2 `option-trade-quote`、`option-greeks1`（6a3e431）
+- [x] A3 `option-quote-band`：当天一次 EOD 定到期日与行权价（ATM 取最近到期收盘的平价行权价，`--band` 现价带 %、`--nexp` 最近 N 个到期，不给就是 max_dte 内全链），每个"行权价·日"一个请求（`right='both'`），一天的请求在同一个槽里依次发、多天并行占满 4 槽；单个行权价断流 / 瞬时错误就地重试 5 次
 
 **下载（B 线，档次与依赖见二）**：4 个槽一直排满，前一档跑完再跑下一档；每档下完按文件夹同步 HF bucket。
 - [ ] B0 → B1 → B2 → B3 → B4 → B5；有余量再做六的"能下但不下"

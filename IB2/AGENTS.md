@@ -244,6 +244,9 @@ hive.path('option_quote_1m', 'QQQ', 'QQQ_quote_1m_0930-1600_dte10_202401.parquet
 | `option_oi` | 标的 / 年 | `<SYM>_oi_dte<N>_<YYYYMM-YYYYMM>`（06:30 ET 发布，反映前一交易日；66 档 dte120；一年一个区间文件） | `thetadl.py option-oi` |
 | `option_quote_1m`、`option_quote_<iv>` | 标的 / 年 / 月 | `<SYM>_quote_<iv>_<HHMM>-<HHMM>_dte<N>_<YYYYMM>`（1m：指数 5 档 0930-1615 dte45，其余 0930-1600 dte10），逐日请求、按月成文件 | `thetadl.py option-quote` |
 | `option_at` | 标的 / 年 / 月 | `<SYM>_at<HHMM>_dte<N>_<YYYYMM>`：某一美东时点的最后 NBBO | `thetadl.py option-at-time` |
+| `option_trade_quote` | 标的 / 年 / 月 | `<SYM>_tq_<HHMM>-<HHMM>_dte<N>_<YYYYMM>`：逐笔成交 + 成交时的 NBBO | `thetadl.py option-trade-quote` |
+| `option_greeks1_<iv>` | 标的 / 年 / 月 | `<SYM>_greeks1_<iv>_<HHMM>-<HHMM>_dte<N>_<YYYYMM>`：Greeks 一阶 + IV + 标的价 | `thetadl.py option-greeks1` |
+| `option_quoteb_<iv>` | 标的 / 年 / 月 | `<SYM>_quoteb_<iv>_<HHMM>-<HHMM>[_b<band>][_n<nexp>]_dte<N>_<YYYYMM>`：1 秒 / tick 报价，逐行权价请求（现价带 ±band%、最近 nexp 个到期；不带就是全链） | `thetadl.py option-quote-band` |
 | `option_events` | 标的 / 年 | `<SYM>_<YYYYMMDD>`（入场日）：财报事件期权 EOD；事件表在 `sellput/explore/earn/_events.parquet` | `earn.py`（经 `thetadl.py events`） |
 | `ohlc_1m` | 标的 / 年 | `<SYM>_ohlc_1m_ext_<YYYYMM-YYYYMM>`：富途 1 分钟 K 线原样 13 列（60 档，2020-01 起；一年一个区间文件） | `futudata.py ohlc-1m` |
 | `yf_daily` | 标的 | `<T>.parquet`（`^` 换成 `_`）：OHLC（按拆股调整过）+ adj（复权收盘）+ volume，全历史。全部日线（框架的日历、交割、信号，`margin.load_daily`）只读它，经 `yfdata.daily` 按 `SPLITS` 还原真实成交价。yf 只留这一个数据集（用户 2026-10-23）：日内线用 `ohlc_1m` | `yfdata.yf_daily` |
@@ -252,6 +255,8 @@ hive.path('option_quote_1m', 'QQQ', 'QQQ_quote_1m_0930-1600_dte10_202401.parquet
 
 `.nodata` 是"该块确认无数据"标记；`.gaps.json` 列出盘中块里因服务端数据损坏而跳过的（日期、到期日、单边、行权价），其余数据完整；两者都在数据所在的分区目录。
 ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、空值和行序，不得删列、改名、转换、排序、去重或写派生子集。
+2026-11-30 起新下的文件是 thetadatadx 原生格式（`date` + `ms_of_day`、整数 `expiration`、`C` / `P`），此前的是官方 SDK 格式；
+`thetadl` 的视图按文件分派两种格式、输出相同的研究列，读原始数据只经 `load_range` / `load_cached`（迁移计划见 [DOWNLOAD.md](DOWNLOAD.md) 二）。
 落盘一律 Parquet zstd level 19（`hive.PARQUET`）。期权四类、`ohlc_1m`、`yf_daily`、`ref/` 与 HF bucket `silverwolf-x/i` 的 `extra/` 逐路径一致（`yf_daily` 用户 2026-10-23 决定上传）。
 `data/local/` 用同样的 hive 布局放只留本机的数据（`ib_<bar>`），读写时给 `root=LOCAL`。
 `load_range()` / `load_cached()` 仅在内存将 created（盘中端点为 timestamp）转为 date / minute、转换 expiration/right、选择 DTE/right/区间/时间窗及研究列。

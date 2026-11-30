@@ -161,6 +161,32 @@ class TestNewEndpoints(unittest.TestCase):
         self.assertTrue(math.isnan(r['bid']) and math.isnan(r['ask']))
         self.assertEqual((r['delta'], r['underlying_price']), (0.99999, 46355 * 0.01))
 
+    def test_band_name_and_contracts(self):
+        p = {'max_dte': 10, 'right': 'both', 'strike_range': None, 'interval': '1s', 'start': '0930', 'end': '1615',
+             'band': 3, 'nexp': 2}
+        name = T._name('option-quote-band', 'QQQ', p, date(2024, 6, 1), date(2024, 6, 30))
+        self.assertEqual(name, 'QQQ_quoteb_1s_0930-1615_b3_n2_dte10_202406.parquet')
+        self.assertEqual(T._norm(T._parse_name('QQQ', name[:-8])[1]), T._norm(p))
+        self.assertEqual(hive.dataset_of('option-quote-band', p), 'option_quoteb_1s')
+        full = {k: v for k, v in p.items() if k not in ('band', 'nexp')}
+        self.assertFalse(T._superset('option-quote-band', full, T.job_at('option-quote-band', 'QQQ', date(2024, 6, 1),
+                                                                         date(2024, 6, 30), p)))
+
+        class Fake:
+            def option_history_eod(self, **kw):
+                rows = []
+                for e, base in ((20240611, 1.0), (20240612, 1.5), (20240614, 2.0)):
+                    for k in range(440, 481, 5):
+                        c, put = max(460 - k, 0) + base, max(k - 460, 0) + base      # 平价 ATM = 460
+                        rows += [dict(expiration=e, strike=float(k), right='C', bid=c - 0.05, ask=c + 0.05),
+                                 dict(expiration=e, strike=float(k), right='P', bid=put - 0.05, ask=put + 0.05)]
+                return pl.DataFrame(rows).with_columns(date=pl.lit(20240611), ms_of_day=pl.lit(0))
+
+        got = T._band_contracts(Fake(), 'QQQ', date(2024, 6, 11), p)
+        self.assertEqual(sorted({e for e, _ in got}), [date(2024, 6, 11), date(2024, 6, 12)])     # nexp=2
+        self.assertEqual(sorted({k for _, k in got}), [450.0, 455.0, 460.0, 465.0, 470.0])        # 460 ± 3%
+        self.assertEqual(len(T._band_contracts(Fake(), 'QQQ', date(2024, 6, 11), full)), 3 * 9)  # 全链
+
     def test_new_endpoints_need_native(self):
         off = tdxclient.to_official(native_quote(), 'quote', 'QQQ')
         with self.assertRaises(ValueError):

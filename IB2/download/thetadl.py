@@ -27,6 +27,8 @@
   python download/thetadl.py put-eod SOXL QQQ --max-dte 45        （sellput 的 put 缓存：<SYM>_put_eod_dte<N>_<YYYYMM>）
   python download/thetadl.py option-trade-quote QQQ:10 --window 0930-1615 --tier standard   （逐笔成交 + NBBO → option_trade_quote）
   python download/thetadl.py option-greeks1 QQQ:10 --tier standard   （Greeks 一阶 + IV + 标的价，1 分钟 → option_greeks1_1m）
+  python download/thetadl.py option-quote-band QQQ:10 --interval 1s --window 0930-1615 --band 3 --nexp 2 --tier standard
+    （1 秒 / tick 逐行权价：最近 2 个到期、ATM ±3%；去掉 --band --nexp 是 dte10 全链 → option_quoteb_1s）
   python download/thetadl.py events sellput/explore/earn/_events.parquet --max-dte 21
     （events 文件列：sym, entry, exit；每行一次请求，文件名 {sym}_{entry:%Y%m%d}.parquet；财报事件由 download/earn.py 按固定事件表调用）
 """
@@ -497,11 +499,68 @@ def fetch_option_greeks1(client, sym, d, p, expiration, right=None, strike=None)
     return pl.concat(frames)
 
 
+def _band_contracts(client, sym: str, d: date, p: dict) -> list[tuple[date, float]]:
+    """这一天要逐行权价请求的 (到期日, 行权价)：一次当天 EOD（expiration='*' + max_dte）定到期日与行权价；
+    nexp 只取最近 N 个到期日；band 只取 |行权价 / ATM − 1| ≤ band%，ATM 是最近到期日收盘时 call、put 中间价最接近的行权价
+    （平价）；不给 band 就是这些到期日的全部行权价（全链）。"""
+    eod = client.option_history_eod(symbol=sym, expiration='*', start_date=d, end_date=d, max_dte=p['max_dte'])
+    if eod.is_empty():
+        return []
+    raw = _names(eod)
+    exp = _ymd_date('expiration') if _native(raw) else _exp()
+    eod = eod.select(exp.alias('expiration'), pl.col('strike').cast(pl.Float64).round(3),
+                     pl.col('right').str.slice(0, 1).alias('right'),
+                     ((pl.col('bid') + pl.col('ask')) / 2).alias('mid')).filter(pl.col('expiration') >= d)
+    exps = sorted(eod['expiration'].unique().to_list())[:p.get('nexp') or None]
+    eod = eod.filter(pl.col('expiration').is_in(exps))
+    if p.get('band'):
+        near = eod.filter(pl.col('expiration') == exps[0])
+        par = (near.pivot('right', index='strike', values='mid', aggregate_function='first')
+               .filter((pl.col('C') > 0) & (pl.col('P') > 0)) if {'C', 'P'} <= set(near['right']) else pl.DataFrame())
+        atm = (par.sort((pl.col('C') - pl.col('P')).abs())['strike'][0] if par.height
+               else near['strike'].sort()[near.height // 2])
+        eod = eod.filter((pl.col('strike') / atm - 1).abs() <= p['band'] / 100)
+    return sorted(set(eod.select('expiration', 'strike').iter_rows()))
+
+
+BAND_RETRIES, BAND_PAUSE = 5, 1.0   # 逐行权价请求的就地重试（断流、瞬时错误），用完才让整天重来
+
+
+def fetch_option_quote_band(client, sym, a, b, p):
+    """1 秒 / tick 报价：服务端对这两种间隔的行权价通配慢 10–100 倍且常断流、多日请求被拒（2026-11-30 实测），
+    只能逐个"行权价·日"请求，call+put 一个请求（right='both'，比分开请求快 50%）。一天的请求在同一个请求槽里依次发；
+    并发靠 Downloader 同时跑多天。单个行权价无数据就跳过；太大或服务端数据损坏的记进 take_gaps()。"""
+    if a != b:
+        raise ValueError(f'option-quote-band 只接受单日请求：{a}..{b}')
+    frames = []
+    for e, k in _band_contracts(client, sym, a, p):
+        call = lambda: client.option_history_quote(symbol=sym, expiration=e, strike=f'{k:.3f}', right='both', date=a,
+                                                   interval=p['interval'], start_time=_hms(p['start']),
+                                                   end_time=_hms(p['end']))
+        for attempt in range(BAND_RETRIES + 1):
+            try:
+                df, error = _attempt(call)
+                break
+            except Exception as err:  # noqa: BLE001
+                if _kind(err) not in ('dropped', 'transient', 'session') or attempt == BAND_RETRIES:
+                    raise
+                time.sleep(BAND_PAUSE * (attempt + 1))
+        if error is not None:
+            _LOCAL.gaps = getattr(_LOCAL, 'gaps', []) + [
+                {'sym': sym, 'date': a.isoformat(), 'expiration': e.isoformat(), 'right': 'both', 'strike': k,
+                 'error': str(error).replace('\n', ' ')[:300]}]
+        elif df is not None and not df.is_empty():
+            frames.append(df)
+    if not frames:
+        raise LookupError(f'No data found for {sym} {a} quote band')
+    return pl.concat(frames)
+
+
 ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod,
              "events": fetch_option_eod, "option-oi": fetch_option_oi, "option-at-time": fetch_option_at_time,
              "option-quote": fetch_option_quote, "option-trade-quote": fetch_option_trade_quote,
-             "option-greeks1": fetch_option_greeks1}
-WINDOWED = {"option-quote", "option-trade-quote", "option-greeks1"}   # 带 --window 时间窗（params start / end）的端点
+             "option-greeks1": fetch_option_greeks1, "option-quote-band": fetch_option_quote_band}
+WINDOWED = {"option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}   # 带 --window 时间窗（params start / end）的端点
 DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快速重发次数与间隔，用完再按瞬时错误退避
 # 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
 # 占了两个槽约 27% 的时间：短暂失效隔几秒就好，真失效等多久都没用，早点失败让 run.py 重新登录更省。
@@ -511,7 +570,7 @@ SESSION_PAUSE = 3
 # 在途请求数仍由 request_slot 的 N 个槽封顶。
 OVERSUB = 2
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
-DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1"}
+DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
 
 
@@ -554,7 +613,7 @@ def _slim_greeks1(raw, sort: bool = True, where=None, ny=None):
 TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True, where=None, ny=None: _slim_option(raw, sort, where).drop('right'),
               'events': _slim_option, 'option-oi': _slim_oi,
               'option-at-time': _slim_quote, 'option-quote': _slim_quote,
-              'option-trade-quote': _slim_trade_quote, 'option-greeks1': _slim_greeks1}
+              'option-trade-quote': _slim_trade_quote, 'option-greeks1': _slim_greeks1, 'option-quote-band': _slim_quote}
 _OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
                   'ask': pl.Float64, 'close': pl.Float64, 'volume': pl.Int64, 'bid_size': pl.Int64, 'ask_size': pl.Int64}
 _QUOTE_SCHEMA = {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String,
@@ -562,7 +621,7 @@ _QUOTE_SCHEMA = {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'str
 SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SCHEMA.items() if k != 'right'},
            'option-oi': {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String,
                          'open_interest': pl.Int64},
-           'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA,
+           'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA, 'option-quote-band': _QUOTE_SCHEMA,
            'option-trade-quote': {'date': pl.Date, 'time': pl.Time, 'quote_time': pl.Time, 'expiration': pl.Date,
                                   'strike': pl.Float64, 'right': pl.String, 'sequence': pl.Int64, 'condition': pl.Int64,
                                   'size': pl.Int64, 'exchange': pl.Int64, 'price': pl.Float64, 'bid': pl.Float64,
@@ -775,6 +834,10 @@ def _intraday_kind(endpoint: str, params: dict) -> str:
         kind = f"tq_{params['start']}-{params['end']}"
     elif endpoint == 'option-greeks1':
         kind = f"greeks1_{params['interval']}_{params['start']}-{params['end']}"
+    elif endpoint == 'option-quote-band':
+        band = f"_b{params['band']}" if params.get('band') else ''
+        nexp = f"_n{params['nexp']}" if params.get('nexp') else ''
+        kind = f"quoteb_{params['interval']}_{params['start']}-{params['end']}{band}{nexp}"
     else:
         kind = f"quote_{params['interval']}_{params['start']}-{params['end']}"
     sr = f"_sr{params['strike_range']}" if params.get('strike_range') else ''
@@ -851,7 +914,8 @@ _SORT = {'option-eod': ['date', 'expiration', 'right', 'strike'], 'put-eod': ['d
          'option-at-time': ['date', 'minute', 'expiration', 'right', 'strike'],
          'option-quote': ['date', 'minute', 'expiration', 'right', 'strike'],
          'option-trade-quote': ['date', 'time', 'sequence'],
-         'option-greeks1': ['date', 'minute', 'expiration', 'right', 'strike']}
+         'option-greeks1': ['date', 'minute', 'expiration', 'right', 'strike'],
+         'option-quote-band': ['date', 'minute', 'expiration', 'right', 'strike']}
 
 
 def _tag_span(tag: str) -> tuple[date, date]:
@@ -874,6 +938,8 @@ def _parse_name(sym: str, stem: str):
                               ('option-at-time', rf'{s}_at(?P<time>\d{{4}}){tail}'),
                               ('option-trade-quote', rf'{s}_tq_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}'),
                               ('option-greeks1', rf'{s}_greeks1_(?P<interval>\w+?)_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}'),
+                              ('option-quote-band', rf'{s}_quoteb_(?P<interval>[a-z0-9]+?)_(?P<start>\d{{4}})-(?P<end>\d{{4}})'
+                                                    rf'(?:_b(?P<band>\d+))?(?:_n(?P<nexp>\d+))?{tail}'),
                               ('option-quote', rf'{s}_quote_(?P<interval>\w+?)_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}')):
         m = re.fullmatch(pattern, stem)
         if m:
@@ -885,6 +951,7 @@ def _parse_name(sym: str, stem: str):
     if endpoint != 'put-eod':
         params.update(right=g['right'] or 'both', strike_range=int(g['sr']) if g['sr'] else None)
     params.update({k: g[k] for k in ('time', 'interval', 'start', 'end') if g.get(k)})
+    params.update({k: int(g[k]) for k in ('band', 'nexp') if g.get(k)})
     return endpoint, params, _tag_span(g['tag'])
 
 
@@ -899,7 +966,7 @@ def _superset(endpoint: str, params: dict, job: Job) -> bool:
         # 盘中：同端点、同 interval / 时点、同行权价段；max_dte 大的 ⊇ 小的，call+put ⊇ 单边，长时间窗 ⊇ 短时间窗。
         if endpoint != job.endpoint or params.get('strike_range') != job.params.get('strike_range'):
             return False
-        if any(params.get(k) != job.params.get(k) for k in ('time', 'interval')):
+        if any(params.get(k) != job.params.get(k) for k in ('time', 'interval', 'band', 'nexp')):
             return False
         if endpoint in WINDOWED and not (params['start'] <= job.params['start'] and job.params['end'] <= params['end']):
             return False
@@ -1464,6 +1531,8 @@ def main(argv=None):
     ap.add_argument("--right", default="both", choices=["both", "call", "put"])
     ap.add_argument('--interval', default='1m', help='option-quote / option-greeks1 的间隔：1m、1s、tick（Standard 起才有 1m 以下）')
     ap.add_argument('--window', default='0930-1600', help='option-quote / option-trade-quote / option-greeks1 的美东时间窗 HHMM-HHMM，含两端')
+    ap.add_argument('--band', type=int, default=None, help='option-quote-band：只取 ATM ±band%% 的行权价（不给就是全链）')
+    ap.add_argument('--nexp', type=int, default=None, help='option-quote-band：只取最近 N 个到期日（不给就是 max_dte 内全部）')
     ap.add_argument('--times', type=_hhmm, nargs='+', default=None, help='option-at-time 的美东时点 HHMM，每个时点一套文件')
     ap.add_argument('--newest-first', action='store_true', help='从近往远下载（时间不够时先保住最近几年）')
     ap.add_argument('--workers', type=int, default=None,
@@ -1510,6 +1579,8 @@ def main(argv=None):
         params.update(interval=a.interval, start=window[1], end=window[2])
     elif a.endpoint == 'option-trade-quote':
         params.update(start=window[1], end=window[2])
+    elif a.endpoint == 'option-quote-band':
+        params.update(interval=a.interval, start=window[1], end=window[2], band=a.band, nexp=a.nexp)
     variants = [{**params, 'time': t} for t in a.times] if a.endpoint == 'option-at-time' else [params]
     if a.endpoint == "events":
         jobs = plan_events(Path(a.targets[0]), params, root_of(a.cache))
