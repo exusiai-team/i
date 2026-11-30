@@ -64,6 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           rm -f IB2/.env
+          gh workflow run theta-recompress.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" || true   # cron 不准时，每轮顺带派一次重压
           if [ -f IB2/sellput/explore/theta_standard/ALL_DONE ]; then
             gh workflow disable theta-queue.yml -R "$GITHUB_REPOSITORY"
           elif [ -z "${{ inputs.only }}" ]; then
