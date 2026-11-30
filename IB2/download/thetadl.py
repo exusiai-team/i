@@ -190,6 +190,46 @@ def _exp() -> pl.Expr:
     return pl.col("expiration").str.to_date("%Y-%m-%d")
 
 
+# ---- 两种原始格式（DOWNLOAD.md 二）。2026-11-30 起下载存 thetadatadx 原生格式，此前的文件是官方 SDK 格式：
+# 原生：date（YYYYMMDD 整数）+ ms_of_day / created_ms_of_day（美东毫秒）、expiration 整数、right 'C' / 'P'、Int32、
+# 价格没有官方解码的浮点尾差、"没有价格"为 0。按文件分派（_subset 逐文件接视图，同一次读取可以混两种文件）。
+# 视图把原生文件的价格还原成官方的值（规则同 tdxclient.to_official），新旧文件的视图逐值相同；
+# 本机数据全部换成原生格式后（DOWNLOAD.md 二 C3）删掉官方分支与还原。
+def _native(schema) -> bool:
+    return 'ms_of_day' in schema or 'created_ms_of_day' in schema
+
+
+def _names(raw) -> dict:
+    return raw.collect_schema() if isinstance(raw, pl.LazyFrame) else raw.schema
+
+
+def _ymd_date(c: str) -> pl.Expr:
+    """YYYYMMDD 整数 → Date（整数运算，不经文本）。"""
+    v = pl.col(c).cast(pl.Int32)
+    return pl.date(v // 10000, v // 100 % 100, v % 100)
+
+
+def _ymd_int(d: date) -> int:
+    return d.year * 10000 + d.month * 100 + d.day
+
+
+def _nwall(ms: str = 'ms_of_day') -> pl.Expr:
+    """原生格式的美东墙钟（不带时区），与官方格式的 _ny() 同口径。"""
+    return _ymd_date('date').cast(pl.Datetime('ms')) + pl.duration(milliseconds=pl.col(ms).cast(pl.Int64))
+
+
+def _cents(c: str) -> pl.Expr:
+    """原生价格 → 官方解码的值（整数 × 0.01，含浮点尾差）。"""
+    return ((pl.col(c) / 0.01).round(0) * 0.01).alias(c)
+
+
+def _quote_price(s: str) -> pl.Expr:
+    """原生报价的 bid / ask → 官方值：价格 0 且同侧 size、exchange、condition 全 0 是"没有价格"，官方为 NaN。"""
+    none = ((pl.col(s) == 0) & (pl.col(f'{s}_size') == 0) & (pl.col(f'{s}_exchange').fill_null(0) == 0)
+            & (pl.col(f'{s}_condition').fill_null(0) == 0))
+    return pl.when(none).then(float('nan')).otherwise(_cents(s)).alias(s)
+
+
 def _ny(name: str = "timestamp", span: tuple | None = None) -> pl.Expr:
     """美东墙钟（不带时区）：盘中端点的交易日与钟点从这里取。
     span = (起, 止, 时间单位)，起止是 UTC 的该单位整数：列带时区、行都落在 [起, 止) 内时（_clock），改成 UTC 整数加上
@@ -232,6 +272,8 @@ def _tz_switches(tz: str, a_ms: int, b_ms: int) -> tuple[int, tuple]:
 def _clock(schema: dict, lo: date, hi: date) -> pl.Expr | None:
     """_subset 一段（交易日 lo..hi，已按 _day_between 过滤）的美东墙钟：timestamp 带时区时用 _ny 的整数写法，
     区间前后各放宽一天；没有带时区的 timestamp 列（EOD、单测手写的表）为 None，视图逐行换算。"""
+    if _native(schema):
+        return _nwall() if 'ms_of_day' in schema else None
     dt = schema.get('timestamp')
     if not isinstance(dt, pl.Datetime) or dt.time_zone is None:
         return None
@@ -250,29 +292,50 @@ def _view(v, keys: tuple, sort: bool, where):
 
 # ny：美东墙钟表达式（_clock 给的整数写法），None 用 _ny()；EOD 视图的时间列是 created，不用它。
 def _slim_option(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
-    v = raw.select(
-        pl.col("created").dt.date().alias("date"), _exp(), "strike",
-        pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "close", "volume", "bid_size", "ask_size",
-    )
+    if _native(_names(raw)):
+        v = raw.select(
+            _ymd_date("date").alias("date"), _ymd_date("expiration").alias("expiration"), _cents("strike"),
+            pl.col("right").str.slice(0, 1).alias("right"), _cents("bid"), _cents("ask"), _cents("close"),
+            "volume", "bid_size", "ask_size",
+        )
+    else:
+        v = raw.select(
+            pl.col("created").dt.date().alias("date"), _exp(), "strike",
+            pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "close", "volume", "bid_size", "ask_size",
+        )
     return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
 def _slim_quote(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     """盘中报价视图：timestamp 已是 America/New_York，minute 为该行的美东钟点（每行 = 该时刻最后一笔 NBBO）。"""
-    ts = _ny() if ny is None else ny
-    v = raw.select(
-        ts.dt.date().alias("date"), ts.dt.time().alias("minute"), _exp(), "strike",
-        pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "bid_size", "ask_size",
-    )
+    if _native(_names(raw)):
+        ts = _nwall() if ny is None else ny
+        v = raw.select(
+            ts.dt.date().alias("date"), ts.dt.time().alias("minute"), _ymd_date("expiration").alias("expiration"),
+            _cents("strike"), pl.col("right").str.slice(0, 1).alias("right"), _quote_price("bid"), _quote_price("ask"),
+            "bid_size", "ask_size",
+        )
+    else:
+        ts = _ny() if ny is None else ny
+        v = raw.select(
+            ts.dt.date().alias("date"), ts.dt.time().alias("minute"), _exp(), "strike",
+            pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "bid_size", "ask_size",
+        )
     return _view(v, ("date", "minute", "expiration", "right", "strike"), sort, where)
 
 
 def _slim_oi(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
     """持仓量视图：每天 06:30 ET 前后发布，反映前一交易日收盘的持仓；date 取发布日。"""
-    v = raw.select(
-        (_ny() if ny is None else ny).dt.date().alias("date"),
-        _exp(), "strike", pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
-    )
+    if _native(_names(raw)):
+        v = raw.select(
+            _ymd_date("date").alias("date"), _ymd_date("expiration").alias("expiration"), _cents("strike"),
+            pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
+        )
+    else:
+        v = raw.select(
+            (_ny() if ny is None else ny).dt.date().alias("date"),
+            _exp(), "strike", pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
+        )
     return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
@@ -432,8 +495,10 @@ def research_view(raw, endpoint='option-eod', sort: bool = True, where=None, ny=
     return view.cast(SCHEMAS['option-eod' if endpoint == 'events' else endpoint])
 
 
-def _day(endpoint: str) -> pl.Expr:
-    """原始响应的交易日：EOD 用 created，盘中端点用 timestamp（美东）。"""
+def _day(endpoint: str, schema=None) -> pl.Expr:
+    """原始响应的交易日：EOD 用 created，盘中端点用 timestamp（美东）；原生格式直接是 date 列。"""
+    if schema is not None and _native(schema):
+        return _ymd_date('date')
     if endpoint in INTRADAY:
         return _ny().dt.date()
     return pl.col('created').dt.date()
@@ -443,7 +508,10 @@ def _day_between(endpoint: str, lo: date, hi: date, schema) -> pl.Expr:
     """与 _day(endpoint).is_between(lo, hi) 逐行等价，但写成时间列对零点的上下界：先取 .dt.date() 再比较时读文件用不上
     行组的 min / max 统计（SPY 1 分钟报价一个月 149 个行组，单日全列扫描 0.015 s → 0.008 s，2026-10-09 polars 1.44.2）。
     零点按 _day 的口径取（盘中端点美东，EOD 用列自己的时区），再换成列的时区，比较不会因时区不同报错；
-    原始文件都是 Datetime(ms, America/New_York)（2026-10-09 查遍 2,065 个），不带时区的列（单测构造的）退回 _day。"""
+    原始文件都是 Datetime(ms, America/New_York)（2026-10-09 查遍 2,065 个），不带时区的列（单测构造的）退回 _day。
+    原生格式比 date 整数，行组统计同样用得上。"""
+    if _native(schema):
+        return pl.col('date').is_between(_ymd_int(lo), _ymd_int(hi))
     name = 'timestamp' if endpoint in INTRADAY else 'created'
     tz = getattr(schema.get(name), 'time_zone', None)
     if tz is None:
@@ -503,10 +571,11 @@ def fingerprint(path: Path) -> str:
 
 
 def _is_raw(path: Path) -> bool:
-    """SDK 原始响应：EOD 带 created，盘中端点带 timestamp；两者都没有（或读不出 parquet 头）的文件不算原始数据，如损坏文件。"""
+    """原始响应：官方格式 EOD 带 created、盘中端点带 timestamp；原生格式带 date 与 ms_of_day / created_ms_of_day。
+    都没有（或读不出 parquet 头）的文件不算原始数据，如损坏文件。"""
     try:
         schema = _schema(path)
-        return 'created' in schema or 'timestamp' in schema
+        return 'created' in schema or 'timestamp' in schema or ('date' in schema and _native(schema))
     except (OSError, pl.exceptions.PolarsError):
         return False
 
@@ -828,7 +897,10 @@ def _subset(job: Job, used, raw: bool = False, lazy: bool = False):
         schema = _schema(path)
         df = pl.scan_parquet(path).filter(_day_between(job.endpoint, lo, hi, schema))
         if raw:
-            cond = _scope(job, _day(job.endpoint), _exp(), pl.col('right').str.slice(0, 1), _ny().dt.time())
+            nat = _native(schema)
+            clock = (_nwall() if 'ms_of_day' in schema else pl.lit(None, pl.Datetime('ms'))) if nat else _ny()
+            cond = _scope(job, _day(job.endpoint, schema), _ymd_date('expiration') if nat else _exp(),
+                          pl.col('right').str.slice(0, 1), clock.dt.time())
             frames.append(df.filter(pl.all_horizontal(cond)) if cond else df)
         else:
             # 口径条件接在视图之后、用视图的列：交易日、到期日、钟点只算一遍（在原始列上过滤再投影要各算两遍，#114）

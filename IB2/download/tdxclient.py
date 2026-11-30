@@ -1,7 +1,10 @@
-"""thetadatadx（第三方 Rust 客户端，github.com/userFRM/ThetaDataDx，Apache-2.0）→ 官方 thetadata SDK 的原始格式。
+"""thetadatadx（第三方 Rust 客户端，github.com/userFRM/ThetaDataDx，Apache-2.0）的 ThetaData 联网入口。
 
-thetadl 只经这里联网：方法名、参数、返回的列 / 类型 / 值 / 行序与官方 SDK（thetadata 1.0.x）相同，
-所以 hive 里已有的官方 SDK 文件与新下的文件逐值一致，load_range 与研究代码不用改。
+thetadl / thetaref 只经这里联网；方法名、参数沿用官方 thetadata SDK。返回什么格式由 Client(official=...) 定：
+- official=False（thetadl 默认，2026-11-30 起）：thetadatadx 原生格式原样返回、原样落盘（DOWNLOAD.md 二 A1）。
+  研究视图在 thetadl 里按文件分派两种格式，并按下面的规则把原生价格还原成官方值，新旧文件视图逐值相同。
+- official=True：经 to_official 转成官方 SDK 原始格式（列 / 类型 / 值逐位相同），用于核对与旧格式比对。
+列表端点（到期日、行权价）与参考资料（日历、利率）不落 hive，始终转成官方格式。
 
 两边的差别与还原（2026-11-30 实测，IB2/temp/ib3dl/probe_schema.py；决策见 .agents/notes/ 同日笔记）：
 - 时间：thetadatadx 给 date（YYYYMMDD 整数）+ ms_of_day（美东），官方给 Datetime(ms, America/New_York)。按美东墙钟拼回。
@@ -140,8 +143,9 @@ def _to_official(df: pl.DataFrame, kind: str, symbol: str) -> pl.DataFrame:
 class Client:
     """thetadl 用到的 6 个官方 SDK 方法的同名替身（参数沿用官方 SDK 的名字与默认值），外加 trade_quote、Greeks 一阶。"""
 
-    def __init__(self, env: Path, slots: int | None = None):
+    def __init__(self, env: Path, slots: int | None = None, official: bool = False):
         import thetadatadx as tdx
+        self.official = official
         cfg = tdx.Config.production()
         cfg.retry_max_attempts = 1          # 重试交给 thetadl.Downloader
         if slots:
@@ -156,6 +160,10 @@ class Client:
     def _df(result) -> pl.DataFrame:
         return result.to_polars() if hasattr(result, 'to_polars') else pl.DataFrame(result)
 
+    def _out(self, result, kind: str, symbol: str) -> pl.DataFrame:
+        df = self._df(result)
+        return to_official(df, kind, symbol) if self.official else df
+
     def _narrow(self, strike, right, max_dte, strike_range) -> dict:
         kw = dict(strike=None if strike in (None, '*') else str(strike), right=right, max_dte=max_dte,
                   strike_range=strike_range)
@@ -165,14 +173,14 @@ class Client:
                            max_dte=None, strike_range=None):
         r = self._md.option_history_eod(symbol, _ymd(expiration), _ymd(start_date), _ymd(end_date),
                                         **self._narrow(strike, right, max_dte, strike_range))
-        return to_official(self._df(r), 'eod', symbol)
+        return self._out(r, 'eod', symbol)
 
     def option_history_open_interest(self, symbol, expiration, date=None, strike='*', right='both', max_dte=None,
                                      strike_range=None, start_date=None, end_date=None):
         kw = {k: _ymd(v) for k, v in dict(date=date, start_date=start_date, end_date=end_date).items() if v}
         r = self._md.option_history_open_interest(symbol, _ymd(expiration), **kw,
                                                   **self._narrow(strike, right, max_dte, strike_range))
-        return to_official(self._df(r), 'oi', symbol)
+        return self._out(r, 'oi', symbol)
 
     def option_history_quote(self, symbol, expiration, interval='1s', date=None, strike='*', right='both',
                              start_time='09:30:00', end_time='16:00:00', max_dte=None, strike_range=None,
@@ -181,13 +189,13 @@ class Client:
         r = self._md.option_history_quote(symbol, _ymd(expiration), interval=interval, start_time=_hms(start_time),
                                           end_time=_hms(end_time), **kw,
                                           **self._narrow(strike, right, max_dte, strike_range))
-        return to_official(self._df(r), 'quote', symbol)
+        return self._out(r, 'quote', symbol)
 
     def option_at_time_quote(self, symbol, expiration, start_date, end_date, time_of_day, strike='*', right='both',
                              max_dte=None, strike_range=None):
         r = self._md.option_at_time_quote(symbol, _ymd(expiration), _ymd(start_date), _ymd(end_date), _hms(time_of_day),
                                           **self._narrow(strike, right, max_dte, strike_range))
-        return to_official(self._df(r), 'quote', symbol)
+        return self._out(r, 'quote', symbol)
 
     def option_history_trade_quote(self, symbol, expiration, date=None, strike='*', right='both',
                                    start_time='09:30:00', end_time='16:00:00', exclusive=True, max_dte=None,
@@ -198,7 +206,7 @@ class Client:
                                                 end_time=_hms(end_time), exclusive=exclusive,
                                                 use_time_based_trade_quote=False, **kw,
                                                 **self._narrow(strike, right, max_dte, strike_range))
-        return to_official(self._df(r), 'trade_quote', symbol)
+        return self._out(r, 'trade_quote', symbol)
 
     def option_history_greeks_first_order(self, symbol, expiration, date=None, interval='1s', strike='*',
                                           right='both', start_time='09:30:00', end_time='16:00:00',
@@ -207,7 +215,7 @@ class Client:
         r = self._md.option_history_greeks_first_order(symbol, _ymd(expiration), interval=interval,
                                                        start_time=_hms(start_time), end_time=_hms(end_time), **kw,
                                                        **self._narrow(strike, right, None, strike_range))
-        return to_official(self._df(r), 'greeks1', symbol)
+        return self._out(r, 'greeks1', symbol)
 
     def option_list_expirations(self, symbol):
         df = self._df(self._md.option_list_expirations(symbol))
