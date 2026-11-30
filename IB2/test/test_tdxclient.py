@@ -106,5 +106,30 @@ class TestToOfficial(unittest.TestCase):
         self.assertEqual(dict(out.schema), X.SCHEMAS['quote'])
 
 
+class TestMillsAndConvert(unittest.TestCase):
+    def test_three_decimal_strike(self):
+        # AAPL 拆股后的 100.625：只按"分"还原会变成 100.62
+        r = X.to_official(_quote(strike=100.625, bid=0.345), 'quote', 'AAPL').row(0, named=True)
+        self.assertEqual(r['strike'], 100625 * 0.001)
+        self.assertEqual(r['bid'], 345 * 0.001)
+
+    def test_convert_round_trip(self):
+        import tempfile
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'download'))
+        import convert as C
+        native = pl.concat([_quote(), _quote(strike=100.625, ms_of_day=34_500_000),
+                            _quote(bid=0.0, bid_size=0, bid_exchange=0, bid_condition=0, ms_of_day=34_560_000)])
+        official = X.to_official(native, 'quote', 'QQQ')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'f.parquet'
+            official.write_parquet(p)
+            self.assertEqual(C.convert_file(p, 'quote', 'QQQ')[0], 'converted')
+            got = pl.read_parquet(p)
+            self.assertEqual(got.columns, list(C.NATIVE['quote']))
+            self.assertEqual(got['bid'].to_list(), [58.91, 58.91, 0.0])      # 去掉尾差、NaN → 0
+            self.assertEqual(got['strike'].to_list(), [404.78, 100.625, 404.78])
+            self.assertEqual(C.convert_file(p, 'quote', 'QQQ')[0], 'skipped')  # 已是原生格式
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -9,8 +9,9 @@ thetadl / thetaref 只经这里联网；方法名、参数沿用官方 thetadata
 两边的差别与还原（2026-11-30 实测，IB2/temp/ib3dl/probe_schema.py；决策见 .agents/notes/ 同日笔记）：
 - 时间：thetadatadx 给 date（YYYYMMDD 整数）+ ms_of_day（美东），官方给 Datetime(ms, America/New_York)。按美东墙钟拼回。
 - expiration：整数 YYYYMMDD → 'YYYY-MM-DD'；right：'C' / 'P' → 'CALL' / 'PUT'；整数列 Int32 → Int64；列序按官方。
-- 价格：官方解码是 整数 × 0.01（SDK 的 PRICE_TYPE_FACTORS），会留下 58.910000000000004 这样的尾差；thetadatadx 给最近的
-  双精度 58.91。用 round(x / 0.01) × 0.01 还原，EOD / OI / 1 分钟报价 / at-time / trade_quote 的价格与行权价逐位相同。
+- 价格：官方解码是 整数 × PRICE_TYPE_FACTORS[type]，会留下 58.910000000000004 这样的尾差；thetadatadx 给最近的
+  双精度 58.91。按 official_price 还原（千分位，三位以上小数按万分位），EOD / OI / 1 分钟报价 / at-time / trade_quote 的
+  价格与行权价逐位相同。
 - 无价格：官方把服务端 price.type == 0（"没有价格"）解成 NaN，thetadatadx 解成 0.0，单看它的输出分不清"没有价格"和
   "价格是 0"。按端点用本地官方文件定的规则还原：
   · 报价（1 分钟 / 1 秒 / at-time）与 trade_quote：价格为 0 且同侧 size、exchange、condition 都为 0 → NaN。本地官方
@@ -101,8 +102,17 @@ def _ms_text(c: str) -> pl.Expr:
     return pl.when(pl.col(c) > 0).then(hhmmss).otherwise(None).alias(c)
 
 
-def _cents(c: str) -> pl.Expr:
-    return ((pl.col(c) / 0.01).round(0) * 0.01).alias(c)
+def official_price(c: str) -> pl.Expr:
+    """原生价格 → 官方 SDK 解码的值（整数 × PRICE_TYPE_FACTORS[type]，含浮点尾差）。服务端的价格类型不随数据给出：
+    按"千分位"还原（整数 × 0.001），小数超过三位的按"万分位"（× 0.0001）。2026-11-30 查本地官方文件 25 万个不同的
+    价格 / 行权价（EOD、OI 全部，1 分钟报价 5 个月），这样还原 250,317 / 250,317 逐位相同；只按"分"还原会错 82 个
+    （AAPL 拆股后的 100.625 这类三位小数行权价）。"""
+    x = pl.col(c)
+    m = (x * 1000).round(0)
+    return pl.when((x * 1000 - m).abs() > 1e-6).then((x * 10000).round(0) * 0.0001).otherwise(m * 0.001).alias(c)
+
+
+_cents = official_price
 
 
 def to_official(df: pl.DataFrame, kind: str, symbol: str) -> pl.DataFrame:

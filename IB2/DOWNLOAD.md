@@ -56,15 +56,15 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 | | | A3 逐行权价下载器 `option-quote-band`（1 秒 / tick；`--band` 现价带 %、`--nexp` 最近 N 个到期，不给就是全链）→ 数据集 `option_quoteb_<iv>` | A1 | 完成（QQQ 2024-06 1 秒 ±3% 最近 2 个到期：5,361 万行、314 MB、557 s，每天 108–128 个合约；抽 3 个合约与官方格式单独请求逐值相同） |
 | **B 下载** | 另一台本地电脑 | 按下面「下载优先级」跑；每完成一档按文件夹 `hf buckets sync` 上传。它是 bucket 里 ThetaData 数据**唯一的写入方** | 各档注明 | 待开 |
 | **C 本机数据与读取** | 本机 | C1 IB3 读取层：`IB3/scripts/engine/options.py` 作 IB3 唯一的期权数据入口，两种格式都认；`research/gex.py` 改走它；冻结的 28 个不动。测完在 IB3 提交一次，不推送 | 无 | 待做 |
-| | | C2 本机数据换成原生格式：不在本机转换，等 B 档 B5 把旧数据重下成原生格式进了 bucket，从 bucket 同步下来覆盖 | B5 | 待做 |
+| | | C2 本机数据换成原生格式：不在本机转换，等 B5 在下载机上把旧数据转成原生格式、传进 bucket，从 bucket 同步下来覆盖 | B5 | 待做 |
 | | | C3 收尾：IB2、IB3 视图删掉旧格式分支，`to_official` 只留列表端点的小转换，更新 #113 资料表 | C2 | 待做 |
 
-- 本机不转换 86 GB、改由下载机重下，是为了让 bucket 只有一个写入方：本机改写再上传、下载机同时也在上传，两边会互相覆盖。重下旧数据（2020–26 的 1 分钟 / EOD / OI）用 Value 档也能做，约 2 天，放在最后。
+- 旧数据由**下载机**本地转换、不在本机转、也不重下：bucket 只有下载机一个写入方，本机只从 bucket 同步；转换无损（官方格式与原生格式互逆，`convert.py` 每个文件转回核对），2026-11-30 本机核对 4 个整月，转换结果与 thetadatadx 实际下载的原生文件逐值相同、行序相同。
 - 同一账户只能有一个会话：下载机跑着时，本机不能登录 ThetaData（探针、`thetaref`、联网测试都要等它停）。
 
 ### 下载优先级（B 线）
 
-排序原则：① 只有 Standard 才拿得到、对 IB3 最有用的先下（订阅到期就没了）；② 只等 A1 就能下的先排上，让下载机在 A2 / A3 写代码期间不空转；③ 2020–26 已有数据的格式重下 Value 档也能做，排最后。
+排序原则：① 只有 Standard 才拿得到、对 IB3 最有用的先下（订阅到期就没了）；② 只等 A1 就能下的先排上，让下载机在 A2 / A3 写代码期间不空转；③ 2020–26 已有数据不重下，改成本地转换（B5），不占 API。
 
 | 档 | 内容 | 依赖 | 估时 |
 |---|---|---|---|
@@ -73,9 +73,9 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 | B2 | 1 秒 QQQ、SPXW 现价带 2022-11 → 2026-10（成本校准）；tick 抽 20 天 | A3 | ~20 h |
 | B3 | 其余 2016–19：61 只的 1 分钟 + EOD / OI；NDX 类 3 只；新增 10 只（全段） | A1 | ~1.5 天 |
 | B4 | 1 秒 A 档 13 只现价带；trade_quote A 档 12 只；NDXP 1 秒（先一周量）；1 秒 QQQ 全链 2022-11 →；1 秒 QQQ / SPY / SPXW 2016 → 2022-10 回补；1 秒 B 档 | A2、A3 | ~9 天 |
-| B5 | 已有 2020–26 数据重下成原生格式：66 只 1 分钟、EOD / OI（订阅到期后用 Value 也行） | A1 | ~2 天 |
+| B5 | 已有 2020–26 数据转成原生格式：**不重下**，下载机从 bucket 拉旧文件，`python download/convert.py` 就地转换（逐文件转回官方格式逐值核对，不过就不替换），再同步回 bucket。不占 API，可与 B0–B4 并行 | 无 | 约几小时（本机实测 QQQ 1 分钟一个月 1,764 万行 5.7 s） |
 
-吞吐不够时从后往前砍：B5 改到 Value 档再做 → B4 的 1 秒 B 档 → 1 秒回补只留 QQQ → 1 秒 QQQ 全链只留 2024 起 → NDXP 1 秒 → trade_quote A 档只留 2022-11 起。B0–B2 不砍。
+吞吐不够时从后往前砍：B4 的 1 秒 B 档 → 1 秒回补只留 QQQ → 1 秒 QQQ 全链只留 2024 起 → NDXP 1 秒 → trade_quote A 档只留 2022-11 起。B0–B2 不砍。
 
 ### 下载机命令（B 线）
 
@@ -115,8 +115,11 @@ python download/thetadl.py option-quote-band QQQ:10 --interval 1s $W $T --start 
 python download/thetadl.py option-quote-band QQQ:10 SPY:10 --interval 1s $W --band 3 --nexp 2 $T --start 2016-01-01 --end 2022-10-31
 python download/thetadl.py option-quote-band SPXW:10 --interval 1s $W --band 3 --nexp 2 $T --start 2016-01-01 --end 2022-10-31
 python download/thetadl.py option-quote-band TLT:10 GLD:10 IBIT:10 --interval 1s $W --band 3 --nexp 2 $T --start 2022-11-01
-# B5（下载机的数据根原本没有 2020–26 旧文件：把 B0 / B3 里各条的 $A 换成 --start 2020-01-01 再跑一遍）
-# 每档下完同步（只增不删；同名文件覆盖 bucket 里的官方格式旧文件，即"原地改写"）：
+# B5（不联网，可与上面并行）：拉旧文件 → 就地转换 → 同步回去
+uvx hf buckets sync hf://buckets/silverwolf-x/i/extra data/extra --exclude .thetadl.lock --exclude "**/*.parts/**"   # 拉；先 --dry-run
+python download/convert.py --plan
+python download/convert.py --workers 4
+# 每档下完、转完同步（只增不删；同名文件覆盖 bucket 里的官方格式旧文件，即"原地改写"）：
 uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock --exclude "**/*.parts/**"
 ```
 

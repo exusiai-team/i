@@ -223,8 +223,9 @@ def _nwall(ms: str = 'ms_of_day') -> pl.Expr:
 
 
 def _cents(c: str) -> pl.Expr:
-    """原生价格 → 官方解码的值（整数 × 0.01，含浮点尾差）。"""
-    return ((pl.col(c) / 0.01).round(0) * 0.01).alias(c)
+    """原生价格 → 官方解码的值（含浮点尾差），规则见 tdxclient.official_price。"""
+    from tdxclient import official_price
+    return official_price(c)
 
 
 def _quote_price(s: str) -> pl.Expr:
