@@ -476,7 +476,7 @@ def monitor(st: State, report: bool):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--tier', nargs='+', default=None, help='只跑这些档（默认 B1–B4；B0 由下载机传完）')
+    ap.add_argument('--tier', nargs='+', default=None, help='只跑这些档（默认全部 B0–B4；B0 下载机经代理传不动，2026-12-01 起也由云端补齐，远端已有的块自动跳过）')
     ap.add_argument('--only', nargs='+', default=None, help='只跑这些批')
     ap.add_argument('--budget-min', type=float, default=320, help='本轮下载的时间预算（分钟），到点收尾')
     ap.add_argument('--report', action='store_true', help='更新 issue #10 的状态评论，批次完成另发一条')
@@ -484,7 +484,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     global ZSTD
     ZSTD = a.zstd_level
-    rows = R.select(a.tier or [t for t in M.TIERS if t != 'B0'], a.only)
+    rows = R.select(a.tier, a.only)
     st = State(a.budget_min * 60)
     print(f'云端队列：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)
     plans = overview(rows, st)

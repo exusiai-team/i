@@ -38,7 +38,7 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 
 ## 云端队列（GitHub Actions，2026-12-01 起跑 B1–B4）
 
-`cloud.py` 在 Actions runner 上跑 B1–B4：bucket 是进度正本（`thetadl --skip-remote` 跳过远端已有的块），下载、上传核对、
+`cloud.py` 在 Actions runner 上跑 B0–B4（B0 原由下载机上传，2026-12-01 下载机连不上 HF，改由云端补齐）：bucket 是进度正本（`thetadl --skip-remote` 跳过远端已有的块），下载、上传核对、
 释放三线程互不等待，每轮最多约 5.5 小时，结束时派下一轮接力。调度文件在默认分支 `.github/workflows/theta-queue.yml`。
 设计与取舍见 `.agents/notes/implemented/process/2026-12-01-theta-cloud-queue-actions.md`。
 
