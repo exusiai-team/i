@@ -1,0 +1,44 @@
+# 把云端队列先存成 zstd 3 的盘中月文件并行重压成 zstd 19（issue #10）。代码在 CODE_REF：
+#   IB2/sellput/explore/theta_standard/recompress.py（待办 = bucket _meta/zstd3 登记里远端哈希仍等于登记值的文件）
+# 不占 ThetaData 会话，可与 theta-queue 同时跑；每小时一轮，4 片并行；读回逐值比较、远端哈希没变才覆盖。
+name: theta-recompress
+on:
+  schedule:
+    - cron: '33 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: theta-recompress
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  CODE_REF: i10/r1-thetadatadx
+jobs:
+  recompress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7            # Node 24
+        with:
+          ref: ${{ env.CODE_REF }}
+          sparse-checkout: |
+            IB2/download
+            IB2/sellput/explore/theta_standard
+      - uses: astral-sh/setup-uv@v10.4.0     # Node 24
+        with:
+          enable-cache: false
+      - name: 依赖
+        run: |
+          uv venv -q -p 3.12 .venv
+          uv pip install -q -p .venv thetadatadx-py==0.10.0 polars==2.2.0 pyarrow tzdata python-dotenv
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: 重压分片 ${{ matrix.shard }}/4
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_XET_HIGH_PERFORMANCE: '1'
+          PYTHONUNBUFFERED: '1'
+        run: python -B IB2/sellput/explore/theta_standard/recompress.py --shard ${{ matrix.shard }} --shards 4 --budget-min 300 --procs 2
