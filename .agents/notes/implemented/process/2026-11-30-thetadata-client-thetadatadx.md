@@ -54,9 +54,9 @@ ThetaData 的联网只经 `IB2/download/tdxclient.py` 的 `Client`。它底下�
   - 下载速度与原来相当（tick 快约 12%）。
 - **代价**：
   - 依赖第三方非官方客户端（2026-11 时 32 星、0.10.0 版）。它改输出列、默认值或空值处理时，`to_official` 会抛缺列错误或静默产生差异。
-  - 还原规则是经验规则：NaN 规则与价格因子由本地官方文件统计得出，没有服务端文档背书；碰到新端点或新标的（例如价格不是"分"的品种）要重新核对。
+  - NaN 规则与价格因子由本地官方文件统计得出，不另设升级后的整月重下核对（用户 2026-11-30 定）；输出列变了由 `to_official` 的缺列报错挡住。
   - Greeks 约三分之一的值与官方差 1 ULP，与将来若用官方 SDK 重下的结果不会逐位相同。
-- **重访条件**：升级 `thetadatadx-py`、新增端点、或接入新品种时，按 `IB2/PERFORMANCE.md` 四的做法重下几个整月逐值比；thetadatadx 停止维护时，回到官方 SDK（`thetadecode.py` 在 git 历史里）。
+- **重访条件**：thetadatadx 停止维护时，回到官方 SDK（`thetadecode.py` 在 git 历史里）。
 
 ## Verification
 
