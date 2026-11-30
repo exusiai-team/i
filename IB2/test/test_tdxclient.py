@@ -1,0 +1,110 @@
+"""download/tdxclient.py 离线验收：thetadatadx 的列 → 官方 thetadata SDK 原始格式（列序、类型、值逐位）。
+期望值按官方 SDK 的解码写法给出（价格 = 整数 × 0.01；price.type == 0 → NaN；时间 = 美东 Datetime(ms)）。
+python -B -m pytest IB2/test/test_tdxclient.py"""
+import math
+import sys
+import unittest
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import polars as pl
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'download'))
+import tdxclient as X  # noqa: E402
+
+NY = ZoneInfo('America/New_York')
+
+
+def _quote(**over):
+    row = dict(symbol='QQQ', ms_of_day=34_440_000, bid_size=18, bid_exchange=6, bid=58.91, bid_condition=50,
+               ask_size=15, ask_exchange=6, ask=59.04, ask_condition=50, date=20240611, expiration=20240614,
+               strike=404.78, right='C')
+    row.update(over)
+    i32 = {k: pl.Int32 for k in ('ms_of_day', 'bid_size', 'bid_exchange', 'bid_condition', 'ask_size', 'ask_exchange',
+                                  'ask_condition', 'date', 'expiration')}
+    return pl.DataFrame([row], schema_overrides=i32)
+
+
+class TestToOfficial(unittest.TestCase):
+    def test_quote_columns_types_and_order(self):
+        out = X.to_official(_quote(), 'quote', 'QQQ')
+        self.assertEqual(dict(out.schema), X.SCHEMAS['quote'])
+        r = out.row(0, named=True)
+        self.assertEqual(r['expiration'], '2024-06-14')
+        self.assertEqual(r['right'], 'CALL')
+        self.assertEqual(r['timestamp'], datetime(2024, 6, 11, 9, 34, tzinfo=NY))
+
+    def test_price_tail_matches_official_decoding(self):
+        r = X.to_official(_quote(), 'quote', 'QQQ').row(0, named=True)
+        self.assertEqual(r['bid'], 5891 * 0.01)          # 58.910000000000004，与官方 SDK 逐位相同
+        self.assertNotEqual(r['bid'], 58.91)
+        self.assertEqual(r['strike'], 40478 * 0.01)      # 404.78000000000003
+        self.assertEqual(r['ask'], 5904 * 0.01)
+
+    def test_no_price_becomes_nan_but_real_zero_stays(self):
+        none = X.to_official(_quote(bid=0.0, bid_size=0, bid_exchange=0, bid_condition=0,
+                                    ask=0.0, ask_size=0, ask_exchange=0, ask_condition=0), 'quote', 'QQQ')
+        self.assertTrue(math.isnan(none['bid'][0]) and math.isnan(none['ask'][0]))
+        # 深虚值：bid 真的报 0（exchange / condition 有值），ask 0.01 —— 官方是 0.0，不是 NaN
+        real = X.to_official(_quote(bid=0.0, bid_size=0, bid_exchange=6, bid_condition=50,
+                                    ask=0.01, ask_size=638), 'quote', 'QQQ')
+        self.assertEqual(real['bid'][0], 0.0)
+        self.assertEqual(real['ask'][0], 1 * 0.01)
+
+    def test_null_exchange_counts_as_zero_for_nan_rule(self):
+        df = _quote(bid=0.0, bid_size=0, bid_condition=0).with_columns(pl.lit(None, pl.Int32).alias('bid_exchange'))
+        self.assertTrue(math.isnan(X.to_official(df, 'quote', 'QQQ')['bid'][0]))
+
+    def test_dst_fall_back_and_spring_forward(self):
+        # 2024-11-03 美东 01:30 出现两次：取较早那次（EDT）；2024-03-10 02:30 不存在 → 空
+        fall = X.to_official(_quote(date=20241103, ms_of_day=5_400_000), 'quote', 'QQQ')['timestamp'][0]
+        self.assertEqual(fall.utcoffset().total_seconds(), -4 * 3600)
+        spring = X.to_official(_quote(date=20240310, ms_of_day=9_000_000), 'quote', 'QQQ')['timestamp'][0]
+        self.assertIsNone(spring)
+
+    def test_eod_two_time_columns(self):
+        df = pl.DataFrame([dict(symbol='QQQ', created_ms_of_day=62_162_906, last_trade_ms_of_day=0, open=0.0, high=0.0,
+                                low=0.0, close=0.0, volume=0, count=0, bid_size=12, bid_exchange=7, bid=243.73,
+                                bid_condition=50, ask_size=13, ask_exchange=60, ask=244.11, ask_condition=50,
+                                date=20240611, expiration=20240621, strike=224.78, right='P')])
+        r = X.to_official(df, 'eod', 'QQQ').row(0, named=True)
+        self.assertEqual(r['created'], datetime(2024, 6, 11, 17, 16, 2, 906000, tzinfo=NY))
+        self.assertEqual(r['last_trade'], datetime(2024, 6, 11, tzinfo=NY))
+        self.assertEqual(r['bid'], 24373 * 0.01)
+        self.assertEqual(r['right'], 'PUT')
+        self.assertEqual(list(r), list(X.SCHEMAS['eod']))
+
+    def test_eod_zero_stays_zero(self):
+        # 官方 EOD 从不出现 NaN：价格 0 且元数据全 0 的是真 0（AAPL 2020-05-01 165P 等 16 行）
+        df = pl.DataFrame([dict(symbol='AAPL', created_ms_of_day=64_866_725, last_trade_ms_of_day=47_855_089, open=0.01,
+                                high=0.01, low=0.01, close=0.01, volume=1, count=1, bid_size=0, bid_exchange=0, bid=0.0,
+                                bid_condition=0, ask_size=0, ask_exchange=0, ask=0.0, ask_condition=0, date=20200501,
+                                expiration=20200501, strike=165.0, right='P')])
+        r = X.to_official(df, 'eod', 'AAPL').row(0, named=True)
+        self.assertEqual((r['bid'], r['ask']), (0.0, 0.0))
+
+    def test_greeks_nan_rule_and_renamed_iv(self):
+        df = pl.DataFrame([dict(symbol='QQQ', ms_of_day=34_200_000, bid=0.0, ask=0.0, delta=0.99999, theta=0.0, vega=0.0,
+                                rho=0.0, epsilon=0.0, **{'lambda': 0.0}, implied_volatility=0.0, iv_error=100.0,
+                                underlying_ms_of_day=34_200_000, underlying_price=463.55, date=20240611,
+                                underlying_date=20240611, expiration=20240614, strike=320.0, right='C')])
+        r = X.to_official(df, 'greeks1', 'QQQ').row(0, named=True)
+        self.assertTrue(math.isnan(r['bid']) and math.isnan(r['ask']))
+        self.assertEqual(r['implied_vol'], 0.0)
+        self.assertEqual(r['delta'], 0.99999)                 # 非价格列原样
+        self.assertEqual(r['underlying_price'], 46355 * 0.01)
+        self.assertEqual(r['underlying_timestamp'], datetime(2024, 6, 11, 9, 30, tzinfo=NY))
+
+    def test_missing_column_fails_loud(self):
+        with self.assertRaises(KeyError):
+            X.to_official(_quote().drop('ask_condition'), 'quote', 'QQQ')
+
+    def test_empty_frame_keeps_schema(self):
+        out = X.to_official(_quote().clear(), 'quote', 'QQQ')
+        self.assertEqual(out.height, 0)
+        self.assertEqual(dict(out.schema), X.SCHEMAS['quote'])
+
+
+if __name__ == '__main__':
+    unittest.main()

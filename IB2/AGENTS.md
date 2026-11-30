@@ -189,7 +189,7 @@ IB2/
     thetadl.py         ThetaData 期权原始下载；研究代码用 load_range()/load_cached() 内存投影   → option_*
     thetaref.py        ThetaData 参考资料（日历、到期日、利率）                                → ref/
     futudata.py        富途 OpenAPI 1 分钟 K 线（含盘前盘后、不复权；本机开 OpenD）             → ohlc_1m
-    thetadecode.py     替换官方 SDK 逐值解码（numba，输出逐值相同，快约 19 倍）；thetadl 建 client 时自动装上
+    tdxclient.py       ThetaData 唯一的联网客户端：thetadatadx-py（Rust）→ 还原成官方 thetadata SDK 原始格式（逐位相同）；thetadl / thetaref 建 client 时用它
     ibdata.py          IB 历史 K 线                                                          → data/local 的 ib_<bar>
     yfdata.py          yfinance 日线（唯一的日线来源）；daily() 按 SPLITS 还原真实成交价         → yf_daily
     earn.py            按固定事件表（explore/earn/_events.parquet）下原始事件期权盘口（经 thetadl events）→ option_events
@@ -269,7 +269,8 @@ ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、�
    （`IB2`、`DATA`、`EXTRA`、`LOCAL`、`ENV`），其它模块先 `sys.path.insert(0, <IB2>/"download")` 再 `import hive`、`from paths import EXTRA`。
 4. **每次探索结束就清理外层残留。** `IB2/` 根、`download/`、`data/`、`test/`、`sellput/`（除 `explore/`）里不留备份目录（`.bak`）、
    下载日志、排队脚本、一次性整理脚本、`__pycache__`。临时文件只能放在 `sellput/explore/` 内部或 `IB2/temp/`。
-5. **ThetaData 同一账户的在途请求数受订阅档限制（FREE 1、VALUE 2），本机只开一个下载进程。** 档位用 `--tier` 或环境变量
+5. **ThetaData 同一账户的在途请求数受订阅档限制（FREE 1、VALUE 2、STANDARD 4、PRO 8），本机只开一个下载进程。**
+   同一账户只能有一个会话：下载期间不开官方 thetadata SDK、thetadatadx-mcp-server 或别的客户端（新登录会踢掉下载进程）。档位用 `--tier` 或环境变量
    `THETADATA_TIER` 声明（默认 free），决定历史起点和请求槽数。移动或改写 `data/extra/` 前，先确认没有下载进程在跑
    （`data/extra/.thetadl.lock` 是操作系统文件锁，文件常驻、不会删除，文件存在不代表有进程在跑；
    要看有没有 thetadl / python 下载进程。请求槽是进程内信号量，不再有跨进程槽锁文件）。

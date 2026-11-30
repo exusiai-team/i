@@ -13,6 +13,8 @@
 
 订阅档由 --tier 或环境变量 THETADATA_TIER 决定（默认 free），它决定历史起点 FIRST 与请求槽数 SLOTS；
 认证后核对 SDK 返回的 options_subscription，账户档位低于声明档位时直接退出。
+联网只经 tdxclient.Client（第三方 Rust 客户端 thetadatadx，输出还原成官方 thetadata SDK 的原始格式，逐位相同；2026-11-30 起，
+取代官方 SDK + thetadecode）。同一账户只能有一个会话：下载期间不要开官方 SDK、thetadatadx-mcp-server 或别的客户端。
 以官方 Concurrent Requests 专页为准：不限每分钟次数，只限在途请求数。本机只开一个下载进程（SingleSession 文件锁），
 进程内全部线程共用 N 个请求槽（信号量）；跨机器或其它程序仍需避免同时请求同一账户。
 
@@ -110,35 +112,19 @@ _SEMAPHORES: dict[int, threading.BoundedSemaphore] = {}
 
 @contextmanager
 def request_slot(slots: int | None = None):
-    # 进程内全部线程共用 N 个槽（信号量，无轮询），直到 SDK 完整消费响应流才释放；跨进程由 SingleSession 保证只有一个下载进程。
-    # 禁止为掩盖首包延迟向服务端预投多余请求：在途请求数不超过账户并发；官方并发页的排队说明针对 Terminal REST。
+    # 进程内全部线程共用 N 个槽（信号量，无轮询），请求返回（thetadatadx 收流并解码完）才释放；跨进程由 SingleSession 保证只有一个下载进程。
+    # 禁止为掩盖首包延迟向服务端预投多余请求：在途请求数不超过账户并发；第 N+1 个会被服务端直接拒绝
+    # （RESOURCE_EXHAUSTED: Too many concurrent requests，2026-11-30 实测；官方并发页的排队说明只针对 Terminal REST）。
     slots = slots or SLOTS
     if slots < 1:
         raise ValueError('slots 必须至少为 1')
     with _CLIENT_MUTEX:
         sem = _SEMAPHORES.setdefault(slots, threading.BoundedSemaphore(slots))
     sem.acquire()
-    released = []
-
-    def release():
-        if not released:
-            released.append(True)
-            sem.release()
     try:
-        _LOCAL.release_slot = release
         yield
     finally:
-        _LOCAL.release_slot = None
-        release()
-
-
-def _stream_received():
-    """thetadecode 收完整条响应流后调用：本线程的请求已不在途，提前放槽，解码与下一个请求重叠。
-    _isolate 一个槽里要连发多次请求，进去时先摘掉钩子，槽留到全部发完。"""
-    release = getattr(_LOCAL, 'release_slot', None)
-    if release is not None:
-        _LOCAL.release_slot = None
-        release()
+        sem.release()
 
 
 class SingleSession:
@@ -171,7 +157,10 @@ def _kind(e: Exception) -> str:
         return "nodata"
     if "Invalid session ID" in s:   # 同一账户在别处新登录会踢掉本会话；也偶见于刚登录时，先按瞬时错误重试
         return "session"
-    if status in (401, 403) or any(k in s for k in ('PERMISSION_DENIED', 'UNAUTHENTICATED')) or 'subscription' in s.lower():
+    # thetadatadx 的异常：类型名（NoDataFoundError、RateLimitError …）加 "gRPC status <驼峰码>: <信息>"
+    if status in (401, 403) or any(k in s for k in ('PERMISSION_DENIED', 'UNAUTHENTICATED', 'PermissionDenied',
+                                                    'Unauthenticated', 'AuthenticationError', 'InvalidCredentials',
+                                                    'SubscriptionError')) or 'subscription' in s.lower():
         return "denied"
     if "LARGE_REQUEST" in s or "too much data" in s.lower() or "too large" in s.lower():
         return "large"
@@ -182,7 +171,9 @@ def _kind(e: Exception) -> str:
     if "Stream removed" in s or "End of TCP stream" in s:
         return "dropped"
     if any(k in s for k in ("UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "OS_LIMIT", "429",
-                            "DISCONNECTED", "INTERNAL", "Connection", "timed out", "Timeout")):
+                            "DISCONNECTED", "INTERNAL", "Connection", "timed out", "Timeout",
+                            "Unavailable", "DeadlineExceeded", "ResourceExhausted", "Too many concurrent", "Internal",
+                            "RateLimitError", "NetworkError", "ServerError")):
         return "transient"
     return "fatal"
 
@@ -337,7 +328,6 @@ def _attempt(call):
 def _isolate(client, sym, d, p, fetch):
     """单日全链报"太大"或服务端数据损坏时逐级缩小：到期日 → 单边 → 单个行权价，原样串接各响应。
     只取 d..d+max_dte 内的到期日；单个行权价仍损坏就跳过，记进 take_gaps()，由 Downloader 写到 .gaps.json。"""
-    _LOCAL.release_slot = None
     exps = client.option_list_expirations(symbol=sym)
     last = d + timedelta(days=p['max_dte']) if p.get('max_dte') else date.max
     rights = ['put', 'call'] if p.get('right', 'both') == 'both' else [p['right']]
@@ -410,9 +400,9 @@ DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快�
 # 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
 # 占了两个槽约 27% 的时间：短暂失效隔几秒就好，真失效等多久都没用，早点失败让 run.py 重新登录更省。
 SESSION_PAUSE = 3
-# 执行者（网络线程 / 盘中逐日线程）数 = 请求槽数 × OVERSUB。收完响应流就放槽（_stream_received），解码、拼接、写分片
-# 都在槽外做；执行者只有槽数那么多时，它解码的这段时间槽是空的。2026-10-16 实测 RUTW 1m dte45 一天：收流 22.6s、
-# 解码 9.5s，槽空着约 30%。多一倍执行者，槽外的工作由另一个执行者顶上，在途请求数仍由 request_slot 的 N 个槽封顶。
+# 执行者（网络线程 / 盘中逐日线程）数 = 请求槽数 × OVERSUB。请求返回（含转换成官方格式）就放槽，拼接、写分片都在槽外做；
+# 执行者只有槽数那么多时，它做这些的这段时间槽是空的。多一倍执行者，槽外的工作由另一个执行者顶上，
+# 在途请求数仍由 request_slot 的 N 个槽封顶。
 OVERSUB = 2
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote"}
@@ -1192,13 +1182,12 @@ def check_tier(client, tier: str = TIER):
 
 
 def make_client(tier: str = TIER):
-    """SDK 的逐值解码换成 thetadecode（输出逐值相同）：SPY 1 分钟报价一天 92 万行，解码 22.2s → 1.15s。"""
+    """一个进程一个 client，全部线程共用：tdxclient.Client（thetadatadx，Rust 解码，输出还原成官方 SDK 原始格式）。"""
     global _CLIENT
     with _CLIENT_MUTEX:
         if _CLIENT is None:
-            from thetadata import ThetaClient
-            import thetadecode
-            _CLIENT = thetadecode.install(ThetaClient(dotenv_path=ENV, dataframe_type='polars'), _stream_received)
+            import tdxclient
+            _CLIENT = tdxclient.Client(ENV, slots=TIERS[tier][2])
         return check_tier(_CLIENT, tier)
 
 
