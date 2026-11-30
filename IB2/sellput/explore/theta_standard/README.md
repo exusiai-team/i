@@ -35,3 +35,15 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 
 中断或有失败批后，重跑同一条命令：已同步（及 `--free` 下已释放）的批直接跳过；已下未同步的只补同步；失败批交给 thetadl，它自己跳过已下的块与日分片。要强制重做某批，从 `state.json` 删掉那一项再跑。
 
+
+## 云端队列（GitHub Actions，2026-12-01 起跑 B1–B4）
+
+`cloud.py` 在 Actions runner 上跑 B1–B4：bucket 是进度正本（`thetadl --skip-remote` 跳过远端已有的块），下载、上传核对、
+释放三线程互不等待，每轮最多约 5.5 小时，结束时派下一轮接力。调度文件在默认分支 `.github/workflows/theta-queue.yml`。
+设计与取舍见 `.agents/notes/implemented/process/2026-12-01-theta-cloud-queue-actions.md`。
+
+- 看进度：issue #10 上带 `<!-- theta-cloud-status -->` 的那条评论每分钟原地更新（进度条、速率、盘、ETA、告警）；
+  Actions 日志每分钟一行同样内容。
+- 手动起一轮 / 只跑某几批：`gh workflow run theta-queue.yml -R exusiai-team/i -f only="B1-1 B1-2" -f budget=60`
+- 停：`gh workflow disable theta-queue.yml -R exusiai-team/i`（在跑的那轮另 `gh run cancel`）。
+- 同一 ThetaData 账户只能一个会话：云端队列在跑时，下载机不能跑 `run.py` 下载（只同步可以）。

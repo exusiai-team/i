@@ -186,3 +186,40 @@ def test_real_manifest_parses_in_thetadl(tmp_path, monkeypatch):
     monkeypatch.setattr(run, 'ROOT', tmp_path)
     bad = {n for n, _, a in M.BATCHES if run.plan(a)[2]}
     assert bad == KNOWN_BAD
+
+
+def test_download_not_blocked_by_slow_sync(q, monkeypatch):
+    """同步卡住时下载照常往下走：第一个同步放行前，三批都已下完。"""
+    import threading
+    all_down, seen = threading.Event(), []
+    real = run.run_thetadl
+
+    def thetadl(argv):
+        rc = real(argv)
+        if len(q.calls) == len(SMALL):
+            all_down.set()
+        return rc
+
+    def slow_sync(dry_run=False):
+        assert all_down.wait(5), '下载被同步卡住了'
+        seen.append(len(q.calls))
+        q.remote.update({p.relative_to(q.root).as_posix(): p.stat().st_size for p in q.root.rglob('*') if p.is_file()})
+        return ''
+
+    monkeypatch.setattr(run, 'run_thetadl', thetadl)
+    monkeypatch.setattr(run, 'sync', slow_sync)
+    monkeypatch.setattr(run, 'free_gb', lambda: 1e6)
+    assert run.main(['--sync']) == 0
+    assert seen[0] == len(SMALL) and len(seen) == len(SMALL)
+    assert {s['status'] for s in run.load_state().values()} == {'synced'}
+
+
+def test_low_disk_waits_for_sync(q, monkeypatch):
+    """磁盘低于 MIN_FREE_GB：下一批开下前先等已排队的同步做完。"""
+    order = []
+    real_dl, real_sync = run.run_thetadl, run.sync
+    monkeypatch.setattr(run, 'run_thetadl', lambda argv: order.append('dl') or real_dl(argv))
+    monkeypatch.setattr(run, 'sync', lambda dry_run=False: order.append('sync') or real_sync(dry_run))
+    monkeypatch.setattr(run, 'free_gb', lambda: 1.0)
+    assert run.main(['--sync']) == 0
+    assert order == ['dl', 'sync', 'dl', 'sync', 'dl', 'sync']

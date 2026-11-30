@@ -5,7 +5,8 @@ python -B IB2/sellput/explore/theta_standard/run.py [--tier B0 B1 ...] [--only �
 - 下载完全复用 download/thetadl.py：已下的块跳过、盘中块逐日分片续传；中断后重跑本脚本即续传。
   一批返回码非 0（有失败块）时，只要这一轮多写出了文件就重新登录再跑，连续 STALLS 轮没有新文件才记失败、继续下一批。
 - --sync：每批下完在后台线程按文件夹同步 data/extra → hf://buckets/silverwolf-x/i/extra（只增不删，排除 .thetadl.lock、
-  *.parts/*、*.tmp），再列远端逐个核对本批文件的大小，不一致记进 state.json 并报错；下一批照常下载，同时最多一个同步在跑。
+  *.parts/*、*.tmp），再列远端逐个核对本批文件的大小，不一致记进 state.json 并报错；下载不等同步（同步按批排队、同时只跑一个）；
+  磁盘低于 MIN_FREE_GB 时才先等最早的未完成同步。
   HF_TOKEN 从环境变量读（hf CLI 自己读；没有就用 `hf auth login` 存的凭据）。
 - --free：远端核对通过后删除本批写出的盘中文件（option_quote_*、option_quoteb_*、option_trade_quote、option_greeks1_*），
   删前逐个再确认远端有、大小一致；EOD / OI 留在本地。须与 --sync 同用。
@@ -47,6 +48,7 @@ EXCLUDE = ['.thetadl.lock', '*.parts/*', '*.tmp']   # 2026-11-30 用小临时目
 INTRADAY = ('option_quote_', 'option_quoteb_', 'option_trade_quote', 'option_greeks1_')   # --free 可删的数据集（前缀）
 ISSUE = '10'
 STALLS, PAUSE = 3, 10
+MIN_FREE_GB = 40                        # 磁盘低于此值才先等最早的未完成同步（--free 时同步完会释放本地文件）
 LABEL = {None: '未开', 'downloaded': '已下', 'synced': '已同步', 'freed': '已释放', 'failed': '失败',
          'sync_failed': '同步失败'}
 
@@ -263,6 +265,20 @@ def show_plan(rows, state):
     print(f'共 {len(rows)} 批；未下块估算合计约 {_gb(total)}（thetadl 估算按每天合约数上沿，偏多）')
 
 
+def free_gb() -> float:
+    return shutil.disk_usage(ROOT if ROOT.exists() else IB2).free / 1e9
+
+
+def wait_disk(pending: list):
+    """磁盘低于 MIN_FREE_GB 时，按提交顺序等未完成的同步，直到够用或没有可等的。"""
+    for fut in pending:
+        if free_gb() >= MIN_FREE_GB:
+            return
+        if not fut.done():
+            print(f'磁盘剩余 {free_gb():.1f} GB < {MIN_FREE_GB} GB：先等一个同步完成', flush=True)
+            fut.result()
+
+
 def main(argv_=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--tier', nargs='+', default=None, help=f'只跑这些档，可选 {" ".join(M.TIERS)}')
@@ -283,8 +299,8 @@ def main(argv_=None):
         show_plan(rows, state)
         return 0
     syncing = a.sync or a.dry_run_sync
-    syncer = ThreadPoolExecutor(1)      # 上传与核对在后台，与下一批下载重叠
-    pending, failed = None, []
+    syncer = ThreadPoolExecutor(1)      # 上传与核对在后台按批排队、逐个做；下载不等同步
+    pending, failed = [], []
 
     def finish(name, jobs):
         """后台线程：同步、核对、按需释放；结果记进 state.json 与 progress.log。异常只记录，不停队列。"""
@@ -329,6 +345,7 @@ def main(argv_=None):
                 failed.append(name)
                 continue
             if st not in ('downloaded', 'synced', 'sync_failed'):
+                wait_disk(pending)
                 print(f'== {name}（{tier}）thetadl {" ".join(args)}；磁盘剩余 {shutil.disk_usage(ROOT if ROOT.exists() else IB2).free / 1e9:.1f} GB',
                       flush=True)
                 t0 = time.time()
@@ -344,12 +361,10 @@ def main(argv_=None):
                     continue
             if not syncing:
                 continue
-            if pending is not None:
-                pending.result()        # 同时最多一个同步
-            pending = syncer.submit(finish, name, jobs)
+            pending.append(syncer.submit(finish, name, jobs))
     finally:
-        if pending is not None:
-            pending.result()
+        for fut in pending:
+            fut.result()
         syncer.shutdown()
     if failed:
         print(f'本次失败的批：{" ".join(failed)}（重跑本脚本续传）', flush=True)

@@ -1,0 +1,455 @@
+"""GitHub Actions 云端下载队列（issue #10）：一次性 runner 上按 manifest 顺序续传，边下边传边删，一轮跑满时间预算就交给下一轮。
+python -B IB2/sellput/explore/theta_standard/cloud.py [--tier B1 B2 ...] [--only 批名 ...] [--budget-min 320] [--report]
+
+进度的正本是 bucket（runner 每轮都是新机器）：块的月文件或 .nodata 在远端就算完成，thetadl 用 --skip-remote 跳过。
+EOD / OI（hive.COMPACT）会被 hive.compact 并成年区间文件、当年每月重写：开跑前先把远端已有的这些目录拉回本地，
+否则新几个月会并出只含新月份的年文件，同步时覆盖远端完整的那份。拉不回来就跳过本批（宁可少下，不覆盖）。
+
+三条线程互不等待：
+- 下载：逐批起 thetadl 子进程；有失败块就重新登录再跑，连续 run.STALLS 轮没有新完成的块记失败、跳到下一批。
+- 上传：每 SYNC_EVERY 秒按文件夹同步数据根（与 run.py 同命令与排除），列远端逐个核对大小，一致的盘中 parquet 立即删本地；
+  EOD / OI、.nodata、.gaps.json 留着（小，且年文件还要并）。
+- 监控：每 TICK 秒一行 tqdm 风格进度打到日志，并原地更新 issue #10 的一条状态评论（外部观察窗口，--report 时）。
+磁盘保护：剩余 < PAUSE_GB 暂停下载子进程（SIGSTOP），上传释放到 > RESUME_GB 再继续（SIGCONT）。
+时间预算：到 --budget-min 停下载（SIGTERM；没写成月文件的日分片留在 .parts，不上传，下一轮重下那个月），
+做最后一次同步、核对、释放后退出。全部批次都完成写 ALL_DONE（workflow 据此停掉自己）。
+同一 ThetaData 账户只能一个会话：workflow 用 concurrency 串行，下载机不能同时跑下载。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import run as R  # noqa: E402  （run 把 download/ 加进 sys.path，并带上 manifest、thetadl）
+import hive  # noqa: E402
+
+T, M = R.T, R.M
+THETADL = R.IB2 / 'download' / 'thetadl.py'
+SYNC_EVERY = 60          # 上传线程两次同步的间隔（秒）
+TICK = 60                # 监控一行进度、更新一次状态评论的间隔（秒）
+PAUSE_GB, RESUME_GB = 10, 20
+MARK = '<!-- theta-cloud-status -->'
+DONE_FLAG = HERE / 'ALL_DONE'
+BJ = timezone(timedelta(hours=8))
+
+
+def rel(p: Path) -> str:
+    return p.relative_to(R.ROOT).as_posix()
+
+
+def bar(done: int, total: int, width: int = 20) -> str:
+    n = 0 if total <= 0 else min(width, round(width * done / total))
+    return '█' * n + '░' * (width - n)
+
+
+def hms(s: float) -> str:
+    s = max(0, int(s))
+    return f'{s // 3600}h{s % 3600 // 60:02d}m' if s < 86400 else f'{s / 86400:.1f}d'
+
+
+def remote_index(datasets) -> dict[str, int]:
+    """远端文件（相对数据根 → 字节），按数据集各列一次。数据集还不存在算空；其它失败抛出（调用方决定怎么退）。"""
+    out = {}
+    for d in sorted(datasets):
+        try:
+            items = json.loads(R.hf(['uvx', 'hf', 'buckets', 'list', f'{R.BUCKET}/{R.REMOTE}/{d}', '-R', '--json']) or '[]')
+        except RuntimeError as e:
+            if re.search(r'not found|404|does not exist', str(e), re.I):
+                continue
+            raise
+        head = f'{R.REMOTE}/'
+        for it in items:
+            if it.get('type', 'file') == 'file' and it['path'].startswith(head):
+                out[it['path'][len(head):]] = it['size']
+    return out
+
+
+def scan() -> dict[str, int]:
+    """数据根下已写成的文件（相对路径 → 字节）：跳过 .parts 分片目录、.tmp、会话锁。"""
+    out = {}
+    for top, dirs, files in os.walk(R.ROOT):
+        dirs[:] = [d for d in dirs if not d.endswith('.parts')]
+        for f in files:
+            if f.endswith('.tmp') or f == '.thetadl.lock':
+                continue
+            p = Path(top) / f
+            try:
+                out[rel(p)] = p.stat().st_size
+            except OSError:
+                pass
+    return out
+
+
+class State:
+    def __init__(self, budget_s: float):
+        self.lock = threading.Lock()
+        self.t0, self.budget_s = time.time(), budget_s
+        self.stop, self.dl_done, self.all_done = threading.Event(), threading.Event(), threading.Event()
+        self.proc: subprocess.Popen | None = None
+        self.paused = False
+        self.batches: dict[str, list] = {}           # 批名 → [已完成块, 总块, 状态, 每块估算字节]
+        self.current = None
+        self.run_blocks = 0                          # 本轮新完成的块
+        self.run_est = 0.0                           # 本轮新完成块的估算字节（ETA 用）
+        self.dl_seconds = 0.0                        # 下载子进程累计运行秒数（不含列远端、拉回 EOD/OI）
+        self.proc_t0 = 0.0
+        self.up_files = self.up_bytes = self.freed = self.freed_bytes = 0
+        self.syncs = self.sync_fail = 0
+        self.last_sync = None
+        self.errors: list[str] = []
+        self.complete = True                         # 下载线程把每一批都做完（没被预算 / 失败打断）
+
+    def error(self, msg: str):
+        line = f'{datetime.now(BJ):%H:%M} {msg}'
+        print(f'WARN {msg}', flush=True)
+        with self.lock:
+            self.errors = (self.errors + [line])[-5:]
+
+
+# ------------------------------------------------------------------ 下载线程
+
+def overview(rows, st: State):
+    """开跑先把每批的块数与远端已完成数排出来（不联网解析 + 每个数据集列一次远端），给总进度和 ETA 用。"""
+    plans = {}
+    for name, _, args in rows:
+        jobs, _, err = R.plan(args)
+        plans[name] = (jobs, err)
+    datasets = {rel(j.path).split('/', 1)[0] for jobs, _ in plans.values() for j in jobs}
+    remote = remote_index(datasets)
+    for name, (jobs, err) in plans.items():
+        left = [j for j in jobs if not _remote_done(j, remote) and not j.done()]
+        est = sum(T.estimate(j)[2] for j in jobs) / max(1, len(jobs))
+        st.batches[name] = [len(jobs) - len(left), len(jobs), '参数错误' if err else ('完成' if not left else '待下'), est]
+    return plans
+
+
+def _remote_done(j, remote) -> bool:
+    return rel(j.path) in remote or rel(j.nodata) in remote
+
+
+def hydrate(dirs, remote, st: State) -> bool:
+    """把远端已有的 EOD / OI 目录拉回本地（年区间文件要在本地才能接着并）；任何一个失败返回 False。"""
+    for d in sorted(dirs):
+        if not any(k.startswith(d + '/') for k in remote):
+            continue
+        try:
+            R.hf(['uvx', 'hf', 'buckets', 'sync', f'hf://buckets/{R.BUCKET}/{R.REMOTE}/{d}', str(R.ROOT / d)])
+        except RuntimeError as e:
+            st.error(f'拉回 {d} 失败：{str(e)[-200:]}')
+            return False
+    return True
+
+
+def run_thetadl(name, args, skip: Path, base: int, est: float, st: State) -> int:
+    cmd = [sys.executable, '-B', str(THETADL), *R.argv(args), '--skip-remote', str(skip)]
+    p = subprocess.Popen(cmd, cwd=R.IB2, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         encoding='utf-8', errors='replace', bufsize=1, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
+    t0 = time.time()
+    with st.lock:
+        st.proc, st.proc_t0 = p, t0
+    for line in p.stdout:
+        line = line.rstrip()
+        if not line or 'buffered .await' in line:
+            continue
+        print(line, flush=True)
+        m = re.match(r'\[(\d+)/(\d+)\]', line)
+        if m:
+            with st.lock:
+                st.batches[name][0] = base + int(m.group(1))
+                st.run_blocks += 1
+                st.run_est += est
+        elif line.startswith('FAIL '):
+            st.error(f'{name} {line[5:160]}')
+    rc = p.wait()
+    with st.lock:
+        st.proc = None
+        st.dl_seconds += time.time() - t0
+    return rc
+
+
+def downloader(rows, plans, st: State, report: bool):
+    skip = R.IB2 / 'temp' / 'cloud_skip.txt'
+    skip.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        for name, _, args in rows:
+            if st.stop.is_set():
+                st.complete = False
+                break
+            jobs, err = plans[name]
+            if err:
+                st.error(f'{name} 参数错误：{err}')
+                st.complete = False
+                continue
+            if st.batches[name][2] == '完成':
+                continue
+            dirs = {'/'.join(rel(j.path).split('/')[:2]) for j in jobs}
+            datasets = {d.split('/', 1)[0] for d in dirs}
+            with st.lock:
+                st.current = name
+            stalls, prev, t0 = 0, None, time.time()
+            while not st.stop.is_set():
+                try:
+                    remote = remote_index(datasets)
+                except RuntimeError as e:
+                    st.error(f'{name} 列远端失败：{str(e)[-200:]}，{R.PAUSE}s 后重试')
+                    time.sleep(R.PAUSE)
+                    continue
+                if datasets & hive.COMPACT and not hydrate({d for d in dirs if d.split('/', 1)[0] in hive.COMPACT},
+                                                            remote, st):
+                    st.batches[name][2] = '跳过（EOD/OI 拉回失败）'
+                    st.complete = False
+                    break
+                left = [j for j in jobs if not _remote_done(j, remote) and not j.done()]
+                base = len(jobs) - len(left)
+                with st.lock:
+                    st.batches[name][0], st.batches[name][2] = base, '下载中'
+                if not left:
+                    break
+                skip.write_text('\n'.join(sorted(remote)), encoding='utf-8')
+                rc = run_thetadl(name, args, skip, base, st.batches[name][3], st)
+                if rc == 0 or st.stop.is_set():
+                    break
+                stalls = 0 if prev is None or len(left) < prev else stalls + 1
+                prev = len(left)
+                if stalls >= R.STALLS:
+                    st.batches[name][2] = '失败'
+                    st.complete = False
+                    st.error(f'{name} 连续 {R.STALLS} 轮没有新完成的块，跳过本批（下一轮重试）')
+                    break
+                print(f'RETRY {name}：返回码 {rc}，{R.PAUSE}s 后重新登录再跑', flush=True)
+                time.sleep(R.PAUSE)
+            if st.stop.is_set():
+                st.complete = False
+                st.batches[name][2] = '待续（本轮时间到）'
+                break
+            if st.batches[name][2] == '下载中':
+                st.batches[name][2] = '完成'
+                msg = f'{name} 下载完成：{st.batches[name][1]} 块，本轮用时 {hms(time.time() - t0)}'
+                print(msg, flush=True)
+                if report:
+                    comment_new(f'[Actions] {msg}')
+    finally:
+        with st.lock:
+            st.current = None
+        st.dl_done.set()
+
+
+# ------------------------------------------------------------------ 上传线程
+
+def upload_pass(known: dict, st: State) -> bool:
+    """一次同步 + 核对 + 释放。返回是否还有没核对上的文件。"""
+    pending = {k: v for k, v in scan().items() if known.get(k) != v}
+    if not pending:
+        return False
+    try:
+        R.sync()
+        remote = remote_index({k.split('/', 1)[0] for k in pending})
+    except RuntimeError as e:
+        with st.lock:
+            st.sync_fail += 1
+        st.error(f'同步失败：{str(e)[-200:]}')
+        return True
+    left = 0
+    for k, v in pending.items():
+        p = R.ROOT / k
+        if remote.get(k) != v or not p.exists() or p.stat().st_size != v:
+            left += 1
+            continue
+        known[k] = v
+        with st.lock:
+            st.up_files += 1
+            st.up_bytes += v
+        if R.is_intraday(k) and k.endswith('.parquet'):
+            p.unlink()
+            with st.lock:
+                st.freed += 1
+                st.freed_bytes += v
+    with st.lock:
+        st.syncs += 1
+        st.last_sync = time.time()
+    return left > 0
+
+
+def uploader(st: State):
+    known: dict[str, int] = {}
+    tries = 0
+    while True:
+        finished = st.dl_done.wait(SYNC_EVERY)
+        left = upload_pass(known, st)
+        if finished:
+            tries += 1
+            if not left or tries >= 5:
+                if left:
+                    st.error('收尾时仍有文件没核对上（留在本轮机器上，下一轮会重下这些块）')
+                break
+
+
+# ------------------------------------------------------------------ 监控与外部观察窗口
+
+def net() -> tuple[int, int]:
+    try:
+        rx = tx = 0
+        for line in Path('/proc/net/dev').read_text().splitlines()[2:]:
+            name, data = line.split(':', 1)
+            if name.strip() != 'lo':
+                f = data.split()
+                rx, tx = rx + int(f[0]), tx + int(f[8])
+        return rx, tx
+    except OSError:
+        return 0, 0
+
+
+def eta(st: State) -> tuple[str, str]:
+    """本批与全部的剩余时间：按本轮下载的块数 / 估算字节外推（thetadl 估算偏多，但同类块之间比例稳定，粗估）。"""
+    with st.lock:
+        b = st.batches.get(st.current) if st.current else None
+        secs, blocks, est = st.dl_seconds + (time.time() - st.proc_t0 if st.proc else 0), st.run_blocks, st.run_est
+        left_est = sum((v[1] - v[0]) * v[3] for v in st.batches.values() if v[2] not in ('完成', '参数错误'))
+    if not blocks or not secs:
+        return '—', '—'
+    batch = hms((b[1] - b[0]) * secs / blocks) if b else '—'
+    total = hms(left_est * secs / est) if est else '—'
+    return batch, total
+
+
+def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> tuple[str, str]:
+    batch_eta, total_eta = eta(st)
+    with st.lock:
+        b = st.batches.get(st.current) if st.current else None
+        done = sum(v[0] for v in st.batches.values())
+        total = sum(v[1] for v in st.batches.values())
+        cur = (f'{st.current} {bar(b[0], b[1])} {b[0]}/{b[1]} 块 {100 * b[0] / max(1, b[1]):.0f}%'
+               if b else ('收尾中' if st.dl_done.is_set() else '准备中'))
+        last = f'{int(time.time() - st.last_sync)}s 前' if st.last_sync else '—'
+        line = (f'[{datetime.now(BJ):%H:%M}] {cur} | ↓{rx:.1f} ↑{tx:.1f} MB/s | 本地 {local_gb:.1f} GB 盘余 {free_gb:.0f} GB'
+                f'{" 已暂停" if st.paused else ""} | 已传 {st.up_files} 件 {st.up_bytes / 1e9:.2f} GB 释放 {st.freed}'
+                f' | 本批 ETA {batch_eta} | 总 {done}/{total} 块 ETA {total_eta} | 运行 {hms(time.time() - st.t0)}')
+        run = os.environ.get('GITHUB_RUN_ID')
+        url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{run}"
+        rows = '\n'.join(f'| {n} | `{bar(v[0], v[1], 12)}` | {v[0]}/{v[1]} | {v[2]} |' for n, v in st.batches.items())
+        errs = '\n'.join(f'- {e}' for e in st.errors) or '- 无'
+        md = (f'{MARK}\n### ThetaData 云端队列 · 实时状态（每 {TICK}s 更新）\n'
+              f'更新 {datetime.now(BJ):%Y-%m-%d %H:%M}（北京） · run [{run}]({url}) · 本轮已跑 {hms(time.time() - st.t0)}'
+              f' / 预算 {hms(st.budget_s)}\n\n'
+              f'**当前** {cur} · 本批 ETA {batch_eta}\n\n'
+              f'↓ {rx:.1f} MB/s · ↑ {tx:.1f} MB/s（近 1 分钟） · 本地 {local_gb:.1f} GB · 盘余 {free_gb:.0f} GB'
+              f'{" · **下载已暂停（等上传释放）**" if st.paused else ""}\n\n'
+              f'本轮已传 {st.up_files} 个文件 {st.up_bytes / 1e9:.2f} GB · 已释放 {st.freed} 个 {st.freed_bytes / 1e9:.2f} GB'
+              f' · 同步 {st.syncs} 次 失败 {st.sync_fail} · 最近同步 {last}\n\n'
+              f'**总体** `{bar(done, total)}` {done}/{total} 块 · 剩余 ETA {total_eta}（按本轮速度与 thetadl 估算外推，粗估）\n\n'
+              f'| 批 | 进度 | 块 | 状态 |\n|---|---|---|---|\n{rows}\n\n**最近告警**\n{errs}\n')
+    return line, md
+
+
+def gh(*args, body: str | None = None) -> str:
+    if not shutil.which('gh') or not os.environ.get('GITHUB_REPOSITORY'):
+        return ''
+    inp = json.dumps({'body': body}) if body is not None else None
+    done = subprocess.run(['gh', 'api', *args, *(['--input', '-'] if inp else [])], input=inp, capture_output=True,
+                          text=True, encoding='utf-8', timeout=60)
+    if done.returncode:
+        print(f'WARN gh api {args[:2]} 失败：{done.stderr.strip()[-200:]}', flush=True)
+        return ''
+    return done.stdout.strip()
+
+
+def comment_new(body: str) -> str:
+    out = gh(f"repos/{os.environ.get('GITHUB_REPOSITORY')}/issues/{R.ISSUE}/comments", body=body)
+    return str(json.loads(out)['id']) if out else ''
+
+
+def status_comment() -> str:
+    """issue #10 上带 MARK 的那条状态评论（没有就新建），以后每分钟原地改它。"""
+    repo = os.environ.get('GITHUB_REPOSITORY')
+    out = gh(f'repos/{repo}/issues/{R.ISSUE}/comments', '--paginate', '--jq',
+             f'.[] | select(.body | startswith("{MARK}")) | .id')
+    ids = out.split()
+    return ids[-1] if ids else comment_new(f'{MARK}\n（云端队列启动中）')
+
+
+def monitor(st: State, report: bool):
+    cid = status_comment() if report else ''
+    prev, prev_t = net(), time.time()
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    md = ''
+    while not st.all_done.wait(TICK):
+        cur, now = net(), time.time()
+        dt = max(1e-6, now - prev_t)
+        rx, tx = (cur[0] - prev[0]) / dt / 1e6, (cur[1] - prev[1]) / dt / 1e6
+        prev, prev_t = cur, now
+        free = shutil.disk_usage(R.ROOT if R.ROOT.exists() else R.IB2).free / 1e9
+        local = sum(scan().values()) / 1e9 if R.ROOT.exists() else 0.0
+        with st.lock:
+            p = st.proc
+            if p and hasattr(signal, 'SIGSTOP'):
+                if not st.paused and free < PAUSE_GB:
+                    p.send_signal(signal.SIGSTOP)
+                    st.paused = True
+                elif st.paused and free > RESUME_GB:
+                    p.send_signal(signal.SIGCONT)
+                    st.paused = False
+            if not st.stop.is_set() and now - st.t0 > st.budget_s:
+                st.stop.set()
+                if p:
+                    if st.paused and hasattr(signal, 'SIGCONT'):
+                        p.send_signal(signal.SIGCONT)
+                        st.paused = False
+                    p.terminate()
+        if st.stop.is_set() and not st.dl_done.is_set():
+            print('时间预算到：停下载，做最后一次同步核对', flush=True)
+        line, md = render(st, rx, tx, free, local)
+        print(line, flush=True)
+        if cid:
+            gh('-X', 'PATCH', f"repos/{os.environ.get('GITHUB_REPOSITORY')}/issues/comments/{cid}", body=md)
+    if summary and md:
+        with open(summary, 'a', encoding='utf-8') as f:
+            f.write(md.replace(MARK, '') + '\n')
+
+
+# ------------------------------------------------------------------ 主流程
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--tier', nargs='+', default=None, help='只跑这些档（默认 B1–B4；B0 由下载机传完）')
+    ap.add_argument('--only', nargs='+', default=None, help='只跑这些批')
+    ap.add_argument('--budget-min', type=float, default=320, help='本轮下载的时间预算（分钟），到点收尾')
+    ap.add_argument('--report', action='store_true', help='更新 issue #10 的状态评论，批次完成另发一条')
+    a = ap.parse_args(argv)
+    rows = R.select(a.tier or [t for t in M.TIERS if t != 'B0'], a.only)
+    st = State(a.budget_min * 60)
+    print(f'云端队列：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)
+    plans = overview(rows, st)
+    done = sum(v[0] for v in st.batches.values())
+    print(f'远端已完成 {done}/{sum(v[1] for v in st.batches.values())} 块', flush=True)
+    threads = [threading.Thread(target=downloader, args=(rows, plans, st, a.report), name='download'),
+               threading.Thread(target=uploader, args=(st,), name='upload')]
+    mon = threading.Thread(target=monitor, args=(st, a.report), name='monitor', daemon=True)
+    mon.start()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    st.all_done.set()
+    mon.join(TICK + 30)
+    if st.complete and all(v[2] in ('完成',) for v in st.batches.values()):
+        DONE_FLAG.write_text(f'{datetime.now(BJ):%Y-%m-%d %H:%M}\n', encoding='utf-8')
+        print('全部批次完成：写 ALL_DONE', flush=True)
+        if a.report:
+            comment_new('[Actions] 云端队列：全部批次已下载并同步核对完成')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

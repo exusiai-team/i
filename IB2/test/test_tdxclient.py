@@ -9,6 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import polars as pl
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'download'))
 import tdxclient as X  # noqa: E402
@@ -129,6 +130,77 @@ class TestMillsAndConvert(unittest.TestCase):
             self.assertEqual(got['bid'].to_list(), [58.91, 58.91, 0.0])      # 去掉尾差、NaN → 0
             self.assertEqual(got['strike'].to_list(), [404.78, 100.625, 404.78])
             self.assertEqual(C.convert_file(p, 'quote', 'QQQ')[0], 'skipped')  # 已是原生格式
+
+
+# ------------------------------------------------------------------ 断线换新客户端
+class _FakeMD:
+    def __init__(self, gen, fail):
+        self.gen, self.fail = gen, fail
+
+    def option_list_strikes(self, symbol, expiration):
+        if self.fail:
+            raise self.fail
+        return pl.DataFrame({'strike': [100.0 + self.gen]})
+
+
+class _FakeClient(X.Client):
+    """不联网：_connect 交出 _FakeMD；first_fail 只让第 0 代客户端报这个错。"""
+
+    def __init__(self, first_fail=None, connect_fail=False):
+        self.first_fail, self.connect_fail, self.built = first_fail, connect_fail, 0
+        self.official = False
+        self._env, self._slots = None, None
+        import threading
+        self._lock = threading.Lock()
+        self._gen = self.reconnects = 0
+        self._client, self._raw_md = self._connect()
+        self._md = X._Guarded(self)
+
+    def _connect(self):
+        if self.built and self.connect_fail:
+            raise RuntimeError('login failed')
+        md = _FakeMD(self.built, self.first_fail if self.built == 0 else None)
+        self.built += 1
+        return object(), md
+
+
+NET = RuntimeError('NetworkError: transport error (connection_closed): h2 connection closed: connection reset')
+
+
+def test_broken_reconnects_and_reraises():
+    c = _FakeClient(first_fail=NET)
+    with pytest.raises(RuntimeError, match='transport error'):
+        c.option_list_strikes('QQQ', '2024-06-21')
+    assert c.reconnects == 1 and c.built == 2
+    assert c.option_list_strikes('QQQ', '2024-06-21')['strike'].to_list() == [101.0]   # 新客户端
+
+
+def test_concurrent_breaks_reconnect_once():
+    c = _FakeClient(first_fail=NET)
+    calls = [c._md.option_list_strikes for _ in range(4)]       # 4 个线程都在第 0 代上发出请求
+    for fn in calls:
+        with pytest.raises(RuntimeError):
+            fn('QQQ', '2024-06-21')
+    assert c.reconnects == 1 and c.built == 2
+
+
+def test_other_errors_do_not_reconnect():
+    c = _FakeClient(first_fail=RuntimeError('NoDataFoundError: No data found'))
+    with pytest.raises(RuntimeError, match='No data'):
+        c.option_list_strikes('QQQ', '2024-06-21')
+    assert c.reconnects == 0 and c.built == 1
+
+
+def test_reconnect_failure_keeps_old_and_reraises(capsys):
+    c = _FakeClient(first_fail=NET, connect_fail=True)
+    with pytest.raises(RuntimeError, match='transport error'):
+        c.option_list_strikes('QQQ', '2024-06-21')
+    assert c.reconnects == 0 and 'WARN tdxclient 换新客户端失败' in capsys.readouterr().out
+
+
+def test_broken_patterns():
+    assert X.broken(NET) and X.broken(RuntimeError('Stream removed'))
+    assert not X.broken(RuntimeError('RESOURCE_EXHAUSTED: Too many concurrent requests'))
 
 
 if __name__ == '__main__':

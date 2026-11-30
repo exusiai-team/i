@@ -24,10 +24,14 @@ thetadl / thetaref 只经这里联网；方法名、参数沿用官方 thetadata
 - 列表端点：到期日列表、行权价列表补上官方的 symbol 列；行权价列表官方本身没有尾差，只转 Float64。
 
 thetadatadx 的重试关掉（retry_max_attempts=1），重试与退避统一由 thetadl.Downloader 按 _kind 做。
+传输层断线（transport error / connection reset / h2 connection closed）后换新的 thetadatadx 客户端再让 thetadl 重试：
+2026-11-30 下载机经代理实测，thetadatadx 自己重连后只剩 1 条 h2 连接（4 个请求挤一条，吞吐约 1/3），或不再建连接卡住；
+新客户端从头建连接。多个线程同时断线只换一次（按代次），原异常照抛。
 同一账户只能有一个会话：本客户端登录后，任何官方 SDK 会话都会失效（反之亦然）。
 """
 from __future__ import annotations
 
+import threading
 from datetime import date
 from pathlib import Path
 
@@ -150,21 +154,77 @@ def _to_official(df: pl.DataFrame, kind: str, symbol: str) -> pl.DataFrame:
     return df.select(pl.col(c).cast(t) for c, t in schema.items())
 
 
+# 传输层断线的特征（thetadatadx 的 NetworkError 文本；旧 gRPC 客户端的断流写法也算）
+_BROKEN = ('transport error', 'connection_closed', 'h2 connection', 'connection reset', 'End of TCP stream',
+           'Stream removed', 'GoAway')
+
+
+def broken(e: Exception) -> bool:
+    s = f'{type(e).__name__} {e}'
+    return any(k in s for k in _BROKEN)
+
+
+class _Guarded:
+    """market_data 的替身：每次调用记下所用客户端的代次；传输层断线时让 Client 换新客户端，原异常照抛（重试交给 thetadl）。"""
+
+    def __init__(self, owner):
+        self._owner = owner
+
+    def __getattr__(self, name):
+        gen, md = self._owner._snapshot()
+        fn = getattr(md, name)
+
+        def call(*a, **kw):
+            try:
+                return fn(*a, **kw)
+            except Exception as e:
+                if broken(e):
+                    self._owner._reconnect(gen, e)
+                raise
+        return call
+
+
 class Client:
     """thetadl 用到的 6 个官方 SDK 方法的同名替身（参数沿用官方 SDK 的名字与默认值），外加 trade_quote、Greeks 一阶。"""
 
     def __init__(self, env: Path, slots: int | None = None, official: bool = False):
-        import thetadatadx as tdx
         self.official = official
-        cfg = tdx.Config.production()
-        cfg.retry_max_attempts = 1          # 重试交给 thetadl.Downloader
-        if slots:
-            cfg.max_concurrent_requests = slots
-        self._client = tdx.Client.from_dotenv(str(env), cfg)
-        self._md = self._client.market_data
+        self._env, self._slots = env, slots
+        self._lock = threading.Lock()
+        self._gen = self.reconnects = 0
+        self._client, self._raw_md = self._connect()
+        self._md = _Guarded(self)
         tiers = dict(self._client.subscription_info())
         self.options_subscription = TIER_CODES.get(str(tiers.get('options', '')).upper())
         self.stock_subscription = TIER_CODES.get(str(tiers.get('stock', '')).upper())
+
+    def _connect(self):
+        import thetadatadx as tdx
+        cfg = tdx.Config.production()
+        cfg.retry_max_attempts = 1          # 重试交给 thetadl.Downloader
+        if self._slots:
+            cfg.max_concurrent_requests = self._slots
+        client = tdx.Client.from_dotenv(str(self._env), cfg)
+        return client, client.market_data
+
+    def _snapshot(self):
+        with self._lock:
+            return self._gen, self._raw_md
+
+    def _reconnect(self, gen: int, err: Exception):
+        """换新客户端；gen 不是当前代次说明别的线程已经换过，不再换。新建失败只告警，原异常由调用方照抛。"""
+        with self._lock:
+            if gen != self._gen:
+                return
+            try:
+                self._client, self._raw_md = self._connect()
+            except Exception as e:
+                print(f'WARN tdxclient 换新客户端失败：{str(e)[:160]}', flush=True)
+                return
+            self._gen += 1
+            self.reconnects += 1
+            n = self.reconnects
+        print(f'tdxclient: 传输层断线，已换新客户端（第 {n} 次）：{str(err)[:120]}', flush=True)
 
     @staticmethod
     def _df(result) -> pl.DataFrame:

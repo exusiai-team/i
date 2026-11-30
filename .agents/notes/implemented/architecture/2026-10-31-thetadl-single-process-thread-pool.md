@@ -20,7 +20,7 @@ Status: implemented
 ## Decision
 
 - `Downloader` 只用线程。盘中逐日端点由 `Downloader._days`（`ThreadPoolExecutor`，`slots × OVERSUB` 个线程）按天领取，月块的日子在 `run()` 期间分给全部线程。全部线程共用 `make_client()` 建的一个 client，也就是一条 HTTP/2 连接。
-- 请求槽 `request_slot(slots)` 是进程内 `threading.BoundedSemaphore`，没有轮询。收完数据流就放槽（`_stream_received`）的规则不变。
+- 在途请求数由 thetadatadx 自己的请求信号量封顶（`Config.max_concurrent_requests` = 槽数）；thetadl 不再另设 `request_slot`，见 [写盘解耦与去掉外层请求槽](2026-12-01-thetadl-write-decoupled-sdk-slots.md)。
 - 跨进程只靠 `SingleSession`（`data/extra/.thetadl.lock`）保证本机只有一个下载进程；`thetaref` 也在 `SingleSession` 里跑。
 - 删除：`_fetch_days_in_child`、`SharedSession`、`client_factory` 参数、`RateLimiter`、`REQUEST_LOCK` 与 `%TEMP%/thetadata-request.<i>.lock`、`--rpm` / `DEFAULT_RPM`。官方并发页只限在途请求数，不限每分钟次数。
 - `_daily` 里一天失败后，还没开始的日子直接放弃，只等在途的收尾。这保持了串行时"失败后不再请求后面的日子"的行为，会话失效时不白发请求。

@@ -40,6 +40,13 @@ ThetaData 的联网只经 `IB2/download/tdxclient.py` 的 `Client`。它底下�
 - 同一账户只能有一个会话：thetadatadx 登录会让官方 SDK 会话失效（`Invalid session ID`），反之亦然。下载期间不开官方 SDK、`thetadatadx-mcp-server` 或别的客户端（写进 `IB2/AGENTS.md` 八.5）。
 - 原始行序由服务端定，同一请求两次就可能不同（官方 SDK 自己也是），客户端不改行序；比对新旧下载要按天、按（合约, 时间）排序。
 
+### 断线换新客户端（2026-11-30 晚，下载机经代理）
+
+- 现象：代理侧重置 h2 连接（`transport error (connection_closed): ... connection reset`）后，thetadatadx 自己重连只剩 1 条 h2 连接，4 个请求挤一条，B0-5 吞吐从约 5.2 MB/s 掉到约 1.5 MB/s 近一小时、日志不报错；另一次重连后 0 条连接、请求挂住 3 分钟以上。重启进程即恢复 4 条连接。
+- 做法：`tdxclient.Client` 的 `market_data` 换成替身 `_Guarded`：每次调用记下客户端代次，传输层断线（`tdxclient.broken`）时 `_reconnect` 新建 thetadatadx 客户端，原异常照抛，重试仍由 `thetadl.Downloader` 按 `_kind` 做。多个线程同时断线按代次只换一次；新建失败只告警、沿用旧客户端。新客户端登录会让旧会话失效，旧客户端上还在跑的请求随之报错重试，不另处理。
+- 不做的：只靠下载机 monitor 的看门狗重启整个进程——最省事、不动下载代码，但最快 10 分钟才发现、还会打断 hf 同步，留作请求挂住（不报错）时的兜底；开 thetadatadx 自己的重试（`retry_max_attempts > 1`）——它在同一个客户端上重试，正是连接数没恢复的那条路；改用流式接收（`.stream`）——只省客户端组表的内存，不影响连接数与吞吐。
+- 验证：`IB2/test/test_tdxclient.py` 新增 5 项（断线换新并照抛、多线程只换一次、非传输错误不换、新建失败告警、断线特征）。线上触发尚待观察，看 `queue.log` 里的 `tdxclient: 传输层断线，已换新客户端`。
+
 ## Alternatives considered
 
 - **继续维护 thetadecode**：已逐值验证、比 thetadatadx 快慢相当（逐行权价 tick 98.9 万 vs 110.8 万行/秒，1 秒与 1 分钟打平），不用改格式。否掉：用户明确不再维护绑定 SDK 私有接口的自写解码；它的收益 thetadatadx 已经全部提供。

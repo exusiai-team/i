@@ -234,6 +234,30 @@ class IntradayTests(unittest.TestCase):
         assert_frame_equal(got, expected, check_exact=True)
         self.assertTrue(all(j.done() for j in jobs))
 
+    def test_network_does_not_wait_for_compression(self):
+        """盘中块分片落盘就去领下一块：workers=1、写盘（zstd 19）卡住时，网络照样把后面的块下完；放开后数据一致。"""
+        jobs = [self.job('option-quote', QUOTE, date(2024, m, 3), a=date(2024, m, 1)) for m in (1, 2, 3)]
+        days = [date(2024, m, d) for m in (1, 2, 3) for d in (1, 2, 3) if date(2024, m, d).weekday() < 5]
+        client, gate, store, result = Client(), threading.Event(), T._store, {}
+        def blocked_store(job, df):
+            gate.wait(10)
+            return store(job, df)
+        with patch.object(T, '_store', blocked_store):
+            runner = threading.Thread(target=lambda: result.update(self.dl(client).run(jobs, workers=1, writers=1)))
+            runner.start()
+            deadline = clock.monotonic() + 5
+            while len(client.calls) < len(days) and clock.monotonic() < deadline:
+                clock.sleep(0.01)
+            fetched = sorted(c[0] for c in client.calls)
+            gate.set()
+            runner.join(10)
+        self.assertEqual(fetched, days, '第一块还卡在写盘时，后面两块的日子必须已经下完')
+        self.assertEqual((result['ok'], result['fail']), (3, []))
+        for job in jobs:
+            want = pl.concat([quotes(d) for d in days if d.month == job.a.month])
+            assert_frame_equal(pl.read_parquet(job.out), want, check_exact=True)
+            self.assertFalse(job.partdir.exists())
+
     def test_single_month_days_fill_both_slots(self):
         """批尾只剩一个月块时，它的日子也分给多个线程，两个槽都用上，在途不超过槽数。"""
         job = self.job('option-quote', QUOTE, date(2024, 1, 5))

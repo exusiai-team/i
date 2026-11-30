@@ -28,11 +28,10 @@ CAL_YEARS = range(2020, 2027)
 
 
 def _get(call):
-    """一次请求：占一个请求槽，瞬时错误按 thetadl 的分类重试；无数据返回 None。"""
+    """一次请求（在途数由 thetadatadx 的请求信号量封顶），瞬时错误按 thetadl 的分类重试；无数据返回 None。"""
     for attempt in range(5):
         try:
-            with T.request_slot(T.SLOTS):
-                return call()
+            return call()
         except Exception as e:  # noqa: BLE001
             kind = T._kind(e)
             if kind == 'nodata':

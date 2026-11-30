@@ -9,7 +9,8 @@
   2. 按需过滤：max_dte / right 可减少数据；strike_range 可能反而变慢，不自动启用。
   3. 自适应切块：先按大块请求（减少请求数）；服务端报"请求太大"就自动二分重试。
   4. 只下整块（整月；events 一事件一块），直接写进 hive 分区；盘中端点逐日分片做检查点，中断后续传。
-  5. 有界流水线：网络并发 = 订阅档的请求槽数（FREE 1、VALUE 2）；--workers 只控制在途结果数，请求可与写盘重叠。
+  5. 有界流水线：网络并发 = 订阅档的请求槽数（FREE 1、VALUE 2）；--workers 只控制在途结果数，请求可与写盘重叠；
+     写盘线程数 --writers 默认 = 槽数（zstd 19 压缩是 CPU 活，单线程写在 2–4 核机器上会成瓶颈，2026-12-01 实测）。
 
 订阅档由 --tier 或环境变量 THETADATA_TIER 决定（默认 free），它决定历史起点 FIRST 与请求槽数 SLOTS；
 认证后核对 SDK 返回的 options_subscription，账户档位低于声明档位时直接退出。
@@ -111,24 +112,9 @@ def _locked_file(path: Path, blocking=True):   # 只给 SingleSession 用：保�
                 fcntl.flock(f, fcntl.LOCK_UN)
 
 
-_SEMAPHORES: dict[int, threading.BoundedSemaphore] = {}
-
-
-@contextmanager
-def request_slot(slots: int | None = None):
-    # 进程内全部线程共用 N 个槽（信号量，无轮询），请求返回（thetadatadx 收流并解码完）才释放；跨进程由 SingleSession 保证只有一个下载进程。
-    # 禁止为掩盖首包延迟向服务端预投多余请求：在途请求数不超过账户并发；第 N+1 个会被服务端直接拒绝
-    # （RESOURCE_EXHAUSTED: Too many concurrent requests，2026-11-30 实测；官方并发页的排队说明只针对 Terminal REST）。
-    slots = slots or SLOTS
-    if slots < 1:
-        raise ValueError('slots 必须至少为 1')
-    with _CLIENT_MUTEX:
-        sem = _SEMAPHORES.setdefault(slots, threading.BoundedSemaphore(slots))
-    sem.acquire()
-    try:
-        yield
-    finally:
-        sem.release()
+# 在途请求数不另设槽：全部请求经 tdxclient → thetadatadx，它的请求信号量按账户档位封顶（Standard 4，
+# Config.max_concurrent_requests），超额的由它收 ResourceExhausted 退避重试。thetadl 曾在外面再套一层同样大小的信号量，
+# 两层叠着只让线程多排一次队、统计出误导的“等待”（2026-12-01 去掉）。跨进程仍由 SingleSession 保证只有一个下载进程。
 
 
 class SingleSession:
@@ -566,10 +552,13 @@ DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快�
 # 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
 # 占了两个槽约 27% 的时间：短暂失效隔几秒就好，真失效等多久都没用，早点失败让 run.py 重新登录更省。
 SESSION_PAUSE = 3
-# 执行者（网络线程 / 盘中逐日线程）数 = 请求槽数 × OVERSUB。请求返回（含转换成官方格式）就放槽，拼接、写分片都在槽外做；
+# 执行者（网络线程 / 盘中逐日线程）数 = 请求槽数 × OVERSUB。请求返回就空出 thetadatadx 的一个槽，拼接、写分片都在槽外做；
 # 执行者只有槽数那么多时，它做这些的这段时间槽是空的。多一倍执行者，槽外的工作由另一个执行者顶上，
-# 在途请求数仍由 request_slot 的 N 个槽封顶。
+# 在途请求数由 thetadatadx 的请求信号量（= 槽数）封顶。
 OVERSUB = 2
+# 盘中块分片落盘后网络就去领下一块，月文件的 zstd 19 压缩在写盘池里排队；每个写盘线程最多积压这么多块，
+# 超过才让网络等（只防压缩长期跟不上时 zstd 1 分片把盘撑满，正常不触发）。
+BACKLOG = 8
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
@@ -1114,7 +1103,7 @@ def _store_gaps(job: Job):
 class Downloader:
     """单进程：全部线程共用一个 SDK client（gRPC channel 线程安全）；计数、limits、timings 都在锁内修改。
     解码是 numba nogil、zstd / parquet 写出也放 GIL，所以不用子进程：盘中逐日端点由 slots × OVERSUB 个线程按天并行，
-    在途请求数由 request_slot 的信号量封顶。"""
+    在途请求数由 thetadatadx 的请求信号量封顶（max_concurrent_requests = 槽数）。"""
 
     def __init__(self, client, retries: int = 4, log=print, slots: int | None = None):
         if retries < 0:
@@ -1126,7 +1115,7 @@ class Downloader:
         self._days = None                  # run() 期间的逐日线程池
         self.limits = {}
         self.requests = self.retried = self.resumed_parts = self.skipped = 0
-        self.timings = dict(wait_seconds=0.0, request_seconds=0.0, transform_seconds=0.0, write_seconds=0.0)
+        self.timings = dict(request_seconds=0.0, transform_seconds=0.0, write_seconds=0.0)
         self._lock = threading.Lock()
 
     def _add(self, name, n=1):
@@ -1176,14 +1165,11 @@ class Downloader:
         attempt = drops = 0
         while attempt < attempts:
             try:
-                queued = time.monotonic()
-                with request_slot(self.slots):
-                    with self._lock:
-                        self.timings['wait_seconds'] += time.monotonic() - queued
-                        self.requests += 1
-                    take_gaps()
-                    with self._measure('request_seconds'):
-                        raw = ENDPOINTS[job.endpoint](self.client, job.sym, a, b, job.params)
+                with self._lock:
+                    self.requests += 1
+                take_gaps()
+                with self._measure('request_seconds'):     # 含在 thetadatadx 内排队等槽的时间
+                    raw = ENDPOINTS[job.endpoint](self.client, job.sym, a, b, job.params)
                 # 原始 SDK 响应：不选列、不改类型、不排序、不去重。
                 df = raw if not raw.is_empty() else None
                 break
@@ -1315,9 +1301,13 @@ class Downloader:
         t0 = time.monotonic()
         return self._finish(job, self._prepare(job), t0)
 
-    def run(self, jobs: list[Job], workers: int = 2) -> dict:
+    def run(self, jobs: list[Job], workers: int = 2, writers: int | None = None) -> dict:
         if not isinstance(workers, int) or workers < 1:
             raise ValueError('workers 必须至少为 1；它只控制本地写盘流水线')
+        # 写盘（zstd 19）并行：默认与网络槽数相同；在途结果只有 workers 个，多于它的写盘线程用不上
+        writers = min(workers, self.slots if writers is None else writers)
+        if writers < 1:
+            raise ValueError('writers 必须至少为 1')
         unique = {}
         for job in jobs:
             key = job.out.resolve()
@@ -1326,7 +1316,8 @@ class Downloader:
             unique[key] = job
         todo = [j for j in unique.values() if not j.done()]
         stats = {'ok': 0, 'rows': 0, 'fail': [], 'cached': len(unique) - len(todo), 'stopped': 0}
-        self.log(f'{len(unique)} 块，已缓存 {stats["cached"]}，待下 {len(todo)}（网络并发={self.slots}，流水线={workers}）')
+        self.log(f'{len(unique)} 块，已缓存 {stats["cached"]}，待下 {len(todo)}'
+                 f'（网络并发={self.slots}，流水线={workers}，写盘线程={writers}）')
         t0 = time.monotonic()
         before = self.requests, self.retried, self.resumed_parts, self.skipped
         timing_before = self.timings.copy()
@@ -1334,14 +1325,17 @@ class Downloader:
         queue = iter(todo)
         taken = [0]
         stop = threading.Event()
-        inflight = threading.BoundedSemaphore(workers)   # 已下载、待写盘的结果数上限，控制内存
+        inflight = threading.BoundedSemaphore(workers)   # 内存里待写盘的结果数上限（EOD / OI 等整块 DataFrame），控制内存
+        # 盘中端点的结果是盘上日分片（zstd 1）的惰性拼接，不占内存：拿到就放开 inflight 去领下一块，
+        # zstd 19 压成月文件交给写盘池在后台做，网络不等压缩（解耦，2026-12-01）。积压上限只防分片把盘撑满。
+        backlog = threading.BoundedSemaphore(writers * BACKLOG)
         touched = set()                                  # 写过月文件的 COMPACT 年目录，全部写完后并成区间文件
         def failure(job, error):
             with mutex:
                 stats['fail'].append((job.sym, job.a, job.b, f'{type(error).__name__} {str(error)[:200]}'))
             self.log(f'FAIL {job.sym} {job.a}..{job.b} {_kind(error)}: {str(error)[:160]}')
-        def written(job, future):
-            inflight.release()
+        def written(job, future, held):
+            (inflight if held else backlog).release()
             try:
                 _, rows, seconds = future.result()
             except Exception as error:
@@ -1355,14 +1349,14 @@ class Downloader:
                     touched.add(job.path.parent)
             self.log(f'[{count}/{len(todo)}] {job.sym} {job.a}..{job.b} rows={rows} {seconds:.1f}s')
         def fetcher(pool):
-            # 每个网络线程依次领取任务；同一时刻在途请求数由 request_slot 的 N 个槽兜底。
+            # 每个网络线程依次领取任务；同一时刻在途请求数由 thetadatadx 的请求信号量兜底。
             while not stop.is_set():
                 with mutex:
                     job = next(queue, None)
                     if job is None:
                         return
                     taken[0] += 1
-                inflight.acquire()      # 先占结果名额再请求：workers=1 时下载与写盘严格串行
+                inflight.acquire()      # 先占结果名额再请求：内存结果 workers=1 时下载与写盘严格串行
                 try:
                     started = time.monotonic()
                     df = self._prepare(job)
@@ -1372,11 +1366,16 @@ class Downloader:
                     if _kind(error) in ('denied', 'session'):
                         stop.set()
                     continue
-                pool.submit(self._finish, job, df, started).add_done_callback(lambda f, job=job: written(job, f))
+                held = not (job.endpoint in DAILY and (df is None or isinstance(df, pl.LazyFrame)))
+                if not held:
+                    backlog.acquire()   # 只有压缩积压到上限才会等这里；正常时立刻领下一块
+                    inflight.release()
+                pool.submit(self._finish, job, df, started).add_done_callback(
+                    lambda f, job=job, held=held: written(job, f, held))
         if any(j.endpoint in DAILY for j in todo):
             self._days = ThreadPoolExecutor(self.slots * OVERSUB, thread_name_prefix='theta-day')
         try:
-            with ThreadPoolExecutor(max_workers=1, thread_name_prefix='theta-write') as pool:
+            with ThreadPoolExecutor(max_workers=writers, thread_name_prefix='theta-write') as pool:
                 fetchers = [threading.Thread(target=fetcher, args=(pool,), name=f'theta-net-{i}')
                             for i in range(min(self.slots * OVERSUB, len(todo)))]
                 for thread in fetchers:
@@ -1401,7 +1400,7 @@ class Downloader:
         self.log(f'完成 {stats["ok"]} 块 {stats["rows"]} 行，失败 {len(stats["fail"])}，请求 {stats["requests"]} 次，'
                  f'免请求周末段 {stats["skipped"]} 个，{stats["seconds"]:.1f}s')
         if stats['requests']:
-            self.log(f'阶段耗时：等待 {stats["wait_seconds"]:.2f}s，SDK 请求 {stats["request_seconds"]:.2f}s，'
+            self.log(f'阶段耗时：SDK 请求 {stats["request_seconds"]:.2f}s，'
                      f'本地整理 {stats["transform_seconds"]:.2f}s，写盘 {stats["write_seconds"]:.2f}s（阶段可能重叠）')
         return stats
 
@@ -1545,9 +1544,14 @@ def main(argv=None):
     ap.add_argument('--newest-first', action='store_true', help='从近往远下载（时间不够时先保住最近几年）')
     ap.add_argument('--workers', type=int, default=None,
                     help='已下载待写盘的结果上限，默认 槽数 × OVERSUB（让解码与下一个请求重叠）；网络并发见 --slots')
+    ap.add_argument('--writers', type=int, default=None,
+                    help='并行写盘（zstd 19 压缩）的线程数，默认 = 网络并发槽数，不超过 --workers')
     ap.add_argument('--retries', type=int, default=4, help='每个分片的瞬时错误重试次数')
     ap.add_argument("--cache", type=Path, default=None, help='hive 数据根，默认 data/extra（单测用临时目录）')
     ap.add_argument("--plan", action="store_true", help="只列出要下的块与估算，不联网")
+    ap.add_argument('--skip-remote', type=Path, default=None,
+                    help='文本文件，每行一个相对数据根的路径（远端已有的文件）：月文件或 .nodata 在列的块当已完成，不下载。'
+                         '给云端队列用（本地已释放、远端有）；EOD / OI 这类会并成年区间文件的数据集要先把远端文件拉回本地')
     a = ap.parse_args(argv)
     first, tier_slots = TIERS[a.tier][1:]
     slots = tier_slots if a.slots is None else a.slots
@@ -1555,8 +1559,8 @@ def main(argv=None):
         ap.error(f'slots 必须在 1..{tier_slots}（{a.tier} 档账户并发）')
     a.start = a.start or first
     a.workers = slots * OVERSUB if a.workers is None else a.workers
-    if a.workers < 1 or a.retries < 0:
-        ap.error('workers >= 1、retries >= 0')
+    if a.workers < 1 or a.retries < 0 or (a.writers is not None and a.writers < 1):
+        ap.error('workers >= 1、writers >= 1、retries >= 0')
     if a.max_dte is not None and a.max_dte <= 0:
         ap.error('max-dte 必须大于 0（SDK 将 0 解释为不限制）')
     if a.strike_range is not None and a.strike_range <= 0:
@@ -1611,6 +1615,15 @@ def main(argv=None):
                 jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), p, a.cache, first)
     if a.newest_first:
         jobs.sort(key=lambda j: j.a, reverse=True)
+    if a.skip_remote is not None:
+        have = set(a.skip_remote.read_text(encoding='utf-8').split())
+        root = root_of(a.cache)
+        remote = [j for j in jobs if j.path.is_relative_to(root)
+                  and ({j.path.relative_to(root).as_posix(), j.nodata.relative_to(root).as_posix()} & have)]
+        if remote:
+            print(f'{len(remote)} 块远端已有（--skip-remote），不下载')
+        gone = {id(j) for j in remote}
+        jobs = [j for j in jobs if id(j) not in gone]
     todo = [j for j in jobs if not j.done()]
     # hive 分区只放超集：本地已有能推出整块的超集（如有 dte120 时要 dte50），不再下载子集写进分区
     covered = [j for j in todo if covered_through(j) == j.b]
@@ -1636,7 +1649,7 @@ def main(argv=None):
     log = lambda s: print(s, flush=True)
     with SingleSession():
         client = make_client(a.tier)
-        stats = Downloader(client, retries=a.retries, log=log, slots=slots).run(jobs, a.workers)
+        stats = Downloader(client, retries=a.retries, log=log, slots=slots).run(jobs, a.workers, a.writers)
     return 1 if stats["fail"] else 0
 
 
