@@ -178,6 +178,7 @@ IB2/
   RESULT2.md           IWMW 跨标的检验（#97）
   IWM.md               IWM 周末溢价（IWMWG60 等）：规则、利润与亏损来源，按决策链（开不开 → 几点开 → 选腿 → 开多少 → 成交 → 出场 → 容量）的全部检验与待办（#97、#115、#121）
   PERFORMANCE.md       高负载代码规范（剖析、惰性读、memo、策略插件怎么写才快）
+  DOWNLOAD.md          ThetaData 下载清单的唯一正本：订阅期总目标、队列、实测、原始格式迁移（进度写在 #10 评论）
   trials.csv           试验登记表（DSR 打折用的变体数）
   scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）；
                        results.csv 是 RESULT.md 总览的来源；_cache/（分钟快照、回测结果）不入库
