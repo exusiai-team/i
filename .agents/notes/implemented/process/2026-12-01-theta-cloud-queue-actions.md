@@ -28,7 +28,7 @@ Status: implemented
   待压缩积压 8→11 块，下载从 29.5 掉到 8–13 MB/s）；同一文件 zstd 19 比 3 慢约 24 倍、只小约 13%（下载机实测）。
   `thetadl --zstd-level 3` 只作用于盘中月文件，EOD / OI 始终 19（会反复并成年文件，重压会和覆盖竞争）。核对上传后把
   「路径 	 远端 xet_hash」登记到 bucket 的 `_meta/zstd3/`（只增）；登记成功才删本地。`recompress.py`（main 上
-  `.github/workflows/theta-recompress.yml`，每小时，matrix 4 片）重压「远端哈希仍等于登记值」的文件：读回逐值比较、
+  `.github/workflows/theta-recompress.yml`，每小时 cron，另由 theta-queue 每轮收尾顺带派一次，matrix 4 片）重压「远端哈希仍等于登记值」的文件：读回逐值比较、
   上传前再确认哈希没变才覆盖；覆盖后哈希变了自然出列。它不占 ThetaData 会话。
 - **接力与单会话**：workflow `concurrency: thetadata-session`（不取消在跑的），一轮结束 `gh workflow run` 派下一轮，
   cron 每 30 分钟兜底；全部批次完成时 cloud.py 写 `ALL_DONE`，workflow 把自己 disable。下载机不再下载，
