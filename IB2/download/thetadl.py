@@ -25,6 +25,8 @@
   python download/thetadl.py option-eod SPXW QQQ --max-dte 60 [--tier value] [--strike-range 40] [--plan]
   python download/thetadl.py option-eod SPXW:60 VIX:120 IWM:50    （每个标的单独的 max_dte）
   python download/thetadl.py put-eod SOXL QQQ --max-dte 45        （sellput 的 put 缓存：<SYM>_put_eod_dte<N>_<YYYYMM>）
+  python download/thetadl.py option-trade-quote QQQ:10 --window 0930-1615 --tier standard   （逐笔成交 + NBBO → option_trade_quote）
+  python download/thetadl.py option-greeks1 QQQ:10 --tier standard   （Greeks 一阶 + IV + 标的价，1 分钟 → option_greeks1_1m）
   python download/thetadl.py events sellput/explore/earn/_events.parquet --max-dte 21
     （events 文件列：sym, entry, exit；每行一次请求，文件名 {sym}_{entry:%Y%m%d}.parquet；财报事件由 download/earn.py 按固定事件表调用）
 """
@@ -456,9 +458,50 @@ def fetch_option_quote(client, sym, d, p, expiration, right=None, strike=None):
                                        **_narrow(p, expiration, right, strike))
 
 
+@_single_day
+def fetch_option_trade_quote(client, sym, d, p, expiration, right=None, strike=None):
+    """逐笔成交 + 成交那一刻的 NBBO（一天一请求，2026-11-30 实测 QQQ dte2 一天 30 万行 3–7 s）。"""
+    return client.option_history_trade_quote(symbol=sym, expiration=expiration, date=d, start_time=_hms(p['start']),
+                                             end_time=_hms(p['end']), **_narrow(p, expiration, right, strike))
+
+
+_EXPIRATIONS: dict[str, list[date]] = {}
+
+
+def _expirations(client, sym: str) -> list[date]:
+    """标的的全部到期日（进程内 memo，一个下载进程只列一次）。"""
+    if sym not in _EXPIRATIONS:
+        _EXPIRATIONS[sym] = client.option_list_expirations(symbol=sym)['expiration'].cast(pl.String).str.to_date().to_list()
+    return _EXPIRATIONS[sym]
+
+
+@_single_day
+def fetch_option_greeks1(client, sym, d, p, expiration, right=None, strike=None):
+    """Greeks 一阶 + IV（带 underlying_price）。服务端这个端点没有 max_dte 参数：expiration='*' 时按到期日逐个请求
+    d..d+max_dte 内的到期日，原样串接（同 _isolate 的拼法）；都没有数据时报无数据。"""
+    kw = dict(symbol=sym, date=d, interval=p['interval'], start_time=_hms(p['start']), end_time=_hms(p['end']),
+              right=right or p.get('right', 'both'), strike='*' if strike is None else f'{strike:.3f}')
+    if expiration != '*':
+        return client.option_history_greeks_first_order(expiration=expiration, **kw)
+    last = d + timedelta(days=p['max_dte']) if p.get('max_dte') is not None else date.max
+    frames = []
+    for e in _expirations(client, sym):
+        if d <= e <= last:
+            df, error = _attempt(lambda: client.option_history_greeks_first_order(expiration=e, **kw))
+            if error is not None:
+                raise error
+            if df is not None and not df.is_empty():
+                frames.append(df)
+    if not frames:
+        raise LookupError(f'No data found for {sym} {d} greeks1')
+    return pl.concat(frames)
+
+
 ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod,
              "events": fetch_option_eod, "option-oi": fetch_option_oi, "option-at-time": fetch_option_at_time,
-             "option-quote": fetch_option_quote}
+             "option-quote": fetch_option_quote, "option-trade-quote": fetch_option_trade_quote,
+             "option-greeks1": fetch_option_greeks1}
+WINDOWED = {"option-quote", "option-trade-quote", "option-greeks1"}   # 带 --window 时间窗（params start / end）的端点
 DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快速重发次数与间隔，用完再按瞬时错误退避
 # 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
 # 占了两个槽约 27% 的时间：短暂失效隔几秒就好，真失效等多久都没用，早点失败让 run.py 重新登录更省。
@@ -468,16 +511,50 @@ SESSION_PAUSE = 3
 # 在途请求数仍由 request_slot 的 N 个槽封顶。
 OVERSUB = 2
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
-DAILY = {"option-at-time", "option-quote"}
+DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
 
 
 # ------------------------------------------------------------------ 任务
 
 # 研究视图只在读取时投影，绝不用于写入原始缓存。
+def _need_native(raw, endpoint):
+    if not _native(_names(raw)):
+        raise ValueError(f'{endpoint} 只有 thetadatadx 原生格式的文件（2026-11-30 起才下），读到的不是：{list(_names(raw))}')
+
+
+def _slim_trade_quote(raw, sort: bool = True, where=None, ny=None):
+    """逐笔视图：time 是成交的美东钟点（毫秒），quote_time 是配对 NBBO 的钟点；价格按官方值还原（规则同报价）。"""
+    _need_native(raw, 'option-trade-quote')
+    t = _nwall() if ny is None else ny
+    v = raw.select(
+        t.dt.date().alias("date"), t.dt.time().alias("time"), _nwall('quote_ms_of_day').dt.time().alias("quote_time"),
+        _ymd_date("expiration").alias("expiration"), _cents("strike"), pl.col("right").str.slice(0, 1).alias("right"),
+        "sequence", "condition", "size", "exchange", _cents("price"),
+        _quote_price("bid"), _quote_price("ask"), "bid_size", "ask_size",
+    )
+    return _view(v, ("date", "time", "sequence"), sort, where)
+
+
+def _slim_greeks1(raw, sort: bool = True, where=None, ny=None):
+    """Greeks 一阶视图：bid、ask 两侧同 0 为"没有价格"（NaN）；underlying_price 是该分钟的标的价。"""
+    _need_native(raw, 'option-greeks1')
+    t = _nwall() if ny is None else ny
+    none = (pl.col("bid") == 0) & (pl.col("ask") == 0)
+    v = raw.select(
+        t.dt.date().alias("date"), t.dt.time().alias("minute"), _ymd_date("expiration").alias("expiration"),
+        _cents("strike"), pl.col("right").str.slice(0, 1).alias("right"),
+        *(pl.when(none).then(float('nan')).otherwise(_cents(s)).alias(s) for s in ("bid", "ask")),
+        "delta", "theta", "vega", "rho", pl.col("implied_volatility").alias("implied_vol"), "iv_error",
+        _cents("underlying_price"),
+    )
+    return _view(v, ("date", "minute", "expiration", "right", "strike"), sort, where)
+
+
 TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True, where=None, ny=None: _slim_option(raw, sort, where).drop('right'),
               'events': _slim_option, 'option-oi': _slim_oi,
-              'option-at-time': _slim_quote, 'option-quote': _slim_quote}
+              'option-at-time': _slim_quote, 'option-quote': _slim_quote,
+              'option-trade-quote': _slim_trade_quote, 'option-greeks1': _slim_greeks1}
 _OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
                   'ask': pl.Float64, 'close': pl.Float64, 'volume': pl.Int64, 'bid_size': pl.Int64, 'ask_size': pl.Int64}
 _QUOTE_SCHEMA = {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String,
@@ -485,7 +562,15 @@ _QUOTE_SCHEMA = {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'str
 SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SCHEMA.items() if k != 'right'},
            'option-oi': {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String,
                          'open_interest': pl.Int64},
-           'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA}
+           'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA,
+           'option-trade-quote': {'date': pl.Date, 'time': pl.Time, 'quote_time': pl.Time, 'expiration': pl.Date,
+                                  'strike': pl.Float64, 'right': pl.String, 'sequence': pl.Int64, 'condition': pl.Int64,
+                                  'size': pl.Int64, 'exchange': pl.Int64, 'price': pl.Float64, 'bid': pl.Float64,
+                                  'ask': pl.Float64, 'bid_size': pl.Int64, 'ask_size': pl.Int64},
+           'option-greeks1': {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'strike': pl.Float64,
+                              'right': pl.String, 'bid': pl.Float64, 'ask': pl.Float64, 'delta': pl.Float64,
+                              'theta': pl.Float64, 'vega': pl.Float64, 'rho': pl.Float64, 'implied_vol': pl.Float64,
+                              'iv_error': pl.Float64, 'underlying_price': pl.Float64}}
 
 
 def research_view(raw, endpoint='option-eod', sort: bool = True, where=None, ny=None):
@@ -686,6 +771,10 @@ def _intraday_kind(endpoint: str, params: dict) -> str:
         kind = 'oi'
     elif endpoint == 'option-at-time':
         kind = f"at{params['time']}"
+    elif endpoint == 'option-trade-quote':
+        kind = f"tq_{params['start']}-{params['end']}"
+    elif endpoint == 'option-greeks1':
+        kind = f"greeks1_{params['interval']}_{params['start']}-{params['end']}"
     else:
         kind = f"quote_{params['interval']}_{params['start']}-{params['end']}"
     sr = f"_sr{params['strike_range']}" if params.get('strike_range') else ''
@@ -760,7 +849,9 @@ _RIGHTS = {'both': frozenset('CP'), 'put': frozenset('P'), 'call': frozenset('C'
 _SORT = {'option-eod': ['date', 'expiration', 'right', 'strike'], 'put-eod': ['date', 'expiration', 'strike'],
          'option-oi': ['date', 'expiration', 'right', 'strike'],
          'option-at-time': ['date', 'minute', 'expiration', 'right', 'strike'],
-         'option-quote': ['date', 'minute', 'expiration', 'right', 'strike']}
+         'option-quote': ['date', 'minute', 'expiration', 'right', 'strike'],
+         'option-trade-quote': ['date', 'time', 'sequence'],
+         'option-greeks1': ['date', 'minute', 'expiration', 'right', 'strike']}
 
 
 def _tag_span(tag: str) -> tuple[date, date]:
@@ -781,6 +872,8 @@ def _parse_name(sym: str, stem: str):
                               ('option-eod', rf'{s}_eod{tail}'),
                               ('option-oi', rf'{s}_oi{tail}'),
                               ('option-at-time', rf'{s}_at(?P<time>\d{{4}}){tail}'),
+                              ('option-trade-quote', rf'{s}_tq_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}'),
+                              ('option-greeks1', rf'{s}_greeks1_(?P<interval>\w+?)_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}'),
                               ('option-quote', rf'{s}_quote_(?P<interval>\w+?)_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}')):
         m = re.fullmatch(pattern, stem)
         if m:
@@ -808,7 +901,7 @@ def _superset(endpoint: str, params: dict, job: Job) -> bool:
             return False
         if any(params.get(k) != job.params.get(k) for k in ('time', 'interval')):
             return False
-        if endpoint == 'option-quote' and not (params['start'] <= job.params['start'] and job.params['end'] <= params['end']):
+        if endpoint in WINDOWED and not (params['start'] <= job.params['start'] and job.params['end'] <= params['end']):
             return False
         want, have = job.params.get('max_dte'), params.get('max_dte')
         return _rights(job.endpoint, job.params) <= _rights(endpoint, params) and (
@@ -880,7 +973,7 @@ def _scope(job: Job, day: pl.Expr, exp: pl.Expr, right: pl.Expr, clock: pl.Expr)
     if job.params.get('max_dte') is not None:
         cond.append((exp - day).dt.total_days() <= job.params['max_dte'])
     cond.append(right.is_in(sorted(_rights(job.endpoint, job.params))))
-    if job.endpoint == 'option-quote':
+    if job.endpoint in WINDOWED:
         cond.append(clock.is_between(datetime.strptime(job.params['start'], '%H%M').time(),
                                      datetime.strptime(job.params['end'], '%H%M').time()))
     return cond
@@ -904,7 +997,8 @@ def _subset(job: Job, used, raw: bool = False, lazy: bool = False):
             frames.append(df.filter(pl.all_horizontal(cond)) if cond else df)
         else:
             # 口径条件接在视图之后、用视图的列：交易日、到期日、钟点只算一遍（在原始列上过滤再投影要各算两遍，#114）
-            cond = _scope(job, pl.col('date'), pl.col('expiration'), pl.col('right'), pl.col('minute'))
+            clock = pl.col('time' if job.endpoint == 'option-trade-quote' else 'minute')
+            cond = _scope(job, pl.col('date'), pl.col('expiration'), pl.col('right'), clock)
             frames.append(research_view(df, job.endpoint, sort=not lazy, where=cond, ny=_clock(schema, lo, hi)))
     if not frames:
         return None
@@ -1323,7 +1417,7 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
 # --plan 估算：每天的合约数（到期 ≤ 10 天，call+put，取 2026-08 的上沿）与 Parquet 每行字节
 # （2026-10-08 实测，zstd level 19：SPY 1 分钟报价 4.94 B/行；IWM 期权 EOD 16.9 B/行，按 19 留余量）。只用于排期，不影响下载。
 CONTRACTS_PER_DAY = {'IWM': 1461, 'SPY': 2986, 'QQQ': 3132, 'RUTW': 2434, 'SPXW': 4548}
-BYTES_PER_ROW = {'option-quote': 4.94, 'option-at-time': 5.3}
+BYTES_PER_ROW = {'option-quote': 4.94, 'option-at-time': 5.3, 'option-trade-quote': 13.0, 'option-greeks1': 12.0}
 DEFAULT_BYTES_PER_ROW = 19.0
 
 
@@ -1338,10 +1432,12 @@ def estimate(job: Job) -> tuple[int, int, int]:
     contracts = CONTRACTS_PER_DAY.get(job.sym, 1500) * (job.params.get('max_dte') or 10) / 10   # 粗按到期天数线性放大
     if job.params.get('right', 'both') != 'both' or job.endpoint == 'put-eod':
         contracts /= 2
-    if job.endpoint == 'option-quote':
+    if job.endpoint in ('option-quote', 'option-greeks1'):
         start, end = (datetime.strptime(job.params[k], '%H%M') for k in ('start', 'end'))
         step = {'1m': 1, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60}.get(job.params['interval'], 1)
         per_day = int((end - start).total_seconds() // 60 // step) + 1
+    elif job.endpoint == 'option-trade-quote':
+        per_day = 30                     # 2024 年 QQQ dte2 一天 30 万行、约 1 万个合约量级，粗按每合约每天 30 笔
     else:
         per_day = 1
     rows = int(days * contracts * per_day)
@@ -1366,8 +1462,8 @@ def main(argv=None):
     ap.add_argument("--max-dte", type=int, default=None)
     ap.add_argument("--strike-range", type=int, default=None, help="只要 ATM 附近 N 个行权价（服务端过滤）")
     ap.add_argument("--right", default="both", choices=["both", "call", "put"])
-    ap.add_argument('--interval', default='1m', help='option-quote 的间隔（Value 最细 1m）')
-    ap.add_argument('--window', default='0930-1600', help='option-quote 的美东时间窗 HHMM-HHMM，含两端')
+    ap.add_argument('--interval', default='1m', help='option-quote / option-greeks1 的间隔：1m、1s、tick（Standard 起才有 1m 以下）')
+    ap.add_argument('--window', default='0930-1600', help='option-quote / option-trade-quote / option-greeks1 的美东时间窗 HHMM-HHMM，含两端')
     ap.add_argument('--times', type=_hhmm, nargs='+', default=None, help='option-at-time 的美东时点 HHMM，每个时点一套文件')
     ap.add_argument('--newest-first', action='store_true', help='从近往远下载（时间不够时先保住最近几年）')
     ap.add_argument('--workers', type=int, default=None,
@@ -1399,7 +1495,7 @@ def main(argv=None):
     if a.endpoint == 'option-at-time' and not a.times:
         ap.error('option-at-time 必须给 --times HHMM ...')
     window = re.fullmatch(r'(\d{4})-(\d{4})', a.window)
-    if a.endpoint == 'option-quote':
+    if a.endpoint in WINDOWED:
         if not window or window[1] > window[2]:
             ap.error('--window 必须是 HHMM-HHMM 且起点不晚于终点')
         _hhmm(window[1]), _hhmm(window[2])
@@ -1410,8 +1506,10 @@ def main(argv=None):
         params = {"max_dte": a.max_dte}     # put-eod 的任务身份只有 max_dte，与 sellput/options.py 一致
     elif a.endpoint == 'option-oi':
         params = {"max_dte": a.max_dte, "right": a.right}
-    elif a.endpoint == 'option-quote':
+    elif a.endpoint in ('option-quote', 'option-greeks1'):
         params.update(interval=a.interval, start=window[1], end=window[2])
+    elif a.endpoint == 'option-trade-quote':
+        params.update(start=window[1], end=window[2])
     variants = [{**params, 'time': t} for t in a.times] if a.endpoint == 'option-at-time' else [params]
     if a.endpoint == "events":
         jobs = plan_events(Path(a.targets[0]), params, root_of(a.cache))

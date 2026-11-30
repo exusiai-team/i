@@ -1,6 +1,7 @@
 """thetadl 两种原始格式（官方 SDK / thetadatadx 原生）的离线验收：同一份数据两种写法，研究视图逐值相同；
 hive 分区里两种文件混放时 load_range 照常拼接；hive.compact 不把两种格式拼进一个区间文件。
 python -B -m pytest IB2/test/test_thetadl_native.py"""
+import math
 import shutil
 import sys
 import tempfile
@@ -119,6 +120,51 @@ class TestCompactSplitsFormats(unittest.TestCase):
             self.assertEqual(names, ['QQQ_eod_dte120_202601-202602.parquet', 'QQQ_eod_dte120_202603-202604.parquet'])
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+class TestNewEndpoints(unittest.TestCase):
+    """A2：option-trade-quote、option-greeks1 的命名、数据集与视图。"""
+
+    def test_names_round_trip(self):
+        tq = {'max_dte': 10, 'right': 'both', 'strike_range': None, 'start': '0930', 'end': '1615'}
+        g1 = {**tq, 'interval': '1m', 'end': '1600'}
+        for ep, p, ds in (('option-trade-quote', tq, 'option_trade_quote'), ('option-greeks1', g1, 'option_greeks1_1m')):
+            name = T._name(ep, 'QQQ', p, date(2024, 6, 1), date(2024, 6, 30))
+            endpoint, params, span = T._parse_name('QQQ', name[:-8])
+            self.assertEqual(endpoint, ep)
+            self.assertEqual(T._norm(params), T._norm(p))
+            self.assertEqual(span, (date(2024, 6, 1), date(2024, 6, 30)))
+            self.assertEqual(hive.dataset_of(ep, p), ds)
+            self.assertEqual(hive.depth(ds), 'month')
+        self.assertEqual(T._name('option-trade-quote', 'QQQ', tq, date(2024, 6, 1), date(2024, 6, 30)),
+                         'QQQ_tq_0930-1615_dte10_202406.parquet')
+
+    def test_trade_quote_view(self):
+        df = pl.DataFrame([dict(symbol='QQQ', ms_of_day=34_201_241, sequence=1885845747, ext_condition1=255,
+                                ext_condition2=255, ext_condition3=255, ext_condition4=255, condition=130, size=10,
+                                exchange=6, price=0.3, quote_ms_of_day=34_201_120, bid_size=144, bid_exchange=47,
+                                bid=0.28, bid_condition=50, ask_size=48, ask_exchange=47, ask=0.3, ask_condition=50,
+                                date=20240611, expiration=20240614, strike=448.0, right='P')])
+        v = T.research_view(df, 'option-trade-quote')
+        r = v.row(0, named=True)
+        self.assertEqual(str(r['time']), '09:30:01.241000')
+        self.assertEqual(str(r['quote_time']), '09:30:01.120000')
+        self.assertEqual((r['price'], r['bid'], r['right']), (30 * 0.01, 28 * 0.01, 'P'))
+        self.assertEqual(dict(v.schema), T.SCHEMAS['option-trade-quote'])
+
+    def test_greeks1_view(self):
+        df = pl.DataFrame([dict(symbol='QQQ', ms_of_day=34_200_000, bid=0.0, ask=0.0, delta=0.99999, theta=0.0, vega=0.0,
+                                rho=0.0, epsilon=0.0, **{'lambda': 0.0}, implied_volatility=0.0, iv_error=100.0,
+                                underlying_ms_of_day=34_200_000, underlying_price=463.55, date=20240611,
+                                underlying_date=20240611, expiration=20240614, strike=320.0, right='C')])
+        r = T.research_view(df, 'option-greeks1').row(0, named=True)
+        self.assertTrue(math.isnan(r['bid']) and math.isnan(r['ask']))
+        self.assertEqual((r['delta'], r['underlying_price']), (0.99999, 46355 * 0.01))
+
+    def test_new_endpoints_need_native(self):
+        off = tdxclient.to_official(native_quote(), 'quote', 'QQQ')
+        with self.assertRaises(ValueError):
+            T.research_view(off, 'option-greeks1')
 
 
 if __name__ == '__main__':

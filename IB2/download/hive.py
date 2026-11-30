@@ -1,7 +1,7 @@
 """IB2 全部本地数据的唯一布局与读写入口（data/extra，HF bucket silverwolf-x/i 的 extra/ 镜像）。
 
   <数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>      分区深度按数据集固定（LAYOUT）
-    month  option_quote_<iv> option_at
+    month  option_quote_<iv> option_greeks1_<iv> option_trade_quote option_at
     year   option_eod option_oi ohlc_1m（COMPACT：一个标的一年一个区间文件 <规格>_YYYYMM-YYYYMM，当年每月重写）
            option_events（财报事件期权 EOD，年取 entry）
     sym    yf_daily ib_<bar>（一个标的一两个文件）
@@ -34,20 +34,20 @@ from paths import EXTRA
 
 PARQUET = dict(compression='zstd', compression_level=19)
 LAYOUT = {'option_eod': 'year', 'option_oi': 'year', 'option_at': 'month', 'ohlc_1m': 'year', 'option_events': 'year',
-          'yf_daily': 'sym'}
+          'yf_daily': 'sym', 'option_trade_quote': 'month'}
 COMPACT = frozenset({'option_eod', 'option_oi', 'ohlc_1m'})   # 一个标的一年一个区间文件，当年每月重写（用户 2026-10-31）
 _SPAN = re.compile(r'(?P<spec>.+)_(?P<a>\d{6})(?:-(?P<b>\d{6}))?\.(?P<ext>parquet|nodata)')
 _KEYS = {'month': {'underlying': pl.String, 'year': pl.Int16, 'month': pl.Int8},
          'year': {'underlying': pl.String, 'year': pl.Int16}, 'sym': {'underlying': pl.String}}
 _ENDPOINT = {'option-eod': 'option_eod', 'put-eod': 'option_eod', 'option-oi': 'option_oi', 'option-at-time': 'option_at',
-             'events': 'option_events'}
+             'events': 'option_events', 'option-trade-quote': 'option_trade_quote'}
 
 
 def depth(dataset: str) -> str:
-    """数据集的分区深度：LAYOUT，另有 option_quote_<iv>（按月）、ib_<bar>（按标的）两族。"""
+    """数据集的分区深度：LAYOUT，另有 option_quote_<iv>、option_greeks1_<iv>（按月）、ib_<bar>（按标的）三族。"""
     if dataset in LAYOUT:
         return LAYOUT[dataset]
-    if dataset.startswith('option_quote_'):
+    if dataset.startswith(('option_quote_', 'option_greeks1_')):
         return 'month'
     if dataset.startswith('ib_'):
         return 'sym'
@@ -58,6 +58,8 @@ def dataset_of(endpoint: str, params: dict | None = None) -> str:
     """thetadl 端点 → 数据集。1 分钟报价是 option_quote_1m，其它间隔各一个 option_quote_<iv>。"""
     if endpoint == 'option-quote':
         return f"option_quote_{(params or {}).get('interval', '1m')}"
+    if endpoint == 'option-greeks1':
+        return f"option_greeks1_{(params or {}).get('interval', '1m')}"
     return _ENDPOINT[endpoint]
 
 
