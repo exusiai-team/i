@@ -1,0 +1,71 @@
+# ThetaData 云端下载队列（issue #10，B1–B4）。本文件只负责调度，代码从 CODE_REF 检出：
+#   IB2/sellput/explore/theta_standard/cloud.py（设计见 .agents/notes/implemented/process/2026-12-01-theta-cloud-queue-actions.md）
+# 每轮：解析批次、按远端文件跳过已完成的块 → 下载 / 同步核对 / 释放三线程 → 到预算收尾 → 派下一轮接力；cron 兜底。
+# concurrency 串行：同一 ThetaData 账户只能一个会话（下载机此时不能跑下载）。全部完成后自己 disable。
+# 进度：issue #10 上 <!-- theta-cloud-status --> 那条评论每分钟更新；停：gh workflow disable theta-queue.yml
+name: theta-queue
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 只跑这些批（空格分隔；空 = B1–B4 全部）
+        required: false
+        default: ''
+      budget:
+        description: 本轮下载时间预算（分钟）
+        required: false
+        default: '320'
+concurrency:
+  group: thetadata-session
+  cancel-in-progress: false
+permissions:
+  contents: read
+  issues: write
+  actions: write
+env:
+  CODE_REF: i10/r1-thetadatadx
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7            # Node 24
+        with:
+          ref: ${{ env.CODE_REF }}
+          sparse-checkout: |
+            IB2/download
+            IB2/sellput/explore/theta_standard
+      - uses: astral-sh/setup-uv@v10.4.0     # Node 24；setup-uv 没有 v10 浮动标签
+        with:
+          enable-cache: false                # 没有 requirements / lock 文件，缓存键永远不变；依赖装一次只要几秒
+      - name: 依赖（与下载机同版本）
+        run: |
+          uv venv -q -p 3.12 .venv
+          uv pip install -q -p .venv thetadatadx-py==0.10.0 polars==2.2.0 pyarrow tzdata python-dotenv
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: 队列（下载 → 同步核对 → 释放）
+        env:
+          THETADATA_API_KEY: ${{ secrets.THETADATA_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          HF_XET_HIGH_PERFORMANCE: '1'
+          HF_XET_FIXED_UPLOAD_CONCURRENCY: '32'
+          PYTHONUNBUFFERED: '1'
+          ONLY: ${{ inputs.only }}
+          BUDGET: ${{ inputs.budget || '320' }}
+        run: |
+          umask 077; printf 'THETADATA_API_KEY=%s\n' "$THETADATA_API_KEY" > IB2/.env
+          python -B IB2/sellput/explore/theta_standard/cloud.py --budget-min "$BUDGET" --report ${ONLY:+--only $ONLY}
+      - name: 接力 / 收工
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -f IB2/.env
+          if [ -f IB2/sellput/explore/theta_standard/ALL_DONE ]; then
+            gh workflow disable theta-queue.yml -R "$GITHUB_REPOSITORY"
+          elif [ -z "${{ inputs.only }}" ]; then
+            gh workflow run theta-queue.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}"
+          fi
