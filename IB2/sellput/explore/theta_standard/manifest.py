@@ -49,6 +49,9 @@ def eq_1m(syms):
 
 
 BAND1S = ['--interval', '1s', *W, '--band', '3', '--nexp', '2']
+# QQQ 是交易载体：IB3 选腿的虚值档最远 3%（IB3/research/legs.py 的 XG），现价带按当天收盘平值划，留盘中 ±2% 的余量 → ±5%；
+# 到期日取最近 3 个（0DTE、次日、再一个）。不下 1 秒全链（2026-11-30 用户定：IB3 不交易深虚值与远月，全链 ~105 h / 190–450 GB）
+QQQ1S = ['--interval', '1s', *W, '--band', '5', '--nexp', '3']
 
 # (批名, 档, thetadl.main 的参数)；顺序即下载顺序
 BATCHES: list[tuple[str, str, list[str]]] = [
@@ -66,7 +69,7 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     ('B1-4', 'B1', ['option-greeks1', 'IWM:10', *TS, *A]),
     ('B1-5', 'B1', ['option-greeks1', 'SPXW:45', *W, *TS, *A]),
     # B2：1 秒 QQQ、SPXW 现价带 2022-11 起；tick 抽 2024-06 一整月
-    ('B2-1', 'B2', ['option-quote-band', 'QQQ:10', '--interval', '1s', *W, '--band', '3', '--nexp', '2', *TS, *S2211, *NEW]),
+    ('B2-1', 'B2', ['option-quote-band', 'QQQ:10', *QQQ1S, *TS, *S2211, *NEW]),
     ('B2-2', 'B2', ['option-quote-band', 'SPXW:10', '--interval', '1s', *W, '--band', '5', '--nexp', '2', *TS, *S2211,
                     *NEW]),
     ('B2-3', 'B2', ['option-quote-band', 'QQQ:10', 'SPXW:10', '--interval', 'tick', '--window', '0929-1615', '--band', '3',
@@ -83,12 +86,12 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     ('B3-8', 'B3', ['option-quote', *dte(ADDED, 10), *TS, *S16]),
     ('B3-9', 'B3', ['option-eod', *dte(ADDED, 120), *TS, *S16]),
     ('B3-10', 'B3', ['option-oi', *dte(ADDED, 120), *TS, *S16]),
-    # B4：1 秒 A 档 13 只；trade_quote A 档 12 只；NDXP 1 秒先量一个月；1 秒 QQQ 全链；1 秒回补；1 秒 B 档
+    # B4：1 秒 A 档 13 只；trade_quote A 档 12 只；NDXP 1 秒先量一个月；1 秒 QQQ / SPY / SPXW 2016 → 2022-10 回补；1 秒 B 档
     ('B4-1', 'B4', ['option-quote-band', *dte(['SPY', 'IWM', *A_LIST], 10), *BAND1S, *TS, *S2211, *NEW]),
     ('B4-2', 'B4', ['option-trade-quote', *dte([*A_LIST, 'NDXP'], 10), *W, *TS, *S16, *NEW]),
     ('B4-3', 'B4', ['option-quote-band', 'NDXP:10', *BAND1S, *TS, '--start', '2026-10-01', '--end', '2026-10-31']),   # 先量一个月
-    ('B4-4', 'B4', ['option-quote-band', 'QQQ:10', '--interval', '1s', *W, *TS, *S2211, *NEW]),   # 全链
-    ('B4-5', 'B4', ['option-quote-band', 'QQQ:10', 'SPY:10', *BAND1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
+    ('B4-4', 'B4', ['option-quote-band', 'QQQ:10', *QQQ1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
+    ('B4-5', 'B4', ['option-quote-band', 'SPY:10', *BAND1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
     ('B4-6', 'B4', ['option-quote-band', 'SPXW:10', *BAND1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
     ('B4-7', 'B4', ['option-quote-band', 'TLT:10', 'GLD:10', 'IBIT:10', *BAND1S, *TS, *S2211]),
 ]
