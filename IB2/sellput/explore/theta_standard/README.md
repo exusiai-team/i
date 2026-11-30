@@ -1,0 +1,37 @@
+# theta_standard：Standard 订阅月下载机队列（#10，B 线）
+
+临时脚本，下载机用。`manifest.py` 是 B0–B4 下载命令的正本（39 批，一批 = 一次 `thetadl.main`；各档内容与优先级见 [DOWNLOAD.md](../../../DOWNLOAD.md) 二）；`run.py` 按顺序逐批下载，可选每批下完同步 HF bucket、核对远端大小、释放本地盘中文件。B5（旧数据转原生格式，不联网）用 `download/convert.py`，命令见 DOWNLOAD.md 二「下载机命令」。
+
+## 下载机准备（一次）
+
+1. 拉分支：`git clone` 本仓库后 `git checkout i10/r1-thetadatadx`（合进 main 后改拉 main），`git pull`。
+2. `IB2/.env` 写 `THETADATA_API_KEY=...`（不入库）。
+3. 依赖：`pip install thetadatadx-py polars`（或在仓库根 `uv sync` 后用 `uv run python`）；`uvx` 可用（同步用 `uvx hf`）。
+4. HF：`uvx hf auth login`，或在环境变量里放 `HF_TOKEN`（要 `silverwolf-x/i` 的写权限）。
+5. 给 `thetadata.us`、`thetadata.net` 配直连（代理规则里走 DIRECT），下载流量不过代理。
+6. 下载期间这个账户不在别处登录 ThetaData（本机的探针、`thetaref`、联网测试都要等它停）。
+
+## 跑
+
+在 `IB2/` 下（Git Bash）：
+
+```
+python -B sellput/explore/theta_standard/run.py --plan                       # 不联网：每批状态与块数、估算
+L=sellput/explore/theta_standard/run.log
+nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $L 2>&1; echo EXIT_CODE=\$? >> $L" &
+```
+
+- 只跑某几档 / 某几批：`--tier B0 B1`、`--only B0-5 B1-1`。
+- 磁盘不够时加 `--free`（须同 `--sync`）：远端核对一致后删本批的盘中文件，EOD / OI 留着。
+- 想先看同步会传什么：`--dry-run-sync`（只打印 `hf buckets sync --dry-run` 的计划）。
+
+## 看进度
+
+- `progress.log`：每批下载结束、每次同步核对结束各一行（时间、批名、返回码、文件数与字节、用时）；`--report` 时同一行也评论到 issue #10。
+- `run.log`：thetadl 的逐块输出；`grep -E "FAIL|RETRY|失败|EXIT_CODE" run.log`。
+- `state.json`：每批状态（已下 / 已同步 / 已释放 / 失败 / 同步失败）；`--plan` 会把它和 thetadl 的块数一起列出来。
+
+## 续传
+
+中断或有失败批后，重跑同一条命令：已同步（及 `--free` 下已释放）的批直接跳过；已下未同步的只补同步；失败批交给 thetadl，它自己跳过已下的块与日分片。要强制重做某批，从 `state.json` 删掉那一项再跑。
+

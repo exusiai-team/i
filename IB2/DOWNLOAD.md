@@ -16,11 +16,11 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 | 1 分钟 NBBO 全天 | 指数 5 只：SPX、SPXW、RUT、RUTW、VIX | dte45，09:30–16:15 | 2016-01 → 2026-10 | 2016–19 | 超集，含 dte10；SPXW 2016–19 约 6 GB |
 | 1 分钟 NBBO 全天 | NDX 类 3 只：NDX、NDXP、XND | dte45，09:30–16:15 | 有数据起 → 2026-10（NDXP 2018-02、XND 2021-05） | 全段（新标的） | 只当信号源；未实测，估 10–20 GB |
 | 1 分钟 NBBO 全天 | QQQ、SPY | **dte45，09:30–16:15** | 2016-01 → 2026-10 | 全段重下 | 超集，覆盖现有 `0930-1600_dte10`；含 16:00–16:15（D3）；~21 GB |
-| 1 分钟 NBBO 全天 | 其余股票与 ETF（59 只） | dte10，09:30–16:00 | 2016-01 → 2026-10 | 2016–19 | SOXL 为 dte30；~25 GB |
+| 1 分钟 NBBO 全天 | 其余股票与 ETF（58 只；另 SPX、RUT、RUTW 3 只指数见上一行） | dte10，09:30–16:00 | 2016-01 → 2026-10 | 2016–19 | SOXL 为 dte30；~25 GB |
 | 1 分钟 NBBO 全天 + EOD / OI | 新增 10 只：DELL、AMAT、TSM、ARM、ASML、LRCX、CRWD、COST、APP、PANW | dte10，09:30–16:00；EOD / OI dte120 | 2016-01（或上市起）→ 2026-10 | 全段（新标的） | AI / 半导体链与 NDX 大权重缺口（见三）；~10 GB |
 | 1 分钟 Greeks 一阶 + IV | QQQ、SPY、IWM、SPXW | 同该标的的 NBBO 规格 | 2016-01 → 2019-12 | 全部（新数据集） | **带 `underlying_price`**：2016–19 每分钟现价的唯一来源；~6 GB |
 | 逐笔成交 + 当时 NBBO（trade_quote） | QQQ、SPY、IWM、SPXW | dte10，09:30–16:15 | 2016-01 → 2026-10 | 全部（新数据集） | 期权异动、主动买卖、流量版 GEX；1 分钟 OHLC 由它聚合；~30 GB |
-| 逐笔成交 + 当时 NBBO（trade_quote） | A 档 12 只：NVDA、MSFT、META、AVGO、AAPL、AMZN、GOOGL、TSLA、AMD、SMH、TQQQ、NDXP | dte10，09:30–16:00（NDXP 16:15） | 2016-01（或上市起）→ 2026-10 | 全部（新数据集） | 龙头期权流对 QQQ 的领先；~40 GB / ~20 h（按 QQQ 每日 3–7 s 推，未实测） |
+| 逐笔成交 + 当时 NBBO（trade_quote） | A 档 12 只：NVDA、MSFT、META、AVGO、AAPL、AMZN、GOOGL、TSLA、AMD、SMH、TQQQ、NDXP | dte10，09:30–16:15 | 2016-01（或上市起）→ 2026-10 | 全部（新数据集） | 龙头期权流对 QQQ 的领先；~40 GB / ~20 h（按 QQQ 每日 3–7 s 推，未实测） |
 | 1 秒 NBBO 全链 | **QQQ** | dte10 全部行权价，09:30–16:15 | 2022-11-15 → 2026-10 | 全部（新数据集） | 交易载体：任意合约任意秒的对手价；每天 ~977 个"行权价·到期"请求；~190 GB / ~105 h |
 | 1 秒 NBBO 现价带 | SPXW | 最近两个到期、现价 ±5%（每天 ~210 个行权价） | 2022-11-15 → 2026-10 | 全部（新数据集） | 交易载体；全链 dte45 要 ~550 h，下不完；~60 GB / ~23 h |
 | 1 秒 NBBO 现价带 | A 档 13 只：SPY、IWM、NVDA、MSFT、META、AVGO、AAPL、AMZN、GOOGL、TSLA、AMD、SMH、TQQQ | 最近两个到期、现价 ±3% | 2022-11-15 → 2026-10 | 全部（新数据集） | QQQ 的主要方向来源：秒级领先滞后、同时快市的价差；每天合计 ~254 个行权价；~71 GB / ~28 h |
@@ -79,49 +79,21 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 
 ### 下载机命令（B 线）
 
-在下载机的 `IB2/` 下运行（拉 main，`IB2/.env` 放 `THETADATA_API_KEY`，`pip install thetadatadx-py`）。每条命令前加 `--plan` 可先看块数与估算；同一时间只跑一条；每条都放后台、输出进日志、末尾写 `EXIT_CODE`。整月才下，当月下不了；已下的块自动跳过，中断后重跑同一条命令即续传。
+下载队列：`IB2/sellput/explore/theta_standard/`（准备步骤见它的 README）。B0–B4 的每条命令以 `manifest.py` 为正本（39 批：B0 5、B1 5、B2 3、B3 19、B4 7；B3 的 58 只个股 / ETF 与 61 只 EOD / OI 按年拆批，下完一年同步一次；全部截到 2026-10-31）。在下载机的 `IB2/` 下：
 
 ```
-T="--tier standard"; A="--start 2016-01-01 --end 2019-12-31"; W="--window 0930-1615"
-# B0
-python download/thetadl.py option-quote IWM:10 $T $A
-python download/thetadl.py option-quote SPXW:45 VIX:45 $W $T $A
-python download/thetadl.py option-eod QQQ:120 SPY:120 IWM:120 SPXW:120 VIX:120 $T $A
-python download/thetadl.py option-oi  QQQ:120 SPY:120 IWM:120 SPXW:120 VIX:120 $T $A
-python download/thetadl.py option-quote QQQ:45 SPY:45 $W $T --start 2016-01-01 --newest-first
-# B1
-python download/thetadl.py option-trade-quote QQQ:10 SPY:10 IWM:10 SPXW:10 $W $T --start 2022-11-01 --newest-first
-python download/thetadl.py option-trade-quote QQQ:10 SPY:10 IWM:10 SPXW:10 $W $T --start 2016-01-01 --end 2022-10-31
-python download/thetadl.py option-greeks1 QQQ:45 SPY:45 $W $T $A
-python download/thetadl.py option-greeks1 IWM:10 $T $A
-python download/thetadl.py option-greeks1 SPXW:45 $W $T $A
-# B2（1 秒现价带；tick 抽一整月约 20 个交易日）
-python download/thetadl.py option-quote-band QQQ:10  --interval 1s $W --band 3 --nexp 2 $T --start 2022-11-01 --newest-first
-python download/thetadl.py option-quote-band SPXW:10 --interval 1s $W --band 5 --nexp 2 $T --start 2022-11-01 --newest-first
-python download/thetadl.py option-quote-band QQQ:10 SPXW:10 --interval tick --window 0929-1615 --band 3 --nexp 2 $T --start 2024-06-01 --end 2024-06-30
-# B3（61 只 = 总目标里除 QQQ、SPY、IWM、SPXW、VIX 外的原 66 只；新增 10 只与 NDX 类全段）
-python download/thetadl.py option-quote <个股 / ETF 各 :10，SOXL:30> $T $A
-python download/thetadl.py option-quote SPX:45 RUT:45 RUTW:45 $W $T $A
-python download/thetadl.py option-eod <61 只各 :120> $T $A;  python download/thetadl.py option-oi <同上> $T $A
-python download/thetadl.py option-quote NDX:45 NDXP:45 XND:45 $W $T --start 2016-01-01
-python download/thetadl.py option-eod NDX:120 NDXP:120 XND:120 $T --start 2016-01-01;  python download/thetadl.py option-oi <同上> $T --start 2016-01-01
-python download/thetadl.py option-quote DELL:10 AMAT:10 TSM:10 ARM:10 ASML:10 LRCX:10 CRWD:10 COST:10 APP:10 PANW:10 $T --start 2016-01-01
-python download/thetadl.py option-eod <这 10 只各 :120> $T --start 2016-01-01;  python download/thetadl.py option-oi <同上> $T --start 2016-01-01
-# B4
-python download/thetadl.py option-quote-band SPY:10 IWM:10 NVDA:10 MSFT:10 META:10 AVGO:10 AAPL:10 AMZN:10 GOOGL:10 TSLA:10 AMD:10 SMH:10 TQQQ:10 --interval 1s $W --band 3 --nexp 2 $T --start 2022-11-01 --newest-first
-python download/thetadl.py option-trade-quote NVDA:10 MSFT:10 META:10 AVGO:10 AAPL:10 AMZN:10 GOOGL:10 TSLA:10 AMD:10 SMH:10 TQQQ:10 NDXP:10 $W $T --start 2016-01-01 --newest-first
-python download/thetadl.py option-quote-band NDXP:10 --interval 1s $W --band 3 --nexp 2 $T --start 2026-10-01 --end 2026-10-31   # 先量一个月
-python download/thetadl.py option-quote-band QQQ:10 --interval 1s $W $T --start 2022-11-01 --newest-first          # 全链
-python download/thetadl.py option-quote-band QQQ:10 SPY:10 --interval 1s $W --band 3 --nexp 2 $T --start 2016-01-01 --end 2022-10-31
-python download/thetadl.py option-quote-band SPXW:10 --interval 1s $W --band 3 --nexp 2 $T --start 2016-01-01 --end 2022-10-31
-python download/thetadl.py option-quote-band TLT:10 GLD:10 IBIT:10 --interval 1s $W --band 3 --nexp 2 $T --start 2022-11-01
-# B5（不联网，可与上面并行）：拉旧文件 → 就地转换 → 同步回去
-uvx hf buckets sync hf://buckets/silverwolf-x/i/extra data/extra --exclude .thetadl.lock --exclude "**/*.parts/**"   # 拉；先 --dry-run
+python sellput/explore/theta_standard/run.py --plan                       # 不联网，列每批状态与估算
+python sellput/explore/theta_standard/run.py --sync --report > queue.log 2>&1; echo "EXIT_CODE=$?" >> queue.log
+#   逐批下载；每批下完后台同步 HF 并逐个核对远端大小，下一批照常下；--report 往 #10 发进度；磁盘紧时加 --free
+#   中断后重跑同一条命令即续传；只跑某几档用 --tier B0 B1，某几批用 --only B2-1
+# B5（不联网，可与队列并行）：拉旧文件 → 就地转换 → 同步回去
+uvx hf buckets sync hf://buckets/silverwolf-x/i/extra data/extra --exclude .thetadl.lock --exclude "*.parts/*" --exclude "*.tmp"   # 拉；先 --dry-run
 python download/convert.py --plan
 python download/convert.py --workers 4
-# 每档下完、转完同步（只增不删；同名文件覆盖 bucket 里的官方格式旧文件，即"原地改写"）：
-uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock --exclude "**/*.parts/**"
+uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock --exclude "*.parts/*" --exclude "*.tmp"   # 推；同名文件覆盖 bucket 里的官方格式旧文件
 ```
+
+`--plan` 的体积估算按每天合约数上沿算，1 秒全链与小标的的现价带偏多很多；排期用总目标表里的实测外推。
 
 ## 三、新增标的（2026-11-30 定：NDX 类与"加"的两组已并入总目标）
 

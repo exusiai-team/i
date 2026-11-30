@@ -1,0 +1,188 @@
+"""Standard 下载机队列（sellput/explore/theta_standard/run.py）离线单测：thetadl.main、HF 同步与列远端全部换成假的。
+uv run python -B -m pytest IB2/test/test_theta_standard_queue.py -q
+"""
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parents[1] / 'sellput' / 'explore' / 'theta_standard'
+_spec = importlib.util.spec_from_file_location('theta_standard_run', HERE / 'run.py')
+run = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = run
+_spec.loader.exec_module(run)
+M = run.M
+
+TS = ['--tier', 'standard']
+SMALL = [
+    ('X0-1', 'X0', ['option-quote', 'QQQ:10', *TS, '--start', '2016-01-01', '--end', '2016-02-29']),
+    ('X0-2', 'X0', ['option-eod', 'QQQ:120', *TS, '--start', '2016-01-01', '--end', '2016-02-29']),
+    ('X1-1', 'X1', ['option-greeks1', 'SPY:10', *TS, '--start', '2016-03-01', '--end', '2016-03-31']),
+]
+
+
+def _no_net(*a, **k):
+    raise AssertionError('单测里不许联网 / 调 hf / 调 gh')
+
+
+@pytest.fixture
+def q(tmp_path, monkeypatch):
+    """队列指到临时目录；默认的假下载按 plan 出的块写小文件、返回 0。"""
+    root = tmp_path / 'extra'
+    root.mkdir()
+    monkeypatch.setattr(run, 'ROOT', root)
+    monkeypatch.setattr(run, 'STATE', tmp_path / 'state.json')
+    monkeypatch.setattr(run, 'LOG', tmp_path / 'progress.log')
+    monkeypatch.setattr(run, 'PAUSE', 0)
+    monkeypatch.setattr(M, 'BATCHES', SMALL)
+    monkeypatch.setattr(M, 'TIERS', ['X0', 'X1'])
+    monkeypatch.setattr(run, 'hf', _no_net)
+    monkeypatch.setattr(run, 'comment', _no_net)
+
+    class Q:
+        calls: list[str] = []
+        rc: dict[str, int] = {}
+        remote: dict[str, int] = {}
+        syncs = 0
+
+    by_args = {tuple(run.argv(args)): name for name, _, args in SMALL}
+
+    def fake_thetadl(argv):
+        assert '--plan' not in argv and argv[-2:] == ['--cache', str(root)]
+        name = by_args[tuple(argv)]
+        Q.calls.append(name)
+        if Q.rc.get(name, 0):
+            return Q.rc[name]
+        for j in run.plan(argv[:-2])[0]:
+            j.path.parent.mkdir(parents=True, exist_ok=True)
+            j.path.write_bytes(b'x' * 10)
+        return 0
+
+    def fake_sync(dry_run=False):
+        Q.syncs += 1
+        Q.remote.update({p.relative_to(root).as_posix(): p.stat().st_size for p in root.rglob('*') if p.is_file()})
+        return ''
+
+    monkeypatch.setattr(run, 'run_thetadl', fake_thetadl)
+    monkeypatch.setattr(run, 'sync', fake_sync)
+    monkeypatch.setattr(run, 'remote_sizes', lambda files: dict(Q.remote))
+    Q.root, Q.calls, Q.rc, Q.remote = root, [], {}, {}
+    return Q
+
+
+def test_order_and_filters(q):
+    assert run.main([]) == 0
+    assert q.calls == ['X0-1', 'X0-2', 'X1-1']
+    q.calls.clear()
+    run.STATE.unlink()
+    assert run.main(['--tier', 'X1']) == 0 and q.calls == ['X1-1']
+    q.calls.clear()
+    run.STATE.unlink()
+    assert run.main(['--only', 'X0-2', 'X1-1']) == 0 and q.calls == ['X0-2', 'X1-1']
+    with pytest.raises(SystemExit):
+        run.main(['--only', 'NOPE'])
+
+
+def test_failure_continues_and_logs(q):
+    q.rc['X0-1'] = 1
+    assert run.main([]) == 1
+    # 失败批没写出新文件：重试 STALLS 轮后放弃，后面的批照常下
+    assert q.calls == ['X0-1'] * run.STALLS + ['X0-2', 'X1-1']
+    state = run.load_state()
+    assert state['X0-1']['status'] == 'failed' and state['X0-1']['rc'] == 1
+    assert state['X0-2']['status'] == 'downloaded' and state['X0-2']['files'] == 2
+    log = run.LOG.read_text(encoding='utf-8').splitlines()
+    assert len(log) == 3 and 'X0-1 下载 rc=1' in log[0] and 'X1-1 下载 rc=0' in log[2]
+
+
+def test_resume_skips_done_batches(q):
+    q.rc['X0-2'] = 1
+    run.main([])
+    q.calls.clear()
+    q.rc.clear()
+    assert run.main([]) == 0
+    assert q.calls == ['X0-2']            # 只重跑失败的
+    q.calls.clear()
+    assert run.main([]) == 0 and q.calls == []
+
+
+def test_sync_then_free_only_verified_intraday(q):
+    assert run.main(['--sync', '--free']) == 0
+    assert q.syncs == 3
+    left = sorted(p.relative_to(q.root).as_posix() for p in q.root.rglob('*.parquet'))
+    assert left and all(p.startswith('option_eod/') for p in left)   # 盘中文件删了，EOD 留着
+    state = run.load_state()
+    assert {s['status'] for s in state.values()} == {'freed'}
+    assert state['X0-1']['freed'] == 2 and state['X0-2']['freed'] == 0
+    # 再跑：已释放的批不再下载、不再同步
+    q.calls.clear()
+    assert run.main(['--sync', '--free']) == 0 and q.calls == [] and q.syncs == 3
+
+
+def test_free_refuses_when_remote_mismatch(q, monkeypatch):
+    def bad_remote(files):
+        return {f: n + 1 if f.startswith('option_quote_') else n for f, n in q.remote.items()}
+    monkeypatch.setattr(run, 'remote_sizes', bad_remote)
+    assert run.main(['--sync', '--free', '--only', 'X0-1']) == 1
+    st = run.load_state()['X0-1']
+    assert st['status'] == 'sync_failed' and st['mismatch']
+    assert len(list(q.root.rglob('*.parquet'))) == 2                 # 一个都没删
+    assert 'X0-1 同步 失败' in run.LOG.read_text(encoding='utf-8')
+    # 核对修好后重跑：不重新下载，直接同步、核对、释放
+    monkeypatch.setattr(run, 'remote_sizes', lambda files: dict(q.remote))
+    q.calls.clear()
+    assert run.main(['--sync', '--free', '--only', 'X0-1']) == 0
+    assert q.calls == [] and run.load_state()['X0-1']['status'] == 'freed'
+    assert not list(q.root.rglob('*.parquet'))
+
+
+def test_free_unit_checks_each_file(q):
+    d = q.root / 'option_quote_1m' / 'underlying=QQQ'
+    d.mkdir(parents=True)
+    (d / 'a.parquet').write_bytes(b'xx')
+    (d / 'a.nodata').write_bytes(b'')
+    files = {'option_quote_1m/underlying=QQQ/a.parquet': 2, 'option_quote_1m/underlying=QQQ/a.nodata': 0}
+    with pytest.raises(RuntimeError):
+        run.free(files, {})                                         # 远端没有：不删
+    assert (d / 'a.parquet').exists()
+    assert run.free(files, {'option_quote_1m/underlying=QQQ/a.parquet': 2}) == ['option_quote_1m/underlying=QQQ/a.parquet']
+    assert not (d / 'a.parquet').exists() and (d / 'a.nodata').exists()
+
+
+def test_plan_is_offline(q, monkeypatch, capsys):
+    monkeypatch.setattr(run, 'run_thetadl', _no_net)
+    monkeypatch.setattr(run, 'sync', _no_net)
+    monkeypatch.setattr(run, 'remote_sizes', _no_net)
+    monkeypatch.setattr(run.T, 'make_client', _no_net)
+    run.note(run.load_state(), 'X0-2', status='synced', files=2, bytes=20)
+    assert run.main(['--plan']) == 0
+    out = capsys.readouterr().out
+    assert 'X0-1   X0 [未开]' in out and 'X0-2   X0 [已同步' in out and 'X1-1' in out
+    assert '2 块，已缓存 0' in out and '共 3 批' in out
+    assert not run.LOG.exists()
+
+
+def test_free_requires_sync(q):
+    with pytest.raises(SystemExit):
+        run.main(['--free'])
+
+
+def test_real_manifest():
+    names = [n for n, _, _ in M.BATCHES]
+    assert names[0] == 'B0-1' and len(names) == 39
+    assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == {'B0': 5, 'B1': 5, 'B2': 3, 'B3': 19, 'B4': 7}
+    b31 = {n: a for n, _, a in M.BATCHES}['B3-1-2019']
+    assert 'SOXL:30' in b31 and 'AAPL:10' in b31 and 'QQQ:10' not in b31 and 'SPX:10' not in b31
+    assert all('--tier' in a and 'standard' in a for _, _, a in M.BATCHES)
+    assert all('--end' in a for _, _, a in M.BATCHES)          # 都截到总目标的止期，不跟着日历多下
+
+
+def test_real_manifest_parses_in_thetadl(tmp_path, monkeypatch):
+    """每批的参数都能过 thetadl 的解析（只 --plan，指到空临时目录）。"""
+    KNOWN_BAD = set()
+    monkeypatch.setattr(run, 'ROOT', tmp_path)
+    bad = {n for n, _, a in M.BATCHES if run.plan(a)[2]}
+    assert bad == KNOWN_BAD

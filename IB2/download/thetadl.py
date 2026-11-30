@@ -1485,7 +1485,8 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
 # --plan 估算：每天的合约数（到期 ≤ 10 天，call+put，取 2026-08 的上沿）与 Parquet 每行字节
 # （2026-10-08 实测，zstd level 19：SPY 1 分钟报价 4.94 B/行；IWM 期权 EOD 16.9 B/行，按 19 留余量）。只用于排期，不影响下载。
 CONTRACTS_PER_DAY = {'IWM': 1461, 'SPY': 2986, 'QQQ': 3132, 'RUTW': 2434, 'SPXW': 4548}
-BYTES_PER_ROW = {'option-quote': 4.94, 'option-at-time': 5.3, 'option-trade-quote': 13.0, 'option-greeks1': 12.0}
+BYTES_PER_ROW = {'option-quote': 4.94, 'option-at-time': 5.3, 'option-trade-quote': 13.0, 'option-greeks1': 12.0,
+                 'option-quote-band': 5.9}       # 1 秒实测 314 MB / 5361 万行
 DEFAULT_BYTES_PER_ROW = 19.0
 
 
@@ -1504,6 +1505,12 @@ def estimate(job: Job) -> tuple[int, int, int]:
         start, end = (datetime.strptime(job.params[k], '%H%M') for k in ('start', 'end'))
         step = {'1m': 1, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60}.get(job.params['interval'], 1)
         per_day = int((end - start).total_seconds() // 60 // step) + 1
+    elif job.endpoint == 'option-quote-band':
+        start, end = (datetime.strptime(job.params[k], '%H%M') for k in ('start', 'end'))
+        secs = int((end - start).total_seconds()) + 1
+        # 2026-11-30 实测 QQQ ±3% 最近 2 到期：每天 108–128 个合约；tick 每合约每天的行数约是 1 秒的 6 倍（中位 13.9 万）
+        contracts = 60 * (job.params.get('nexp') or 2) if job.params.get('band') else contracts
+        per_day = secs * (6 if job.params['interval'] == 'tick' else 1)
     elif job.endpoint == 'option-trade-quote':
         per_day = 30                     # 2024 年 QQQ dte2 一天 30 万行、约 1 万个合约量级，粗按每合约每天 30 笔
     else:
@@ -1569,8 +1576,8 @@ def main(argv=None):
         if not window or window[1] > window[2]:
             ap.error('--window 必须是 HHMM-HHMM 且起点不晚于终点')
         _hhmm(window[1]), _hhmm(window[2])
-        if not re.fullmatch(r'\d+[smh]', a.interval):
-            ap.error('--interval 形如 1m / 5m / 1h')
+        if not re.fullmatch(r'\d+(?:ms|[smh])|tick', a.interval):
+            ap.error('--interval 形如 1m / 5m / 1h / 1s / 100ms / tick')
     params = {"max_dte": a.max_dte, "strike_range": a.strike_range, "right": a.right}
     if a.endpoint == 'put-eod':
         params = {"max_dte": a.max_dte}     # put-eod 的任务身份只有 max_dte，与 sellput/options.py 一致

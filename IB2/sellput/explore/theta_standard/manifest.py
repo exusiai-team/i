@@ -1,0 +1,113 @@
+"""Standard 订阅月下载批次清单（issue #10，B 线）：一行一批 = 一次 thetadl.main 调用，run.py 按这里的顺序续传执行。
+python -B IB2/sellput/explore/theta_standard/manifest.py      打印批次清单（不联网）
+
+B0–B4 的下载命令以本文件为正本（IB2/DOWNLOAD.md 二「下载优先级」只写每档的内容与估时，引用这里）：
+- 用 `;` 连在一行的两条命令拆成两批；`<个股 / ETF 各 :10，SOXL:30>`、`<61 只各 :120>` 这类占位展开成真实标的。
+- 61 只 = DOWNLOAD.md 一「全部 79 只」里的原 66 只去掉 QQQ、SPY、IWM、SPXW、VIX；其中指数 SPX、RUT、RUTW 的 1 分钟是
+  :45 加 --window 0930-1615（单独一批），SOXL :30，其余 57 只个股 / ETF :10；EOD / OI 一律 :120。
+- B5（已有 2020–26 数据改存原生格式）不在本清单：从 bucket 拉旧文件、`python download/convert.py` 就地转原生格式、
+  再按文件夹同步。转换脚本由别人写，到时另加入口；这里只留占位 B5 = []。
+"""
+from __future__ import annotations
+
+TS = ['--tier', 'standard']                              # $T
+A = ['--start', '2016-01-01', '--end', '2019-12-31']     # $A：2016–19 第二留出段
+W = ['--window', '0930-1615']                            # $W
+END = ['--end', '2026-10-31']                          # 总目标止于 2026-10；不写 --end 会跟着日历多下新月份
+S16 = ['--start', '2016-01-01', *END]
+S2211 = ['--start', '2022-11-01', *END]
+
+
+def year(y: int) -> list[str]:
+    return ['--start', f'{y}-01-01', '--end', f'{y}-12-31']
+NEW = ['--newest-first']
+
+# DOWNLOAD.md 一「全部 79 只」
+INDEX = ['RUT', 'RUTW', 'SPX', 'SPXW', 'VIX']
+NDX = ['NDX', 'NDXP', 'XND']
+ETF = ['ARKK', 'EEM', 'EWZ', 'FXI', 'GDX', 'GLD', 'HYG', 'IBIT', 'IWM', 'KRE', 'QQQ', 'SLV', 'SMH', 'SOXL', 'SOXX',
+       'SPY', 'SQQQ', 'TLT', 'TQQQ', 'TSLL', 'USO', 'UVXY', 'XBI', 'XLE', 'XLF']
+STOCK = ['AAPL', 'AMD', 'AMZN', 'AVGO', 'BA', 'BABA', 'BAC', 'COIN', 'FB', 'GME', 'GOOGL', 'HOOD', 'INTC', 'JPM', 'LLY',
+         'MARA', 'META', 'MRNA', 'MSFT', 'MSTR', 'MU', 'NFLX', 'NIO', 'NKE', 'NVDA', 'ORCL', 'PFE', 'PLTR', 'PYPL', 'SMCI',
+         'SNAP', 'SOFI', 'TSLA', 'UNH', 'WMT', 'XOM']
+ADDED = ['DELL', 'AMAT', 'TSM', 'ARM', 'ASML', 'LRCX', 'CRWD', 'COST', 'APP', 'PANW']   # 本月新增 10 只（DOWNLOAD.md 的顺序）
+ORIG66 = INDEX + ETF + STOCK
+CORE = ['QQQ', 'SPY', 'IWM', 'SPXW', 'VIX']                 # B0 已下 2016–19 的 5 只
+REST61 = [s for s in ORIG66 if s not in CORE]
+REST_INDEX = [s for s in REST61 if s in INDEX]              # SPX、RUT、RUTW：1 分钟 dte45、0930-1615
+REST_EQ = [s for s in REST61 if s not in INDEX]             # 58 只个股 / ETF：1 分钟 dte10（SOXL dte30）
+A_LIST = ['NVDA', 'MSFT', 'META', 'AVGO', 'AAPL', 'AMZN', 'GOOGL', 'TSLA', 'AMD', 'SMH', 'TQQQ']   # A 档（不含 NDXP / SPY / IWM）
+
+
+def dte(syms, n):
+    return [f'{s}:{n}' for s in syms]
+
+
+def eq_1m(syms):
+    """个股 / ETF 的 1 分钟 NBBO：SOXL 沿用 #113 的 dte30，其余 dte10。"""
+    return [f'{s}:30' if s == 'SOXL' else f'{s}:10' for s in syms]
+
+
+BAND1S = ['--interval', '1s', *W, '--band', '3', '--nexp', '2']
+
+# (批名, 档, thetadl.main 的参数)；顺序即下载顺序
+BATCHES: list[tuple[str, str, list[str]]] = [
+    # B0：2016–19 第二留出段核心 → QQQ、SPY 1 分钟 dte45 0930-1615 全段
+    ('B0-1', 'B0', ['option-quote', 'IWM:10', *TS, *A]),
+    ('B0-2', 'B0', ['option-quote', 'SPXW:45', 'VIX:45', *W, *TS, *A]),
+    ('B0-3', 'B0', ['option-eod', *dte(CORE, 120), *TS, *A]),
+    ('B0-4', 'B0', ['option-oi', *dte(CORE, 120), *TS, *A]),
+    ('B0-5', 'B0', ['option-quote', 'QQQ:45', 'SPY:45', *W, *TS, *S16, *NEW]),
+    # B1：trade_quote 4 只 dte10（先 2022-11 起、再 2016 → 2022-10）；Greeks 一阶 1 分钟 2016–19
+    ('B1-1', 'B1', ['option-trade-quote', *dte(['QQQ', 'SPY', 'IWM', 'SPXW'], 10), *W, *TS, *S2211, *NEW]),
+    ('B1-2', 'B1', ['option-trade-quote', *dte(['QQQ', 'SPY', 'IWM', 'SPXW'], 10), *W, *TS,
+                    '--start', '2016-01-01', '--end', '2022-10-31']),
+    ('B1-3', 'B1', ['option-greeks1', 'QQQ:45', 'SPY:45', *W, *TS, *A]),
+    ('B1-4', 'B1', ['option-greeks1', 'IWM:10', *TS, *A]),
+    ('B1-5', 'B1', ['option-greeks1', 'SPXW:45', *W, *TS, *A]),
+    # B2：1 秒 QQQ、SPXW 现价带 2022-11 起；tick 抽 2024-06 一整月
+    ('B2-1', 'B2', ['option-quote-band', 'QQQ:10', '--interval', '1s', *W, '--band', '3', '--nexp', '2', *TS, *S2211, *NEW]),
+    ('B2-2', 'B2', ['option-quote-band', 'SPXW:10', '--interval', '1s', *W, '--band', '5', '--nexp', '2', *TS, *S2211,
+                    *NEW]),
+    ('B2-3', 'B2', ['option-quote-band', 'QQQ:10', 'SPXW:10', '--interval', 'tick', '--window', '0929-1615', '--band', '3',
+                    '--nexp', '2', *TS, '--start', '2024-06-01', '--end', '2024-06-30']),
+    # B3：其余 61 只 2016–19；NDX 类 3 只、新增 10 只全段
+    # 58 只 × 4 年太大，按年拆批：下完一年就同步一次（EOD / OI 同理）
+    *[(f'B3-1-{y}', 'B3', ['option-quote', *eq_1m(REST_EQ), *TS, *year(y)]) for y in (2019, 2018, 2017, 2016)],
+    ('B3-2', 'B3', ['option-quote', *dte(REST_INDEX, 45), *W, *TS, *A]),
+    *[(f'B3-3-{y}', 'B3', ['option-eod', *dte(REST61, 120), *TS, *year(y)]) for y in (2019, 2018, 2017, 2016)],
+    *[(f'B3-4-{y}', 'B3', ['option-oi', *dte(REST61, 120), *TS, *year(y)]) for y in (2019, 2018, 2017, 2016)],
+    ('B3-5', 'B3', ['option-quote', *dte(NDX, 45), *W, *TS, *S16]),
+    ('B3-6', 'B3', ['option-eod', *dte(NDX, 120), *TS, *S16]),
+    ('B3-7', 'B3', ['option-oi', *dte(NDX, 120), *TS, *S16]),
+    ('B3-8', 'B3', ['option-quote', *dte(ADDED, 10), *TS, *S16]),
+    ('B3-9', 'B3', ['option-eod', *dte(ADDED, 120), *TS, *S16]),
+    ('B3-10', 'B3', ['option-oi', *dte(ADDED, 120), *TS, *S16]),
+    # B4：1 秒 A 档 13 只；trade_quote A 档 12 只；NDXP 1 秒先量一个月；1 秒 QQQ 全链；1 秒回补；1 秒 B 档
+    ('B4-1', 'B4', ['option-quote-band', *dte(['SPY', 'IWM', *A_LIST], 10), *BAND1S, *TS, *S2211, *NEW]),
+    ('B4-2', 'B4', ['option-trade-quote', *dte([*A_LIST, 'NDXP'], 10), *W, *TS, *S16, *NEW]),
+    ('B4-3', 'B4', ['option-quote-band', 'NDXP:10', *BAND1S, *TS, '--start', '2026-10-01', '--end', '2026-10-31']),   # 先量一个月
+    ('B4-4', 'B4', ['option-quote-band', 'QQQ:10', '--interval', '1s', *W, *TS, *S2211, *NEW]),   # 全链
+    ('B4-5', 'B4', ['option-quote-band', 'QQQ:10', 'SPY:10', *BAND1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
+    ('B4-6', 'B4', ['option-quote-band', 'SPXW:10', *BAND1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
+    ('B4-7', 'B4', ['option-quote-band', 'TLT:10', 'GLD:10', 'IBIT:10', *BAND1S, *TS, *S2211]),
+]
+
+# B5：从 bucket 拉 2020–26 旧文件 → `python download/convert.py` 就地转原生格式 → 按文件夹同步。转换脚本由别人写，此处占位。
+B5: list[tuple[str, str, list[str]]] = []
+
+TIERS = sorted({t for _, t, _ in BATCHES})
+
+assert len(ORIG66) == 66 and len(REST61) == 61 and len(REST_INDEX) == 3 and len(REST_EQ) == 58
+assert len({b for b, _, _ in BATCHES}) == len(BATCHES), '批名重复'
+
+
+def main():
+    for name, tier, args in BATCHES:
+        print(f'{name:6} {tier}  thetadl {" ".join(args)}')
+    counts = {t: sum(1 for _, x, _ in BATCHES if x == t) for t in TIERS}
+    print(f'共 {len(BATCHES)} 批：' + '，'.join(f'{t} {n}' for t, n in counts.items()))
+
+
+if __name__ == '__main__':
+    main()
