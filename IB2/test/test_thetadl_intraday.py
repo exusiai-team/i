@@ -258,6 +258,27 @@ class IntradayTests(unittest.TestCase):
             assert_frame_equal(pl.read_parquet(job.out), want, check_exact=True)
             self.assertFalse(job.partdir.exists())
 
+    def test_day_pool_takes_earlier_block_first(self):
+        """DayPool 按块序号领取：唯一的工作线程被占住时先提交块 2、再提交块 1 的日子，放开后块 1 的日子全部先跑。"""
+        pool, gate, order = T.DayPool(1), threading.Event(), []
+        blocker = pool.submit(0, gate.wait, 5)
+        late = [pool.submit(2, order.append, f'B{i}') for i in range(3)]
+        early = [pool.submit(1, order.append, f'A{i}') for i in range(3)]
+        dropped = pool.submit(3, order.append, 'C')
+        self.assertTrue(dropped.cancel())                     # 没开始的可以取消
+        gate.set()
+        for f in [blocker, *late, *early]:
+            f.result(5)
+        pool.shutdown()
+        self.assertEqual(order, ['A0', 'A1', 'A2', 'B0', 'B1', 'B2'])
+        boom = T.DayPool(1)
+        failed = boom.submit(0, lambda: 1 / 0)
+        with self.assertRaises(ZeroDivisionError):
+            failed.result(5)
+        boom.shutdown()
+        with self.assertRaises(RuntimeError):
+            boom.submit(0, order.append, 'x')
+
     def test_run_logs_meter_diagnosis(self):
         """客户端带 tdxclient.Meter 时，run 每 DIAG_EVERY 秒打一行「诊断」，收尾打一行「全程诊断」，调用数与行数对得上。"""
         import tdxclient

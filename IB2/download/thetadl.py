@@ -37,6 +37,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import heapq
+import itertools
 import json
 import os
 import re
@@ -44,7 +46,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -1106,6 +1108,52 @@ def _store_gaps(job: Job):
 
 # ------------------------------------------------------------------ 执行
 
+class DayPool:
+    """盘中逐日任务的线程池，按 (块序号, 提交序) 领取：先领到的月块先下完（深度优先）。
+    原来用 ThreadPoolExecutor（先进先出）：8 个网络线程同时领块、同时提交日子，提交时争锁让出 GIL，各月的日子交错进队，
+    几个月一起慢慢推进。2026-12-01 B2-1 连续三轮都是开跑 25–50 分钟「在下 6–8 块、完成 0 块」（本机替身剖析没复现，
+    生产复现），月文件迟迟写不出来，上传与进度都不动，中断时作废的也是这几个月的日分片。按块序号领取后同一时刻
+    只有一两块在下，月文件均匀产出。总吞吐不变（仍是服务端 4 个槽）。
+    shutdown 与 ThreadPoolExecutor.shutdown() 相同：等已提交的任务跑完；cancel 只取消还没开始的。"""
+
+    def __init__(self, n: int, name: str = 'theta-day'):
+        self._heap, self._cv, self._seq, self._closed = [], threading.Condition(), itertools.count(), False
+        self._threads = [threading.Thread(target=self._work, name=f'{name}-{i}', daemon=True) for i in range(n)]
+        for t in self._threads:
+            t.start()
+
+    def submit(self, rank: int, fn, *args) -> Future:
+        future = Future()
+        with self._cv:
+            if self._closed:
+                raise RuntimeError('DayPool 已关闭')
+            heapq.heappush(self._heap, (rank, next(self._seq), future, fn, args))
+            self._cv.notify()
+        return future
+
+    def _work(self):
+        while True:
+            with self._cv:
+                while not self._heap and not self._closed:
+                    self._cv.wait()
+                if not self._heap:
+                    return
+                _, _, future, fn, args = heapq.heappop(self._heap)
+            if not future.set_running_or_notify_cancel():
+                continue
+            try:
+                future.set_result(fn(*args))
+            except BaseException as e:  # noqa: BLE001  交给 future.result() 的调用方
+                future.set_exception(e)
+
+    def shutdown(self):
+        with self._cv:
+            self._closed = True
+            self._cv.notify_all()
+        for t in self._threads:
+            t.join()
+
+
 class Downloader:
     """单进程：全部线程共用一个 SDK client（gRPC channel 线程安全）；计数、limits、timings 都在锁内修改。
     解码是 numba nogil、zstd / parquet 写出也放 GIL，所以不用子进程：盘中逐日端点由 slots × OVERSUB 个线程按天并行，
@@ -1240,9 +1288,9 @@ class Downloader:
         else:
             self._call(job, d, d, checkpoint=True)
 
-    def _daily(self, job, start) -> list[pl.LazyFrame]:
+    def _daily(self, job, start, rank: int = 0) -> list[pl.LazyFrame]:
         """下载缺的日分片，返回按日期排好的分片扫描，不把整月装进内存。
-        每天一个线程任务：线程池按提交顺序领取，最后一个月块的日子也分到全部线程，批尾不空槽。"""
+        每天一个线程任务：DayPool 按块序号 rank 领取，先领到的块先下完；最后一个月块的日子也分到全部线程，批尾不空槽。"""
         days = [start + timedelta(days=i) for i in range((job.b - start).days + 1)]
         if self._days is None:
             for d in days:
@@ -1258,7 +1306,7 @@ class Downloader:
                 except BaseException:
                     failed.set()
                     raise
-            futures = [self._days.submit(task, d) for d in days]
+            futures = [self._days.submit(rank, task, d) for d in days]
             error = None
             for future in futures:
                 try:
@@ -1277,9 +1325,9 @@ class Downloader:
             d += timedelta(days=1)
         return days
 
-    def _prepare(self, job):
+    def _prepare(self, job, rank: int = 0):
         if job.endpoint in DAILY:
-            frames = self._daily(job, job.a)
+            frames = self._daily(job, job.a, rank)
             return pl.concat(frames) if frames else None    # 类型改变必须报错，不能静默重写供应商类型
         df = self._call(job, job.a, job.b)
         return None if df is None or df.is_empty() else df
@@ -1376,10 +1424,11 @@ class Downloader:
                     if job is None:
                         return
                     taken[0] += 1
+                    rank = taken[0]
                 inflight.acquire()      # 先占结果名额再请求：内存结果 workers=1 时下载与写盘严格串行
                 try:
                     started = time.monotonic()
-                    df = self._prepare(job)
+                    df = self._prepare(job, rank)
                 except Exception as error:
                     inflight.release()
                     failure(job, error)
@@ -1393,7 +1442,7 @@ class Downloader:
                 pool.submit(self._finish, job, df, started).add_done_callback(
                     lambda f, job=job, held=held: written(job, f, held))
         if any(j.endpoint in DAILY for j in todo):
-            self._days = ThreadPoolExecutor(self.slots * OVERSUB, thread_name_prefix='theta-day')
+            self._days = DayPool(self.slots * OVERSUB)
         try:
             with ThreadPoolExecutor(max_workers=writers, thread_name_prefix='theta-write') as pool:
                 fetchers = [threading.Thread(target=fetcher, args=(pool,), name=f'theta-net-{i}')
