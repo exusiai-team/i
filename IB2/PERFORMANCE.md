@@ -219,7 +219,8 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
 
 1. **`minute_path` 不建按天缓存**，直接对原始月文件按腿读（`_raw_day`）。QQQ 一天 87.5 万行：建缓存（排序 + 4096 行一组写 zstd）76 ms，而 QQQW 只用 15:50–16:00（全天的 2.8%）；
    腿的 `strike.is_in` 和日期界都下推到 parquet 扫描（`explain()` 里有 SELECTION），研究视图只算命中的几百行：一单 87.5 → 8.1 ms，逐值相同。QQQW 冷回测的配腿 25.3 → 4.2 s。
-2. **研究视图的美东墙钟改整数换算**（`thetadl._ny(span=…)`）：每段 (lo, hi) 内至多一两次夏令时切换，写成 when 链加偏移，1990–2040 每一分钟与逐行换时区相同。快照一月 SPY 0.33 → 0.25 s。
+2. **研究视图的美东墙钟改整数换算**（当时的 `thetadl._ny(span=…)`）：每段 (lo, hi) 内至多一两次夏令时切换，写成 when 链加偏移，1990–2040 每一分钟与逐行换时区相同。快照一月 SPY 0.33 → 0.25 s。
+   2026-12-01 原始文件全部是原生格式（date 整数 + ms_of_day）后已删：日期、钟点直接由整数得到，不经时区。
    **`_sources` 用 `os.scandir` 的名字字符串**，命中的才建 Path：每次 4.6 → 1.3 ms。
 3. **分钟快照一个 (标的, 时刻, 月) 一个文件**（`SNAP_VERSION` 3，`_snapshot_plan`）。as-of 快照里各时刻的结果互不相干，按单个时刻存后，时刻组合有重叠的策略共用文件、缺的时刻一遍建齐。
    早先按整组时刻存，IWM 7 组、SPY 4 组时刻各把同一份原始月文件整月扫一遍：SPY 4 组共约 60 s，现在一遍 17.8 s；5 个标的全部 350 个月 54.7 s。
@@ -249,6 +250,24 @@ polars 2.0 的 `collect()` 默认用流式引擎。不改代码时，回测结�
 剩下的冷路径：分钟快照每月是 CPU 瓶颈（SPY 一月墙钟 0.26 s、CPU 3.3 s：解码原始列约 0.6、视图约 1.7、as-of 约 1.6 CPU·s），单月再提速空间不大；
 QQQW 也建 IWM / SPY 的快照（尾部情景要两边该分钟的远期），属于策略语义。
 
+### 第八轮：只认原生格式后的视图（DOWNLOAD.md 二 C3，2026-12-01）
+
+原始文件全部转成 thetadatadx 原生格式后，`thetadl` 删掉官方格式分支、时区换算（`_ny` / `_clock`）、价格尾差还原（`_cents`）与"没有价格"→ NaN（`_quote_price`）。
+视图只剩整数运算与改名：`date` = 整数 date 列，`minute` = ms_of_day × 10⁶ 转 Time，strike / bid / ask 是原始列。
+`temp/c3/bench.py`（每项 3 次取最小，本机 16 核，热文件缓存）：
+
+| 读法 | 改前 | 改后 |
+|---|---|---|
+| QQQ 一天两条腿（`strike.is_in` + `expiration ==`，minute_path 的读法） | 25.1 ms | 6.9 ms |
+| QQQ 一天整链 87.5 万行 | 25.4 ms | 19.2 ms |
+| QQQ 一月两个时刻的 as-of 快照 | 346 ms | 281 ms |
+| SPXW 一年 EOD（dte ≤ 45）259 万行 | 83.7 ms | 70.3 ms |
+| QQQ 一年 OI 116 万行 | 16.0 ms | 14.8 ms |
+
+腿的读法提速最多：原来视图里的 strike 是 `_cents(strike)` 算出来的列，`strike.is_in` 推不到读文件，整天 87.5 万行先过视图再筛；现在 strike 是原始列，按行组 min / max 跳过。
+结果与改前逐值比（`temp/c3/compare.py`）：行数、键列、其它列相同；价格差 ≤ 1 ULP（SPXW 行权价 9e-13）；"没有价格"的行 NaN → 0（QQQ 一天 2,238 行），快照里 0 行（被 ask > 0 滤掉）。
+`market.py` 三个缓存版本各加 1 后，`bitcheck --base f3b3635 --only IWMWG60 VS15 SOXLF QQQW`：36 张表非浮点列全同，浮点最大相对差 1.8e-15。
+
 ## 四、ThetaData 下载（`download/`）
 
 理由与实测见[换成 thetadatadx](../.agents/notes/implemented/process/2026-11-30-thetadata-client-thetadatadx.md)（取代[自写 numba 解码](../.agents/notes/implemented/process/2026-10-11-thetadata-fast-decode-network-first.md)）。
@@ -256,10 +275,10 @@ QQQW 也建 IWM / SPY 的快照（尾部情景要两边该分钟的远期），�
 | 触发 | 必须这样做 | 不要这样做 |
 |---|---|---|
 | 下载慢 | 先查网络：只收不解码量一次吞吐（本机经 mihomo，2026-10-11 为 0.02–1.3 MB/s），看日志里 `reconnect` 有多少；再用 pyinstrument 分清等网络（gRPC `__next__` / `lock.acquire`）和本地 CPU | 先改代码、加进程、加 `--workers` |
-| 建 ThetaData client 下载数据 | 只经 `thetadl.make_client()`，一个进程一个 client，全部线程共用；它返回 `tdxclient.Client`（thetadatadx-py，Rust 解码，输出还原成官方 SDK 原始格式、逐位相同）。新环境先 `pip install thetadatadx-py` | 直接用官方 `ThetaClient(...)` 下大批数据（SDK 逐值解码约 4 万行/秒，且与 thetadatadx 不能同时登录）；为盘中端点开子进程（每个子进程一条冷 TLS 连接，见下一行） |
+| 建 ThetaData client 下载数据 | 只经 `thetadl.make_client()`，一个进程一个 client，全部线程共用；它返回 `tdxclient.Client`（thetadatadx-py，Rust 解码，原生格式原样返回）。新环境先 `pip install thetadatadx-py` | 直接用官方 `ThetaClient(...)` 下大批数据（SDK 逐值解码约 4 万行/秒，且与 thetadatadx 不能同时登录）；为盘中端点开子进程（每个子进程一条冷 TLS 连接，见下一行） |
 | 盘中逐日端点的并行 | 单进程线程池（`Downloader._days`，槽数 × `OVERSUB` 个线程按天领取），共用一条 HTTP/2 连接，在途由 `request_slot` 信号量封顶。2026-10-31 实测 QQQ 1m dte2 四天 147 万行，成对交替两轮：旧版 spawn 4 个子进程 18.8 / 16.5 s，线程池 10.5 / 10.0 s，SDK 请求累计 33 → 20 s，输出按键排序后相等 | 子进程池 + `SharedSession`；跨进程文件锁当请求槽（轮询 50 ms）；`--rpm` 节流（官方只限并发） |
 | 改 `tdxclient.py`，或升级 `thetadatadx-py` | 跑 `test/test_tdxclient.py`（缺列会直接报错）。2026-11-30 基线：QQQ / IWM / SPXW / VIX 1 分钟、AAPL / RUTW EOD、SPY / QQQ OI 八个整月与 `data/extra` 逐值相同 | — |
-| 价格的空值与尾差 | 由 `tdxclient.to_official` 统一还原（价格 = 整数 × 0.01，利率 × 0.0001；报价与 trade_quote 的"价格 0 且 size / exchange / condition 全 0"→ NaN，EOD 不还原），规则依据写在它的文件头 | 在研究代码里各自把 0 当 NaN 或反过来 |
+| 价格的空值与尾差 | 原生值原样用：价格是最近的双精度，"没有价格"是 0（报价两侧同时为 0）；用价格前按**有效报价 = ask > 0** 过滤（快照 `asof_snapshot_lazy` 已是这样），规则见 `thetadl`「原始格式」 | 还原官方 SDK 的浮点尾差；把 0 改成 NaN（polars 里 `NaN > 0` 为真，挡不住） |
 | `Stream removed (End of TCP stream)` | 链路断开，`_kind` 为 `dropped`，1 s 后重发（`DROP_RETRIES` 次）；断得频繁就换代理节点或给 `thetadata.us` 单独配路由 | 给断流加长退避；把它当成会话失效重新登录 |
 | 执行者（网络线程、盘中逐日线程）个数 | 槽数 × `thetadl.OVERSUB`（2）：请求返回就放槽，拼接、写分片在槽外做，由另一个执行者顶上槽。2026-10-16 实测 RUTW 1m dte45 五天 84.5s → 68.3s、三天 50.3s → 35.3s，输出逐值相同；EOD / 持仓量卡在服务端出数据（SPY 一个月收流 0.3–0.5 MB/s，同一代理拉 HF 约 20 MB/s），没有变化 | 执行者只开槽数那么多 |
 | 想更快 | 按研究需要收紧 `--max-dte`、`--right`、`--window`；先下宽的超集，窄的由本地推导；在途请求数 = 订阅档上限（Standard 4，第 5 个起服务端回 `RESOURCE_EXHAUSTED`）。1 秒 / tick 报价逐行权价、`right='both'` 一天一请求（2026-11-30：1 秒 11–12 万行/秒，tick 约 100 万行/秒） | 加 `--strike-range`（实测更慢）；1 秒 / tick 用行权价通配或 `strike_range`（服务端慢 10–100 倍、常断流）；预投超过账户并发的请求；多开 gRPC 通道（+5–10%，在噪声内）；指望 flat file（要 Pro） |

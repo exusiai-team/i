@@ -20,6 +20,7 @@ thetadatadx 的原始输出与官方 SDK 不同（2026-11-30 同一组请求逐�
 ## Decision
 
 > 同日稍后，"落盘官方格式"一点被[原始文件改存原生格式](../architecture/2026-11-30-thetadata-native-raw-format.md)取代：现在 `Client` 默认原样返回原生格式，`to_official` 只在 `official=True` 时用于核对，下面的还原规则改在 `thetadl` 视图里用。换客户端、退役 thetadecode 的部分仍成立。
+> 2026-12-01 [视图只认原生格式](../architecture/2026-12-01-thetadata-native-only-views.md)后 `to_official` 与 `official` 模式已删，下面的还原规则不再执行，留作"原生 0 与官方 NaN 怎么对应"的依据。
 
 ThetaData 的联网只经 `IB2/download/tdxclient.py` 的 `Client`。它底下用 thetadatadx，方法名、参数、返回的列 / 类型 / 值与官方 SDK 相同，hive 里落盘的仍是官方原始格式。官方 SDK 与 `thetadecode.py`、`test_thetadecode.py` 一起退出下载路径。
 

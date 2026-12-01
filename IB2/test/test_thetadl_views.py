@@ -1,12 +1,11 @@
-"""thetadl 两种原始格式（官方 SDK / thetadatadx 原生）的离线验收：同一份数据两种写法，研究视图逐值相同；
-hive 分区里两种文件混放时 load_range 照常拼接；hive.compact 不把两种格式拼进一个区间文件。
-python -B -m pytest IB2/test/test_thetadl_native.py"""
-import math
+"""thetadl 研究视图的离线验收（原始文件只有 thetadatadx 原生格式）：列、类型、值；"没有价格"原样是 0；
+load_range / load_cached 拼月；旧的官方 SDK 格式文件不算原始数据；hive.compact 拼年文件；新端点的命名与视图。
+python -B -m pytest IB2/test/test_thetadl_views.py"""
 import shutil
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, time
 from pathlib import Path
 
 import polars as pl
@@ -14,7 +13,6 @@ from polars.testing import assert_frame_equal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'download'))
 import hive  # noqa: E402
-import tdxclient  # noqa: E402
 import thetadl as T  # noqa: E402
 
 I32 = pl.Int32
@@ -24,7 +22,7 @@ def native_quote(day=20240611, n_min=3, strike=404.78):
     rows = []
     for i in range(n_min):
         for right in ('C', 'P'):
-            first = i == 0 and right == 'P'                          # 首分钟 put 还没有报价（官方为 NaN）
+            first = i == 0 and right == 'P'                          # 首分钟 put 还没有报价：两侧都是 0
             rows.append(dict(symbol='QQQ', ms_of_day=34_200_000 + 60_000 * i,
                              bid_size=0 if first else 18, bid_exchange=0 if first else 6, bid=0.0 if first else 58.91,
                              bid_condition=0 if first else 50, ask_size=0 if first else 15,
@@ -48,82 +46,87 @@ def native_oi(day=20240611):
                               strike=224.78, right='C')], schema_overrides={'date': I32, 'expiration': I32})
 
 
-class TestViewsBothFormats(unittest.TestCase):
-    def check(self, native, kind, endpoint):
-        official = tdxclient.to_official(native, kind, 'QQQ')
-        a = T.research_view(native, endpoint)
-        b = T.research_view(official, endpoint)
-        assert_frame_equal(a, b, check_exact=True)
-        a = T.research_view(native.lazy(), endpoint).collect()
-        assert_frame_equal(a, b, check_exact=True)
-        return a
+class TestViews(unittest.TestCase):
+    def view(self, raw, endpoint):
+        v = T.research_view(raw, endpoint)
+        assert_frame_equal(T.research_view(raw.lazy(), endpoint).collect(), v, check_exact=True)
+        self.assertEqual(dict(v.schema), T.SCHEMAS[endpoint])
+        return v
 
     def test_quote(self):
-        v = self.check(native_quote(), 'quote', 'option-quote')
-        first = v.filter((pl.col('right') == 'P') & (pl.col('minute') == pl.time(9, 30)))
-        self.assertTrue(first['bid'].is_nan().all())                      # "没有价格"还原成 NaN
-        self.assertEqual(v['strike'][0], 40478 * 0.01)                     # 尾差还原
+        v = self.view(native_quote(), 'option-quote')
+        r = v.row(0, named=True)
+        self.assertEqual((r['date'], r['minute'], r['expiration']), (date(2024, 6, 11), time(9, 30), date(2024, 6, 14)))
+        self.assertEqual((r['strike'], r['bid'], r['ask']), (404.78, 58.91, 59.04))     # 原生价格，不还原尾差
+        first = v.filter((pl.col('right') == 'P') & (pl.col('minute') == time(9, 30)))
+        self.assertEqual((first['bid'][0], first['ask'][0]), (0.0, 0.0))                 # "没有价格"原样是 0
+        self.assertEqual(v.filter(pl.col('ask') > 0).height, v.height - 1)               # 有效报价 = ask > 0
 
-    def test_eod_keeps_zero(self):
-        v = self.check(native_eod(), 'eod', 'option-eod')
-        self.assertEqual(v['bid'][0], 0.0)                                 # EOD 不还原 NaN
+    def test_eod(self):
+        r = self.view(native_eod(), 'option-eod').row(0, named=True)
+        self.assertEqual((r['date'], r['expiration'], r['right'], r['bid'], r['close']),
+                         (date(2024, 6, 11), date(2024, 6, 21), 'P', 0.0, 1.23))
 
     def test_oi(self):
-        self.check(native_oi(), 'oi', 'option-oi')
-
-    def test_raw_markers(self):
-        self.assertTrue(T._native(native_quote().schema))
-        self.assertFalse(T._native(tdxclient.to_official(native_quote(), 'quote', 'QQQ').schema))
+        r = self.view(native_oi(), 'option-oi').row(0, named=True)
+        self.assertEqual((r['date'], r['strike'], r['open_interest']), (date(2024, 6, 11), 224.78, 214))
 
 
-class TestMixedPartition(unittest.TestCase):
+class TestPartition(unittest.TestCase):
+    P = {'interval': '1m', 'start': '0930', 'end': '1600', 'max_dte': 30, 'strike_range': None, 'right': 'both'}
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
 
-    def _write(self, df, ym):
-        y, m = ym
-        p = {'interval': '1m', 'start': '0930', 'end': '1600', 'max_dte': 30, 'strike_range': None, 'right': 'both'}
-        job = T.job_at('option-quote', 'QQQ', date(y, m, 1), T._month_end(date(y, m, 1)), p, self.root)
+    def _write(self, df, y, m):
+        job = T.job_at('option-quote', 'QQQ', date(y, m, 1), T._month_end(date(y, m, 1)), self.P, self.root)
         job.out.parent.mkdir(parents=True, exist_ok=True)
         T._atomic_parquet(df, job.out)
-        return p
+        return job.out
 
-    def test_load_range_mixes_formats(self):
-        old = tdxclient.to_official(native_quote(20240531), 'quote', 'QQQ')        # 5 月：官方格式旧文件
-        p = self._write(old, (2024, 5))
-        self._write(native_quote(20240603), (2024, 6))                             # 6 月：原生格式新文件
-        got = T.load_range('option-quote', 'QQQ', date(2024, 5, 31), date(2024, 6, 3), p, cache=self.root,
+    def test_load_range_spans_months(self):
+        self._write(native_quote(20240531), 2024, 5)
+        self._write(native_quote(20240603), 2024, 6)
+        got = T.load_range('option-quote', 'QQQ', date(2024, 5, 31), date(2024, 6, 3), self.P, cache=self.root,
                            download=False)
-        want = pl.concat([T.research_view(old, 'option-quote'),
-                          T.research_view(tdxclient.to_official(native_quote(20240603), 'quote', 'QQQ'), 'option-quote')])
+        want = pl.concat([T.research_view(native_quote(d), 'option-quote') for d in (20240531, 20240603)])
         assert_frame_equal(got, want.sort(T._SORT['option-quote']), check_exact=True)
-        lazy = T.load_cached('option-quote', 'QQQ', p, date(2024, 5, 31), date(2024, 6, 3), cache=self.root, lazy=True)
+        lazy = T.load_cached('option-quote', 'QQQ', self.P, date(2024, 5, 31), date(2024, 6, 3), cache=self.root,
+                             lazy=True)
         assert_frame_equal(lazy.collect().sort(T._SORT['option-quote']), got, check_exact=True)
 
+    def test_official_format_file_is_not_raw(self):
+        """旧的官方 SDK 格式（timestamp 带时区、文本 expiration）不再认：读不到覆盖，离线读取报缺。"""
+        old = native_quote(20240531).select(
+            'symbol', pl.datetime(2024, 5, 31, 9, 30, time_zone='America/New_York').alias('timestamp'), 'bid', 'ask',
+            pl.lit('2024-06-14').alias('expiration'), 'strike', pl.lit('CALL').alias('right'))
+        self.assertFalse(T._is_raw(self._write(old, 2024, 5)))
+        with self.assertRaises(FileNotFoundError):
+            T.load_range('option-quote', 'QQQ', date(2024, 5, 31), date(2024, 5, 31), self.P, cache=self.root,
+                         download=False)
 
-class TestCompactSplitsFormats(unittest.TestCase):
-    def test_official_and_native_months_stay_apart(self):
+
+class TestCompact(unittest.TestCase):
+    def test_months_merge_into_year_file(self):
         root = Path(tempfile.mkdtemp())
         try:
             folder = root / 'x'
             folder.mkdir()
-            off = tdxclient.to_official(native_eod(20260105), 'eod', 'QQQ')
-            off.write_parquet(folder / 'QQQ_eod_dte120_202601.parquet')
-            off.write_parquet(folder / 'QQQ_eod_dte120_202602.parquet')
-            native_eod(20261102).write_parquet(folder / 'QQQ_eod_dte120_202603.parquet')
-            native_eod(20261202).write_parquet(folder / 'QQQ_eod_dte120_202604.parquet')
+            for m in (1, 2, 3):
+                native_eod(20260005 + m * 100).write_parquet(folder / f'QQQ_eod_dte120_20260{m}.parquet')
             hive.compact(folder)
             names = sorted(p.name for p in folder.glob('*.parquet'))
-            self.assertEqual(names, ['QQQ_eod_dte120_202601-202602.parquet', 'QQQ_eod_dte120_202603-202604.parquet'])
+            self.assertEqual(names, ['QQQ_eod_dte120_202601-202603.parquet'])
+            self.assertEqual(pl.read_parquet(folder / names[0])['date'].to_list(), [20260105, 20260205, 20260305])
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
 
 class TestNewEndpoints(unittest.TestCase):
-    """A2：option-trade-quote、option-greeks1 的命名、数据集与视图。"""
+    """option-trade-quote、option-greeks1、option-quote-band 的命名、数据集与视图。"""
 
     def test_names_round_trip(self):
         tq = {'max_dte': 10, 'right': 'both', 'strike_range': None, 'start': '0930', 'end': '1615'}
@@ -149,7 +152,7 @@ class TestNewEndpoints(unittest.TestCase):
         r = v.row(0, named=True)
         self.assertEqual(str(r['time']), '09:30:01.241000')
         self.assertEqual(str(r['quote_time']), '09:30:01.120000')
-        self.assertEqual((r['price'], r['bid'], r['right']), (30 * 0.01, 28 * 0.01, 'P'))
+        self.assertEqual((r['price'], r['bid'], r['right']), (0.3, 0.28, 'P'))
         self.assertEqual(dict(v.schema), T.SCHEMAS['option-trade-quote'])
 
     def test_greeks1_view(self):
@@ -158,8 +161,8 @@ class TestNewEndpoints(unittest.TestCase):
                                 underlying_ms_of_day=34_200_000, underlying_price=463.55, date=20240611,
                                 underlying_date=20240611, expiration=20240614, strike=320.0, right='C')])
         r = T.research_view(df, 'option-greeks1').row(0, named=True)
-        self.assertTrue(math.isnan(r['bid']) and math.isnan(r['ask']))
-        self.assertEqual((r['delta'], r['underlying_price']), (0.99999, 46355 * 0.01))
+        self.assertEqual((r['bid'], r['ask']), (0.0, 0.0))
+        self.assertEqual((r['minute'], r['delta'], r['underlying_price']), (time(9, 30), 0.99999, 463.55))
 
     def test_band_name_and_contracts(self):
         p = {'max_dte': 10, 'right': 'both', 'strike_range': None, 'interval': '1s', 'start': '0930', 'end': '1615',
@@ -186,11 +189,6 @@ class TestNewEndpoints(unittest.TestCase):
         self.assertEqual(sorted({e for e, _ in got}), [date(2024, 6, 11), date(2024, 6, 12)])     # nexp=2
         self.assertEqual(sorted({k for _, k in got}), [450.0, 455.0, 460.0, 465.0, 470.0])        # 460 ± 3%
         self.assertEqual(len(T._band_contracts(Fake(), 'QQQ', date(2024, 6, 11), full)), 3 * 9)  # 全链
-
-    def test_new_endpoints_need_native(self):
-        off = tdxclient.to_official(native_quote(), 'quote', 'QQQ')
-        with self.assertRaises(ValueError):
-            T.research_view(off, 'option-greeks1')
 
 
 if __name__ == '__main__':

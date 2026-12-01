@@ -190,7 +190,7 @@ IB2/
     thetadl.py         ThetaData 期权原始下载；研究代码用 load_range()/load_cached() 内存投影   → option_*
     thetaref.py        ThetaData 参考资料（日历、到期日、利率）                                → ref/
     futudata.py        富途 OpenAPI 1 分钟 K 线（含盘前盘后、不复权；本机开 OpenD）             → ohlc_1m
-    tdxclient.py       ThetaData 唯一的联网客户端：thetadatadx-py（Rust）→ 还原成官方 thetadata SDK 原始格式（逐位相同）；thetadl / thetaref 建 client 时用它
+    tdxclient.py       ThetaData 唯一的联网客户端：thetadatadx-py（Rust），期权数据原生格式原样返回；thetadl / thetaref 建 client 时用它
     ibdata.py          IB 历史 K 线                                                          → data/local 的 ib_<bar>
     yfdata.py          yfinance 日线（唯一的日线来源）；daily() 按 SPLITS 还原真实成交价         → yf_daily
     earn.py            按固定事件表（explore/earn/_events.parquet）下原始事件期权盘口（经 thetadl events）→ option_events
@@ -255,11 +255,11 @@ hive.path('option_quote_1m', 'QQQ', 'QQQ_quote_1m_0930-1600_dte10_202401.parquet
 
 `.nodata` 是"该块确认无数据"标记；`.gaps.json` 列出盘中块里因服务端数据损坏而跳过的（日期、到期日、单边、行权价），其余数据完整；两者都在数据所在的分区目录。
 ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、空值和行序，不得删列、改名、转换、排序、去重或写派生子集。
-2026-11-30 起新下的文件是 thetadatadx 原生格式（`date` + `ms_of_day`、整数 `expiration`、`C` / `P`），此前的是官方 SDK 格式；
-`thetadl` 的视图按文件分派两种格式、输出相同的研究列，读原始数据只经 `load_range` / `load_cached`（迁移计划见 [DOWNLOAD.md](DOWNLOAD.md) 二）。
+期权原始文件只有 thetadatadx 原生格式（`date` + `ms_of_day` / `created_ms_of_day`、整数 `expiration`、`C` / `P`；2026-12-01 起旧的官方 SDK 格式不再认，
+见 [DOWNLOAD.md](DOWNLOAD.md) 二）。"没有价格"原样是 0（报价两侧同时为 0），**有效报价 = ask > 0**。读原始数据只经 `load_range` / `load_cached`。
 落盘一律 Parquet zstd level 19（`hive.PARQUET`）。期权四类、`ohlc_1m`、`yf_daily`、`ref/` 与 HF bucket `silverwolf-x/i` 的 `extra/` 逐路径一致（`yf_daily` 用户 2026-10-23 决定上传）。
 `data/local/` 用同样的 hive 布局放只留本机的数据（`ib_<bar>`），读写时给 `root=LOCAL`。
-`load_range()` / `load_cached()` 仅在内存将 created（盘中端点为 timestamp）转为 date / minute、转换 expiration/right、选择 DTE/right/区间/时间窗及研究列。
+`load_range()` / `load_cached()` 仅在内存将整数 date / expiration 转为日期、ms_of_day 转为 minute，选择 DTE/right/区间/时间窗及研究列（strike、bid、ask 是原始列，按它们过滤能下推到读文件）。
 原始超集可被读取复用，但不生成 put/dte 子集文件。`load_range(raw=True)` 返回所选原始行的完整供应商列；
 `download=False` 严格离线且缺覆盖时报错；`load_cached` 只读已有覆盖，适用于允许历史缺口的探索。
 

@@ -27,9 +27,9 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 | 1 秒 NBBO 现价带 | B 档 3 只：TLT、GLD、IBIT | 同上 | 同上 | 全部（新数据集） | 跨资产冲击的秒级传导；~14 GB / ~6 h |
 | 1 秒 NBBO 现价带 | NDXP | 同上（行权价密，每天个数未测） | 2022-11-15 → 2026-10 | 全部（新数据集） | 先下一周量一下；估 ~30 GB / ~25 h |
 | 1 秒 NBBO 现价带 | QQQ、SPY、SPXW | QQQ 同上（±5%、3 个到期），SPY、SPXW 最近两个到期、现价 ±3% | 2016-01 → 2022-11-14 | 全部（新数据集） | 第二留出段与旧制度也能按同一成本口径、同一秒级信号检验；~90 GB / ~50 h |
-| tick NBBO | QQQ、SPXW | 同 1 秒，但从 09:29 起请求 | 抽 20 天 | 全部（新数据集） | 1 秒、1 分钟的超集（本地可逐值推出，见四）；看秒内跳价对成本的影响；~11 GB |
+| tick NBBO | QQQ、SPXW | 最近两个到期、现价 ±3%，09:29–16:15（从 09:29 起请求） | 抽 2024-06 一整月（20 个交易日） | 全部（新数据集） | 1 秒、1 分钟的超集（本地可逐值推出，见四）；看秒内跳价对成本的影响；~11 GB |
 
-本月新增合计约 **450 GB**，4 并发约 **215 h ≈ 9 天**（按实测外推；留 1.5 倍余量也在 14 天内，一个月 4 槽约 720 h）。连同已有约 88 GB（转成原生格式后大小几乎不变），bucket 合计约 **540 GB**。磁盘不作约束（用户 2026-11-30）。
+本月新增合计约 **450 GB**，4 并发约 **215 h ≈ 9 天**（按实测外推；留 1.5 倍余量也在 14 天内，一个月 4 槽约 720 h）。连同已有的 2020–26 数据约 91 GB（B5 已转成原生格式），bucket 合计约 **540 GB**。磁盘不作约束（用户 2026-11-30）。
 
 1 秒的估算口径：每个"行权价·日"一个请求（call+put），~1.6 s，4 并发；每合约日 0.14 MB（QQQ ATM 实测，远月 / 深虚值和个股应更小，未实测）；行权价个数取本地 2024 年 EOD 每天最近两个到期、现价 ±3% 的中位：SPXW 126、SPY 64、QQQ 58、IWM 26、AVGO 22、META 21、MSFT 20、NVDA 18、TQQQ 13、AAPL / AMZN / GOOGL / TSLA / AMD / SMH 各 10、GLD 23、TLT 16、IBIT 12。
 
@@ -54,12 +54,13 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 | **A 下载器代码** | 本机，合进 main 后下载机拉取 | A1 下载存原生格式：`tdxclient` 不再转回官方格式；`thetadl` 自己读已有文件的地方（覆盖判断、超集复用、`hive.compact`、视图）按文件 schema 两种都认；IB2 代表档 bitcheck（读旧文件结果不变） | PR #125 | 完成（4 个整月原生重下，视图与旧文件逐值相同；bitcheck 36 表相同） |
 | | | A2 新端点 `option-greeks1`、`option-trade-quote`（一天一请求、按月成文件），`hive.LAYOUT` 加数据集 | A1 | 完成（QQQ 2024-06 trade_quote 与官方 SDK 同一请求逐位相同；2016-03 greeks1 带标的价） |
 | | | A3 逐行权价下载器 `option-quote-band`（1 秒 / tick；`--band` 现价带 %、`--nexp` 最近 N 个到期，不给就是全链）→ 数据集 `option_quoteb_<iv>` | A1 | 完成（QQQ 2024-06 1 秒 ±3% 最近 2 个到期：5,361 万行、314 MB、557 s，每天 108–128 个合约；抽 3 个合约与官方格式单独请求逐值相同） |
-| **B 下载** | 另一台本地电脑 | 按下面「下载优先级」跑；每完成一档按文件夹 `hf buckets sync` 上传。它是 bucket 里 ThetaData 数据**唯一的写入方** | 各档注明 | 待开 |
-| **C 本机数据与读取** | 本机 | C1 IB3 读取层：`IB3/scripts/engine/options.py` 作 IB3 唯一的期权数据入口，两种格式都认；`research/gex.py` 改走它；冻结的 28 个不动。测完在 IB3 提交一次，不推送 | 无 | 待做 |
-| | | C2 本机数据换成原生格式：不在本机转换，等 B5 在下载机上把旧数据转成原生格式、传进 bucket，从 bucket 同步下来覆盖 | B5 | 待做 |
-| | | C3 收尾：IB2、IB3 视图删掉旧格式分支，`to_official` 只留列表端点的小转换，更新 #113 资料表 | C2 | 待做 |
+| **B 下载** | B0–B4：云端队列（GitHub Actions，2026-12-01 起；下载机连不上 HF，见 `sellput/explore/theta_standard/README.md`）；B5：本机 | 按下面「下载优先级」跑；B0–B4 每块下完上传 bucket 并核对，B5 按文件夹 `hf buckets sync` | 各档注明 | B0–B4 进行中（进度看 #10 的云端状态评论）；B5 完成 |
+| **C 本机数据与读取** | 本机 | C1 IB3 读取层：`IB3/scripts/engine/options.py` 作 IB3 唯一的期权数据入口；`research/gex.py` 改走它；冻结的 28 个不动。测完在 IB3 提交一次，不推送 | 无 | 并进 C3（C2 已完成，只认原生格式，不再写两种都认的过渡版） |
+| | | C2 本机数据换成原生格式 | B5 | 完成（B5 就在本机转换，本机 `data/extra` 已是原生格式；云端新下的 2016–19 数据要用时从 bucket 同步下来） |
+| | | C3 收尾：IB2、IB3 视图删掉旧格式分支，`to_official` 只留列表端点的小转换，更新 #113 资料表 | C2 | IB2 完成（2026-12-01）：`thetadl` 视图只认原生格式，删时区换算、尾差还原与 NaN 还原（"没有价格"原样 0，有效报价 = ask > 0）；`tdxclient.to_official`、`hive._split_by_schema`、`convert.py`（B5 用完，见 git 历史）删掉；读取提速见 PERFORMANCE.md 三·第八轮。IB3 进行中；#113 资料表待更新 |
 
-- 旧数据由**下载机**本地转换、不在本机转、也不重下：bucket 只有下载机一个写入方，本机只从 bucket 同步；转换无损（官方格式与原生格式互逆，`convert.py` 每个文件转回核对），2026-11-30 本机核对 4 个整月，转换结果与 thetadatadx 实际下载的原生文件逐值相同、行序相同。
+- 旧数据不重下，本地转换：转换无损（官方格式与原生格式互逆，`convert.py` 每个文件转回核对），2026-11-30 本机核对 4 个整月，转换结果与 thetadatadx 实际下载的原生文件逐值相同、行序相同。原定下载机转换，实际在本机做完（B5，见下）。
+- 2026-12-01 核对 bucket `extra/`：8,200 个 parquet，期权文件全是原生格式（本机有的 6,065 个逐个比大小一致、逐个读 schema；云端新下、本机没有的 1,569 个每个数据集抽 1 个），没有剩下官方格式的。
 - 同一账户只能有一个会话：下载机跑着时，本机不能登录 ThetaData（探针、`thetaref`、联网测试都要等它停）。
 
 ### 下载优先级（B 线）
@@ -73,7 +74,7 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 | B2 | 1 秒 QQQ（±5%、最近 3 个到期）、SPXW（±5%、最近 2 个到期）现价带 2022-11 → 2026-10（成本校准）；tick 抽 20 天 | A3 | ~25 h |
 | B3 | 其余 2016–19：61 只的 1 分钟 + EOD / OI；NDX 类 3 只；新增 10 只（全段） | A1 | ~1.5 天 |
 | B4 | 1 秒 A 档 13 只现价带；trade_quote A 档 12 只；NDXP 1 秒（先一个月量）；1 秒 QQQ / SPY / SPXW 2016 → 2022-10 回补；1 秒 B 档 | A2、A3 | ~5 天 |
-| B5 | 已有 2020–26 数据转成原生格式：**不重下**，下载机从 bucket 拉旧文件，`python download/convert.py` 就地转换（逐文件转回官方格式逐值核对，不过就不替换），再同步回 bucket。不占 API，可与 B0–B4 并行 | 无 | 约几小时（本机实测 QQQ 1 分钟一个月 1,764 万行 5.7 s） |
+| B5 | 已有 2020–26 数据转成原生格式：**不重下**，`python download/convert.py` 就地转换（逐文件转回官方格式逐值核对，不过就不替换），再同步回 bucket。不占 API | 无 | **完成**（2026-11-30 → 12-01，本机）：6,065 个文件 0 失败，`convert.py --plan` 剩 0；91 GB 转换实跑约 2.3 h，zstd 19 压缩占约 90%、按线程线性伸缩；上传后 `sync --dry-run` 0 个待传、6,880 个相同，拉回 4 个与本机逐字节相同 |
 
 吞吐不够时从后往前砍：B4 的 1 秒 B 档 → 1 秒回补只留 QQQ → NDXP 1 秒 → trade_quote A 档只留 2022-11 起。B0–B2 不砍。
 
@@ -86,11 +87,16 @@ python sellput/explore/theta_standard/run.py --plan                       # 不�
 python sellput/explore/theta_standard/run.py --sync --report > queue.log 2>&1; echo "EXIT_CODE=$?" >> queue.log
 #   逐批下载；每批下完后台同步 HF 并逐个核对远端大小，下一批照常下；--report 往 #10 发进度；磁盘紧时加 --free
 #   中断后重跑同一条命令即续传；只跑某几档用 --tier B0 B1，某几批用 --only B2-1
-# B5（不联网，可与队列并行）：拉旧文件 → 就地转换 → 同步回去
-uvx hf buckets sync hf://buckets/silverwolf-x/i/extra data/extra --exclude .thetadl.lock --exclude "*.parts/*" --exclude "*.tmp"   # 拉；先 --dry-run
-python download/convert.py --plan
-python download/convert.py --workers 4
-uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock --exclude "*.parts/*" --exclude "*.tmp"   # 推；同名文件覆盖 bucket 里的官方格式旧文件
+# B5 已在本机做完（2026-12-01），下载机不用再跑 convert.py
+```
+
+2026-12-01 起 B0–B4 改由云端队列跑（`cloud.py`，见 `sellput/explore/theta_standard/README.md`「云端队列」），云端在跑时下载机不能下载（同一账户一个会话）。
+
+手动上传 bucket（B5 实测，经代理）：固定并发 8，约 7 MB/s、几乎不超时。默认自适应并发遇到抖动会降到 1，几乎停住；固定 32 时每条连接太慢，61 MB 的块大量超时重传，最后提交被服务端拒收（`xorb not found`），整轮一个文件都没登记。`hf buckets sync` 每 1000 个文件登记一次，中途断了这一批要重跑；已传上去的块会去重，重跑只补缺的。
+
+```
+$env:HF_XET_HIGH_PERFORMANCE=1; $env:HF_XET_FIXED_UPLOAD_CONCURRENCY=8   # PowerShell；Git Bash 用 export
+uvx hf buckets sync data/extra hf://buckets/silverwolf-x/i/extra --exclude .thetadl.lock --exclude "*.parts/*" --exclude "*.tmp"   # 先 --dry-run
 ```
 
 `--plan` 的体积估算按每天合约数上沿算，小标的的 1 秒现价带偏多很多；排期用总目标表里的实测外推。
@@ -154,7 +160,8 @@ trade_quote 不能代替报价：它只在成交那一刻带 NBBO。2024-06-11 Q
 - [x] A3 `option-quote-band`：当天一次 EOD 定到期日与行权价（ATM 取最近到期收盘的平价行权价，`--band` 现价带 %、`--nexp` 最近 N 个到期，不给就是 max_dte 内全链），每个"行权价·日"一个请求（`right='both'`），一天的请求在同一个槽里依次发、多天并行占满 4 槽；单个行权价断流 / 瞬时错误就地重试 5 次
 
 **下载（B 线，档次与依赖见二）**：4 个槽一直排满，前一档跑完再跑下一档；每档下完按文件夹同步 HF bucket。
-- [ ] B0 → B1 → B2 → B3 → B4 → B5；有余量再做六的"能下但不下"
+- [x] B5 旧数据转原生格式并同步 bucket（2026-12-01，本机）
+- [ ] B0 → B1 → B2 → B3 → B4（云端队列）；有余量再做六的"能下但不下"
 - [ ] 全部下完后用 `hive.py audit` 和逐格核对总目标，缺口另列
 
 **每天**

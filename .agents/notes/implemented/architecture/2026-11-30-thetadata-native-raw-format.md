@@ -32,4 +32,6 @@ Status: implemented
   - 原生格式的"没有价格"是 0，视图里还原成 NaN 靠经验规则（见 `tdxclient.py` 文件头）。
 - **验证**：QQQ 1 分钟 2024-03、VIX 1 分钟 2026-06、AAPL EOD 2020-05、QQQ OI 2021-07 按原生格式重下，视图与 `data/extra` 旧文件逐值相同；IB2 代表档（IWMWG60、VS15、SOXLF、QQQW）bitcheck 36 表相同；`test_thetadl_native.py` 覆盖两种格式视图、混放分区、compact 分段、新端点命名与视图。
 
+> 2026-12-01 数据全部换成原生格式后，过渡期的双格式视图与价格还原（第二、三条）被[视图只认原生格式](2026-12-01-thetadata-native-only-views.md)取代："没有价格"不再还原成 NaN，原样为 0。落盘原生格式、读取只经视图的部分仍成立。
+
 相关：[换成 thetadatadx](../process/2026-11-30-thetadata-client-thetadatadx.md)、[原始存储与读取视图](2026-09-30-thetadata-raw-storage-read-views.md)。

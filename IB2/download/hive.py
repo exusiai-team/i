@@ -168,34 +168,11 @@ def _sink(frames: list[pl.LazyFrame], out: Path):
     return tmp
 
 
-def _split_by_schema(run: list) -> list[list]:
-    """连续月份按列结构再切段：2026-11-30 起新下的是 thetadatadx 原生格式，同一年里可能前几个月是官方 SDK 格式（DOWNLOAD.md 二），
-    两种格式不拼进同一个区间文件。.nodata 跟着前一段走。"""
-    out, cur, schema = [], [], None
-    for it in run:
-        if not it[2]:                        # 有数据
-            s = tuple(pl.read_parquet_schema(it[3]).items())
-            if cur and schema is not None and s != schema and _format(s) != _format(schema):
-                out.append(cur)
-                cur = []
-            schema = s
-        cur.append(it)
-    if cur:
-        out.append(cur)
-    return out
-
-
-def _format(schema: tuple) -> str:
-    names = {k for k, _ in schema}
-    return 'native' if 'ms_of_day' in names or 'created_ms_of_day' in names else 'official'
-
-
 def compact(folder: Path, log=None) -> list[Path]:
     """把一个分区目录里同一规格的连续月份按月份顺序原样拼成一个区间文件 <规格>_<起月>-<止月>.parquet（列、类型、值、行序不变），
     逐个输入按行段切片核对与原文件逐值相同，才换上新文件、删掉输入；整段都没数据写 <规格>_<起月>-<止月>.nodata。
     被同目录更长区间完全覆盖的文件（上次换上新文件后没删完）直接删。月份不连续时各段分开拼（区间名不能盖住没下的月）。
-    官方 SDK 格式与 thetadatadx 原生格式的月份分开拼（_split_by_schema）；同一格式里列类型前后不一致（供应商改过类型）
-    时报 ValueError，不拼。返回新写的文件。"""
+    各月列类型前后不一致（供应商改过类型）时报 ValueError，不拼。返回新写的文件。"""
     say = log or (lambda _: None)
     groups: dict[str, list] = {}
     for e in os.scandir(folder):
@@ -221,7 +198,6 @@ def compact(folder: Path, log=None) -> list[Path]:
             run.append(it)
         if run:
             runs.append(run)
-        runs = [part for r in runs for part in _split_by_schema(r)]
         for run in runs:
             if len(run) < 2:
                 continue
