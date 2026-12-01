@@ -45,11 +45,14 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 
 - 位置：`D:\theta\i`（稀疏检出 `IB2/download`、`IB2/sellput/explore/theta_standard`、`IB2/test`），venv 在 `D:\theta\i\.venv`（最新版依赖）。
 - 网络走 mihomo TUN，不设代理变量；`uvx` 拉包用清华镜像（`local_queue.cmd` 里设）。
-- 启动 / 注册（管理员）：`powershell -NoProfile -ExecutionPolicy Bypass -File IB2\sellput\explore\theta_standard\local_queue_task.ps1`
+- 远程操作一律经 Git Bash（输出原样 UTF-8，不经 GBK 代码页）：`ssh desktop '"D:\Program Files\Git\bin\bash.exe" -s' <<'EOF' … EOF`；
+  PowerShell 用 pwsh 7（`C:\Program Files\PowerShell\7\pwsh.exe`，默认 UTF-8）。cmd / Windows PowerShell 5.1 经 ssh 回传中文会乱码。
+- 启动 / 注册（管理员）：`pwsh -NoProfile -File /d/theta/i/IB2/sellput/explore/theta_standard/local_queue_task.ps1`
   （计划任务 `ThetaQueue`，SYSTEM、开机自启、不限时长；循环跑到 `ALL_DONE`）。
-- 看进度：`type D:\theta\i\IB2\temp\local_queue.log`（每分钟一行）。
-- 停：在 `theta_standard\` 下建 `STOP` 文件，再 `schtasks /end /tn ThetaQueue`；恢复：删 `STOP`，`schtasks /run /tn ThetaQueue`。
-- 更新代码：`git -C D:\theta\i pull` 后 `schtasks /end` + `/run`。
+- 看进度：`tail -n 5 /d/theta/i/IB2/temp/local_queue.log`（每分钟一行，UTF-8）。
+- 停：`touch /d/theta/i/IB2/sellput/explore/theta_standard/STOP; schtasks //end //tn ThetaQueue`；
+  恢复：删掉 `STOP`，`schtasks //run //tn ThetaQueue`（Git Bash 里 schtasks 的参数要写 `//`，免得被当成路径改写）。
+- 更新代码：`git -C /d/theta/i pull`，再 `schtasks //end` + `//run`。
 - 跑它时 Actions 的 theta-queue.yml 必须保持停用（同一 ThetaData 账户只能一个会话）。
 
 ## 云端队列（GitHub Actions，2026-12-01 起跑 B1–B4；2026-12-01 晚停用，改由下载机跑）
