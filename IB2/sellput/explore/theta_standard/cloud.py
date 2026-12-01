@@ -1,5 +1,11 @@
-"""GitHub Actions 云端下载队列（issue #10）：一次性 runner 上按 manifest 顺序续传，边下边传边删，一轮跑满时间预算就交给下一轮。
-python -B IB2/sellput/explore/theta_standard/cloud.py [--tier B1 B2 ...] [--only 批名 ...] [--budget-min 320] [--report]
+"""ThetaData 下载队列（issue #10）：按 manifest 顺序续传，边下边传边删，一轮跑满时间预算就交给下一轮。
+python -B IB2/sellput/explore/theta_standard/cloud.py [--tier B1 B2 ...] [--only 批名 ...] [--budget-min 320] [--report] [--local]
+
+两种跑法（同一 ThetaData 账户只能一个会话，二选一）：
+- GitHub Actions（theta-queue.yml，2026-12-01 起停用）：一次性 runner，没写完月份的日分片每 PARTS_EVERY 秒、收尾各推一次 bucket _parts。
+- --local（下载机 DESKTOP-4KEIUAR，2026-12-01 起）：盘留着，日分片就留在本地 .parts，不推 _parts（省上行）；
+  开跑仍拉回一次 _parts（接上 Actions 留下的）。下载机网络走 mihomo TUN，不设代理变量。
+  启动见同目录 local_queue.cmd。zstd 19 重压照旧由 Actions 的 theta-recompress.yml 每小时做。
 
 进度的正本是 bucket（runner 每轮都是新机器）：块的月文件或 .nodata 在远端就算完成，thetadl 用 --skip-remote 跳过。
 EOD / OI（hive.COMPACT）会被 hive.compact 并成年区间文件、当年每月重写：开跑前先把远端已有的这些目录拉回本地，
@@ -20,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import re
 import shutil
 import signal
@@ -49,6 +56,17 @@ ZSTD = 3                 # 盘中月文件的 zstd 级别（thetadl --zstd-level
 PARTS = '_parts'          # bucket 根下：没写完的月份的 .parts 日分片（每轮收尾镜像，下一轮拉回续下）
 META = '_meta/zstd3'     # bucket 里的登记目录（只增）：每行「相对数据根路径 \t xet_hash」
 HASHES: dict[str, str] = {}   # remote_index 顺带记下的远端 xet_hash
+LOCAL = False            # --local：下载机常驻跑（日分片留本地，不推 _parts）
+
+try:
+    import psutil  # 可选：Windows 没有 /proc 与 SIGSTOP，用它算 CPU / 网速、暂停下载子进程
+except ImportError:      # pragma: no cover
+    psutil = None
+
+
+def src() -> str:
+    """评论与状态里标明是谁在跑。"""
+    return '本机' if LOCAL else 'Actions'
 
 
 def rel(p: Path) -> str:
@@ -357,7 +375,7 @@ def downloader(rows, plans, st: State, report: bool):
                 msg = f'{name} 下载完成：{st.batches[name][1]} 块，本轮用时 {hms(time.time() - t0)}'
                 print(msg, flush=True)
                 if report:
-                    comment_new(f'[Actions] {msg}')
+                    comment_new(f'[{src()}] {msg}')
     finally:
         with st.lock:
             st.current = None
@@ -424,7 +442,7 @@ def uploader(st: State):
     while True:
         finished = st.dl_done.wait(SYNC_EVERY)
         left = upload_pass(known, st)
-        if not finished and time.time() - parts_at >= PARTS_EVERY:
+        if not LOCAL and not finished and time.time() - parts_at >= PARTS_EVERY:   # 本机盘留着，日分片不用推
             checkpoint_parts(st)
             parts_at = time.time()
         if finished:
@@ -438,12 +456,15 @@ def uploader(st: State):
 # ------------------------------------------------------------------ 监控与外部观察窗口
 
 def cpu() -> tuple[int, int]:
-    """/proc/stat 的总 jiffies 与空闲 jiffies（两次相减得 CPU 占用）。"""
+    """/proc/stat 的总 jiffies 与空闲 jiffies（两次相减得 CPU 占用）；没有 /proc（Windows）用 psutil 的累计秒数。"""
     try:
         v = [int(x) for x in Path('/proc/stat').read_text().split('\n', 1)[0].split()[1:]]
         return sum(v), v[3] + v[4]
     except (OSError, ValueError, IndexError):
-        return 0, 0
+        if psutil is None:
+            return 0, 0
+        t = psutil.cpu_times()
+        return int(sum(t) * 100), int(t.idle * 100)
 
 
 def backlog() -> tuple[int, float]:
@@ -468,7 +489,10 @@ def net() -> tuple[int, int]:
                 rx, tx = rx + int(f[0]), tx + int(f[8])
         return rx, tx
     except OSError:
-        return 0, 0
+        if psutil is None:
+            return 0, 0
+        c = psutil.net_io_counters()
+        return c.bytes_recv, c.bytes_sent
 
 
 def eta(st: State) -> tuple[str, str]:
@@ -499,10 +523,11 @@ def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> 
                 f' | {st.diag} | 本批 ETA {batch_eta} | 总 {done}/{total} 块 ETA {total_eta} | 运行 {hms(time.time() - st.t0)}')
         run = os.environ.get('GITHUB_RUN_ID')
         url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{run}"
+        who = f'run [{run}]({url})' if run else f'本机 {platform.node()}'
         rows = '\n'.join(f'| {n} | `{bar(v[0], v[1], 12)}` | {v[0]}/{v[1]} | {v[2]} |' for n, v in st.batches.items())
         errs = '\n'.join(f'- {e}' for e in st.errors) or '- 无'
-        md = (f'{MARK}\n### ThetaData 云端队列 · 实时状态（每 {TICK}s 更新）\n'
-              f'更新 {datetime.now(BJ):%Y-%m-%d %H:%M}（北京） · run [{run}]({url}) · 本轮已跑 {hms(time.time() - st.t0)}'
+        md = (f'{MARK}\n### ThetaData 下载队列（{src()}） · 实时状态（每 {TICK}s 更新）\n'
+              f'更新 {datetime.now(BJ):%Y-%m-%d %H:%M}（北京） · {who} · 本轮已跑 {hms(time.time() - st.t0)}'
               f' / 预算 {hms(st.budget_s)}\n\n'
               f'**当前** {cur} · 本批 ETA {batch_eta}\n\n'
               f'↓ {rx:.1f} MB/s · ↑ {tx:.1f} MB/s（近 1 分钟） · 本地 {local_gb:.1f} GB · 盘余 {free_gb:.0f} GB'
@@ -543,6 +568,22 @@ def status_comment() -> str:
     return ids[-1] if ids else comment_new(f'{MARK}\n（云端队列启动中）')
 
 
+def suspend(p, on: bool) -> bool:
+    """暂停 / 继续下载子进程：POSIX 用 SIGSTOP / SIGCONT，Windows 用 psutil（NtSuspendProcess）。返回是否做成。"""
+    try:
+        if hasattr(signal, 'SIGSTOP'):
+            p.send_signal(signal.SIGSTOP if on else signal.SIGCONT)
+        elif psutil is not None:
+            proc = psutil.Process(p.pid)
+            proc.suspend() if on else proc.resume()
+        else:
+            return False
+        return True
+    except Exception as e:  # noqa: BLE001  OSError、psutil.NoSuchProcess / AccessDenied：子进程刚退出或没权限
+        print(f'WARN {"暂停" if on else "继续"}下载子进程失败：{e}', flush=True)
+        return False
+
+
 def monitor(st: State, report: bool):
     cid = status_comment() if report else ''
     prev, prev_t, prev_cpu = net(), time.time(), cpu()
@@ -563,18 +604,16 @@ def monitor(st: State, report: bool):
             st.diag = f'CPU {busy:.0f}% / {os.cpu_count()} 核 · 在下 {nb} 块（日分片 {gb:.1f} GB）'
         with st.lock:
             p = st.proc
-            if p and hasattr(signal, 'SIGSTOP'):
+            if p:
                 if not st.paused and free < PAUSE_GB:
-                    p.send_signal(signal.SIGSTOP)
-                    st.paused = True
+                    st.paused = suspend(p, True)
                 elif st.paused and free > RESUME_GB:
-                    p.send_signal(signal.SIGCONT)
-                    st.paused = False
+                    st.paused = not suspend(p, False)
             if not st.stop.is_set() and now - st.t0 > st.budget_s:
                 st.stop.set()
                 if p:
-                    if st.paused and hasattr(signal, 'SIGCONT'):
-                        p.send_signal(signal.SIGCONT)
+                    if st.paused:
+                        suspend(p, False)
                         st.paused = False
                     p.terminate()
         if st.stop.is_set() and not st.dl_done.is_set():
@@ -618,12 +657,13 @@ def main(argv=None) -> int:
     ap.add_argument('--budget-min', type=float, default=320, help='本轮下载的时间预算（分钟），到点收尾')
     ap.add_argument('--report', action='store_true', help='更新 issue #10 的状态评论，批次完成另发一条')
     ap.add_argument('--zstd-level', type=int, default=3, help='盘中月文件的 zstd 级别（默认 3；不是 19 时登记给 recompress.py 重压）')
+    ap.add_argument('--local', action='store_true', help='下载机常驻跑：日分片留本地 .parts，不中途 / 收尾推 bucket _parts')
     a = ap.parse_args(argv)
-    global ZSTD
-    ZSTD = a.zstd_level
+    global ZSTD, LOCAL
+    ZSTD, LOCAL = a.zstd_level, a.local
     rows = R.select(a.tier, a.only)
     st = State(a.budget_min * 60)
-    print(f'云端队列：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)
+    print(f'下载队列（{src()}）：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)
     if PROBE_FLAG.exists():
         probe(a.report)
     plans = overview(rows, st)
@@ -637,14 +677,15 @@ def main(argv=None) -> int:
         t.start()
     for t in threads:
         t.join()
-    stash_parts(st, st.parts_clean)
+    if not LOCAL:
+        stash_parts(st, st.parts_clean)          # 本机：.parts 留在原地，下一轮 thetadl 直接续下
     st.all_done.set()
     mon.join(TICK + 30)
     if st.complete and all(v[2] in ('完成',) for v in st.batches.values()):
         DONE_FLAG.write_text(f'{datetime.now(BJ):%Y-%m-%d %H:%M}\n', encoding='utf-8')
         print('全部批次完成：写 ALL_DONE', flush=True)
         if a.report:
-            comment_new('[Actions] 云端队列：全部批次已下载并同步核对完成')
+            comment_new(f'[{src()}] 下载队列：全部批次已下载并同步核对完成')
     return 0
 
 

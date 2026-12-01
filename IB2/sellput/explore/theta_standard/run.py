@@ -185,9 +185,14 @@ def download(name: str, args: list[str], jobs) -> int:
 # ------------------------------------------------------------------ HF
 
 def hf(args: list[str]) -> str:
+    """跑一条 uvx hf 命令；失败或超过 THETA_HF_TIMEOUT 秒（默认 3600，下载机经代理时同步卡死过近 2 小时）抛 RuntimeError。"""
     env = {**os.environ, 'UV_SYSTEM_CERTS': '1'}
     env.pop('UV_NATIVE_TLS', None)
-    done = subprocess.run(args, cwd=IB2, env=env, capture_output=True, text=True, encoding='utf-8')
+    limit = float(os.environ.get('THETA_HF_TIMEOUT', '3600'))
+    try:
+        done = subprocess.run(args, cwd=IB2, env=env, capture_output=True, text=True, encoding='utf-8', timeout=limit)
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError(f'{" ".join(args)} 超过 {limit:.0f}s 未完成') from e
     if done.returncode:
         raise RuntimeError(f'{" ".join(args)} 失败：{done.stderr[-500:]}')
     return done.stdout

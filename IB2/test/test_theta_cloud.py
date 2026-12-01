@@ -325,3 +325,31 @@ def test_checkpoint_parts_pushes_links_and_keeps_originals(root, monkeypatch):
     with contextlib.redirect_stdout(io.StringIO()) as out:
         assert cloud.checkpoint_parts(st2) == 1
     assert st2.parts_saved is None and 'WARN 中途推送日分片失败' in out.getvalue() and (root / part).exists()
+
+
+@pytest.mark.parametrize('local, pushes', [(False, True), (True, False)])
+def test_uploader_checkpoints_parts_only_on_actions(root, monkeypatch, local, pushes):
+    """--local：下载机盘留着，日分片不中途推 _parts；Actions 上照旧每 PARTS_EVERY 推。"""
+    st = cloud.State(60)
+    calls, pushed = [], []
+
+    def fake_pass(known, s):
+        calls.append(1)
+        if len(calls) >= 2:
+            s.dl_done.set()
+        return False
+    monkeypatch.setattr(cloud, 'upload_pass', fake_pass)
+    monkeypatch.setattr(cloud, 'checkpoint_parts', lambda s: pushed.append(1) or 0)
+    monkeypatch.setattr(cloud, 'SYNC_EVERY', 0.01)
+    monkeypatch.setattr(cloud, 'PARTS_EVERY', 0)
+    monkeypatch.setattr(cloud, 'LOCAL', local)
+    cloud.uploader(st)
+    assert bool(pushed) is pushes
+    assert cloud.src() == ('本机' if local else 'Actions')
+
+
+def test_hf_timeout_raises_runtime_error(monkeypatch):
+    """代理下 hf 卡住：超过 THETA_HF_TIMEOUT 抛 RuntimeError（调用方按失败处理、下一轮重试），不无限挂着。"""
+    monkeypatch.setenv('THETA_HF_TIMEOUT', '0.5')
+    with pytest.raises(RuntimeError, match='超过'):
+        R.hf([sys.executable, '-c', 'import time; time.sleep(5)'])

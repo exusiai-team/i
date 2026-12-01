@@ -36,7 +36,22 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 中断或有失败批后，重跑同一条命令：已同步（及 `--free` 下已释放）的批直接跳过；已下未同步的只补同步；失败批交给 thetadl，它自己跳过已下的块与日分片。要强制重做某批，从 `state.json` 删掉那一项再跑。
 
 
-## 云端队列（GitHub Actions，2026-12-01 起跑 B1–B4）
+## 下载机常驻队列（2026-12-01 晚起，现行）
+
+下载机 DESKTOP-4KEIUAR（`ssh desktop`）上跑 `cloud.py --local`：机制同下面的云端队列（bucket 是进度正本、边下边传边删、
+盘中月文件存 zstd 3 并登记），只是日分片留在本地 `.parts`、不推 `_parts`。zstd 19 重压仍由 Actions 的 theta-recompress 每小时做。
+设计见 `.agents/notes/implemented/process/2026-12-01-theta-local-download-actions-recompress.md`。
+
+- 位置：`D:\theta\i`（稀疏检出 `IB2/download`、`IB2/sellput/explore/theta_standard`、`IB2/test`），venv 在 `D:\theta\i\.venv`（最新版依赖）。
+- 网络走 mihomo TUN，不设代理变量；`uvx` 拉包用清华镜像（`local_queue.cmd` 里设）。
+- 启动 / 注册（管理员）：`powershell -NoProfile -ExecutionPolicy Bypass -File IB2\sellput\explore\theta_standard\local_queue_task.ps1`
+  （计划任务 `ThetaQueue`，SYSTEM、开机自启、不限时长；循环跑到 `ALL_DONE`）。
+- 看进度：`type D:\theta\i\IB2\temp\local_queue.log`（每分钟一行）。
+- 停：在 `theta_standard\` 下建 `STOP` 文件，再 `schtasks /end /tn ThetaQueue`；恢复：删 `STOP`，`schtasks /run /tn ThetaQueue`。
+- 更新代码：`git -C D:\theta\i pull` 后 `schtasks /end` + `/run`。
+- 跑它时 Actions 的 theta-queue.yml 必须保持停用（同一 ThetaData 账户只能一个会话）。
+
+## 云端队列（GitHub Actions，2026-12-01 起跑 B1–B4；2026-12-01 晚停用，改由下载机跑）
 
 `cloud.py` 在 Actions runner 上跑 B0–B4（B0 原由下载机上传，2026-12-01 下载机连不上 HF，改由云端补齐）：bucket 是进度正本（`thetadl --skip-remote` 跳过远端已有的块），下载、上传核对、
 释放三线程互不等待，每轮最多约 5.5 小时，结束时派下一轮接力。调度文件在默认分支 `.github/workflows/theta-queue.yml`。
