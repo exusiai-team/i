@@ -37,6 +37,10 @@ Status: implemented
   「路径 	 远端 xet_hash」登记到 bucket 的 `_meta/zstd3/`（只增）；登记成功才删本地。`recompress.py`（main 上
   `.github/workflows/theta-recompress.yml`，每小时 cron，另由 theta-queue 每轮收尾顺带派一次，matrix 4 片）重压「远端哈希仍等于登记值」的文件：读回逐值比较、
   上传前再确认哈希没变才覆盖；覆盖后哈希变了自然出列。它不占 ThetaData 会话。
+  重压是流式的（`recompress.rewrite`：`scan_parquet → sink_parquet` zstd 19，按源文件行组分段读回精确比较）。最初整表读入、
+  写出、整表读回比较，内存随文件线性涨（本机 1000 万行 1.9 GB、3000 万行 5.3 GB），SPXW Greeks 五千万行的月文件两个进程
+  就撑爆 16 GB runner（2026-12-01 run 46612714351 分片 0、3「runner 收到关机信号」）；流式 3000 万行峰值 1.0 GB、耗时相同。
+  pyarrow 逐行组写内存更省（0.23 GB）但单线程压缩慢 11 倍，没用。
 - **接力与单会话**：workflow `concurrency: thetadata-session`（不取消在跑的），一轮结束 `gh workflow run` 派下一轮，
   cron 每 30 分钟兜底；全部批次完成时 cloud.py 写 `ALL_DONE`，workflow 把自己 disable。下载机不再下载、也不再上传
   （同一账户只能一个 ThetaData 会话；2026-12-01 05:10 它经代理连不上 HF、同步卡死近 2 小时，B0-2..B0-5 改由云端重下补齐，

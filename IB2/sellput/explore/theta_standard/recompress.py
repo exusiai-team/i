@@ -64,6 +64,26 @@ def remote_entry(rel: str) -> tuple[int | None, str | None]:
     return sizes.get(rel), C.HASHES.get(rel)
 
 
+def rewrite(src: Path, dst: Path) -> int:
+    """src 流式重写成 zstd 19 的 dst（polars sink：多线程压缩、内存有上限），再按 src 的行组分段读回、精确比较。返回行数。
+    旧写法整表读入、写出、再整表读回比较，内存随文件线性涨（本机实测 1000 万行 1.9 GB、3000 万行 5.3 GB），SPXW Greeks
+    这类五千万行的月文件两个进程就把 16 GB runner 撑爆、runner 被系统杀掉（2026-12-01 run 46612714351 的分片 0、3）。
+    流式写同样 3000 万行峰值 1.0 GB、耗时相同；pyarrow 逐行组写省内存但单线程压缩慢 11 倍，不用。"""
+    import pyarrow.parquet as pq
+    pl.scan_parquet(src).sink_parquet(dst, compression='zstd', compression_level=19, maintain_order=True)
+    if pl.read_parquet_schema(dst) != pl.read_parquet_schema(src):
+        raise ValueError(f'schema 变了：{pl.read_parquet_schema(src)} → {pl.read_parquet_schema(dst)}')
+    pf, rows = pq.ParquetFile(src), 0
+    for i in range(pf.num_row_groups):
+        a = pl.from_arrow(pf.read_row_group(i))
+        assert_frame_equal(pl.scan_parquet(dst).slice(rows, a.height).collect(), a, check_exact=True)
+        rows += a.height
+    total = pl.scan_parquet(dst).select(pl.len()).collect().item()
+    if total != rows:
+        raise ValueError(f'行数不一致：{rows} → {total}')
+    return rows
+
+
 def one(rel: str, expect: str) -> str:
     """重压一个文件；返回一行结果。异常折成「跳过」，不覆盖远端。"""
     src = WORK / 'f' / rel
@@ -72,9 +92,7 @@ def one(rel: str, expect: str) -> str:
     t0 = time.time()
     try:
         R.hf(['uvx', 'hf', 'buckets', 'cp', f'hf://buckets/{R.BUCKET}/{R.REMOTE}/{rel}', str(src)])
-        df = pl.read_parquet(src)
-        df.write_parquet(dst, compression='zstd', compression_level=19)
-        assert_frame_equal(pl.read_parquet(dst), df, check_exact=True)
+        rows = rewrite(src, dst)
         size, h = remote_entry(rel)
         if h != expect:
             return f'跳过 {rel}：远端哈希已变（{expect[:8]} → {str(h)[:8]}），不覆盖'
@@ -82,7 +100,7 @@ def one(rel: str, expect: str) -> str:
         size, h = remote_entry(rel)
         if size != dst.stat().st_size:
             return f'跳过 {rel}：上传后远端大小 {size} ≠ 本地 {dst.stat().st_size}（下一轮再试）'
-        return (f'ok {rel} {df.height / 1e6:.1f}M行 {src.stat().st_size / 1e6:.0f}→{dst.stat().st_size / 1e6:.0f} MB '
+        return (f'ok {rel} {rows / 1e6:.1f}M行 {src.stat().st_size / 1e6:.0f}→{dst.stat().st_size / 1e6:.0f} MB '
                 f'{time.time() - t0:.0f}s')
     except Exception as e:  # noqa: BLE001  单个文件失败不停整轮
         return f'跳过 {rel}：{type(e).__name__} {str(e)[-200:]}'

@@ -42,6 +42,45 @@ def _write(root: Path, rel: str, n: int) -> Path:
     return p
 
 
+def test_rewrite_streams_row_groups_exactly(tmp_path):
+    """流式重写：行数、schema 不变，逐值相同（NaN、空值、带时区时间）；压缩成 zstd 19；读回有出入就报错。"""
+    from datetime import datetime
+
+    import polars as pl
+    import pyarrow.parquet as pq
+    n = 30_000
+    df = pl.DataFrame({'a': range(n), 'b': [float('nan'), 1.5, None] * (n // 3), 'c': ['x', None, 'y'] * (n // 3),
+                       't': pl.datetime_range(datetime(2026, 10, 1, 9, 30), datetime(2026, 10, 1, 9, 30, 0, n - 1),
+                                              '1us', eager=True, time_zone='America/New_York')})
+    src, dst = tmp_path / 's.parquet', tmp_path / 'd.parquet'
+    df.lazy().sink_parquet(src, compression='zstd', compression_level=3, row_group_size=4_000)
+    assert pq.ParquetFile(src).num_row_groups > 1
+    assert rc.rewrite(src, dst) == n
+    a, b = pq.ParquetFile(src), pq.ParquetFile(dst)
+    assert b.metadata.num_rows == a.metadata.num_rows and pl.read_parquet_schema(dst) == pl.read_parquet_schema(src)
+    assert b.metadata.row_group(0).column(0).compression == 'ZSTD'
+    pl.testing.assert_frame_equal(pl.read_parquet(dst), df, check_exact=True)
+
+    # 读回时数据有出入（行序被倒过来）：必须报错，不能当成重压成功
+    orig, opened = pq.ParquetFile, []
+
+    def reversed_rows(t):
+        return t.set_column(0, 'a', t.column(0).take(list(range(t.num_rows - 1, -1, -1))))
+
+    def fake(path, *a, **k):
+        f = orig(path, *a, **k)
+        opened.append(path)
+        if Path(path) == src:
+            real = f.read_row_group
+            f.read_row_group = lambda i, *x, **y: reversed_rows(real(i, *x, **y))
+        return f
+    pq.ParquetFile = fake
+    try:
+        with pytest.raises(AssertionError):
+            rc.rewrite(src, dst)
+    finally:
+        pq.ParquetFile = orig
+
 def test_skip_remote_drops_blocks_listed_remote(root, tmp_path):
     jobs, _, err = R.plan(QUOTE)
     assert err is None and len(jobs) == 2
