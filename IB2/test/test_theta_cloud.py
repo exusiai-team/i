@@ -212,3 +212,50 @@ def test_probe_posts_summary_and_survives_timeout(monkeypatch):
     with contextlib.redirect_stdout(io.StringIO()):
         cloud.probe(report=True)
     assert 'QQQ head' in posted[1] and '超过 360s，已停' in posted[1]
+
+
+def test_restore_parts_skips_months_done_remote(root, monkeypatch):
+    a = 'option_quoteb_1s/underlying=QQQ/year=2026/month=10/QQQ_x_202610.parts'
+    b = 'option_quoteb_1s/underlying=QQQ/year=2026/month=9/QQQ_x_202609.parts'
+
+    def fake_hf(args):
+        assert args[:4] == ['uvx', 'hf', 'buckets', 'sync'] and args[4].endswith('/' + cloud.PARTS)
+        stash = Path(args[5])
+        for r in (a, b):
+            _write(stash, f'{r}/abc123/20261001_20261001.parquet', 5)
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_hf)
+    st = cloud.State(60)
+    remote = {b[:-len('.parts')] + '.parquet': 9}
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.restore_parts(remote, st) == 1
+    assert (root / a / 'abc123' / '20261001_20261001.parquet').exists()
+    assert not (root / b).exists() and not cloud._stash().exists()
+
+    def broken(args):
+        raise RuntimeError('404')
+    monkeypatch.setattr(R, 'hf', broken)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.restore_parts(remote, st) == -1
+
+
+def test_stash_parts_mirrors_with_delete_only_when_clean(root, monkeypatch):
+    part = 'option_quoteb_1s/underlying=QQQ/year=2026/month=10/QQQ_x_202610.parts/abc123/20261001_20261001.parquet'
+    _write(root, part, 5)
+    _write(root, 'option_quoteb_1s/underlying=QQQ/year=2026/month=8/QQQ_x_202608.parquet', 7)   # 写完的月文件不动
+    calls = []
+
+    def fake_hf(args):
+        calls.append(args)
+        assert (Path(args[4]) / part).exists()        # 推送时分片已在暂存目录
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_hf)
+    st = cloud.State(60)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.stash_parts(st, clean=True) == 1
+    assert calls[0][5].endswith('/' + cloud.PARTS) and '--delete' in calls[0] and '*.tmp' in calls[0]
+    assert not (root / part).exists() and (root / 'option_quoteb_1s/underlying=QQQ/year=2026/month=8/QQQ_x_202608.parquet').exists()
+    _write(root, part, 5)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.stash_parts(st, clean=False)
+    assert '--delete' not in calls[1]

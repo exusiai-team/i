@@ -1,19 +1,20 @@
-"""1 秒报价带（B2 / B4）请求方式的短测速：一个交易日、每种切法限时，逐请求打明细，总时长 ≤ 约 4 分钟。
-python -B IB2/download/probe_band.py [YYYY-MM-DD]     （占 ThetaData 会话：不能和下载同时跑）
+"""1 秒报价带（B2 / B4）请求方式的短测速：每组 8 个请求、4 并发、限时，逐请求打明细，总共 1–2 分钟。
+python -B IB2/download/probe_band.py      （占 ThetaData 会话：不能和下载同时跑；云端由 cloud.py 见 PROBE_ONCE 时开跑前调用）
 
-要回答的四件事（结论写进 .agents/notes/implemented/process/2026-12-01-theta-cloud-queue-actions.md）：
-  A 现行：逐「行权价·日」call+put 一请求，4 并发 —— Actions 直连下每次多久、行/秒多少（基线）
-  B 同样请求 1 并发 —— 与 A 的每次耗时比：A ≈ B 说明 4 个槽真并行；A ≈ 4×B 说明服务端按账户串行，槽没用
-  C 单到期日、行权价通配、全天 1 秒（不带 strike_range）—— 一个请求拿整条到期日，能否快过逐行权价
-  D 逐行权价 1 分钟 —— 请求的固定开销（行数是 1 秒的 1/60，耗时差多少就是按行计的成本）
-每个请求一行：切法、序号、并发、耗时、行数；每种切法一行汇总（p50 / p90 / 行/秒 / 墙钟）。
+第一轮（2026-12-01 17:13，issue #10）：逐行权价 1s 4 并发 1.48 s/次、1 并发 1.49 s（槽真并行）；1m 0.08 s；
+单到期行权价通配 > 50 s。第二轮（本文件 main）要分开的：
+  E/H  同一批请求冷跑与立刻重跑 —— 服务端缓存有多大（生产里开头每次 0.5 s、之后 1.0 s，猜是缓存）
+  E/N  旧日期与近期日期 —— 近期是否更便宜
+  F    1s 只取 1 小时 —— 每次耗时是否随时间窗长短变（能否只请求需要的时段）
+  G    tick 全天 —— 与 1s 比每次耗时（tick 行多，但服务端不用聚合）
+  S/M  同一行权价连续 8 天 对 同日 8 个行权价 —— 请求排序能否吃到服务端局部性
 """
 import statistics
 import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -62,31 +63,40 @@ def variant(name, c, calls, conc):
               f' · 每次 {rows[0] / len(times) / 1e3:.1f} 千行（累计 {time.monotonic() - T0:.0f}s）', flush=True)
 
 
+def pick(c, d, n=8):
+    """d 那天最近到期、ATM 附近 n 个行权价（列合约用一次当天 EOD）。"""
+    cs = T._band_contracts(c, SYM, d, P)
+    near = [x for x in cs if x[0] == min(e for e, _ in cs)]
+    mid = len(near) // 2
+    return near[max(0, mid - n // 2):mid + n // 2]
+
+
+def at(c, d, e, k, interval='1s', start='0930', end='1615'):
+    return c.option_history_quote(symbol=SYM, expiration=e, strike=f'{k:.3f}', right='both', date=d,
+                                  interval=interval, start_time=T._hms(start), end_time=T._hms(end))
+
+
 def main():
+    """第二轮（2026-12-01）：冷 / 热、近期 / 旧日期、时间窗长短、tick 对 1s、同合约连续日 对 同日多合约。
+    每组 8 个请求、4 并发，各用没请求过的日子，避免服务端缓存互相污染。"""
     c = tdxclient.Client(ENV, slots=4)
     first = c.meter.snapshot()
-    t = time.monotonic()
-    contracts = T._band_contracts(c, SYM, D, P)
-    exps = sorted({e for e, _ in contracts})
-    print(f'{SYM} {D}：{len(contracts)} 个 (到期日, 行权价)，到期日 {exps}，列合约 {time.monotonic() - t:.1f}s', flush=True)
-    near = [x for x in contracts if x[0] == exps[0]]
-    mid = len(near) // 2
-    atm = near[max(0, mid - 6):mid + 6]                      # 最近到期、ATM 附近 12 个
-    far = [x for x in contracts if x[0] == exps[-1]][:12]    # 最远到期 12 个（看行权价远近、到期远近的影响）
-    variant('A 逐行权价 1s 4并发', c, [(f'{e} {k}', lambda e=e, k=k: quote(c, e, k)) for e, k in atm + far], 4)
-    variant('B 逐行权价 1s 1并发', c, [(f'{e} {k}', lambda e=e, k=k: quote(c, e, k)) for e, k in atm[:4]], 1)
-    variant('D 逐行权价 1m 4并发', c, [(f'{e} {k}', lambda e=e, k=k: quote(c, e, k, '1m')) for e, k in atm[:8]], 4)
-    box = {}
-    t = time.monotonic()
-    th = threading.Thread(target=lambda: box.update(df=quote(c, exps[0], None, strike=False)), daemon=True)
-    th.start()
-    th.join(LIMIT)
-    dt = time.monotonic() - t
-    if 'df' in box:
-        n = box['df'].height
-        print(f'== C 单到期通配 1s：1 次 {dt:.1f}s · {n} 行 · {n / dt / 1e3:.0f} 千行/s', flush=True)
-    else:
-        print(f'== C 单到期通配 1s：超过 {LIMIT}s 未返回（放弃）', flush=True)
+    old, new, win, tick, seq = date(2024, 3, 13), date(2026, 9, 16), date(2024, 3, 20), date(2024, 3, 27), date(2024, 4, 3)
+    a = pick(c, old)
+    variant('E 旧日期 1s 全天（冷）', c, [(f'{old} {k}', lambda e=e, k=k: at(c, old, e, k)) for e, k in a], 4)
+    variant('H 同一批立刻重跑（热）', c, [(f'{old} {k}', lambda e=e, k=k: at(c, old, e, k)) for e, k in a], 4)
+    b = pick(c, new)
+    variant('N 近期日期 1s 全天（冷）', c, [(f'{new} {k}', lambda e=e, k=k: at(c, new, e, k)) for e, k in b], 4)
+    w = pick(c, win)
+    variant('F 1s 只取 0930-1030（冷）', c, [(f'{win} {k}', lambda e=e, k=k: at(c, win, e, k, end='1030')) for e, k in w], 4)
+    t = pick(c, tick)
+    variant('G tick 全天（冷）', c, [(f'{tick} {k}', lambda e=e, k=k: at(c, tick, e, k, 'tick')) for e, k in t], 4)
+    s1 = pick(c, seq)
+    days = [seq + timedelta(days=i) for i in range(1, 13) if (seq + timedelta(days=i)).weekday() < 5][:8]
+    k0 = s1[len(s1) // 2]
+    near = [(d, min(e for e, _ in T._band_contracts(c, SYM, d, P))) for d in days]   # 各天最近到期（先列好，不计时）
+    variant('S 同行权价 连续 8 天（冷）', c, [(f'{d} {k0[1]}', lambda d=d, e=e: at(c, d, e, k0[1])) for d, e in near], 4)
+    variant('M 同日 8 个行权价（冷，对照 S）', c, [(f'{seq} {k}', lambda e=e, k=k: at(c, seq, e, k)) for e, k in s1], 4)
     print(f'全程诊断（SDK 计量）：{tdxclient.diagnose(first, c.meter.snapshot())}', flush=True)
 
 

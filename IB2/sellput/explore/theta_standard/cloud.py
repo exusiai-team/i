@@ -45,6 +45,7 @@ DONE_FLAG = HERE / 'ALL_DONE'
 PROBE_FLAG, PROBE_LIMIT = HERE / 'PROBE_ONCE', 360   # 有这个文件就在开跑前测速一次（见 probe()）
 BJ = timezone(timedelta(hours=8))
 ZSTD = 3                 # 盘中月文件的 zstd 级别（thetadl --zstd-level）；不是 19 时登记到 META，由 recompress.py 并行重压成 19
+PARTS = '_parts'          # bucket 根下：没写完的月份的 .parts 日分片（每轮收尾镜像，下一轮拉回续下）
 META = '_meta/zstd3'     # bucket 里的登记目录（只增）：每行「相对数据根路径 \t xet_hash」
 HASHES: dict[str, str] = {}   # remote_index 顺带记下的远端 xet_hash
 
@@ -117,6 +118,7 @@ class State:
         self.recent: list[str] = []                  # 最近几块：标的、月份、行数、用时
         self.diag = ''                               # 诊断：CPU 占用、在下的块（.parts）
         self.sdk = ''                                # thetadl 最近一行「诊断」：槽占用、每次耗时、行/秒（见 tdxclient.Meter）
+        self.parts_clean = False                     # 开跑时拉回上一轮日分片成功（收尾才敢 --delete 远端）
         self.complete = True                         # 下载线程把每一批都做完（没被预算 / 失败打断）
 
     def error(self, msg: str):
@@ -136,6 +138,7 @@ def overview(rows, st: State):
         plans[name] = (jobs, err)
     datasets = {rel(j.path).split('/', 1)[0] for jobs, _ in plans.values() for j in jobs}
     remote = remote_index(datasets)
+    st.parts_clean = restore_parts(remote, st) >= 0
     for name, (jobs, err) in plans.items():
         left = [j for j in jobs if not _remote_done(j, remote) and not j.done()]
         est = sum(T.estimate(j)[2] for j in jobs) / max(1, len(jobs))
@@ -145,6 +148,71 @@ def overview(rows, st: State):
 
 def _remote_done(j, remote) -> bool:
     return rel(j.path) in remote or rel(j.nodata) in remote
+
+
+# ------------------------------------------------------------------ 跨轮续传没写完的月份
+# 盘中块按天落 .parts 日分片、整月下完才写月文件；一轮到点（或被取消）时没写完的月份以前整月作废、下一轮重下
+# （1 秒报价带一个月几十分钟到几小时，2026-12-01 一次取消就丢了 8 块 6.6 GB）。现在收尾时把还在的 .parts
+# 镜像到 bucket 的 PARTS（sync --delete：远端只留当前没写完的），开跑时拉回原位；thetadl 见到已有日分片就跳过那天。
+
+def _stash() -> Path:
+    return R.ROOT.parent / 'parts_stash'
+
+
+def _partdirs(base: Path) -> list[Path]:
+    """base 下的 <月文件>.parts 目录（里面是按任务身份哈希分的子目录）。"""
+    out = []
+    for top, dirs, _ in os.walk(base):
+        if top.endswith('.parts'):
+            out.append(Path(top))
+            dirs[:] = []
+    return sorted(out)
+
+
+def restore_parts(remote, st: State) -> int:
+    """把上一轮没写完的日分片拉回数据根（月文件或 .nodata 远端已有的跳过）。返回拉回的任务目录数；拉取失败返回 -1。"""
+    stash = _stash()
+    shutil.rmtree(stash, ignore_errors=True)
+    try:
+        R.hf(['uvx', 'hf', 'buckets', 'sync', f'hf://buckets/{R.BUCKET}/{PARTS}', str(stash)])
+    except RuntimeError as e:
+        print(f'WARN 拉回上一轮的日分片失败（本轮收尾不清远端）：{str(e)[-200:]}', flush=True)
+        return -1
+    n = 0
+    for d in _partdirs(stash) if stash.exists() else []:
+        r = d.relative_to(stash)
+        if r.with_suffix('.parquet').as_posix() in remote or r.with_suffix('.nodata').as_posix() in remote:
+            continue
+        for h in sorted(d.iterdir()):
+            target = R.ROOT / r / h.name
+            if h.is_dir() and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(h), str(target))
+                n += 1
+    shutil.rmtree(stash, ignore_errors=True)
+    if n:
+        print(f'拉回上一轮没写完的月份：{n} 个任务的日分片', flush=True)
+    return n
+
+
+def stash_parts(st: State, clean: bool) -> int:
+    """收尾（下载子进程已退出）：把数据根里还在的 .parts 挪进暂存目录，镜像到 bucket 的 PARTS。
+    clean=False（开跑时没拉回成功）时不加 --delete，免得删掉远端还没拉回过的分片。返回推送的 .parts 目录数。"""
+    stash = _stash()
+    shutil.rmtree(stash, ignore_errors=True)
+    stash.mkdir(parents=True)
+    dirs = _partdirs(R.ROOT) if R.ROOT.exists() else []
+    for d in dirs:
+        target = stash / d.relative_to(R.ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(d), str(target))
+    cmd = ['uvx', 'hf', 'buckets', 'sync', str(stash), f'hf://buckets/{R.BUCKET}/{PARTS}', '--exclude', '*.tmp']
+    try:
+        R.hf(cmd + (['--delete'] if clean else []))
+        print(f'没写完的月份：{len(dirs)} 个 .parts 已推到 {PARTS}，下一轮续下', flush=True)
+    except RuntimeError as e:
+        st.error(f'推送没写完的日分片失败（下一轮重下这些月）：{str(e)[-200:]}')
+    return len(dirs)
 
 
 def hydrate(dirs, remote, st: State) -> bool:
@@ -528,6 +596,7 @@ def main(argv=None) -> int:
         t.start()
     for t in threads:
         t.join()
+    stash_parts(st, st.parts_clean)
     st.all_done.set()
     mon.join(TICK + 30)
     if st.complete and all(v[2] in ('完成',) for v in st.batches.values()):
