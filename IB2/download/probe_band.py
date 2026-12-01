@@ -2,12 +2,14 @@
 python -B IB2/download/probe_band.py      （占 ThetaData 会话：不能和下载同时跑；云端由 cloud.py 见 PROBE_ONCE 时开跑前调用）
 
 第一轮（2026-12-01 17:13，issue #10）：逐行权价 1s 4 并发 1.48 s/次、1 并发 1.49 s（槽真并行）；1m 0.08 s；
-单到期行权价通配 > 50 s。第二轮（本文件 main）要分开的：
+单到期行权价通配 > 50 s。第二轮（main_round2）要分开的：
   E/H  同一批请求冷跑与立刻重跑 —— 服务端缓存有多大（生产里开头每次 0.5 s、之后 1.0 s，猜是缓存）
   E/N  旧日期与近期日期 —— 近期是否更便宜
   F    1s 只取 1 小时 —— 每次耗时是否随时间窗长短变（能否只请求需要的时段）
   G    tick 全天 —— 与 1s 比每次耗时（tick 行多，但服务端不用聚合）
   S/M  同一行权价连续 8 天 对 同日 8 个行权价 —— 请求排序能否吃到服务端局部性
+第三轮（main，2026-12-01 晚）：同日并行 对 跨日并行（在途 4 个请求同属一天，还是分属 4 天），交替 4 轮。
+第二轮的代码留在 main_round2。
 """
 import statistics
 import sys
@@ -77,6 +79,47 @@ def at(c, d, e, k, interval='1s', start='0930', end='1615'):
 
 
 def main():
+    """第三轮（2026-12-01 晚）：同日并行 对 跨日并行。thetadl 的 1 秒带现在让一天的合约在同一个槽里依次发、
+    4 个槽各做一天（跨日）；第二轮 S/M 对照（同日 8 个行权价 4.2 s，对同行权价连续 8 天 7.1 s）提示服务端按「标的·日」
+    有局部性，同日并行可能更快。两组各 16 个请求 = 4 天 × 每天 4 个 ATM 附近合约、4 并发，提交顺序决定在途请求：
+      同日：按天排（d1k1 d1k2 d1k3 d1k4 d2k1 …），在途 4 个都是同一天；
+      跨日：轮转排（d1k1 d2k1 d3k1 d4k1 d1k2 …），在途 4 个分属 4 天。
+    交替 4 轮（同/跨、跨/同、同/跨、跨/同），每组用 4 个没请求过的 2023 年交易日；列合约（一次 EOD）不计时。"""
+    c = tdxclient.Client(ENV, slots=4)
+    first = c.meter.snapshot()
+    cands = iter(date(2023, 1, 10) + timedelta(days=7 * i + j) for i in range(50) for j in (0, 1, 2))
+
+    def four_days():
+        out = []
+        while len(out) < 4:
+            d = next(cands)
+            try:
+                near = pick(c, d, 4) if d.weekday() < 5 else []
+            except ValueError:          # 休市日：当天 EOD 为空
+                near = []
+            if len(near) == 4:
+                out.append((d, near))
+        return out
+
+    walls = {'同日': [], '跨日': []}
+    for r, order in enumerate((('同日', '跨日'), ('跨日', '同日'), ('同日', '跨日'), ('跨日', '同日')), 1):
+        for kind in order:
+            days = four_days()
+            if kind == '同日':
+                seq = [(d, e, k) for d, near in days for e, k in near]
+            else:
+                seq = [(days[i][0], *days[i][1][j]) for j in range(4) for i in range(4)]
+            t = time.monotonic()
+            variant(f'第{r}轮 {kind}（{days[0][0]}…{days[-1][0]}）', c,
+                    [(f'{d} {k}', lambda d=d, e=e, k=k: at(c, d, e, k)) for d, e, k in seq], 4)
+            walls[kind].append(time.monotonic() - t)
+    s, x = sum(walls['同日']), sum(walls['跨日'])
+    print(f'== 合计：同日 {s:.1f}s（{" / ".join(f"{w:.1f}" for w in walls["同日"])}）· 跨日 {x:.1f}s'
+          f'（{" / ".join(f"{w:.1f}" for w in walls["跨日"])}）· 跨日 ÷ 同日 = {x / s:.2f}', flush=True)
+    print(f'全程诊断（SDK 计量）：{tdxclient.diagnose(first, c.meter.snapshot())}', flush=True)
+
+
+def main_round2():
     """第二轮（2026-12-01）：冷 / 热、近期 / 旧日期、时间窗长短、tick 对 1s、同合约连续日 对 同日多合约。
     每组 8 个请求、4 并发，各用没请求过的日子，避免服务端缓存互相污染。"""
     c = tdxclient.Client(ENV, slots=4)
