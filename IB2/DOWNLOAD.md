@@ -57,7 +57,7 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 | **B 下载** | B0–B4：云端队列（GitHub Actions，2026-12-01 起；下载机连不上 HF，见 `sellput/explore/theta_standard/README.md`）；B5：本机 | 按下面「下载优先级」跑；B0–B4 每块下完上传 bucket 并核对，B5 按文件夹 `hf buckets sync` | 各档注明 | B0–B4 进行中（进度看 #10 的云端状态评论）；B5 完成 |
 | **C 本机数据与读取** | 本机 | C1 IB3 读取层：`IB3/scripts/engine/options.py` 作 IB3 唯一的期权数据入口；`research/gex.py` 改走它；冻结的 28 个不动。测完在 IB3 提交一次，不推送 | 无 | 并进 C3（C2 已完成，只认原生格式，不再写两种都认的过渡版） |
 | | | C2 本机数据换成原生格式 | B5 | 完成（B5 就在本机转换，本机 `data/extra` 已是原生格式；云端新下的 2016–19 数据要用时从 bucket 同步下来） |
-| | | C3 收尾：IB2、IB3 视图删掉旧格式分支，`to_official` 只留列表端点的小转换，更新 #113 资料表 | C2 | IB2 完成（2026-12-01）：`thetadl` 视图只认原生格式，删时区换算、尾差还原与 NaN 还原（"没有价格"原样 0，有效报价 = ask > 0）；`tdxclient.to_official`、`hive._split_by_schema`、`convert.py`（B5 用完，见 git 历史）删掉；读取提速见 PERFORMANCE.md 三·第八轮。IB3 进行中；#113 资料表待更新 |
+| | | C3 收尾：IB2、IB3 视图删掉旧格式分支，`to_official` 只留列表端点的小转换，更新 #113 资料表 | C2 | IB2 完成（2026-12-01）：`thetadl` 视图只认原生格式，删时区换算、尾差还原与 NaN 还原（"没有价格"原样 0，有效报价 = ask > 0）；`tdxclient.to_official`、`hive._split_by_schema`、`convert.py`（B5 用完，见 git 历史）删掉；读取提速见 PERFORMANCE.md 三·第八轮。IB3 完成（IB3 062d829：`options` 只认原生格式，gex / legs 等改走它）；#113 资料表待更新 |
 
 - 旧数据不重下，本地转换：转换无损（官方格式与原生格式互逆，`convert.py` 每个文件转回核对），2026-11-30 本机核对 4 个整月，转换结果与 thetadatadx 实际下载的原生文件逐值相同、行序相同。原定下载机转换，实际在本机做完（B5，见下）。
 - 2026-12-01 核对 bucket `extra/`：8,200 个 parquet，期权文件全是原生格式（本机有的 6,065 个逐个比大小一致、逐个读 schema；云端新下、本机没有的 1,569 个每个数据集抽 1 个），没有剩下官方格式的。
