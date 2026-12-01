@@ -4,8 +4,8 @@ python -B IB2/sellput/explore/theta_standard/cloud.py [--tier B1 B2 ...] [--only
 两种跑法（同一 ThetaData 账户只能一个会话，二选一）：
 - GitHub Actions（theta-queue.yml，2026-12-01 起停用）：一次性 runner，没写完月份的日分片每 PARTS_EVERY 秒、收尾各推一次 bucket _parts。
 - --local（下载机 DESKTOP-4KEIUAR，2026-12-01 起）：盘留着，日分片就留在本地 .parts，不推 _parts（省上行）；
-  开跑仍拉回一次 _parts（接上 Actions 留下的）。下载机网络走 mihomo TUN，不设代理变量。
-  启动见同目录 local_queue.cmd。zstd 19 重压照旧由 Actions 的 theta-recompress.yml 每小时做。
+  开跑拉回一次 _parts（接上 Actions 留下的）后清空远端。下载机网络走 mihomo TUN，不设代理变量。
+  启动见同目录 local_queue.cmd（--zstd-level 19：下载机直接压 19、不登记；Actions 的 theta-recompress 只消化存量 zstd 3）。
 
 进度的正本是 bucket（runner 每轮都是新机器）：块的月文件或 .nodata 在远端就算完成，thetadl 用 --skip-remote 跳过。
 EOD / OI（hive.COMPACT）会被 hive.compact 并成年区间文件、当年每月重写：开跑前先把远端已有的这些目录拉回本地，
@@ -159,6 +159,8 @@ def overview(rows, st: State):
     datasets = {rel(j.path).split('/', 1)[0] for jobs, _ in plans.values() for j in jobs}
     remote = remote_index(datasets)
     st.parts_clean = restore_parts(remote, st) >= 0
+    if LOCAL and st.parts_clean:
+        clear_remote_parts(st)
     for name, (jobs, err) in plans.items():
         left = [j for j in jobs if not _remote_done(j, remote) and not j.done()]
         est = sum(T.estimate(j)[2] for j in jobs) / max(1, len(jobs))
@@ -213,6 +215,23 @@ def restore_parts(remote, st: State) -> int:
     if n:
         print(f'拉回上一轮没写完的月份：{n} 个任务的日分片', flush=True)
     return n
+
+
+def clear_remote_parts(st: State) -> bool:
+    """--local：拉回成功后清空 bucket 的 PARTS（用空目录 sync --delete）。本机不再往 PARTS 推，不清的话每轮开跑都要
+    把远端整份（2026-12-01 是 14.5 GB，几乎全是月份已写完的残留）再下一遍。清失败只告警，下一轮再清。"""
+    empty = R.ROOT.parent / 'parts_empty'
+    shutil.rmtree(empty, ignore_errors=True)
+    empty.mkdir(parents=True)
+    try:
+        R.hf(['uvx', 'hf', 'buckets', 'sync', str(empty), f'hf://buckets/{R.BUCKET}/{PARTS}', '--delete'])
+        print(f'本机模式：已清空 bucket {PARTS}（日分片留本地 .parts）', flush=True)
+        return True
+    except RuntimeError as e:
+        st.error(f'清空 bucket {PARTS} 失败（下一轮再清）：{str(e)[-200:]}')
+        return False
+    finally:
+        shutil.rmtree(empty, ignore_errors=True)
 
 
 def checkpoint_parts(st: State) -> int:

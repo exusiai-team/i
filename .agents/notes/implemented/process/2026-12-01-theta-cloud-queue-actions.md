@@ -45,7 +45,7 @@ Status: implemented
   cron 每 30 分钟兜底；全部批次完成时 cloud.py 写 `ALL_DONE`，workflow 把自己 disable。下载机不再下载、也不再上传
   （同一账户只能一个 ThetaData 会话；2026-12-01 05:10 它经代理连不上 HF、同步卡死近 2 小时，B0-2..B0-5 改由云端重下补齐，
   远端已有的块自动跳过；2026-12-01 逐文件核对远端齐全后，下载机上的仓库、数据、脚本与 gh 登录已全部清掉）。
-  **2026-12-01 晚起下载和上传又搬回下载机（`cloud.py --local`，theta-queue 停用），Actions 只留定时重压**，见
+  **2026-12-01 晚起下载和上传又搬回下载机（`cloud.py --local`，theta-queue 停用；下载机直接压 zstd 19），Actions 的重压只消化存量 zstd 3**，见
   [下载搬回下载机](2026-12-01-theta-local-download-actions-recompress.md)；本篇其余机制（bucket 当正本、zstd 3 登记、重压）照旧成立。
 
 ## 实测：Greeks 慢在服务端，2016 年部分标的没有 Greeks

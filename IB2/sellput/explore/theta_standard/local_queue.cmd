@@ -22,7 +22,7 @@ if not exist temp mkdir temp
 if exist sellput\explore\theta_standard\ALL_DONE goto :end
 if exist sellput\explore\theta_standard\STOP goto :end
 echo ==== %DATE% %TIME% 开一轮 >> temp\local_queue.log
-python -B sellput\explore\theta_standard\cloud.py --local --budget-min 1440 --report >> temp\local_queue.log 2>&1
+python -B sellput\explore\theta_standard\cloud.py --local --zstd-level 19 --budget-min 1440 --report >> temp\local_queue.log 2>&1
 echo EXIT_CODE=%ERRORLEVEL% >> temp\local_queue.log
 timeout /t 60 /nobreak >nul
 goto loop

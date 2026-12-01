@@ -39,7 +39,8 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 ## 下载机常驻队列（2026-12-01 晚起，现行）
 
 下载机 DESKTOP-4KEIUAR（`ssh desktop`）上跑 `cloud.py --local`：机制同下面的云端队列（bucket 是进度正本、边下边传边删、
-盘中月文件存 zstd 3 并登记），只是日分片留在本地 `.parts`、不推 `_parts`。zstd 19 重压仍由 Actions 的 theta-recompress 每小时做。
+核对后删本地），区别是日分片留在本地 `.parts`、`_parts` 拉回一次后清空；盘中月文件直接压 zstd 19（`--zstd-level 19`），
+不再登记，Actions 的 theta-recompress 只消化存量 zstd 3。压缩跟不上（「在下 N 块」持续涨、SDK 槽占用掉下来）就把 `local_queue.cmd` 改回 `--zstd-level 3`。
 设计见 `.agents/notes/implemented/process/2026-12-01-theta-local-download-actions-recompress.md`。
 
 - 位置：`D:\theta\i`（稀疏检出 `IB2/download`、`IB2/sellput/explore/theta_standard`、`IB2/test`），venv 在 `D:\theta\i\.venv`（最新版依赖）。

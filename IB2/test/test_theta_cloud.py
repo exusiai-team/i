@@ -353,3 +353,26 @@ def test_hf_timeout_raises_runtime_error(monkeypatch):
     monkeypatch.setenv('THETA_HF_TIMEOUT', '0.5')
     with pytest.raises(RuntimeError, match='超过'):
         R.hf([sys.executable, '-c', 'import time; time.sleep(5)'])
+
+
+def test_clear_remote_parts_syncs_empty_dir_with_delete(root, monkeypatch):
+    """--local 拉回后清空 bucket _parts：空目录 sync --delete；失败只告警不抛。"""
+    seen = []
+
+    def fake_hf(args):
+        src = Path(args[4])
+        seen.append((args[5], '--delete' in args, src.is_dir() and not any(src.iterdir())))
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_hf)
+    st = cloud.State(60)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.clear_remote_parts(st) is True
+    assert seen == [(f'hf://buckets/{R.BUCKET}/{cloud.PARTS}', True, True)]
+    assert not (root.parent / 'parts_empty').exists()
+
+    def broken(args):
+        raise RuntimeError('network')
+    monkeypatch.setattr(R, 'hf', broken)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.clear_remote_parts(st) is False
+    assert st.errors and '清空' in st.errors[-1]

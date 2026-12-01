@@ -1,4 +1,4 @@
-# Agent Note: issue #10 的下载搬回下载机（cloud.py --local），Actions 只负责定时把 zstd 3 重压成 19
+# Agent Note: issue #10 的下载搬回下载机（cloud.py --local），下载机直接压 zstd 19，Actions 只消化存量 zstd 3
 
 Status: implemented
 
@@ -16,16 +16,22 @@ Status: implemented
 
 ## Decision
 
-- **入口不变，加 `--local`**：下载机跑同一份 `IB2/sellput/explore/theta_standard/cloud.py --local`。bucket 仍是进度正本，
-  照旧用 `--skip-remote` 跳过远端已有的块。盘中月文件照旧存 zstd 3，核对后登记到 `_meta/zstd3/`，再删掉本地文件。
-  `--local` 只改两处：
+- **入口不变，加 `--local`**：下载机跑同一份 `IB2/sellput/explore/theta_standard/cloud.py --local --zstd-level 19`。bucket 仍是
+  进度正本，照旧用 `--skip-remote` 跳过远端已有的块，核对后删掉本地盘中文件。`--local` 改三处：
   - 上传线程不每 180 s 推 `_parts`；
-  - 收尾不调 `stash_parts`。
+  - 收尾不调 `stash_parts`；
+  - 开跑调 `restore_parts` 拉回 Actions 留下的日分片（本地已有的任务目录跳过），拉回成功后 `clear_remote_parts`
+    用空目录 `sync --delete` 清空远端 `_parts`。
 
-  下载机的盘不会丢，日分片留在本地 `.parts`，下一轮 thetadl 直接续下。开跑仍调一次 `restore_parts`，拉回 Actions
-  留下的日分片；本地已有的任务目录跳过。
-- **常驻**：`local_queue.cmd` 循环跑 `cloud.py --local --budget-min 1440 --report`，直到出现 `ALL_DONE` 或 `STOP` 文件，
-  日志写到 `IB2/temp/local_queue.log`。`local_queue_task.ps1` 注册计划任务 `ThetaQueue`，配置如下：
+  下载机的盘不会丢，日分片留在本地 `.parts`，下一轮 thetadl 直接续下。第一版没清远端，每轮开跑都要把 `_parts`
+  整份重下一遍（2026-12-01 是 14.5 GB，其中只有 2 个任务目录还有用，其余月份远端早已写完）。
+- **压缩**：下载机直接把盘中月文件压成 zstd 19（用户 2026-12-01 定）。`ZSTD == 19` 时不登记 `_meta/zstd3/`；
+  Actions 的 theta-recompress 只消化已经登记过的存量 zstd 3 文件，消化完就没事可做。zstd 19 在 thetadl 的写盘池里压
+  （4 个写盘线程，和网络槽解耦），压缩长期跟不上、积压到上限才会让网络等。估算：zstd 19 每 100 万行约多 1.5 秒 CPU，
+  B2 约 20 万行/秒只要约 0.3 核，最重的 B1 trade-quote 在 4 核 runner 上吃满、16 核约有 4 倍余量。
+  验收：切换后看 CPU、「在下 N 块」不持续上涨、SDK 槽占用保持约 100%；不满足就切回 `--zstd-level 3`，重压链路仍在。
+- **常驻**：`local_queue.cmd` 循环跑 `cloud.py --local --zstd-level 19 --budget-min 1440 --report`，直到出现 `ALL_DONE`
+  或 `STOP` 文件，日志写到 `IB2/temp/local_queue.log`。`local_queue_task.ps1` 注册计划任务 `ThetaQueue`，配置如下：
   - 以 SYSTEM 身份运行，开机自启；
   - 不限运行时长（schtasks 默认 72 小时会停）；
   - 已在跑就不重复起，失败后重启 3 次。
@@ -53,8 +59,9 @@ Status: implemented
   当初搬走的理由（代理上传 3–4 MB/s、节点一抖就断）已经不成立。
 - **下载机用旧的 `run.py --sync --free`**：脚本现成，是下载机原来的入口。否掉：它整批下完才同步，进度存在 `state.json`，
   不看远端；Actions 已经上传的 B0–B2 块，它会当成没下过。`cloud.py` 以 bucket 为准、边下边传，两边可以无缝交接。
-- **下载机直接存 zstd 19，不走重压**：16 核机器压缩跟得上，bucket 里也不会有 zstd 3 的中间态。否掉：用户明确要
-  Actions 负责定时 zstd 19；同时保留 zstd 3 + 登记这条链路，换回 Actions 下载时不用改格式。
+- **保持 zstd 3 + Actions 定时重压成 19**：最强的理由是压缩在另一台机器上，永远不可能拖慢下载。否掉：每个盘中月文件
+  多一轮「下载 zstd 3 → 重压 → 再上传」，bucket 里有几个小时是大 13–15% 的中间态，还要维护登记、重压、防 runner
+  爆内存这一整套；当初选 zstd 3 是因为 4 核 runner 算力不够，16 核下载机没有这个约束。重压链路保留，压缩跟不上时切回即可。
 - **按程序设代理变量（`HTTPS_PROXY=127.0.0.1:7890`）**：TUN 没开时也能连上 HF。否掉：用户定走 TUN；thetadatadx
   会不会认代理变量没验证过，设了反而多一个变数。
 
@@ -62,13 +69,15 @@ Status: implemented
 
 - 收益：
   - 进程常驻，取消或重启都不丢已写成的日分片；
-  - 不用每轮重新列远端、拉回 `_parts`；
+  - 不用每轮重新列远端；`_parts` 只拉回一次、拉完就清；
+  - 盘中月文件一次写成 zstd 19，不再有重压往返；
   - 16 核 / 32 GB 的机器比 4 核 runner 宽裕，下行实测 76 MB/s；
   - 卡住的话能 ssh 上去直接看进程和日志。
 - 代价：
   - 下载机关机或断网，队列就停（计划任务开机会自启）；
   - issue #10 的状态评论要在下载机装 gh 并登录才会更新，没装时 `--report` 静默跳过，进度看 `local_queue.log`；
   - thetadatadx 0.11.0 与 Actions 上的 0.10.0 版本不一致（下载机上跑过离线单测：tdxclient、thetadl、cloud 共 55 项通过）。
-- 测试：`IB2/test/test_theta_cloud.py` 新增两项：
+- 测试：`IB2/test/test_theta_cloud.py` 新增三项：
   - `test_uploader_checkpoints_parts_only_on_actions`：`--local` 时不中途推 `_parts`，Actions 上照推；
-  - `test_hf_timeout_raises_runtime_error`。
+  - `test_hf_timeout_raises_runtime_error`；
+  - `test_clear_remote_parts_syncs_empty_dir_with_delete`：空目录 `sync --delete`，失败只告警。
