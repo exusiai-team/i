@@ -46,7 +46,8 @@ Status: implemented
   （同一账户只能一个 ThetaData 会话；2026-12-01 05:10 它经代理连不上 HF、同步卡死近 2 小时，B0-2..B0-5 改由云端重下补齐，
   远端已有的块自动跳过；2026-12-01 逐文件核对远端齐全后，下载机上的仓库、数据、脚本与 gh 登录已全部清掉）。
   **2026-12-01 晚起下载和上传又搬回下载机（`cloud.py --local`，theta-queue 停用；下载机直接压 zstd 19），Actions 的重压只消化存量 zstd 3**，见
-  [下载搬回下载机](2026-12-01-theta-local-download-actions-recompress.md)；本篇其余机制（bucket 当正本、zstd 3 登记、重压）照旧成立。
+  [下载搬回下载机](2026-12-01-theta-local-download-actions-recompress.md)；本篇其余机制（bucket 当正本、zstd 3 登记、重压）照旧成立。同晚测速后又回到 Actions、1 秒批次暂停，见
+  [1 秒暂停与回到 Actions](2026-12-01-theta-1s-paused-back-to-actions.md)。
 
 ## 实测：Greeks 慢在服务端，2016 年部分标的没有 Greeks
 

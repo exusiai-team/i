@@ -223,3 +223,14 @@ def test_low_disk_waits_for_sync(q, monkeypatch):
     monkeypatch.setattr(run, 'free_gb', lambda: 1.0)
     assert run.main(['--sync']) == 0
     assert order == ['dl', 'sync', 'dl', 'sync', 'dl', 'sync']
+
+
+def test_select_skips_paused_unless_named():
+    """暂停的批（1 秒 / tick 现价带）默认不进队列；--only 点名时照样能跑；档过滤也不放出暂停的批。"""
+    import run as R
+    M = R.M
+    names = [n for n, _, _ in R.select(None, None)]
+    assert M.PAUSED and not set(names) & M.PAUSED
+    assert len(names) == len(M.BATCHES) - len(M.PAUSED)
+    assert [n for n, _, _ in R.select(None, ['B2-1'])] == ['B2-1']
+    assert [n for n, _, _ in R.select(['B4'], None)] == ['B4-2']

@@ -250,7 +250,7 @@ def select(tiers, only) -> list[tuple[str, str, list[str]]]:
         if bad:
             raise SystemExit(f'没有这些批：{sorted(bad)}')
         rows = [r for r in rows if r[0] in only]
-    return rows
+    return [r for r in rows if r[0] not in M.PAUSED or (only and r[0] in only)]   # 暂停的批只在 --only 点名时跑
 
 
 def show_plan(rows, state):

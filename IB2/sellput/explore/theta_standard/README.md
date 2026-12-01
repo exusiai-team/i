@@ -36,7 +36,7 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 中断或有失败批后，重跑同一条命令：已同步（及 `--free` 下已释放）的批直接跳过；已下未同步的只补同步；失败批交给 thetadl，它自己跳过已下的块与日分片。要强制重做某批，从 `state.json` 删掉那一项再跑。
 
 
-## 下载机常驻队列（2026-12-01 晚起，现行）
+## 下载机常驻队列（2026-12-01 晚短暂使用，已停用；现行是下面的云端队列）
 
 下载机 DESKTOP-4KEIUAR（`ssh desktop`）上跑 `cloud.py --local`：机制同下面的云端队列（bucket 是进度正本、边下边传边删、
 核对后删本地），区别是日分片留在本地 `.parts`、`_parts` 拉回一次后清空；盘中月文件直接压 zstd 19（`--zstd-level 19`），
@@ -55,7 +55,10 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 - 更新代码：`git -C /d/theta/i pull`，再 `schtasks //end` + `//run`。
 - 跑它时 Actions 的 theta-queue.yml 必须保持停用（同一 ThetaData 账户只能一个会话）。
 
-## 云端队列（GitHub Actions，2026-12-01 起跑 B1–B4；2026-12-01 晚停用，改由下载机跑）
+## 云端队列（GitHub Actions，现行）
+
+2026-12-01 晚曾搬到下载机，测速后切回（下载机经代理只有 Actions 的 1/3–1/5）；同时 1 秒 / tick 批次暂停（`manifest.PAUSED`，
+队列默认跳过，`--only` 点名照样能跑）。见 `.agents/notes/implemented/process/2026-12-01-theta-1s-paused-back-to-actions.md`。
 
 `cloud.py` 在 Actions runner 上跑 B0–B4（B0 原由下载机上传，2026-12-01 下载机连不上 HF，改由云端补齐）：bucket 是进度正本（`thetadl --skip-remote` 跳过远端已有的块），下载、上传核对、
 释放三线程互不等待，每轮最多约 5.5 小时，结束时派下一轮接力。调度文件在默认分支 `.github/workflows/theta-queue.yml`。

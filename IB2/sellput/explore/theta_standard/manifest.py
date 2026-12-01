@@ -99,10 +99,16 @@ BATCHES: list[tuple[str, str, list[str]]] = [
 # B5：从 bucket 拉 2020–26 旧文件 → `python download/convert.py` 就地转原生格式 → 按文件夹同步。转换脚本由别人写，此处占位。
 B5: list[tuple[str, str, list[str]]] = []
 
+# 暂停的批：队列默认跳过（run.select），--only 点名照样能跑。2026-12-01 用户定：1 秒 / tick 现价带先停——
+# 只能单日逐合约请求（每合约·日 1.5–4.5 s），信号层用不上；成本校准先用已下完的 trade_quote（成交时刻的 NBBO），
+# 它覆盖不到的情形再按样本补 1 秒。B4-2（trade_quote）不停。
+PAUSED = {'B2-1', 'B2-2', 'B2-3', 'B4-1', 'B4-3', 'B4-4', 'B4-5', 'B4-6', 'B4-7'}
+
 TIERS = sorted({t for _, t, _ in BATCHES})
 
 assert len(ORIG66) == 66 and len(REST61) == 61 and len(REST_INDEX) == 3 and len(REST_EQ) == 58
 assert len({b for b, _, _ in BATCHES}) == len(BATCHES), '批名重复'
+assert PAUSED <= {b for b, _, _ in BATCHES}, '暂停名单里有不存在的批'
 
 
 def main():

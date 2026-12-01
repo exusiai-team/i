@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 当晚测速后下载又回到 Actions、1 秒批次暂停，见 [1 秒暂停与回到 Actions](2026-12-01-theta-1s-paused-back-to-actions.md)。本篇的 `--local` 机制与理由仍成立，换回下载机时照用；「现在由下载机跑」这一事实已不成立。
+
 ## Problem
 
 [云端队列](2026-12-01-theta-cloud-queue-actions.md) 把 B0–B4 下载搬到 GitHub Actions 后，2026-12-01 当天暴露出三类问题：
