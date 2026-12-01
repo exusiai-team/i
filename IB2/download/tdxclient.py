@@ -32,6 +32,7 @@ thetadatadx 的重试关掉（retry_max_attempts=1），重试与退避统一由
 from __future__ import annotations
 
 import threading
+import time
 from datetime import date
 from pathlib import Path
 
@@ -164,8 +165,66 @@ def broken(e: Exception) -> bool:
     return any(k in s for k in _BROKEN)
 
 
+class Meter:
+    """SDK 调用的计量（只计数，不改行为），给 thetadl 的「诊断」行判断瓶颈用：
+    - calls / fails：返回或抛错的 SDK 调用数；rows：数据端点返回的行数（Client._out 里累加）；
+    - load = ∫在途调用数 dt（含在 thetadatadx 内排队等槽的调用）；busy = ∫min(在途, 槽数) dt（占着槽的调用）。
+    一段时间 Δt 内：槽占用 = Δbusy ÷ (槽数 × Δt)；每次服务耗时 ≈ Δbusy ÷ Δcalls（排队不算）。
+    槽占用接近 100% 而行/秒低 → 服务端出数慢，加执行者没用；槽占用低 → 本地没把槽喂满。"""
+
+    def __init__(self, slots: int | None):
+        self.slots = slots or 0             # 0 = 不知道槽数，busy 按 load 记
+        self._lock = threading.Lock()
+        self._t = time.monotonic()
+        self._n = 0
+        self.calls = self.fails = self.rows = 0
+        self.load = self.busy = 0.0
+
+    def _tick(self) -> float:               # 调用方持锁
+        now = time.monotonic()
+        dt, self._t = now - self._t, now
+        self.load += self._n * dt
+        self.busy += (min(self._n, self.slots) if self.slots else self._n) * dt
+        return now
+
+    def enter(self):
+        with self._lock:
+            self._tick()
+            self._n += 1
+
+    def leave(self, ok: bool):
+        with self._lock:
+            self._tick()
+            self._n -= 1
+            self.calls += 1
+            self.fails += not ok
+
+    def add_rows(self, n: int):
+        with self._lock:
+            self.rows += n
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            t = self._tick()
+            return {'t': t, 'calls': self.calls, 'fails': self.fails, 'rows': self.rows, 'load': self.load,
+                    'busy': self.busy, 'slots': self.slots}
+
+
+def diagnose(a: dict, b: dict) -> str:
+    """两次 Meter.snapshot 之间的一行诊断（thetadl 定时打印；cloud.py 按「诊断 」前缀取来放进状态评论）。"""
+    dt = max(1e-9, b['t'] - a['t'])
+    calls, rows = b['calls'] - a['calls'], b['rows'] - a['rows']
+    busy, load = b['busy'] - a['busy'], b['load'] - a['load']
+    occ = f"{100 * busy / (b['slots'] * dt):.0f}%" if b['slots'] else '—'
+    per = f'{busy / calls:.2f}s' if calls else '—'
+    size = f'{rows / calls / 1e3:.1f}千' if calls else '—'
+    return (f'诊断 {dt / 60:.0f}m：SDK 调用 {calls} 次（失败 {b["fails"] - a["fails"]}）· 槽占用 {occ}'
+            f' · 每次 {per} · 每次 {size}行 · {rows / dt / 1e3:.0f} 千行/s · 在途均值 {load / dt:.1f}')
+
+
 class _Guarded:
-    """market_data 的替身：每次调用记下所用客户端的代次；传输层断线时让 Client 换新客户端，原异常照抛（重试交给 thetadl）。"""
+    """market_data 的替身：每次调用记下所用客户端的代次；传输层断线时让 Client 换新客户端，原异常照抛（重试交给 thetadl）。
+    顺带给 Client.meter 计数（在途数、调用数、失败数）。"""
 
     def __init__(self, owner):
         self._owner = owner
@@ -173,14 +232,21 @@ class _Guarded:
     def __getattr__(self, name):
         gen, md = self._owner._snapshot()
         fn = getattr(md, name)
+        meter = self._owner.meter
 
         def call(*a, **kw):
+            meter.enter()
+            ok = False
             try:
-                return fn(*a, **kw)
+                out = fn(*a, **kw)
+                ok = True
+                return out
             except Exception as e:
                 if broken(e):
                     self._owner._reconnect(gen, e)
                 raise
+            finally:
+                meter.leave(ok)
         return call
 
 
@@ -192,6 +258,7 @@ class Client:
         self._env, self._slots = env, slots
         self._lock = threading.Lock()
         self._gen = self.reconnects = 0
+        self.meter = Meter(slots)
         self._client, self._raw_md = self._connect()
         self._md = _Guarded(self)
         tiers = dict(self._client.subscription_info())
@@ -232,6 +299,7 @@ class Client:
 
     def _out(self, result, kind: str, symbol: str) -> pl.DataFrame:
         df = self._df(result)
+        self.meter.add_rows(df.height)
         return to_official(df, kind, symbol) if self.official else df
 
     def _narrow(self, strike, right, max_dte, strike_range) -> dict:

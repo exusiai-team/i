@@ -1,0 +1,1 @@
+本文件存在时 cloud.py 开跑前先跑一次 IB2/download/probe_band.py（见 cloud.probe）；测完删掉。

@@ -153,6 +153,7 @@ class _FakeClient(X.Client):
         import threading
         self._lock = threading.Lock()
         self._gen = self.reconnects = 0
+        self.meter = X.Meter(2)
         self._client, self._raw_md = self._connect()
         self._md = X._Guarded(self)
 
@@ -201,6 +202,41 @@ def test_reconnect_failure_keeps_old_and_reraises(capsys):
 def test_broken_patterns():
     assert X.broken(NET) and X.broken(RuntimeError('Stream removed'))
     assert not X.broken(RuntimeError('RESOURCE_EXHAUSTED: Too many concurrent requests'))
+
+
+# ------------------------------------------------------------------ 计量（诊断行）
+def test_guarded_counts_calls_and_fails():
+    c = _FakeClient(first_fail=RuntimeError('NoDataFoundError: No data found'))
+    with pytest.raises(RuntimeError):
+        c.option_list_strikes('QQQ', '2024-06-21')
+    s = c.meter.snapshot()
+    assert (s['calls'], s['fails']) == (1, 1)
+    assert c.meter._n == 0                           # 抛错也退出在途
+
+
+def test_meter_busy_caps_at_slots(monkeypatch):
+    """3 个调用同时在途、槽数 2：load 按 3 记，busy 按 2 记；槽占用 100%，每次服务耗时 = busy / 调用数。"""
+    now = [0.0]
+    monkeypatch.setattr(X.time, 'monotonic', lambda: now[0])
+    m = X.Meter(2)
+    a = m.snapshot()
+    for _ in range(3):
+        m.enter()
+    now[0] = 10.0
+    for _ in range(3):
+        m.leave(True)
+    m.add_rows(30_000)
+    b = m.snapshot()
+    assert (b['load'], b['busy'], b['calls'], b['rows']) == (30.0, 20.0, 3, 30_000)
+    line = X.diagnose(a, b)
+    assert line.startswith('诊断 0m：SDK 调用 3 次（失败 0）· 槽占用 100%')
+    assert '每次 6.67s' in line and '每次 10.0千行' in line and '3 千行/s' in line and '在途均值 3.0' in line
+
+
+def test_diagnose_without_calls_or_slots():
+    a = {'t': 0.0, 'calls': 0, 'fails': 0, 'rows': 0, 'load': 0.0, 'busy': 0.0, 'slots': 0}
+    b = {**a, 't': 300.0}
+    assert X.diagnose(a, b) == '诊断 5m：SDK 调用 0 次（失败 0）· 槽占用 — · 每次 — · 每次 —行 · 0 千行/s · 在途均值 0.0'
 
 
 if __name__ == '__main__':

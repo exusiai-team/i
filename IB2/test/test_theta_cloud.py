@@ -99,9 +99,10 @@ def test_render_progress_line(root):
     st = cloud.State(3600)
     st.batches = {'B1-1': [45, 189, '下载中', 1e8], 'B1-2': [0, 328, '待下', 1e8]}
     st.current, st.run_blocks, st.run_est, st.dl_seconds = 'B1-1', 45, 45e8, 900
-    st.diag, st.recent = 'CPU 95% / 4 核 · 待压缩 3 块 1.2 GB', ['SPY 2026-10 32.9M行 120s']
+    st.diag, st.recent = 'CPU 95% / 4 核 · 在下 3 块（日分片 1.2 GB）', ['SPY 2026-10 32.9M行 120s']
+    st.sdk = '诊断 5m：SDK 调用 600 次（失败 0）· 槽占用 98% · 每次 1.96s'
     line, md = cloud.render(st, 8.1, 0.5, 80, 1.2)
-    assert 'CPU 95%' in line and '待压缩 3 块' in md and '32.9M行' in md
+    assert 'CPU 95%' in line and '在下 3 块' in md and '32.9M行' in md and 'SDK：诊断 5m' in md
     assert 'B1-1' in line and '45/189 块' in line and '█' in line and 'ETA' in line
     assert md.startswith(cloud.MARK) and '| B1-2 |' in md
 
@@ -192,3 +193,22 @@ def test_zstd_level_only_for_daily_month_files(root, monkeypatch):
     T._store(jobs[0], pl.DataFrame({'x': [1]}))
     T._store(eod, pl.DataFrame({'x': [1]}))
     assert seen == [3, 19]
+
+
+def test_probe_posts_summary_and_survives_timeout(monkeypatch):
+    out = '\n'.join(['QQQ 2024-06-12：120 个', *[f'  A #{i} 1.50s 48602行' for i in range(50)],
+                     '== A 逐行权价 1s 4并发：50 次', '全程诊断（SDK 计量）：诊断 1m'])
+    posted = []
+    monkeypatch.setattr(cloud, 'comment_new', posted.append)
+    monkeypatch.setattr(cloud.subprocess, 'run', lambda *a, **k: type('R', (), {'stdout': out})())
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.probe(report=True)
+    body = posted[0]
+    assert '== A 逐行权价' in body and '全程诊断' in body and '  A #39 ' in body and '  A #40 ' not in body
+
+    def slow(*a, **k):
+        raise cloud.subprocess.TimeoutExpired('probe', 360, output=b'QQQ head\n  A #0 1.0s')
+    monkeypatch.setattr(cloud.subprocess, 'run', slow)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.probe(report=True)
+    assert 'QQQ head' in posted[1] and '超过 360s，已停' in posted[1]

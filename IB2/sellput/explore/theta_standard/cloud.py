@@ -42,6 +42,7 @@ TICK = 60                # 监控一行进度、更新一次状态评论的间�
 PAUSE_GB, RESUME_GB = 10, 20
 MARK = '<!-- theta-cloud-status -->'
 DONE_FLAG = HERE / 'ALL_DONE'
+PROBE_FLAG, PROBE_LIMIT = HERE / 'PROBE_ONCE', 360   # 有这个文件就在开跑前测速一次（见 probe()）
 BJ = timezone(timedelta(hours=8))
 ZSTD = 3                 # 盘中月文件的 zstd 级别（thetadl --zstd-level）；不是 19 时登记到 META，由 recompress.py 并行重压成 19
 META = '_meta/zstd3'     # bucket 里的登记目录（只增）：每行「相对数据根路径 \t xet_hash」
@@ -114,7 +115,8 @@ class State:
         self.last_sync = None
         self.errors: list[str] = []
         self.recent: list[str] = []                  # 最近几块：标的、月份、行数、用时
-        self.diag = ''                               # 诊断：CPU 占用、待压缩积压
+        self.diag = ''                               # 诊断：CPU 占用、在下的块（.parts）
+        self.sdk = ''                                # thetadl 最近一行「诊断」：槽占用、每次耗时、行/秒（见 tdxclient.Meter）
         self.complete = True                         # 下载线程把每一批都做完（没被预算 / 失败打断）
 
     def error(self, msg: str):
@@ -179,6 +181,9 @@ def run_thetadl(name, args, skip: Path, base: int, est: float, st: State) -> int
                 r = re.search(r'\] (\S+) (\S+) rows=(\d+) ([\d.]+)s', line)
                 if r:
                     st.recent = (st.recent + [f'{r.group(1)} {r.group(2)[:7]} {int(r.group(3)) / 1e6:.1f}M行 {float(r.group(4)):.0f}s'])[-3:]
+        elif re.match(r'(全程)?诊断 ', line):
+            with st.lock:
+                st.sdk = line
         elif line.startswith('FAIL '):
             st.error(f'{name} {line[5:160]}')
     rc = p.wait()
@@ -335,7 +340,8 @@ def cpu() -> tuple[int, int]:
 
 
 def backlog() -> tuple[int, float]:
-    """还在 .parts 里、没压成月文件的块数与大小（GB）：下载快于压缩时会涨。"""
+    """还在 .parts 里、没写成月文件的块数与大小（GB）：同时在下几块就是几块（盘中端点逐日落分片，整月下完才写月文件），
+    写盘跟不上时也会涨。"""
     n, b = 0, 0
     for top, dirs, _ in os.walk(R.ROOT):
         if top.endswith('.parts'):
@@ -394,8 +400,9 @@ def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> 
               f'↓ {rx:.1f} MB/s · ↑ {tx:.1f} MB/s（近 1 分钟） · 本地 {local_gb:.1f} GB · 盘余 {free_gb:.0f} GB'
               f'{" · **下载已暂停（等上传释放）**" if st.paused else ""}\n\n'
               f'诊断：{st.diag} · 最近块：{" ／ ".join(st.recent) or "—"}\n\n'
+              f'SDK：{st.sdk or "—"}\n\n'
               f'本轮已传 {st.up_files} 个文件 {st.up_bytes / 1e9:.2f} GB · 已释放 {st.freed} 个 {st.freed_bytes / 1e9:.2f} GB'
-              f' · 同步 {st.syncs} 次 失败 {st.sync_fail} · 最近同步 {last}\n\n'
+              f' · 同步 {st.syncs} 次 失败 {st.sync_fail} · 最近上传 {last}（只在有新写成的文件时刷新）\n\n'
               f'**总体** `{bar(done, total)}` {done}/{total} 块 · 剩余 ETA {total_eta}（按本轮速度与 thetadl 估算外推，粗估）\n\n'
               f'| 批 | 进度 | 块 | 状态 |\n|---|---|---|---|\n{rows}\n\n**最近告警**\n{errs}\n')
     return line, md
@@ -444,7 +451,7 @@ def monitor(st: State, report: bool):
         prev_cpu = c
         nb, gb = backlog() if R.ROOT.exists() else (0, 0.0)
         with st.lock:
-            st.diag = f'CPU {busy:.0f}% / {os.cpu_count()} 核 · 待压缩 {nb} 块 {gb:.1f} GB'
+            st.diag = f'CPU {busy:.0f}% / {os.cpu_count()} 核 · 在下 {nb} 块（日分片 {gb:.1f} GB）'
         with st.lock:
             p = st.proc
             if p and hasattr(signal, 'SIGSTOP'):
@@ -474,6 +481,27 @@ def monitor(st: State, report: bool):
 
 # ------------------------------------------------------------------ 主流程
 
+def probe(report: bool):
+    """开跑前的一次性测速（检出的代码里有 PROBE_FLAG 时）：download/probe_band.py，硬限 PROBE_LIMIT 秒，
+    与下载同一会话、先后串行；汇总行发到 issue #10（日志要等整个 job 结束才能下载）。用完删掉 PROBE_FLAG 再推送。"""
+    cmd = [sys.executable, '-B', str(R.IB2 / 'download' / 'probe_band.py')]
+    try:
+        out = subprocess.run(cmd, cwd=R.IB2, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                             timeout=PROBE_LIMIT, check=False).stdout
+    except subprocess.TimeoutExpired as e:
+        out = (e.stdout or b'').decode('utf-8', 'replace') if isinstance(e.stdout, bytes) else (e.stdout or '')
+        out += f'\n超过 {PROBE_LIMIT}s，已停'
+    print(out, flush=True)
+    lines = out.splitlines()
+    keep = [s for s in lines if not s.startswith('  ')] + ['', '逐请求（前 40 行）：'] + \
+           [s for s in lines if s.startswith('  ')][:40]
+    if report:
+        try:
+            comment_new('[Actions] 1 秒报价带测速（probe_band.py）\n\n```\n' + '\n'.join(keep)[:60000] + '\n```')
+        except Exception as e:  # noqa: BLE001  评论发不出去不影响下载
+            print(f'WARN 测速评论失败：{str(e)[:200]}', flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--tier', nargs='+', default=None, help='只跑这些档（默认全部 B0–B4；B0 下载机经代理传不动，2026-12-01 起也由云端补齐，远端已有的块自动跳过）')
@@ -487,6 +515,8 @@ def main(argv=None) -> int:
     rows = R.select(a.tier, a.only)
     st = State(a.budget_min * 60)
     print(f'云端队列：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)
+    if PROBE_FLAG.exists():
+        probe(a.report)
     plans = overview(rows, st)
     done = sum(v[0] for v in st.batches.values())
     print(f'远端已完成 {done}/{sum(v[1] for v in st.batches.values())} 块', flush=True)

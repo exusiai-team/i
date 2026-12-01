@@ -559,6 +559,9 @@ OVERSUB = 2
 # 盘中块分片落盘后网络就去领下一块，月文件的 zstd 19 压缩在写盘池里排队；每个写盘线程最多积压这么多块，
 # 超过才让网络等（只防压缩长期跟不上时 zstd 1 分片把盘撑满，正常不触发）。
 BACKLOG = 8
+# 每隔这么多秒打一行「诊断」（tdxclient.Meter：SDK 调用数、槽占用、每次耗时、行/秒），run 收尾再打一行全程的。
+# 槽占用≈100% 而行/秒低 = 服务端出数慢；槽占用低 = 本地没喂满（见 tdxclient.Meter 文件头）。
+DIAG_EVERY = 300
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
@@ -1322,6 +1325,20 @@ class Downloader:
         self.log(f'{len(unique)} 块，已缓存 {stats["cached"]}，待下 {len(todo)}'
                  f'（网络并发={self.slots}，流水线={workers}，写盘线程={writers}）')
         t0 = time.monotonic()
+        from tdxclient import Meter, diagnose
+        meter = getattr(self.client, 'meter', None)
+        meter = meter if isinstance(meter, Meter) else None      # 测试里的替身客户端没有计量
+        first = meter.snapshot() if meter else None
+        quiet = threading.Event()
+
+        def report():
+            prev = first
+            while not quiet.wait(DIAG_EVERY):
+                cur = meter.snapshot()
+                self.log(diagnose(prev, cur))
+                prev = cur
+        if meter:
+            threading.Thread(target=report, name='theta-diag', daemon=True).start()
         before = self.requests, self.retried, self.resumed_parts, self.skipped
         timing_before = self.timings.copy()
         mutex = threading.Lock()
@@ -1386,6 +1403,7 @@ class Downloader:
                 for thread in fetchers:
                     thread.join()
         finally:
+            quiet.set()
             if self._days is not None:
                 self._days.shutdown()
                 self._days = None
@@ -1405,6 +1423,8 @@ class Downloader:
         if stats['requests']:
             self.log(f'阶段耗时：SDK 请求 {stats["request_seconds"]:.2f}s，'
                      f'本地整理 {stats["transform_seconds"]:.2f}s，写盘 {stats["write_seconds"]:.2f}s（阶段可能重叠）')
+        if meter:
+            self.log('全程' + diagnose(first, meter.snapshot()))
         return stats
 
 

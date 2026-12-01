@@ -258,6 +258,32 @@ class IntradayTests(unittest.TestCase):
             assert_frame_equal(pl.read_parquet(job.out), want, check_exact=True)
             self.assertFalse(job.partdir.exists())
 
+    def test_run_logs_meter_diagnosis(self):
+        """客户端带 tdxclient.Meter 时，run 每 DIAG_EVERY 秒打一行「诊断」，收尾打一行「全程诊断」，调用数与行数对得上。"""
+        import tdxclient
+        job = self.job('option-quote', QUOTE, date(2024, 1, 3))
+        client, lines = Client(), []
+        client.meter = tdxclient.Meter(1)
+        plain = client.option_history_quote
+
+        def metered(**kw):
+            client.meter.enter()
+            try:
+                clock.sleep(0.05)
+                df = plain(**kw)
+                client.meter.add_rows(df.height)
+                return df
+            finally:
+                client.meter.leave(True)
+        client.option_history_quote = metered
+        with patch.object(T, 'DIAG_EVERY', 0.02):
+            stats = T.Downloader(client, log=lines.append, slots=1).run([job])
+        self.assertEqual(stats['fail'], [])
+        self.assertTrue(any(s.startswith('诊断 ') for s in lines), lines)
+        total = [s for s in lines if s.startswith('全程诊断 ')]
+        self.assertEqual(len(total), 1)
+        self.assertIn(f'SDK 调用 {len(client.calls)} 次（失败 0）', total[0])
+
     def test_single_month_days_fill_both_slots(self):
         """批尾只剩一个月块时，它的日子也分给多个线程，两个槽都用上，在途不超过槽数。"""
         job = self.job('option-quote', QUOTE, date(2024, 1, 5))
