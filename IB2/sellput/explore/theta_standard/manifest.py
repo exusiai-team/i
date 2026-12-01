@@ -86,9 +86,12 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     ('B3-8', 'B3', ['option-quote', *dte(ADDED, 10), *TS, *S16]),
     ('B3-9', 'B3', ['option-eod', *dte(ADDED, 120), *TS, *S16]),
     ('B3-10', 'B3', ['option-oi', *dte(ADDED, 120), *TS, *S16]),
+    # Facebook 2021-07 → 2022-06-08 的 1 分钟报价：#113 的旧数据 FB 只到 2021-06，之后按 META 下的是元宇宙 ETF（同代码、
+    # 行权价 7–27），Facebook 那段从没下过（2026-12-01 发现）。规格同已有 FB 文件；FB 有效区间截到 2022-06-08（thetadl.TICKER_SPANS）
+    ('B3-11', 'B3', ['option-quote', 'FB:10', *TS, '--start', '2021-07-01', '--end', '2022-06-30']),
     # B4：1 秒 A 档 13 只；trade_quote A 档 12 只；NDXP 1 秒先量一个月；1 秒 QQQ / SPY / SPXW 2016 → 2022-10 回补；1 秒 B 档
     ('B4-1', 'B4', ['option-quote-band', *dte(['SPY', 'IWM', *A_LIST], 10), *BAND1S, *TS, *S2211, *NEW]),
-    ('B4-2', 'B4', ['option-trade-quote', *dte([*A_LIST, 'NDXP'], 10), *W, *TS, *S16, *NEW]),
+    ('B4-2', 'B4', ['option-trade-quote', *dte([*A_LIST, 'NDXP', 'FB'], 10), *W, *TS, *S16, *NEW]),   # FB = META 改名前（截到 2022-06-08）
     ('B4-3', 'B4', ['option-quote-band', 'NDXP:10', *BAND1S, *TS, '--start', '2026-10-01', '--end', '2026-10-31']),   # 先量一个月
     ('B4-4', 'B4', ['option-quote-band', 'QQQ:10', *QQQ1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
     ('B4-5', 'B4', ['option-quote-band', 'SPY:10', *BAND1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),

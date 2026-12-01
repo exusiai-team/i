@@ -31,6 +31,8 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 
 **2026-12-01 起 1 秒 / tick 现价带（上表最后 7 行，即 B2、B4 的 1 秒批次）暂停**（用户定，见[决策笔记](../.agents/notes/implemented/process/2026-12-01-theta-1s-paused-back-to-actions.md)）：只能单日逐合约请求，每合约·日 1.5–4.5 s，信号层用不上；成本校准先用已下完的 trade_quote（成交时刻的 NBBO），覆盖不到再按样本补 1 秒。已有：QQQ 1 秒 ±5% / 3 个到期 2025-10 → 2026-10（13 个月、15 GB），2025-08、09 的日分片在 bucket `_parts`。
 
+**代码改名与上市日**（2026-12-01，见[笔记](../.agents/notes/implemented/bug-fix/2026-12-01-thetadata-ticker-spans-meta-fb.md)）：ThetaData 按当时的代码存数据，Facebook 2022-06-09 以前是 FB；2021-07 → 2022-01 的「META」是元宇宙 ETF，已从 bucket 与本机删掉。`thetadl.TICKER_SPANS` 记每个代码的有效区间（FB、META 与 2016 年后上市的标的），区间外的整月不请求；`thetadl.RENAMES` 让读 META 自动接上 FB 段（存储仍按当时的代码）。新增 B3-11 补 Facebook 2021-07 → 2022-06 的 1 分钟报价，B4-2 加 FB。新加标的若改过名或 2016 年以后上市，要在 `TICKER_SPANS` 里补一行。
+
 本月新增合计约 **450 GB**，4 并发约 **215 h ≈ 9 天**（按实测外推；留 1.5 倍余量也在 14 天内，一个月 4 槽约 720 h）。连同已有的 2020–26 数据约 91 GB（B5 已转成原生格式），bucket 合计约 **540 GB**。磁盘不作约束（用户 2026-11-30）。
 
 1 秒的估算口径：每个"行权价·日"一个请求（call+put），~1.6 s，4 并发；每合约日 0.14 MB（QQQ ATM 实测，远月 / 深虚值和个股应更小，未实测）；行权价个数取本地 2024 年 EOD 每天最近两个到期、现价 ±3% 的中位：SPXW 126、SPY 64、QQQ 58、IWM 26、AVGO 22、META 21、MSFT 20、NVDA 18、TQQQ 13、AAPL / AMZN / GOOGL / TSLA / AMD / SMH 各 10、GLD 23、TLT 16、IBIT 12。
@@ -82,7 +84,7 @@ ThetaData 期权订阅期内要下的全部数据、下载队列、每日检查�
 
 ### 下载机命令（B 线）
 
-下载队列：`IB2/sellput/explore/theta_standard/`（准备步骤见它的 README）。B0–B4 的每条命令以 `manifest.py` 为正本（39 批：B0 5、B1 5、B2 3、B3 19、B4 7；B3 的 58 只个股 / ETF 与 61 只 EOD / OI 按年拆批，下完一年同步一次；全部截到 2026-10-31）。在下载机的 `IB2/` 下：
+下载队列：`IB2/sellput/explore/theta_standard/`（准备步骤见它的 README）。B0–B4 的每条命令以 `manifest.py` 为正本（40 批：B0 5、B1 5、B2 3、B3 20、B4 7；B3 的 58 只个股 / ETF 与 61 只 EOD / OI 按年拆批，下完一年同步一次；全部截到 2026-10-31）。在下载机的 `IB2/` 下：
 
 ```
 python sellput/explore/theta_standard/run.py --plan                       # 不联网，列每批状态与估算

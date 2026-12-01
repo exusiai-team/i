@@ -667,6 +667,42 @@ def _months(start: date, end: date):
         m = last + timedelta(days=1)
 
 
+# 代码在 ThetaData 里的有效区间（含两端；None = 不限）。ThetaData 按当时的代码存数据：2022-06-09 以前用 META 查不到
+# Facebook，而 2021-07 → 2022-01 的「META」是元宇宙 ETF（Roundhill，行权价 7–27，2022-02 改名 METV）。整月落在区间外
+# 的块不规划、不请求（上市前的月份原来每月白跑 3–20 s 记一个 .nodata）。只记有把握的日子：上市当月照常请求。
+TICKER_SPANS: dict[str, tuple[date | None, date | None]] = {
+    'FB': (None, date(2022, 6, 8)), 'META': (date(2022, 6, 9), None),
+    'SNAP': (date(2017, 3, 2), None), 'NIO': (date(2018, 9, 12), None), 'MRNA': (date(2018, 12, 7), None),
+    'DELL': (date(2018, 12, 28), None), 'CRWD': (date(2019, 6, 12), None), 'PLTR': (date(2020, 9, 30), None),
+    'COIN': (date(2021, 4, 14), None), 'APP': (date(2021, 4, 15), None), 'SOFI': (date(2021, 6, 1), None),
+    'HOOD': (date(2021, 7, 29), None), 'TSLL': (date(2022, 8, 9), None), 'ARM': (date(2023, 9, 14), None),
+    'IBIT': (date(2024, 1, 11), None),
+}
+# 改名接续：新代码 → (旧代码, 新代码启用日)。存储按当时的代码（FB 段在 underlying=FB 下），读新代码时视图把旧代码那段接在前面。
+RENAMES: dict[str, tuple[str, date]] = {'META': ('FB', date(2022, 6, 9))}
+
+
+def in_span(sym: str, a: date, b: date) -> bool:
+    """[a, b] 与 sym 的有效区间相交（TICKER_SPANS 没记的标的不限）。"""
+    lo, hi = TICKER_SPANS.get(sym, (None, None))
+    return (lo is None or b >= lo) and (hi is None or a <= hi)
+
+
+def splice(sym: str, start: date, end: date, read, empty):
+    """改名接续：sym 有旧代码且 start 早于启用日时，按 [start, 启用日前一天] 读旧代码、[启用日, end] 读新代码，按日期接起来。
+    read(代码, 起, 止) 返回数据框 / LazyFrame / None（没有缓存）；两段都没有时返回 empty()。
+    没有改名或不跨启用日时返回 None，调用方照常读 sym（不会读到新代码启用前、可能属于别的标的的数据）。"""
+    ren = RENAMES.get(sym)
+    if not ren or start >= ren[1]:
+        return None
+    old, d = ren
+    parts = [read(old, start, min(end, d - timedelta(days=1)))]
+    if end >= d:
+        parts.append(read(sym, d, end))
+    parts = [p for p in parts if p is not None and not (isinstance(p, pl.DataFrame) and p.width == 0)]
+    return pl.concat(parts, how='vertical_relaxed') if parts else empty()
+
+
 def _month_end(a: date) -> date:
     """a 所在自然月的最后一天。"""
     return date(a.year + a.month // 12, a.month % 12 + 1, 1) - timedelta(days=1)
@@ -734,7 +770,7 @@ def plan_series(endpoint, syms, start, end, params, cache: Path | None = None, f
     jobs = []
     for sym in syms:
         for a, b in _months(max(start, first or FIRST), end):
-            if b == _month_end(a):
+            if b == _month_end(a) and in_span(sym, a, b):      # 代码有效区间外的整月不请求（TICKER_SPANS）
                 jobs.append(job_at(endpoint, sym, a, b, params, cache))
     return jobs
 
@@ -1352,6 +1388,10 @@ def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | N
     empty = lambda: pl.DataFrame() if raw else pl.DataFrame(schema=SCHEMAS[endpoint])
     if start > end:
         return empty()
+    spliced = splice(sym, start, end, lambda s, a, b: load_range(endpoint, s, a, b, params, cache, client, log,
+                                                                 download, raw), empty)
+    if spliced is not None:                     # 改名接续：META 启用日前读 FB（RENAMES）
+        return spliced
     jobs = plan_series(endpoint, [sym], start, _month_end(end), params, cache)
     frames = []
     for job in jobs:
@@ -1378,6 +1418,16 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
     lazy=True 返回研究视图的 LazyFrame（不排序，行序同原始文件），调用方接过滤 / 投影、按自己的键排序后再 collect / sink。"""
     params = params or {}
     a = start or FIRST
+
+    def one(s, lo, hi):
+        try:
+            return load_cached(endpoint, s, params, lo, hi, cache, lazy)
+        except FileNotFoundError:
+            return None
+    blank = lambda: pl.DataFrame(schema=SCHEMAS[endpoint]).lazy() if lazy else pl.DataFrame(schema=SCHEMAS[endpoint])
+    spliced = splice(sym, a, end or last_complete_day(), one, blank)
+    if spliced is not None:                     # 改名接续：META 启用日前读 FB（RENAMES）
+        return spliced
     job = Job(endpoint, sym, a, end or last_complete_day(),
               hive.path(hive.dataset_of(endpoint, params), sym, '_read.parquet', a.year, a.month,
                         root_of(cache)), params)

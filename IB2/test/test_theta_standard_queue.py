@@ -172,8 +172,8 @@ def test_free_requires_sync(q):
 
 def test_real_manifest():
     names = [n for n, _, _ in M.BATCHES]
-    assert names[0] == 'B0-1' and len(names) == 39
-    assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == {'B0': 5, 'B1': 5, 'B2': 3, 'B3': 19, 'B4': 7}
+    assert names[0] == 'B0-1' and len(names) == 40
+    assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == {'B0': 5, 'B1': 5, 'B2': 3, 'B3': 20, 'B4': 7}
     b31 = {n: a for n, _, a in M.BATCHES}['B3-1-2019']
     assert 'SOXL:30' in b31 and 'AAPL:10' in b31 and 'QQQ:10' not in b31 and 'SPX:10' not in b31
     assert all('--tier' in a and 'standard' in a for _, _, a in M.BATCHES)
