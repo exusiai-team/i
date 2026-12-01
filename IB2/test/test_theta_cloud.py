@@ -32,6 +32,7 @@ def root(tmp_path, monkeypatch):
     monkeypatch.setattr(R, 'ROOT', r)
     monkeypatch.setattr(R, 'hf', _no_net)
     monkeypatch.setattr(cloud, 'gh', lambda *a, **k: '')
+    monkeypatch.setattr(cloud, 'INTENTS', set())
     return r
 
 
@@ -105,12 +106,13 @@ def test_upload_pass_frees_verified_intraday_only(root, monkeypatch):
     calls, regs = [], []
     monkeypatch.setattr(R, 'sync', lambda: calls.append('sync'))
     monkeypatch.setattr(cloud, 'remote_index', lambda ds: {quote: 10, eod: 20, bad: 29})
-    monkeypatch.setattr(cloud, 'register', lambda rels, st: regs.append(sorted(rels)) or True)
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: regs.append((intent, sorted(rels))) or True)
     st = cloud.State(60)
     known = {}
     assert cloud.upload_pass(known, st) is True          # bad 大小不符，还没核对上
     assert calls == ['sync']
-    assert regs == [[quote]]                             # 只登记核对上的 zstd 3 盘中 parquet，EOD 不登记
+    # 同步前先登记意向（全部待传的盘中 parquet），核对后只登记核对上的；EOD 两步都不登记
+    assert regs == [(True, sorted([quote, bad])), (False, [quote])]
     assert not (root / quote).exists()                   # 核对一致的盘中 parquet 删掉
     assert (root / eod).exists() and (root / bad).exists()
     assert (st.up_files, st.freed, st.freed_bytes) == (2, 1, 10)
@@ -151,10 +153,28 @@ def test_register_failure_keeps_local_files(root, monkeypatch):
     _write(root, quote, 10)
     monkeypatch.setattr(R, 'sync', lambda: None)
     monkeypatch.setattr(cloud, 'remote_index', lambda ds: {quote: 10})
-    monkeypatch.setattr(cloud, 'register', lambda rels, st: False)
+    synced = []
+    monkeypatch.setattr(R, 'sync', lambda: synced.append(1))
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: intent)   # 意向登记成功，哈希登记失败
     st, known = cloud.State(60), {}
     assert cloud.upload_pass(known, st) is True
-    assert (root / quote).exists() and known == {} and st.freed == 0
+    assert synced and (root / quote).exists() and known == {} and st.freed == 0
+
+
+def test_intent_registered_once_and_failure_blocks_sync(root, monkeypatch):
+    """两阶段登记：意向没登记上就整轮不同步（上传过的 zstd 3 文件一定先有意向）；登记过的意向不重复登记。"""
+    quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
+    _write(root, quote, 10)
+    synced, regs = [], []
+    monkeypatch.setattr(R, 'sync', lambda: synced.append(1))
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {})                     # 远端还没有：核对不上
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: False)
+    st = cloud.State(60)
+    assert cloud.upload_pass({}, st) is True and synced == [] and cloud.INTENTS == set()
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: regs.append((intent, sorted(rels))) or True)
+    cloud.upload_pass({}, st)
+    cloud.upload_pass({}, st)
+    assert regs == [(True, [quote])] and synced == [1, 1]                         # 第二轮不再登记意向
 
 
 # ------------------------------------------------------------------ recompress.py
@@ -414,3 +434,35 @@ def test_batch_already_complete_remote_is_not_logged(root, monkeypatch):
     with contextlib.redirect_stdout(io.StringIO()):
         cloud.downloader(rows, {'Q-1': (jobs, None)}, st, report=True)
     assert st.batches['Q-1'][2] == '完成' and logged == []
+
+
+def test_recompress_adopts_intent_only_files(tmp_path, monkeypatch):
+    """只有意向、远端已有的文件（取消卡在上传与登记哈希之间）：补登记远端当前哈希进 META，进待办；远端没有的意向忽略。"""
+    import polars as pl
+    bucket = FakeBucket(tmp_path / 'bucket')
+    monkeypatch.setattr(R, 'hf', bucket)
+    monkeypatch.setattr(rc, 'WORK', tmp_path / 'work')
+    rel = 'option_quote_1m/underlying=BAC/year=2019/month=04/BAC_q.parquet'
+    gone = 'option_quote_1m/underlying=BAC/year=2019/month=05/BAC_q.parquet'
+    remote = bucket.base / 'extra' / rel
+    remote.parent.mkdir(parents=True)
+    pl.DataFrame({'a': [1, 2, 3]}).write_parquet(remote, compression='zstd', compression_level=3)
+    with contextlib.redirect_stdout(io.StringIO()):
+        todo = rc.pending({}, 0, 1, {rel, gone})
+    assert [k for k, _ in todo] == [rel]
+    adopted = list((bucket.base / cloud.META).glob('recompress-adopt-*.tsv'))
+    assert len(adopted) == 1 and adopted[0].read_text(encoding='utf-8') == f'{rel}\t{todo[0][1]}\n'
+
+
+def test_registered_splits_hashes_and_intents(tmp_path, monkeypatch):
+    """登记表解析：有哈希的进 reg；只有意向、且从没登记过哈希的进 intents。"""
+    monkeypatch.setattr(rc, 'WORK', tmp_path / 'work')
+
+    def fake_sync(args):
+        meta = Path(args[5])
+        (meta / 'a-intent.tsv').write_text('p1\t\np2\t\n', encoding='utf-8')
+        (meta / 'b.tsv').write_text('p1\th1\n', encoding='utf-8')
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_sync)
+    reg, intents = rc.registered()
+    assert reg == {'p1': 'h1'} and intents == {'p2'}

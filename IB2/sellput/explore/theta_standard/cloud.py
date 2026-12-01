@@ -58,6 +58,7 @@ ZSTD = 3                 # 盘中月文件的 zstd 级别（thetadl --zstd-level
 PARTS = '_parts'          # bucket 根下：没写完的月份的 .parts 日分片（每轮收尾镜像，下一轮拉回续下）
 META = '_meta/zstd3'     # bucket 里的登记目录（只增）：每行「相对数据根路径 \t xet_hash」
 HASHES: dict[str, str] = {}   # remote_index 顺带记下的远端 xet_hash
+INTENTS: set[str] = set()     # 本进程已登记「将以 zstd 3 上传」意向的路径（两阶段登记的第一步，见 upload_pass）
 LOCAL = False            # --local：下载机常驻跑（日分片留本地，不推 _parts）
 
 try:
@@ -412,6 +413,15 @@ def upload_pass(known: dict, st: State) -> bool:
     pending = {k: v for k, v in scan().items() if known.get(k) != v}
     if not pending:
         return False
+    # 两阶段登记：同步前先登记意向（路径、无哈希），核对后再登记哈希。取消正好卡在「已上传、未登记哈希」之间时，
+    # 重压作业见到只有意向、远端已有的文件，会补登记当前哈希再重压——不会有 zstd 3 文件漏在登记外（2026-12-01 加固）。
+    # 意向没登记上就整轮不同步（R.sync 同步整个数据根，没法只排除某几个文件），下一轮再试。
+    if ZSTD != 19:
+        new = sorted(k for k in pending if R.is_intraday(k) and k.endswith('.parquet') and k not in INTENTS)
+        if new:
+            if not register(new, st, intent=True):
+                return True
+            INTENTS.update(new)
     try:
         R.sync()
         remote = remote_index({k.split('/', 1)[0] for k in pending})
@@ -445,17 +455,18 @@ def upload_pass(known: dict, st: State) -> bool:
     return left > 0
 
 
-def register(rels, st: State) -> bool:
-    """把刚核对上的 zstd 3 盘中月文件（路径 + 远端 xet_hash）追加登记到 bucket 的 META（只增，一次一个小文件）。"""
+def register(rels, st: State, intent: bool = False) -> bool:
+    """追加登记到 bucket 的 META（只增，一次一个小文件）。intent=False：刚核对上的 zstd 3 盘中月文件，每行「路径 TAB
+    远端 xet_hash」；intent=True：即将同步的文件，每行「路径 TAB」（哈希留空 = 将以 zstd 3 上传，见 upload_pass）。"""
     tmp = R.IB2 / 'temp' / 'zstd3.tsv'
     tmp.parent.mkdir(parents=True, exist_ok=True)
-    tmp.write_text(''.join(f'{k}\t{HASHES.get(k, "")}\n' for k in sorted(rels)), encoding='utf-8')
-    name = f"{os.environ.get('GITHUB_RUN_ID', 'local')}-{time.time_ns()}.tsv"
+    tmp.write_text(''.join(f'{k}\t{"" if intent else HASHES.get(k, "")}\n' for k in sorted(rels)), encoding='utf-8')
+    name = f"{os.environ.get('GITHUB_RUN_ID', 'local')}-{time.time_ns()}{'-intent' if intent else ''}.tsv"
     try:
         R.hf(['uvx', 'hf', 'buckets', 'cp', str(tmp), f'hf://buckets/{R.BUCKET}/{META}/{name}'])
         return True
     except RuntimeError as e:
-        st.error(f'登记 zstd3 清单失败（先不删本地）：{str(e)[-200:]}')
+        st.error(f'登记 zstd3 {"意向失败（本轮不同步）" if intent else "清单失败（先不删本地）"}：{str(e)[-200:]}')
         return False
 
 

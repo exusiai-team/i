@@ -4,6 +4,8 @@ python -B IB2/sellput/explore/theta_standard/recompress.py [--shard I --shards N
 云端队列在 4 核 runner 上把盘中月文件写成 zstd 3（zstd 19 慢约 24 倍，会吃满 CPU 拖住下载），核对上传后把
 「相对数据根路径 \\t 远端 xet_hash」登记到 bucket 的 _meta/zstd3/（只增）。本脚本：
 - 待办 = 登记里「远端当前 xet_hash 仍等于登记值」的文件；重压覆盖后哈希变了，自然出列，不用另记完成清单。
+- 两阶段登记：云端同步前先登记意向（哈希留空），核对后再登记哈希。只有意向、远端已有的文件（取消卡在两步之间）
+  由 adopt 补登记远端当前哈希，再照常重压。parquet 文件尾只记压缩算法、不记级别，不能靠读文件尾找漏登记的。
 - 按路径哈希分给 N 个分片（workflow 的 matrix 并行跑）；每个文件：下载 → 读 → 写 zstd 19 → 读回逐值比较 →
   上传前再查一次远端哈希没变 → 覆盖上传 → 核对远端大小。任何一步不对就跳过这个文件（下一轮再试），不覆盖。
 - 不占 ThetaData 会话，可与下载队列同时跑；只碰盘中月文件（写一次不再改），不碰 EOD / OI（会反复并成年文件）。
@@ -29,32 +31,57 @@ R = C.R
 WORK = R.IB2 / 'temp' / 'recompress'
 
 
-def registered() -> dict[str, str]:
-    """拉回 _meta/zstd3 下全部登记（小文件，一次 sync），合成 路径 → 登记时的 xet_hash（后登记的覆盖先登记的）。"""
+def registered() -> tuple[dict[str, str], set[str]]:
+    """拉回 _meta/zstd3 下全部登记（小文件，一次 sync）。返回 (路径 → 登记时的 xet_hash（后登记的覆盖先登记的），
+    只登记过意向（哈希留空）的路径)。意向是 cloud.upload_pass 同步前写的，见 adopt。"""
     meta = WORK / 'meta'
     meta.mkdir(parents=True, exist_ok=True)
     try:
         R.hf(['uvx', 'hf', 'buckets', 'sync', f'hf://buckets/{R.BUCKET}/{C.META}', str(meta)])
     except RuntimeError as e:
         if 'not found' in str(e).lower() or '404' in str(e):
-            return {}
+            return {}, set()
         raise
-    out = {}
+    out, intents = {}, set()
     for f in sorted(meta.glob('*.tsv')):
         for line in f.read_text(encoding='utf-8').splitlines():
             rel, _, h = line.partition('\t')
             if rel and h:
                 out[rel] = h
-    return out
+            elif rel:
+                intents.add(rel)
+    return out, intents - set(out)
 
 
-def pending(reg: dict[str, str], shard: int, shards: int) -> list[tuple[str, str]]:
-    """远端当前哈希仍等于登记值、且落在本分片的文件。"""
+def _mine(rel: str, shard: int, shards: int) -> bool:
+    return int(hashlib.md5(rel.encode()).hexdigest(), 16) % shards == shard
+
+
+def adopt(intents: set[str], reg: dict[str, str], shard: int, shards: int) -> dict[str, str]:
+    """只有意向、远端却已有文件的路径（云端在「已上传、未登记哈希」之间被取消）：把远端当前哈希补登记进 META，
+    之后照常重压、哈希一变自然出列。须先 remote_index 填好 C.HASHES。补登记失败就本轮不碰这些文件。"""
+    found = {k: C.HASHES[k] for k in sorted(intents) if k not in reg and C.HASHES.get(k) and _mine(k, shard, shards)}
+    if not found:
+        return {}
+    tmp = WORK / f'adopt-{shard}.tsv'
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(''.join(f'{k}\t{h}\n' for k, h in found.items()), encoding='utf-8')
+    try:
+        R.hf(['uvx', 'hf', 'buckets', 'cp', str(tmp),
+              f'hf://buckets/{R.BUCKET}/{C.META}/recompress-adopt-{shard}-{time.time_ns()}.tsv'])
+    except RuntimeError as e:
+        print(f'WARN 补登记 {len(found)} 个只有意向的文件失败（本轮不碰）：{str(e)[-200:]}', flush=True)
+        return {}
+    print(f'补登记 {len(found)} 个只有意向、远端已有的文件（上传后、登记哈希前被取消）', flush=True)
+    return found
+
+
+def pending(reg: dict[str, str], shard: int, shards: int, intents: set[str] = frozenset()) -> list[tuple[str, str]]:
+    """远端当前哈希仍等于登记值、且落在本分片的文件；只有意向、远端已有的文件先补登记（adopt）再算进来。"""
     C.HASHES.clear()
-    C.remote_index({k.split('/', 1)[0] for k in reg})
-    mine = [(k, h) for k, h in sorted(reg.items())
-            if C.HASHES.get(k) == h and int(hashlib.md5(k.encode()).hexdigest(), 16) % shards == shard]
-    return mine
+    C.remote_index({k.split('/', 1)[0] for k in (*reg, *intents)})
+    reg = {**reg, **adopt(set(intents), reg, shard, shards)}
+    return [(k, h) for k, h in sorted(reg.items()) if C.HASHES.get(k) == h and _mine(k, shard, shards)]
 
 
 def remote_entry(rel: str) -> tuple[int | None, str | None]:
@@ -117,9 +144,9 @@ def main(argv=None) -> int:
     ap.add_argument('--procs', type=int, default=2, help='同时重压的文件数（一个 trade-quote 月文件读进来要几 GB 内存）')
     a = ap.parse_args(argv)
     t0 = time.time()
-    reg = registered()
-    todo = pending(reg, a.shard, a.shards)
-    print(f'登记 {len(reg)} 个，本分片 {a.shard}/{a.shards} 待重压 {len(todo)} 个', flush=True)
+    reg, intents = registered()
+    todo = pending(reg, a.shard, a.shards, intents)
+    print(f'登记 {len(reg)} 个（另有只登记意向 {len(intents)} 个），本分片 {a.shard}/{a.shards} 待重压 {len(todo)} 个', flush=True)
     done = skipped = 0
     with ProcessPoolExecutor(a.procs) as ex:
         futs, it = set(), iter(todo)
