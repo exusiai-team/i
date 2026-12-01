@@ -49,6 +49,8 @@ PARTS_EVERY = 180        # 上传线程把没写完月份的日分片增量推�
 TICK = 60                # 监控一行进度、更新一次状态评论的间隔（秒）
 PAUSE_GB, RESUME_GB = 10, 20
 MARK = '<!-- theta-cloud-status -->'
+LOG_MARK = '<!-- theta-cloud-log -->'   # 记录评论：批次完成、测速结果都追加到这一条里，不另发评论（2026-12-01 刷屏后改）
+LOG_LIMIT = 60000                        # GitHub 评论上限 65536 字符；超了从最早的记录截掉
 DONE_FLAG = HERE / 'ALL_DONE'
 PROBE_FLAG, PROBE_LIMIT = HERE / 'PROBE_ONCE', 360   # 有这个文件就在开跑前测速一次（见 probe()）
 BJ = timezone(timedelta(hours=8))
@@ -353,7 +355,7 @@ def downloader(rows, plans, st: State, report: bool):
             datasets = {d.split('/', 1)[0] for d in dirs}
             with st.lock:
                 st.current = name
-            stalls, prev, t0 = 0, None, time.time()
+            stalls, prev, t0, ran = 0, None, time.time(), False
             while not st.stop.is_set():
                 try:
                     remote = remote_index(datasets)
@@ -373,6 +375,7 @@ def downloader(rows, plans, st: State, report: bool):
                 if not left:
                     break
                 skip.write_text('\n'.join(sorted(remote)), encoding='utf-8')
+                ran = True
                 rc = run_thetadl(name, args, skip, base, st.batches[name][3], st)
                 if rc == 0 or st.stop.is_set():
                     break
@@ -391,10 +394,11 @@ def downloader(rows, plans, st: State, report: bool):
                 break
             if st.batches[name][2] == '下载中':
                 st.batches[name][2] = '完成'
-                msg = f'{name} 下载完成：{st.batches[name][1]} 块，本轮用时 {hms(time.time() - t0)}'
-                print(msg, flush=True)
-                if report:
-                    comment_new(f'[{src()}] {msg}')
+                if ran:                       # 远端早已齐全（如 EOD / OI 拉回后无事可做）不算本轮完成，不记
+                    msg = f'{name} 下载完成：{st.batches[name][1]} 块，本轮用时 {hms(time.time() - t0)}'
+                    print(msg, flush=True)
+                    if report:
+                        log_append(f'- {datetime.now(BJ):%Y-%m-%d %H:%M} [{src()}] {msg}')
     finally:
         with st.lock:
             st.current = None
@@ -578,6 +582,21 @@ def comment_new(body: str) -> str:
     return str(json.loads(out)['id']) if out else ''
 
 
+def log_append(section: str) -> None:
+    """把一段记录追加到 issue #10 上带 LOG_MARK 的那条记录评论（没有就新建）；超过 LOG_LIMIT 从最早的内容截掉。"""
+    repo = os.environ.get('GITHUB_REPOSITORY')
+    ids = gh(f'repos/{repo}/issues/{R.ISSUE}/comments', '--paginate', '--jq',
+             f'.[] | select(.body | startswith("{LOG_MARK}")) | .id').split()
+    head = f'{LOG_MARK}\n### ThetaData 下载队列 · 记录（批次完成、测速结果追加在这里，不另发评论）\n\n'
+    if not ids:
+        comment_new(head + section)
+        return
+    old = gh(f'repos/{repo}/issues/comments/{ids[-1]}', '--jq', '.body')
+    rest = (old[len(head):] if old.startswith(head) else old.split('\n', 1)[-1]).strip()
+    rest = (rest + '\n\n' + section if rest else section)[-(LOG_LIMIT - len(head)):]
+    gh('-X', 'PATCH', f'repos/{repo}/issues/comments/{ids[-1]}', body=head + rest)
+
+
 def status_comment() -> str:
     """issue #10 上带 MARK 的那条状态评论（没有就新建），以后每分钟原地改它。"""
     repo = os.environ.get('GITHUB_REPOSITORY')
@@ -664,7 +683,8 @@ def probe(report: bool):
            [s for s in lines if s.startswith('  ')][:40]
     if report:
         try:
-            comment_new('[Actions] 1 秒报价带测速（probe_band.py）\n\n```\n' + '\n'.join(keep)[:60000] + '\n```')
+            log_append(f'#### {datetime.now(BJ):%Y-%m-%d %H:%M} [{src()}] 1 秒报价带测速（probe_band.py）\n```\n'
+                       + '\n'.join(keep)[:20000] + '\n```')
         except Exception as e:  # noqa: BLE001  评论发不出去不影响下载
             print(f'WARN 测速评论失败：{str(e)[:200]}', flush=True)
 
@@ -674,7 +694,7 @@ def main(argv=None) -> int:
     ap.add_argument('--tier', nargs='+', default=None, help='只跑这些档（默认全部 B0–B4；B0 下载机经代理传不动，2026-12-01 起也由云端补齐，远端已有的块自动跳过）')
     ap.add_argument('--only', nargs='+', default=None, help='只跑这些批')
     ap.add_argument('--budget-min', type=float, default=320, help='本轮下载的时间预算（分钟），到点收尾')
-    ap.add_argument('--report', action='store_true', help='更新 issue #10 的状态评论，批次完成另发一条')
+    ap.add_argument('--report', action='store_true', help='更新 issue #10 的状态评论；批次完成、测速结果追加到记录评论（LOG_MARK），不另发评论')
     ap.add_argument('--zstd-level', type=int, default=3, help='盘中月文件的 zstd 级别（默认 3；不是 19 时登记给 recompress.py 重压）')
     ap.add_argument('--local', action='store_true', help='下载机常驻跑：日分片留本地 .parts，不中途 / 收尾推 bucket _parts')
     a = ap.parse_args(argv)

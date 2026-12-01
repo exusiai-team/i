@@ -238,7 +238,7 @@ def test_probe_posts_summary_and_survives_timeout(monkeypatch):
     out = '\n'.join(['QQQ 2024-06-12：120 个', *[f'  A #{i} 1.50s 48602行' for i in range(50)],
                      '== A 逐行权价 1s 4并发：50 次', '全程诊断（SDK 计量）：诊断 1m'])
     posted = []
-    monkeypatch.setattr(cloud, 'comment_new', posted.append)
+    monkeypatch.setattr(cloud, 'log_append', posted.append)       # 测速结果追加到记录评论，不另发评论
     monkeypatch.setattr(cloud.subprocess, 'run', lambda *a, **k: type('R', (), {'stdout': out})())
     with contextlib.redirect_stdout(io.StringIO()):
         cloud.probe(report=True)
@@ -376,3 +376,41 @@ def test_clear_remote_parts_syncs_empty_dir_with_delete(root, monkeypatch):
     with contextlib.redirect_stdout(io.StringIO()):
         assert cloud.clear_remote_parts(st) is False
     assert st.errors and '清空' in st.errors[-1]
+
+
+def test_log_append_creates_then_appends_and_trims(monkeypatch):
+    """记录评论：没有就新建；有就追加到同一条（PATCH），不另发；超过 LOG_LIMIT 从最早的内容截掉。"""
+    store, calls = {}, []
+
+    def fake_gh(*args, body=None):
+        calls.append(args[:2])
+        if args[0] == '-X':
+            store['body'] = body
+            return ''
+        if args[0].endswith('/comments') and '--jq' in args:
+            return '42' if 'body' in store else ''
+        return store.get('body', '')
+    monkeypatch.setattr(cloud, 'gh', fake_gh)
+    monkeypatch.setattr(cloud, 'comment_new', lambda body: store.__setitem__('body', body) or '42')
+    cloud.log_append('- 第一条')
+    assert store['body'].startswith(cloud.LOG_MARK) and store['body'].endswith('- 第一条')
+    cloud.log_append('- 第二条')
+    assert store['body'].count(cloud.LOG_MARK) == 1 and store['body'].endswith('- 第一条\n\n- 第二条')
+    monkeypatch.setattr(cloud, 'LOG_LIMIT', 300)
+    cloud.log_append('x' * 250)
+    assert len(store['body']) <= 300 and store['body'].startswith(cloud.LOG_MARK) and '- 第一条' not in store['body']
+
+
+def test_batch_already_complete_remote_is_not_logged(root, monkeypatch):
+    """远端早已齐全、本轮没起 thetadl 的批（如 B0-4 拉回 OI 后无事可做）：状态记完成，但不写「下载完成」记录。"""
+    rows = [('Q-1', 'X', QUOTE)]
+    jobs, _, err = R.plan(QUOTE)
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {j.path.relative_to(root).as_posix(): 1 for j in jobs})
+    monkeypatch.setattr(cloud, 'run_thetadl', _no_net)
+    logged = []
+    monkeypatch.setattr(cloud, 'log_append', logged.append)
+    st = cloud.State(60)
+    st.batches['Q-1'] = [0, len(jobs), '待下', 1.0]
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.downloader(rows, {'Q-1': (jobs, None)}, st, report=True)
+    assert st.batches['Q-1'][2] == '完成' and logged == []
