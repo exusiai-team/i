@@ -259,3 +259,30 @@ def test_stash_parts_mirrors_with_delete_only_when_clean(root, monkeypatch):
     with contextlib.redirect_stdout(io.StringIO()):
         cloud.stash_parts(st, clean=False)
     assert '--delete' not in calls[1]
+
+
+def test_checkpoint_parts_pushes_links_and_keeps_originals(root, monkeypatch):
+    part = 'option_quoteb_1s/underlying=QQQ/year=2026/month=10/QQQ_x_202610.parts/abc123/20261001_20261001.parquet'
+    tmp = part.replace('.parquet', '.parquet.tmp')
+    _write(root, part, 5)
+    _write(root, tmp, 3)
+    seen = []
+
+    def fake_hf(args):
+        assert args[5].endswith('/' + cloud.PARTS) and '--delete' not in args
+        link = Path(args[4])
+        seen.append(((link / part).exists(), (link / tmp).exists()))
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_hf)
+    st = cloud.State(60)
+    assert cloud.checkpoint_parts(st) == 1
+    assert seen == [(True, False)] and st.parts_saved is not None
+    assert (root / part).exists() and not (root.parent / 'parts_link').exists()
+
+    def broken(args):
+        raise RuntimeError('network')
+    monkeypatch.setattr(R, 'hf', broken)
+    st2 = cloud.State(60)
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        assert cloud.checkpoint_parts(st2) == 1
+    assert st2.parts_saved is None and 'WARN 中途推送日分片失败' in out.getvalue() and (root / part).exists()

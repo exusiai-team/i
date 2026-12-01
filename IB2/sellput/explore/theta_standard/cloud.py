@@ -38,6 +38,7 @@ import hive  # noqa: E402
 T, M = R.T, R.M
 THETADL = R.IB2 / 'download' / 'thetadl.py'
 SYNC_EVERY = 60          # 上传线程两次同步的间隔（秒）
+PARTS_EVERY = 180        # 上传线程把没写完月份的日分片增量推到 bucket _parts 的间隔（秒）：任何中断最多丢这么久
 TICK = 60                # 监控一行进度、更新一次状态评论的间隔（秒）
 PAUSE_GB, RESUME_GB = 10, 20
 MARK = '<!-- theta-cloud-status -->'
@@ -118,6 +119,7 @@ class State:
         self.recent: list[str] = []                  # 最近几块：标的、月份、行数、用时
         self.diag = ''                               # 诊断：CPU 占用、在下的块（.parts）
         self.sdk = ''                                # thetadl 最近一行「诊断」：槽占用、每次耗时、行/秒（见 tdxclient.Meter）
+        self.parts_saved = None                      # 最近一次把日分片推到 bucket _parts 的时间
         self.parts_clean = False                     # 开跑时拉回上一轮日分片成功（收尾才敢 --delete 远端）
         self.complete = True                         # 下载线程把每一批都做完（没被预算 / 失败打断）
 
@@ -192,6 +194,40 @@ def restore_parts(remote, st: State) -> int:
     shutil.rmtree(stash, ignore_errors=True)
     if n:
         print(f'拉回上一轮没写完的月份：{n} 个任务的日分片', flush=True)
+    return n
+
+
+def checkpoint_parts(st: State) -> int:
+    """下载中途（上传线程每 PARTS_EVERY 秒）：把数据根里所有已写成的日分片硬链接进 parts_link 暂存目录，增量推到 bucket 的
+    PARTS（不带 --delete、不挪原文件、不占额外磁盘）。任何时候中断（取消、runner 挂掉）最多丢最近一个间隔加在途的那几天。
+    日分片是原子改名写成的，写成后不再变；.tmp 不链。返回链接的文件数；推送失败只告警，下个间隔再推。"""
+    link = R.ROOT.parent / 'parts_link'
+    shutil.rmtree(link, ignore_errors=True)
+    n = 0
+    for d in _partdirs(R.ROOT) if R.ROOT.exists() else []:
+        for top, _, files in os.walk(d):
+            for f in files:
+                if f.endswith('.tmp'):
+                    continue
+                src = Path(top) / f
+                dst = link / src.relative_to(R.ROOT)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    os.link(src, dst)
+                except OSError:
+                    try:
+                        shutil.copy2(src, dst)          # 不支持硬链接的文件系统（测试 / Windows 某些盘）退回复制
+                    except OSError:
+                        continue                        # 刚被 thetadl 写完月文件删掉的分片
+                n += 1
+    if n:
+        try:
+            R.hf(['uvx', 'hf', 'buckets', 'sync', str(link), f'hf://buckets/{R.BUCKET}/{PARTS}', '--exclude', '*.tmp'])
+            with st.lock:
+                st.parts_saved = time.time()
+        except RuntimeError as e:
+            print(f'WARN 中途推送日分片失败（下个间隔再推）：{str(e)[-200:]}', flush=True)
+    shutil.rmtree(link, ignore_errors=True)
     return n
 
 
@@ -384,10 +420,13 @@ def register(rels, st: State) -> bool:
 
 def uploader(st: State):
     known: dict[str, int] = {}
-    tries = 0
+    tries, parts_at = 0, time.time()
     while True:
         finished = st.dl_done.wait(SYNC_EVERY)
         left = upload_pass(known, st)
+        if not finished and time.time() - parts_at >= PARTS_EVERY:
+            checkpoint_parts(st)
+            parts_at = time.time()
         if finished:
             tries += 1
             if not left or tries >= 5:
@@ -454,6 +493,7 @@ def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> 
         cur = (f'{st.current} {bar(b[0], b[1])} {b[0]}/{b[1]} 块 {100 * b[0] / max(1, b[1]):.0f}%'
                if b else ('收尾中' if st.dl_done.is_set() else '准备中'))
         last = f'{int(time.time() - st.last_sync)}s 前' if st.last_sync else '—'
+        saved = f'{int(time.time() - st.parts_saved)}s 前' if st.parts_saved else '—'
         line = (f'[{datetime.now(BJ):%H:%M}] {cur} | ↓{rx:.1f} ↑{tx:.1f} MB/s | 本地 {local_gb:.1f} GB 盘余 {free_gb:.0f} GB'
                 f'{" 已暂停" if st.paused else ""} | 已传 {st.up_files} 件 {st.up_bytes / 1e9:.2f} GB 释放 {st.freed}'
                 f' | {st.diag} | 本批 ETA {batch_eta} | 总 {done}/{total} 块 ETA {total_eta} | 运行 {hms(time.time() - st.t0)}')
@@ -470,7 +510,8 @@ def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> 
               f'诊断：{st.diag} · 最近块：{" ／ ".join(st.recent) or "—"}\n\n'
               f'SDK：{st.sdk or "—"}\n\n'
               f'本轮已传 {st.up_files} 个文件 {st.up_bytes / 1e9:.2f} GB · 已释放 {st.freed} 个 {st.freed_bytes / 1e9:.2f} GB'
-              f' · 同步 {st.syncs} 次 失败 {st.sync_fail} · 最近上传 {last}（只在有新写成的文件时刷新）\n\n'
+              f' · 同步 {st.syncs} 次 失败 {st.sync_fail} · 最近上传 {last}（只在有新写成的文件时刷新）'
+              f' · 日分片已存 {saved}（每 {PARTS_EVERY}s 推到 bucket {PARTS}，中断后下一轮续下）\n\n'
               f'**总体** `{bar(done, total)}` {done}/{total} 块 · 剩余 ETA {total_eta}（按本轮速度与 thetadl 估算外推，粗估）\n\n'
               f'| 批 | 进度 | 块 | 状态 |\n|---|---|---|---|\n{rows}\n\n**最近告警**\n{errs}\n')
     return line, md

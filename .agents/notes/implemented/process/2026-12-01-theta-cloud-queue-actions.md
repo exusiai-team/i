@@ -27,8 +27,10 @@ Status: implemented
 - **跨轮续传没写完的月份**：日分片在 `<月文件>.parts/<任务哈希>/`，不进正式同步（`EXCLUDE`）。收尾时 cloud.py
   `stash_parts` 把还在的 `.parts` 挪进暂存目录，`hf buckets sync … _parts --delete` 镜像到 bucket 根下的 `_parts/`
   （远端只留当前没写完的）；开跑时 `restore_parts` 拉回原位，月文件或 `.nodata` 远端已有的跳过；thetadl 见到已有的
-  日分片就跳过那天。开跑时没拉回成功则收尾不带 `--delete`。被取消的 run 不走收尾，那一轮新下的日分片照旧作废
-  （远端上一轮的 `_parts` 还在，下一轮仍能拉回）。
+  日分片就跳过那天。开跑时没拉回成功则收尾不带 `--delete`。
+  中途也存：上传线程每 `PARTS_EVERY`（180 s）`checkpoint_parts` 把所有已写成的日分片硬链接进暂存目录、增量推到
+  `_parts`（不带 `--delete`、不挪原文件、不占盘）。取消、runner 挂掉都不走收尾，最多丢最近 180 s 加在途的那几天。
+  只在收尾存是第一版的缺陷：2026-12-01 两次取消 run 丢了 6.6 GB + 1.9 GB 日分片。
 - **盘中月文件先存 zstd 3，另由并行作业重压成 zstd 19**：4 核 runner 上 trade-quote 的 zstd 19 把 CPU 吃满（实测 99–100%，
   待压缩积压 8→11 块，下载从 29.5 掉到 8–13 MB/s）；同一文件 zstd 19 比 3 慢约 24 倍、只小约 13%（下载机实测）。
   `thetadl --zstd-level 3` 只作用于盘中月文件，EOD / OI 始终 19（会反复并成年文件，重压会和覆盖竞争）。核对上传后把
@@ -114,6 +116,6 @@ Status: implemented
 - 下载机的 `run.py` / `queue.sh` / monitor 看门狗不能再启动下载，否则和 Actions 抢同一账户的会话。
 - 测试：`IB2/test/test_theta_cloud.py`（--skip-remote、核对后只删盘中 parquet、登记失败不删、EOD/OI 拉回失败跳批、进度渲染、
   --zstd-level 只管盘中月文件、重压逐值一致且哈希变了出列、远端哈希不符不覆盖、状态评论带 SDK 诊断）；
-  `test_theta_cloud.py` 另有 `_parts` 拉回跳过远端已完成的月、推送只在开跑拉回成功时带 `--delete`；
+  `test_theta_cloud.py` 另有 `_parts` 拉回跳过远端已完成的月、推送只在开跑拉回成功时带 `--delete`、中途推送不动原文件不推 .tmp；
   `test_tdxclient.py`（计量：失败也退出在途、busy 封顶于槽数、诊断行格式）、`test_thetadl_intraday.py`
   （`test_run_logs_meter_diagnosis`：定时诊断与全程诊断、调用数对得上）。
