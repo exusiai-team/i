@@ -1,0 +1,31 @@
+# theta-queue 看门狗（issue #10）：每轮 theta-queue 结束（成功 / 失败 / runner 失联 / 取消）都触发一次，
+# 队列没在跑也没排着、workflow 又没停用，就派一轮。不靠 cron（这个仓库的 schedule 不触发）。
+# 逻辑在 CODE_REF 的 IB2/sellput/explore/theta_standard/watch.py（下载机计划任务 ThetaWatch 也跑它，另带 --stale 掐卡死的轮）。
+name: theta-queue-watch
+on:
+  workflow_run:
+    workflows: [theta-queue]
+    types: [completed]
+  workflow_dispatch:
+concurrency:
+  group: theta-queue-watch
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write
+  issues: read
+env:
+  CODE_REF: i10/r1-thetadatadx
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7            # Node 24
+        with:
+          ref: ${{ env.CODE_REF }}
+          sparse-checkout: IB2/sellput/explore/theta_standard
+      - name: 断了就续
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B IB2/sellput/explore/theta_standard/watch.py

@@ -33,26 +33,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
+      - name: 停用了就不跑（disable 之前就排着的轮仍会启动）
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "state=$(gh api repos/$GITHUB_REPOSITORY/actions/workflows/theta-queue.yml -q .state)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7            # Node 24
+        if: steps.gate.outputs.state == 'active'
         with:
           ref: ${{ env.CODE_REF }}
           sparse-checkout: |
             IB2/download
             IB2/sellput/explore/theta_standard
       - uses: astral-sh/setup-uv@v10.4.0     # Node 24；setup-uv 没有 v10 浮动标签
+        if: steps.gate.outputs.state == 'active'
         with:
           enable-cache: false                # 没有 requirements / lock 文件，缓存键永远不变；依赖装一次只要几秒
       - name: 先派下一轮（排队等本轮结束；本轮怎么结束都会接上）
-        if: ${{ !inputs.only }}
+        if: steps.gate.outputs.state == 'active' && !inputs.only
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run theta-queue.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" || true   # 已 disable（全部完成）时会失败，不算错
       - name: 依赖（与下载机同版本）
+        if: steps.gate.outputs.state == 'active'
         run: |
           uv venv -q -p 3.12 .venv
           uv pip install -q -p .venv thetadatadx-py==0.10.0 polars==2.2.0 pyarrow tzdata python-dotenv
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: 队列（下载 → 同步核对 → 释放）
+        if: steps.gate.outputs.state == 'active'
         env:
           THETADATA_API_KEY: ${{ secrets.THETADATA_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -66,7 +75,7 @@ jobs:
           umask 077; printf 'THETADATA_API_KEY=%s\n' "$THETADATA_API_KEY" > IB2/.env
           python -B IB2/sellput/explore/theta_standard/cloud.py --budget-min "$BUDGET" --report ${ONLY:+--only $ONLY}
       - name: 派重压 / 收工
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.gate.outputs.state == 'active' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
