@@ -529,6 +529,19 @@ def net() -> tuple[int, int]:
         return c.bytes_recv, c.bytes_sent
 
 
+def mem() -> str:
+    """可用内存 / 总内存（GB）：runner 被饿死（"lost communication"）时日志全丢，状态评论里留最后一次读数。"""
+    try:
+        kv = {k: int(v.split()[0]) for k, v in (ln.split(':', 1) for ln in Path('/proc/meminfo').read_text().splitlines())}
+        avail, total = kv['MemAvailable'] / 1e6, kv['MemTotal'] / 1e6
+    except (OSError, ValueError, KeyError):
+        if psutil is None:
+            return '内存 —'
+        v = psutil.virtual_memory()
+        avail, total = v.available / 1e9, v.total / 1e9
+    return f'内存可用 {avail:.1f}/{total:.0f} GB'
+
+
 def eta(st: State) -> tuple[str, str]:
     """本批与全部的剩余时间：按本轮下载的块数 / 估算字节外推（thetadl 估算偏多，但同类块之间比例稳定，粗估）。"""
     with st.lock:
@@ -552,7 +565,7 @@ def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> 
                if b else ('收尾中' if st.dl_done.is_set() else '准备中'))
         last = f'{int(time.time() - st.last_sync)}s 前' if st.last_sync else '—'
         saved = f'{int(time.time() - st.parts_saved)}s 前' if st.parts_saved else '—'
-        line = (f'[{datetime.now(BJ):%H:%M}] {cur} | ↓{rx:.1f} ↑{tx:.1f} MB/s | 本地 {local_gb:.1f} GB 盘余 {free_gb:.0f} GB'
+        line = (f'[{datetime.now(BJ):%H:%M}] {cur} | ↓{rx:.1f} ↑{tx:.1f} MB/s | 本地 {local_gb:.1f} GB 盘余 {free_gb:.0f} GB {mem()}'
                 f'{" 已暂停" if st.paused else ""} | 已传 {st.up_files} 件 {st.up_bytes / 1e9:.2f} GB 释放 {st.freed}'
                 f' | {st.diag} | 本批 ETA {batch_eta} | 总 {done}/{total} 块 ETA {total_eta} | 运行 {hms(time.time() - st.t0)}')
         run = os.environ.get('GITHUB_RUN_ID')
@@ -564,7 +577,7 @@ def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> 
               f'更新 {datetime.now(BJ):%Y-%m-%d %H:%M}（北京） · {who} · 本轮已跑 {hms(time.time() - st.t0)}'
               f' / 预算 {hms(st.budget_s)}\n\n'
               f'**当前** {cur} · 本批 ETA {batch_eta}\n\n'
-              f'↓ {rx:.1f} MB/s · ↑ {tx:.1f} MB/s（近 1 分钟） · 本地 {local_gb:.1f} GB · 盘余 {free_gb:.0f} GB'
+              f'↓ {rx:.1f} MB/s · ↑ {tx:.1f} MB/s（近 1 分钟） · 本地 {local_gb:.1f} GB · 盘余 {free_gb:.0f} GB · {mem()}'
               f'{" · **下载已暂停（等上传释放）**" if st.paused else ""}\n\n'
               f'诊断：{st.diag} · 最近块：{" ／ ".join(st.recent) or "—"}\n\n'
               f'SDK：{st.sdk or "—"}\n\n'
