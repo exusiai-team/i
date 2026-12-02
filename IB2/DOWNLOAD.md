@@ -187,6 +187,6 @@ trade_quote 不能代替报价：它只在成交那一刻带 NBBO。2024-06-11 Q
 
 - Standard 下不了：2012-06 → 2015-12 的期权；正股与指数价格（Greeks 的 `underlying_price` 部分代替）；正股逐笔 NBBO；二三阶 Greeks、成交 Greeks；Flat Files（要 Pro）。
 - 能下但不下：纯 `trade`（trade_quote 已包含）；期权 1 分钟 OHLC（由 trade_quote 聚合）；其余标的的 trade_quote；不限 dte 的 EOD / OI；VIXW、XSP。
-- 原有的例外沿用 #113：SOXL 的 NBBO 全天是 dte30；RUTW 另有 dte1 全天 NBBO（2021-01 → 2024-06）；尾盘 NBBO 15:00–16:00 dte10（RUTW、SPXW、QQQ）；at-time 五个时点 dte10；SOXL put EOD dte45；FB 是 META 2022-06 改名前的代码。较晚上市的标的（IBIT、COIN、HOOD、META、SOFI、PLTR、TSLL、MRNA，新增的 DELL 2018-12、CRWD 2019-06、APP 2021-04、ARM 2023-09）之前的月份是 `.nodata`。2016–19 是第二留出段，定落盘位置前研究代码不读。
+- 原有的例外沿用 #113：SOXL 的 NBBO 全天是 dte30；RUTW 另有 dte1 全天 NBBO（2021-01 → 2024-06）；尾盘 NBBO 15:00–16:00 dte10（RUTW、SPXW、QQQ）；at-time 五个时点 dte10；SOXL put EOD dte45；FB 是 META 2022-06 改名前的代码。较晚上市的标的（IBIT、COIN、HOOD、META、SOFI、PLTR、TSLL、MRNA，新增的 DELL 2018-12、CRWD 2019-06、APP 2021-04、ARM 2023-09）之前的月份是 `.nodata`。2019 封存（2026-12-02 IB3 用户定：不进研究段、不当闸门，研究代码不读 2020-01-02 之前的数据；2016–18 不用）。
 
 期间是计划范围，下完后要逐格核对实际文件。
