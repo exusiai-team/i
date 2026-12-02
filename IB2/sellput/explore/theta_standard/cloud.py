@@ -556,10 +556,55 @@ def mem() -> str:
     return f'内存可用 {m[0]:.1f}/{m[1]:.0f} GB' if m else '内存 —'
 
 
+def procs() -> list[tuple[int, int, str, float]]:
+    """(pid, ppid, 标签, RSS GB)：读 /proc（只 Linux；别处返回空）。标签按命令行认 thetadl / cloud / hf，其余用进程名。"""
+    out = []
+    for d in Path('/proc').glob('[0-9]*'):
+        try:
+            kv = dict(ln.split(':', 1) for ln in (d / 'status').read_text().splitlines() if ':' in ln)
+            argv = (d / 'cmdline').read_bytes().split(b'\0')
+        except (OSError, ValueError):
+            continue
+        rss = int(kv.get('VmRSS', '0 kB').split()[0]) / 1e6
+        cmd = b' '.join(argv)
+        label = ('thetadl' if b'thetadl.py' in cmd else 'cloud' if b'cloud.py' in cmd
+                 else 'hf' if b'hf' in argv or b'buckets' in argv else kv.get('Name', '?').strip())
+        out.append((int(d.name), int(kv.get('PPid', '0').strip() or 0), label, rss))
+    return out
+
+
+def hogs(rows, root: int | None = None) -> dict[str, float]:
+    """按标签合计 RSS（GB）；root 的子孙进程算进 thetadl（SDK 若起子进程也归它）。"""
+    kids, tree = {}, set()
+    for pid, ppid, _, _ in rows:
+        kids.setdefault(ppid, []).append(pid)
+    stack = [root] if root else []
+    while stack:
+        x = stack.pop()
+        tree.add(x)
+        stack += kids.get(x, [])
+    g: dict[str, float] = {}
+    for pid, _, label, rss in rows:
+        key = 'thetadl' if pid in tree else label
+        g[key] = g.get(key, 0.0) + rss
+    return g
+
+
+def hogs_text(g: dict[str, float], n: int = 3) -> str:
+    return ' · '.join(f'{k} {v:.1f}G' for k, v in sorted(g.items(), key=lambda kv: -kv[1])[:n])
+
+
 def guard(st: State, every: float = GUARD_EVERY):
-    """内存 / 卡住保护：见文件头。只在磁盘保护没有暂停子进程时判；暂停期间不算卡住。"""
+    """内存 / 卡住保护：见文件头。只在磁盘保护没有暂停子进程时判；暂停期间不算卡住。
+    内存低时只有下载子进程（含子孙）是最大的内存户才重启它：2026-12-02 第一版不看是谁占的，28 分钟连杀 9 次、
+    每次一过 60 秒宽限内存又低，说明大户在别处，杀下载只会拖慢。别人占着时只记一条（每 5 分钟最多一条）。"""
+    told = 0.0
     while not st.dl_done.wait(every):
         now, m = time.time(), mem_gb()
+        low = bool(m and m[0] < MEM_LOW_GB)
+        p0 = st.proc
+        g = hogs(procs(), p0.pid if p0 else None) if low else {}
+        why = tell = None
         with st.lock:
             p = st.proc
             if p is None or p.poll() is not None:
@@ -567,21 +612,26 @@ def guard(st: State, every: float = GUARD_EVERY):
             if st.paused:
                 st.proc_last = now
                 continue
-            if m and m[0] < MEM_LOW_GB and now - st.proc_t0 > 60:   # 刚重启的给 60 秒：内存若被别处占着，连杀没用
-                why = f'可用内存 {m[0]:.1f} GB < {MEM_LOW_GB} GB'
-                st.restarts['内存'] += 1
-            elif now - st.proc_last > STALL_S:
+            if low and now - st.proc_t0 > 60:   # 刚重启的给 60 秒
+                if not g or max(g, key=g.get) == 'thetadl':
+                    why = f'可用内存 {m[0]:.1f} GB < {MEM_LOW_GB} GB（{hogs_text(g) or "无进程明细"}）'
+                    st.restarts['内存'] += 1
+                elif now - told > 300:
+                    told = now
+                    tell = f'可用内存 {m[0]:.1f} GB，但最大的不是下载子进程：{hogs_text(g)}；不重启'
+            if why is None and now - st.proc_last > STALL_S:
                 why = f'{int(now - st.proc_last)}s 没有输出'
                 st.restarts['卡住'] += 1
-            else:
-                continue
+        if tell:
+            st.error(tell)
+        if why is None:
+            continue
         st.error(f'{st.current} 下载子进程{why}：重启（日分片在盘上，只丢在途几天）')
         p.terminate()
         try:
             p.wait(30)
         except subprocess.TimeoutExpired:
             p.kill()
-
 
 def eta(st: State) -> tuple[str, str]:
     """本批与全部的剩余时间：按本轮下载的块数 / 估算字节外推（thetadl 估算偏多，但同类块之间比例稳定，粗估）。"""
@@ -705,7 +755,9 @@ def monitor(st: State, report: bool):
         nb, gb = backlog() if R.ROOT.exists() else (0, 0.0)
         with st.lock:
             again = ' · '.join(f'{k}重启 {v} 次' for k, v in st.restarts.items() if v)
-            st.diag = f'CPU {busy:.0f}% / {os.cpu_count()} 核 · 在下 {nb} 块（日分片 {gb:.1f} GB）' + (f' · {again}' if again else '')
+            top = hogs_text(hogs(procs(), st.proc.pid if st.proc else None))
+            st.diag = (f'CPU {busy:.0f}% / {os.cpu_count()} 核 · 在下 {nb} 块（日分片 {gb:.1f} GB）' + (f' · {again}' if again else '')
+                       + (f' · 内存大户 {top}' if top else ''))
         with st.lock:
             p = st.proc
             if p:
