@@ -450,6 +450,13 @@ BACKLOG = 8
 # 每隔这么多秒打一行「诊断」（tdxclient.Meter：SDK 调用数、槽占用、每次耗时、行/秒），run 收尾再打一行全程的。
 # 槽占用≈100% 而行/秒低 = 服务端出数慢；槽占用低 = 本地没喂满（见 tdxclient.Meter 文件头）。
 DIAG_EVERY = 300
+# 逐日任务的内存闸（MemGate）：thetadatadx 把一天的响应整个读进内存再转 polars，峰值约每行 MEM_PER_ROW 字节。
+# 2026-12-02 NDXP 2022 起每天约 430 万行，8 天在途时下载进程 13–15 GB，16 GB runner 被饿死（之前 run 46689643733
+# 「runner lost communication」同因）。在途天的预估合计不超过总内存的 MEM_SHARE，可用内存低于 MEM_FLOOR_GB 也不放新的；
+# 至少放行一天，不会卡死。预估按该标的已落盘日分片的行数（续下时读分片元数据），普通标的每天几十 MB，照旧并行。
+MEM_PER_ROW = 450
+MEM_SHARE = 0.55
+MEM_FLOOR_GB = 3.0
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
@@ -990,6 +997,64 @@ def _store_gaps(job: Job):
 
 # ------------------------------------------------------------------ 执行
 
+def mem_available() -> tuple[float, float] | None:
+    """(可用, 总) 字节：Linux 读 /proc/meminfo；别处用 psutil（没有就 None，内存闸只按预估合计判）。"""
+    try:
+        kv = {k: int(v.split()[0]) for k, v in (ln.split(':', 1) for ln in Path('/proc/meminfo').read_text().splitlines())}
+        return kv['MemAvailable'] * 1024.0, kv['MemTotal'] * 1024.0
+    except (OSError, ValueError, KeyError, IndexError):
+        try:
+            import psutil
+        except ImportError:
+            return None
+        v = psutil.virtual_memory()
+        return float(v.available), float(v.total)
+
+
+def _trim():
+    """把空闲堆还给系统（glibc malloc_trim）：一天的响应释放后 RSS 不回落，MemAvailable 会一直偏低。非 glibc 什么都不做。"""
+    try:
+        import ctypes
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
+class MemGate:
+    """逐日任务的内存闸（见 MEM_PER_ROW 处的说明）：acquire(预估字节) 在「已放行合计 + 本次 > 预算」或「可用内存 < 下限」
+    时等待，但已放行为 0 时总是放行（至少一天在跑，不会卡死）。budget / floor 为 None 时按 mem_available 推。"""
+
+    def __init__(self, budget: float | None = None, floor: float | None = None, probe=mem_available):
+        m = probe()
+        self.budget = budget if budget is not None else (m[1] * MEM_SHARE if m else float('inf'))
+        self.floor = floor if floor is not None else MEM_FLOOR_GB * 1e9
+        self.probe, self.used, self.running, self.waits = probe, 0.0, 0, 0
+        self._cv = threading.Condition()
+
+    def _blocked(self, n: float) -> bool:
+        if self.running == 0:
+            return False
+        if self.used + n > self.budget:
+            return True
+        m = self.probe()
+        return bool(m and m[0] < self.floor)
+
+    def acquire(self, n: float):
+        with self._cv:
+            if self._blocked(n):
+                self.waits += 1
+                while self._blocked(n):
+                    self._cv.wait(1.0)          # 可用内存是外部量，定时重查
+            self.used += n
+            self.running += 1
+
+    def release(self, n: float):
+        with self._cv:
+            self.used -= n
+            self.running -= 1
+            self._cv.notify_all()
+
+
 class DayPool:
     """盘中逐日任务的线程池，按 (块序号, 提交序) 领取：先领到的月块先下完（深度优先）。
     原来用 ThreadPoolExecutor（先进先出）：8 个网络线程同时领块、同时提交日子，提交时争锁让出 GIL，各月的日子交错进队，
@@ -1049,6 +1114,8 @@ class Downloader:
             raise ValueError('slots 必须至少为 1')
         self.client, self.retries, self.log, self.slots = client, retries, log, slots
         self._days = None                  # run() 期间的逐日线程池
+        self._gate = MemGate()             # 逐日任务的内存闸
+        self._day_rows: dict[tuple, float] = {}   # (端点, 标的, 参数) → 最近一天的行数（内存闸的预估）
         self.limits = {}
         self.requests = self.retried = self.resumed_parts = self.skipped = 0
         self.timings = dict(request_seconds=0.0, transform_seconds=0.0, write_seconds=0.0)
@@ -1162,13 +1229,48 @@ class Downloader:
             raise RuntimeError(f'{job.endpoint} 不分片时不能跳过损坏片段：{gaps[:1]}')
         return df
 
+    def _rows_key(self, job) -> tuple:
+        return job.endpoint, job.sym, json.dumps(job.params, sort_keys=True)
+
+    def _day_est(self, job) -> float:
+        """一天的内存预估（字节）：本进程最近下过的同类一天的行数；没有就读本块已落盘日分片的元数据取最大行数；
+        都没有（一轮里头一回下这个标的）按「预算 ÷ 槽数」，即最多槽数那么多天并行，槽照样占满。"""
+        key = self._rows_key(job)
+        with self._lock:
+            rows = self._day_rows.get(key)
+        if rows is None and job.partdir.exists():
+            import pyarrow.parquet as pq
+            got = []
+            for f in job.partdir.glob('*.parquet'):
+                try:
+                    got.append(pq.read_metadata(f).num_rows)
+                except (OSError, ValueError):
+                    pass
+            if got:
+                rows = float(max(got))
+                with self._lock:
+                    self._day_rows[key] = rows
+        if rows is None:
+            return self._gate.budget / self.slots if self._gate.budget != float('inf') else 0.0
+        return rows * MEM_PER_ROW
+
     def _fetch_day(self, job, d):
-        """盘中端点的一天：落一个 .parts 分片（已有的分片跳过）。"""
+        """盘中端点的一天：落一个 .parts 分片（已有的分片跳过）。过内存闸，下完记下行数作为同类下一天的预估。"""
         part = job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet'
         if (part.exists() and _is_raw(part)) or part.with_suffix('.nodata').exists():
             self._add('resumed_parts')
-        else:
-            self._call(job, d, d, checkpoint=True)
+            return
+        est = self._day_est(job)
+        self._gate.acquire(est)
+        try:
+            df = self._call(job, d, d, checkpoint=True)
+            if df is not None:
+                with self._lock:
+                    self._day_rows[self._rows_key(job)] = float(df.height)
+            del df
+        finally:
+            self._gate.release(est)
+            _trim()
 
     def _daily(self, job, start, rank: int = 0) -> list[pl.LazyFrame]:
         """下载缺的日分片，返回按日期排好的分片扫描，不把整月装进内存。
