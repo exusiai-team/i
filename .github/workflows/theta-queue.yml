@@ -1,6 +1,8 @@
 # ThetaData 云端下载队列（issue #10，B1–B4）。本文件只负责调度，代码从 CODE_REF 检出：
 #   IB2/sellput/explore/theta_standard/cloud.py（设计见 .agents/notes/implemented/process/2026-12-01-theta-cloud-queue-actions.md）
-# 每轮：解析批次、按远端文件跳过已完成的块 → 下载 / 同步核对 / 释放三线程 → 到预算收尾 → 派下一轮接力；cron 兜底。
+# 每轮：开头先派下一轮（排在 concurrency 组里等）→ 解析批次、按远端文件跳过已完成的块 → 下载 / 同步核对 / 释放三线程 → 到预算收尾。
+# 接力放开头：runner 失联（lost communication）时收尾步骤不会跑，排着的下一轮照样接上；cron 在这个仓库不可靠（12-01 整天没触发）。
+# 注意：gh run cancel 只停当前这轮，排着的下一轮会接上；要停整条队列用 gh workflow disable。
 # concurrency 串行：同一 ThetaData 账户只能一个会话（下载机此时不能跑下载）。全部完成后自己 disable。
 # 进度：issue #10 上 <!-- theta-cloud-status --> 那条评论每分钟更新；停：gh workflow disable theta-queue.yml
 name: theta-queue
@@ -40,6 +42,11 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0     # Node 24；setup-uv 没有 v10 浮动标签
         with:
           enable-cache: false                # 没有 requirements / lock 文件，缓存键永远不变；依赖装一次只要几秒
+      - name: 先派下一轮（排队等本轮结束；本轮怎么结束都会接上）
+        if: ${{ !inputs.only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run theta-queue.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" || true   # 已 disable（全部完成）时会失败，不算错
       - name: 依赖（与下载机同版本）
         run: |
           uv venv -q -p 3.12 .venv
@@ -58,15 +65,13 @@ jobs:
         run: |
           umask 077; printf 'THETADATA_API_KEY=%s\n' "$THETADATA_API_KEY" > IB2/.env
           python -B IB2/sellput/explore/theta_standard/cloud.py --budget-min "$BUDGET" --report ${ONLY:+--only $ONLY}
-      - name: 接力 / 收工
+      - name: 派重压 / 收工
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           rm -f IB2/.env
           gh workflow run theta-recompress.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" || true   # cron 不准时，每轮顺带派一次重压
-          if [ -f IB2/sellput/explore/theta_standard/ALL_DONE ]; then
+          if [ -f IB2/sellput/explore/theta_standard/ALL_DONE ]; then   # 下一轮已在开头派过，这里只管收工
             gh workflow disable theta-queue.yml -R "$GITHUB_REPOSITORY"
-          elif [ -z "${{ inputs.only }}" ]; then
-            gh workflow run theta-queue.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}"
           fi
