@@ -58,3 +58,18 @@ def test_splice_drops_columnless_empty_frames():
     df = T.splice("META", date(2022, 1, 1), date(2022, 12, 31),
                   lambda s, a, b: pl.DataFrame() if s == "FB" else pl.DataFrame({"x": [1]}), pl.DataFrame)
     assert df.to_dict(as_series=False) == {"x": [1]}
+
+
+def test_all_dte_only_for_trade_quote(tmp_path, monkeypatch, capsys):
+    """SYM:all 只给 trade_quote（max_dte=None、文件名 dteNone）；报价类仍须 SYM:N。"""
+    import pytest
+    seen = []
+    monkeypatch.setattr(T, 'plan_series', lambda ep, syms, a, b, p, cache=None, first=None: seen.append(p) or [])
+    T.main(['option-trade-quote', 'SPY:all', 'NDXP:10', '--tier', 'standard', '--start', '2024-01-01',
+            '--end', '2024-01-31', '--plan', '--cache', str(tmp_path)])
+    assert [p['max_dte'] for p in seen] == [None, 10]
+    with pytest.raises(SystemExit):
+        T.main(['option-quote', 'SPY:all', '--tier', 'standard', '--start', '2024-01-01', '--end', '2024-01-31',
+                '--plan', '--cache', str(tmp_path)])
+    assert T._name('option-trade-quote', 'SPY', {'max_dte': None, 'start': '0930', 'end': '1615'},
+                   T.date(2024, 1, 1), T.date(2024, 1, 31)).endswith('_dteNone_202401.parquet')

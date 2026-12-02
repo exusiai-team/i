@@ -37,6 +37,12 @@ REST61 = [s for s in ORIG66 if s not in CORE]
 REST_INDEX = [s for s in REST61 if s in INDEX]              # SPX、RUT、RUTW：1 分钟 dte45、0930-1615
 REST_EQ = [s for s in REST61 if s not in INDEX]             # 58 只个股 / ETF：1 分钟 dte10（SOXL dte30）
 A_LIST = ['NVDA', 'MSFT', 'META', 'AVGO', 'AAPL', 'AMZN', 'GOOGL', 'TSLA', 'AMD', 'SMH', 'TQQQ']   # A 档（不含 NDXP / SPY / IWM）
+# 2026-12-02 用户定的分组（见 .agents/notes/implemented/process/2026-12-02-theta-groups-dte45-tq-all.md）：
+# G3 / G4 = 交易所 2026-10-19 起延长时段的官方名单（日均期权 15 万张、市值 500 亿、日均成交 1000 万股）与 79 只的交集。
+# G3 官方高频 ETF 交易到 16:15；G4 官方高频个股 16:00 收（盘后段 10-19 才有，只两周，不下）。FB 是 META 改名前的段。
+G3 = ['SPY', 'IWM', 'GLD', 'XLF']
+G4 = ['AAPL', 'AMD', 'AMZN', 'AVGO', 'BABA', 'BAC', 'GOOGL', 'HOOD', 'INTC', 'META', 'MSFT', 'MU', 'NFLX', 'NVDA',
+      'ORCL', 'PFE', 'PLTR', 'TSLA', 'TSM']
 
 
 def dte(syms, n):
@@ -68,6 +74,7 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     ('B1-3', 'B1', ['option-greeks1', 'QQQ:45', 'SPY:45', *W, *TS, *A]),
     ('B1-4', 'B1', ['option-greeks1', 'IWM:10', *TS, *A]),
     ('B1-5', 'B1', ['option-greeks1', 'SPXW:45', *W, *TS, *A]),
+    ('B1-6', 'B1', ['option-greeks1', 'IWM:45', *W, *TS, *A]),        # IWM 交易到 16:15：对齐 QQQ / SPY（原 B1-4 是 dte10 到 16:00）
     # B2：1 秒 QQQ、SPXW 现价带 2022-11 起；tick 抽 2024-06 一整月
     ('B2-1', 'B2', ['option-quote-band', 'QQQ:10', *QQQ1S, *TS, *S2211, *NEW]),
     ('B2-2', 'B2', ['option-quote-band', 'SPXW:10', '--interval', '1s', *W, '--band', '5', '--nexp', '2', *TS, *S2211,
@@ -83,15 +90,19 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     ('B3-5', 'B3', ['option-quote', *dte(NDX, 45), *W, *TS, *S16]),
     ('B3-6', 'B3', ['option-eod', *dte(NDX, 120), *TS, *S16]),
     ('B3-7', 'B3', ['option-oi', *dte(NDX, 120), *TS, *S16]),
-    ('B3-8', 'B3', ['option-quote', *dte(ADDED, 10), *TS, *S16]),
+    ('B3-8', 'B3', ['option-quote', *dte([s for s in ADDED if s not in G4], 10), *TS, *S16]),   # TSM 属 G4，由 B3-13 按 dte45 下
     ('B3-9', 'B3', ['option-eod', *dte(ADDED, 120), *TS, *S16]),
     ('B3-10', 'B3', ['option-oi', *dte(ADDED, 120), *TS, *S16]),
-    # Facebook 2021-07 → 2022-06-08 的 1 分钟报价：#113 的旧数据 FB 只到 2021-06，之后按 META 下的是元宇宙 ETF（同代码、
-    # 行权价 7–27），Facebook 那段从没下过（2026-12-01 发现）。规格同已有 FB 文件；FB 有效区间截到 2022-06-08（thetadl.TICKER_SPANS）
-    ('B3-11', 'B3', ['option-quote', 'FB:10', *TS, '--start', '2021-07-01', '--end', '2022-06-30']),
+    # G3 的 IWM、GLD、XLF 1 分钟改 dte45、09:30–16:15（原 dte10 到 16:00，缺收盘后 15 分钟）；SPY 已是这个规格
+    ('B3-12', 'B3', ['option-quote', *dte(['IWM', 'GLD', 'XLF'], 45), *W, *TS, *S16]),
+    # G4 官方高频个股 1 分钟改 dte45（原 dte10）；FB 段一并按 dte45 下（取代原 B3-11 只补 2021-07 → 2022-06 的 dte10）
+    ('B3-13', 'B3', ['option-quote', *dte([*G4, 'FB'], 45), *TS, *S16]),
     # B4：1 秒 A 档 13 只；trade_quote A 档 12 只；NDXP 1 秒先量一个月；1 秒 QQQ / SPY / SPXW 2016 → 2022-10 回补；1 秒 B 档
     ('B4-1', 'B4', ['option-quote-band', *dte(['SPY', 'IWM', *A_LIST], 10), *BAND1S, *TS, *S2211, *NEW]),
-    ('B4-2', 'B4', ['option-trade-quote', *dte([*A_LIST, 'NDXP', 'FB'], 10), *W, *TS, *S16, *NEW]),   # FB = META 改名前（截到 2022-06-08）
+    # trade_quote：QQQ + G3 + G4 + FB 不限到期日（SYM:all；QQQ / SPY / IWM 原 dte10 由此重下）；SPXW 已有 dte10 不动；
+    # NDXP、SMH、TQQQ 不在官方名单，保持 dte10
+    ('B4-2', 'B4', ['option-trade-quote', *[f'{s}:all' for s in ['QQQ', *G3, *G4, 'FB']], *dte(['NDXP', 'SMH', 'TQQQ'], 10),
+                    *W, *TS, *S16, *NEW]),
     ('B4-3', 'B4', ['option-quote-band', 'NDXP:10', *BAND1S, *TS, '--start', '2026-10-01', '--end', '2026-10-31']),   # 先量一个月
     ('B4-4', 'B4', ['option-quote-band', 'QQQ:10', *QQQ1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
     ('B4-5', 'B4', ['option-quote-band', 'SPY:10', *BAND1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
@@ -110,6 +121,7 @@ PAUSED = {'B2-1', 'B2-2', 'B2-3', 'B4-1', 'B4-3', 'B4-4', 'B4-5', 'B4-6', 'B4-7'
 TIERS = sorted({t for _, t, _ in BATCHES})
 
 assert len(ORIG66) == 66 and len(REST61) == 61 and len(REST_INDEX) == 3 and len(REST_EQ) == 58
+assert set(G3 + G4) <= set(ETF + STOCK + ADDED) and len(G3) == 4 and len(G4) == 19
 assert len({b for b, _, _ in BATCHES}) == len(BATCHES), '批名重复'
 assert PAUSED <= {b for b, _, _ in BATCHES}, '暂停名单里有不存在的批'
 

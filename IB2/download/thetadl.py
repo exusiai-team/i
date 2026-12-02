@@ -459,6 +459,9 @@ MEM_SHARE = 0.55
 MEM_FLOOR_GB = 3.0
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
 DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}
+# 允许 SYM:all（不限到期日）的盘中端点：trade_quote 只记成交，不限 dte 只比 dte10 多 1.3–1.5 倍（2024 EOD 成交笔数，
+# 2026-12-02）；报价类单日全链过大，仍须写 SYM:N。文件名里是 dteNone，_superset 视为任意 dte 的超集。
+UNLIMITED_DTE = {"option-trade-quote"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
 
 
@@ -1597,7 +1600,7 @@ def _hhmm(text: str) -> str:
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("endpoint", choices=sorted(ENDPOINTS))
-    ap.add_argument("targets", nargs="+", help="标的列表，期权可写 SYM:DTE 单独指定 max_dte；events 模式为事件文件路径")
+    ap.add_argument("targets", nargs="+", help="标的列表，期权可写 SYM:DTE 单独指定 max_dte（trade_quote 可写 SYM:all 不限）；events 模式为事件文件路径")
     ap.add_argument('--tier', default=TIER, choices=list(TIERS),
                     help=f'订阅档，决定历史起点与请求槽数；默认取 THETADATA_TIER（当前 {TIER}）')
     ap.add_argument('--slots', type=int, default=None, help='网络并发，默认等于订阅档的账户并发，不能超过它')
@@ -1681,13 +1684,17 @@ def main(argv=None):
                 ap.error(f'{target!r}：缺标的代码（空代码会写到缓存根目录）')
             for variant in variants:
                 p = dict(variant)
-                if dte:
+                if dte == 'all':
+                    if a.endpoint not in UNLIMITED_DTE:
+                        ap.error(f'{target}：SYM:all（不限到期日）只给 {sorted(UNLIMITED_DTE)}，报价类单日全链过大')
+                    p['max_dte'] = None
+                elif dte:
                     if not dte.isdigit() or int(dte) <= 0:
-                        ap.error(f'{target}：SYM:DTE 的 DTE 必须是正整数')
+                        ap.error(f'{target}：SYM:DTE 的 DTE 必须是正整数，或 all')
                     p['max_dte'] = int(dte)
                 if a.endpoint == 'put-eod' and p['max_dte'] is None:
                     ap.error(f'{target}：put-eod 必须给 --max-dte 或写成 SYM:DTE')
-                if a.endpoint in INTRADAY and p['max_dte'] is None:
+                if a.endpoint in INTRADAY and p['max_dte'] is None and dte != 'all':
                     ap.error(f'{target}：{a.endpoint} 必须给 --max-dte 或写成 SYM:DTE（不限到期日的单日全链过大）')
                 jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), p, a.cache, first)
     if a.newest_first:

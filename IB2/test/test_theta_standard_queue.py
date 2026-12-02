@@ -172,12 +172,16 @@ def test_free_requires_sync(q):
 
 def test_real_manifest():
     names = [n for n, _, _ in M.BATCHES]
-    assert names[0] == 'B0-1' and len(names) == 40
-    assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == {'B0': 5, 'B1': 5, 'B2': 3, 'B3': 20, 'B4': 7}
+    assert names[0] == 'B0-1' and len(names) == 42 and 'B3-11' not in names
+    assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == {'B0': 5, 'B1': 6, 'B2': 3, 'B3': 21, 'B4': 7}
     b31 = {n: a for n, _, a in M.BATCHES}['B3-1-2019']
     assert 'SOXL:30' in b31 and 'AAPL:10' in b31 and 'QQQ:10' not in b31 and 'SPX:10' not in b31
     assert all('--tier' in a and 'standard' in a for _, _, a in M.BATCHES)
     assert all('--end' in a for _, _, a in M.BATCHES)          # 都截到总目标的止期，不跟着日历多下
+    by = {n: a for n, _, a in M.BATCHES}
+    assert 'IWM:45' in by['B3-12'] and '0930-1615' in by['B3-12'] and 'TSM:45' in by['B3-13'] and 'FB:45' in by['B3-13']
+    assert 'TSM:10' not in by['B3-8'] and 'IWM:45' in by['B1-6']
+    assert {'QQQ:all', 'SPY:all', 'IWM:all', 'GLD:all', 'XLF:all', 'NVDA:all', 'TSM:all', 'FB:all', 'NDXP:10'} <= set(by['B4-2'])
 
 
 def test_real_manifest_parses_in_thetadl(tmp_path, monkeypatch):
