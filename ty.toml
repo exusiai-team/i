@@ -1,0 +1,31 @@
+# ty（Astral 类型检查器）：VS Code 的 ty 扩展和 Claude 的 LSP 共用这一份。
+# 只留"跑起来会炸"的规则；类型推断类规则在本仓库误报为主（**kwargs、polars 表达式、round 重载），关掉。
+
+[environment]
+python = ".venv"
+# 脚本靠 sys.path.insert 跨目录 import；这里把常被插入的目录列给 ty。重名模块按此顺序先到先得。
+extra-paths = [
+  "IB2",
+  "IB2/download",
+  "IB2/sellput",
+  "IB2/sellput/explore",
+  "IB2/sellput/explore/opt",
+  "IB2/sellput/explore/opt/r1_robust",
+  "IB2/sellput/explore/soxl_timing",
+]
+
+[src]
+# IB3 是嵌套的独立仓库，且也有 `scripts` 包，用它自己的 IB3/ty.toml。
+# scripts/_cache/bitcheck/tree 存旧版本代码快照，不查，也别让跳转落进去。
+exclude = ["_archive", "**/temp", "**/archive", "**/_cache", "IB3"]
+
+[rules]
+invalid-argument-type = "ignore"
+invalid-assignment = "ignore"
+invalid-explicit-return = "ignore"
+missing-union-attribute = "ignore"
+not-subscriptable = "ignore"
+not-iterable = "ignore"
+unsupported-operator = "ignore"
+no-matching-overload = "ignore"
+deprecated = "ignore"
