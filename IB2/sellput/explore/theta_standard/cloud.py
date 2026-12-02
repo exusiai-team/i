@@ -17,6 +17,9 @@ EOD / OI（hive.COMPACT）会被 hive.compact 并成年区间文件、当年每�
   EOD / OI、.nodata、.gaps.json 留着（小，且年文件还要并）。
 - 监控：每 TICK 秒一行 tqdm 风格进度打到日志，并原地更新 issue #10 的一条状态评论（外部观察窗口，--report 时）。
 磁盘保护：剩余 < PAUSE_GB 暂停下载子进程（SIGSTOP），上传释放到 > RESUME_GB 再继续（SIGCONT）。
+内存 / 卡住保护（guard 线程，每 GUARD_EVERY 秒）：可用内存 < MEM_LOW_GB，或子进程 STALL_S 秒没有一行输出（它每 300 秒打一行诊断），
+就 terminate 它，走下载线程原有的「返回码非 0 → 重新登录再跑」：日分片与月文件都是原子写，只丢在途的那几天。
+2026-12-02 run 46689643733 在 NDXP 五千万行级的块上「runner lost communication」、状态评论死前 45 分钟就不动了（疑似内存饿死）。
 时间预算：到 --budget-min 停下载（SIGTERM；没写成月文件的日分片留在 .parts，不上传，下一轮重下那个月），
 做最后一次同步、核对、释放后退出。全部批次都完成写 ALL_DONE（workflow 据此停掉自己）。
 同一 ThetaData 账户只能一个会话：workflow 用 concurrency 串行，下载机不能同时跑下载。
@@ -48,6 +51,9 @@ SYNC_EVERY = 60          # 上传线程两次同步的间隔（秒）
 PARTS_EVERY = 180        # 上传线程把没写完月份的日分片增量推到 bucket _parts 的间隔（秒）：任何中断最多丢这么久
 TICK = 60                # 监控一行进度、更新一次状态评论的间隔（秒）
 PAUSE_GB, RESUME_GB = 10, 20
+MEM_LOW_GB = 2.0        # 可用内存低于这个就重启下载子进程（runner 16 GB；重启释放 SDK 缓冲与碎片，进度在盘上）
+STALL_S = 900           # 下载子进程这么久没有任何输出算卡住（诊断行每 300 秒一行，NDXP 一块约 10 分钟）
+GUARD_EVERY = 5         # guard 线程的检查间隔（秒）：内存涨起来很快，不能等监控的 60 秒
 MARK = '<!-- theta-cloud-status -->'
 LOG_MARK = '<!-- theta-cloud-log -->'   # 记录评论：批次完成、测速结果都追加到这一条里，不另发评论（2026-12-01 刷屏后改）
 LOG_LIMIT = 60000                        # GitHub 评论上限 65536 字符；超了从最早的记录截掉
@@ -133,6 +139,8 @@ class State:
         self.run_est = 0.0                           # 本轮新完成块的估算字节（ETA 用）
         self.dl_seconds = 0.0                        # 下载子进程累计运行秒数（不含列远端、拉回 EOD/OI）
         self.proc_t0 = 0.0
+        self.proc_last = 0.0                         # 下载子进程最近一行输出的时间（guard 判卡住）
+        self.restarts = {'内存': 0, '卡住': 0}         # guard 重启下载子进程的次数
         self.up_files = self.up_bytes = self.freed = self.freed_bytes = 0
         self.syncs = self.sync_fail = 0
         self.last_sync = None
@@ -310,11 +318,12 @@ def run_thetadl(name, args, skip: Path, base: int, est: float, st: State) -> int
                          encoding='utf-8', errors='replace', bufsize=1, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
     t0 = time.time()
     with st.lock:
-        st.proc, st.proc_t0 = p, t0
+        st.proc, st.proc_t0, st.proc_last = p, t0, t0
     for line in p.stdout:
         line = line.rstrip()
         if not line or 'buffered .await' in line:
             continue
+        st.proc_last = time.time()
         print(line, flush=True)
         m = re.match(r'\[(\d+)/(\d+)\]', line)
         if m:
@@ -529,17 +538,49 @@ def net() -> tuple[int, int]:
         return c.bytes_recv, c.bytes_sent
 
 
-def mem() -> str:
-    """可用内存 / 总内存（GB）：runner 被饿死（"lost communication"）时日志全丢，状态评论里留最后一次读数。"""
+def mem_gb() -> tuple[float, float] | None:
+    """(可用, 总) 内存 GB：Linux 读 /proc/meminfo 的 MemAvailable，别处用 psutil；都没有返回 None。"""
     try:
         kv = {k: int(v.split()[0]) for k, v in (ln.split(':', 1) for ln in Path('/proc/meminfo').read_text().splitlines())}
-        avail, total = kv['MemAvailable'] / 1e6, kv['MemTotal'] / 1e6
-    except (OSError, ValueError, KeyError):
+        return kv['MemAvailable'] / 1e6, kv['MemTotal'] / 1e6
+    except (OSError, ValueError, KeyError, IndexError):
         if psutil is None:
-            return '内存 —'
+            return None
         v = psutil.virtual_memory()
-        avail, total = v.available / 1e9, v.total / 1e9
-    return f'内存可用 {avail:.1f}/{total:.0f} GB'
+        return v.available / 1e9, v.total / 1e9
+
+
+def mem() -> str:
+    """状态行里的内存读数：runner 被饿死（"lost communication"）时日志全丢，状态评论里留最后一次读数。"""
+    m = mem_gb()
+    return f'内存可用 {m[0]:.1f}/{m[1]:.0f} GB' if m else '内存 —'
+
+
+def guard(st: State, every: float = GUARD_EVERY):
+    """内存 / 卡住保护：见文件头。只在磁盘保护没有暂停子进程时判；暂停期间不算卡住。"""
+    while not st.dl_done.wait(every):
+        now, m = time.time(), mem_gb()
+        with st.lock:
+            p = st.proc
+            if p is None or p.poll() is not None:
+                continue
+            if st.paused:
+                st.proc_last = now
+                continue
+            if m and m[0] < MEM_LOW_GB and now - st.proc_t0 > 60:   # 刚重启的给 60 秒：内存若被别处占着，连杀没用
+                why = f'可用内存 {m[0]:.1f} GB < {MEM_LOW_GB} GB'
+                st.restarts['内存'] += 1
+            elif now - st.proc_last > STALL_S:
+                why = f'{int(now - st.proc_last)}s 没有输出'
+                st.restarts['卡住'] += 1
+            else:
+                continue
+        st.error(f'{st.current} 下载子进程{why}：重启（日分片在盘上，只丢在途几天）')
+        p.terminate()
+        try:
+            p.wait(30)
+        except subprocess.TimeoutExpired:
+            p.kill()
 
 
 def eta(st: State) -> tuple[str, str]:
@@ -663,7 +704,8 @@ def monitor(st: State, report: bool):
         prev_cpu = c
         nb, gb = backlog() if R.ROOT.exists() else (0, 0.0)
         with st.lock:
-            st.diag = f'CPU {busy:.0f}% / {os.cpu_count()} 核 · 在下 {nb} 块（日分片 {gb:.1f} GB）'
+            again = ' · '.join(f'{k}重启 {v} 次' for k, v in st.restarts.items() if v)
+            st.diag = f'CPU {busy:.0f}% / {os.cpu_count()} 核 · 在下 {nb} 块（日分片 {gb:.1f} GB）' + (f' · {again}' if again else '')
         with st.lock:
             p = st.proc
             if p:
@@ -736,6 +778,7 @@ def main(argv=None) -> int:
                threading.Thread(target=uploader, args=(st,), name='upload')]
     mon = threading.Thread(target=monitor, args=(st, a.report), name='monitor', daemon=True)
     mon.start()
+    threading.Thread(target=guard, args=(st,), name='guard', daemon=True).start()
     for t in threads:
         t.start()
     for t in threads:

@@ -61,13 +61,16 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 队列默认跳过，`--only` 点名照样能跑）。见 `.agents/notes/implemented/process/2026-12-01-theta-1s-paused-back-to-actions.md`。
 
 `cloud.py` 在 Actions runner 上跑 B0–B4（B0 原由下载机上传，2026-12-01 下载机连不上 HF，改由云端补齐）：bucket 是进度正本（`thetadl --skip-remote` 跳过远端已有的块），下载、上传核对、
-释放三线程互不等待，每轮最多约 5.5 小时，结束时派下一轮接力。调度文件在默认分支 `.github/workflows/theta-queue.yml`。
+释放三线程互不等待，每轮最多约 5.5 小时，开头就派下一轮在并发组里排队接力。调度文件在默认分支 `.github/workflows/theta-queue.yml`。
+断链与卡死另有两个看门狗（`watch.py`：默认分支 `theta-queue-watch.yml` 每轮结束触发；下载机计划任务 ThetaWatch 每 15 分钟，
+带 `--stale` 取消状态评论 20 分钟不动的轮），cloud.py 的 guard 线程在内存不足或子进程 15 分钟无输出时重启下载子进程。
+见 `.agents/notes/implemented/process/2026-12-02-theta-queue-watchdog-memory-guard.md`。
 设计与取舍见 `.agents/notes/implemented/process/2026-12-01-theta-cloud-queue-actions.md`。
 
 - 看进度：issue #10 上带 `<!-- theta-cloud-status -->` 的那条评论每分钟原地更新（进度条、速率、盘、ETA、告警）；
   Actions 日志每分钟一行同样内容。
 - 手动起一轮 / 只跑某几批：`gh workflow run theta-queue.yml -R exusiai-team/i -f only="B1-1 B1-2" -f budget=60`
-- 停：`gh workflow disable theta-queue.yml -R exusiai-team/i`（在跑的那轮另 `gh run cancel`）。
+- 停：`gh workflow disable theta-queue.yml -R exusiai-team/i`，再 `gh run cancel` 在跑的那轮。只 cancel 不 disable 会被排着的下一轮和看门狗续上。
 - 同一 ThetaData 账户只能一个会话：云端队列在跑时，下载机不能跑 `run.py` 下载（只同步可以）。
 - 压缩：云端把盘中月文件先存 zstd 3（4 核上 zstd 19 会吃满 CPU 拖住下载），登记到 bucket `_meta/zstd3/`；
   `recompress.py`（默认分支 `.github/workflows/theta-recompress.yml`，每小时，4 片并行）把它们重压成 zstd 19，读回逐值比较后才覆盖。

@@ -466,3 +466,48 @@ def test_registered_splits_hashes_and_intents(tmp_path, monkeypatch):
     monkeypatch.setattr(R, 'hf', fake_sync)
     reg, intents = rc.registered()
     assert reg == {'p1': 'h1'} and intents == {'p2'}
+
+
+class _Proc:
+    """guard 用的假子进程：terminate 后 poll 返回码。"""
+    def __init__(self):
+        self.rc, self.terminated = None, 0
+
+    def poll(self):
+        return self.rc
+
+    def terminate(self):
+        self.terminated += 1
+        self.rc = -15
+
+    def wait(self, timeout=None):
+        return self.rc
+
+    def kill(self):
+        self.rc = -9
+
+
+def _guard_once(st, monkeypatch, avail):
+    """跑 guard 一轮：wait 第一次返回 False（检查一次），第二次返回 True（退出）。"""
+    monkeypatch.setattr(cloud, 'mem_gb', lambda: (avail, 16.0))
+    ticks = iter([False, True])
+    monkeypatch.setattr(st.dl_done, 'wait', lambda t=None: next(ticks))
+    cloud.guard(st, every=0)
+
+
+@pytest.mark.parametrize('avail, age, last, paused, kill, kind', [
+    (1.0, 600, 0, False, True, '内存'),      # 内存低：杀
+    (1.0, 10, 0, False, False, None),       # 刚重启 60 秒内：内存低也不杀
+    (8.0, 2000, 1000, False, True, '卡住'),  # 1000 秒没输出：杀
+    (8.0, 2000, 100, False, False, None),    # 正常
+    (8.0, 2000, 1000, True, False, None),    # 磁盘保护暂停中：不算卡住
+])
+def test_guard_restarts_on_low_memory_or_stall(monkeypatch, avail, age, last, paused, kill, kind):
+    st = cloud.State(3600)
+    p, now = _Proc(), cloud.time.time()
+    st.proc, st.proc_t0, st.proc_last, st.paused = p, now - age, now - last, paused
+    _guard_once(st, monkeypatch, avail)
+    assert p.terminated == (1 if kill else 0)
+    assert st.restarts == {'内存': int(kind == '内存'), '卡住': int(kind == '卡住')}
+    if paused:
+        assert now - st.proc_last < 5

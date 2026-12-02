@@ -52,7 +52,7 @@ Status: implemented
   （状态评论 45 分钟前就停了更新，当时在途 6 个 NDXP 五千万行级的块，疑似内存饿死，之后状态行加了可用内存），
   收尾步骤没跑、链断了；cron `17,47` 理论上兜底，实际 12-01 全天一次 schedule 都没触发，队列空停近 9 小时。
   排队那条在 runner 怎么死都会接上；那条删不掉的幽灵 run 46580995502 不挡排队（实测）。代价：`gh run cancel` 只停当前轮，
-  要停整条队列用 `gh workflow disable`。全部批次完成时 cloud.py 写 `ALL_DONE`，workflow 把自己 disable。下载机不再下载、也不再上传
+  要停整条队列用 `gh workflow disable`。另有两个看门狗和进程内内存 / 卡住保护，见 [全自动续跑](2026-12-02-theta-queue-watchdog-memory-guard.md)。全部批次完成时 cloud.py 写 `ALL_DONE`，workflow 把自己 disable。下载机不再下载、也不再上传
   （同一账户只能一个 ThetaData 会话；2026-12-01 05:10 它经代理连不上 HF、同步卡死近 2 小时，B0-2..B0-5 改由云端重下补齐，
   远端已有的块自动跳过；2026-12-01 逐文件核对远端齐全后，下载机上的仓库、数据、脚本与 gh 登录已全部清掉）。
   **2026-12-01 晚起下载和上传又搬回下载机（`cloud.py --local`，theta-queue 停用；下载机直接压 zstd 19），Actions 的重压只消化存量 zstd 3**，见
