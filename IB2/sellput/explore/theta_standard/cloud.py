@@ -7,7 +7,8 @@ python -B IB2/sellput/explore/theta_standard/cloud.py [--tier B1 B2 ...] [--only
   开跑拉回一次 _parts（接上 Actions 留下的）后清空远端。下载机网络走 mihomo TUN，不设代理变量。
   启动见同目录 local_queue.cmd（--zstd-level 19：下载机直接压 19、不登记；Actions 的 theta-recompress 只消化存量 zstd 3）。
 
-进度的正本是 bucket（runner 每轮都是新机器）：块的月文件或 .nodata 在远端就算完成，thetadl 用 --skip-remote 跳过。
+进度的正本是 bucket（runner 每轮都是新机器）：块的月文件或 .nodata 在远端就算完成，同分区有盖住它的超集也算
+（thetadl.remote_covered；bucket 里被超集覆盖的子集已删），thetadl 用 --skip-remote 跳过。
 EOD / OI（hive.COMPACT）会被 hive.compact 并成年区间文件、当年每月重写：开跑前先把远端已有的这些目录拉回本地，
 否则新几个月会并出只含新月份的年文件，同步时覆盖远端完整的那份。拉不回来就跳过本批（宁可少下，不覆盖）。
 
@@ -172,15 +173,17 @@ def overview(rows, st: State):
     st.parts_clean = restore_parts(remote, st) >= 0
     if LOCAL and st.parts_clean:
         clear_remote_parts(st)
+    by_dir = T.index_dirs(remote)
     for name, (jobs, err) in plans.items():
-        left = [j for j in jobs if not _remote_done(j, remote) and not j.done()]
+        left = [j for j in jobs if not _remote_done(j, by_dir) and not j.done()]
         est = sum(T.estimate(j)[2] for j in jobs) / max(1, len(jobs))
         st.batches[name] = [len(jobs) - len(left), len(jobs), '参数错误' if err else ('完成' if not left else '待下'), est]
     return plans
 
 
-def _remote_done(j, remote) -> bool:
-    return rel(j.path) in remote or rel(j.nodata) in remote
+def _remote_done(j, by_dir) -> bool:
+    """远端已有本块，或同分区有盖住它的超集（thetadl.remote_covered）。by_dir = T.index_dirs(remote)。"""
+    return T.remote_covered(j, rel(j.path), by_dir)
 
 
 # ------------------------------------------------------------------ 跨轮续传没写完的月份
@@ -378,7 +381,8 @@ def downloader(rows, plans, st: State, report: bool):
                     st.batches[name][2] = '跳过（EOD/OI 拉回失败）'
                     st.complete = False
                     break
-                left = [j for j in jobs if not _remote_done(j, remote) and not j.done()]
+                by_dir = T.index_dirs(remote)
+                left = [j for j in jobs if not _remote_done(j, by_dir) and not j.done()]
                 base = len(jobs) - len(left)
                 with st.lock:
                     st.batches[name][0], st.batches[name][2] = base, '下载中'

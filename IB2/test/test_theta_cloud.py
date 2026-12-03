@@ -95,6 +95,47 @@ def test_skip_remote_drops_blocks_listed_remote(root, tmp_path):
     assert '0 块，已缓存 0，待下载原始数据 0' in out.getvalue()
 
 
+def test_remote_superset_counts_as_done(root):
+    """远端只有超集（dte45、更宽时间窗，或超集的 .nodata）也算完成；更小的 dte、别的端点、没盖住的月份不算。"""
+    jobs, _, err = R.plan(QUOTE)                         # QQQ:10 0930-1600，2016-01、2016-02
+    assert err is None and len(jobs) == 2
+    j1, j2 = jobs
+    d1, d2 = (cloud.rel(j.path).rpartition('/')[0] for j in jobs)
+    sup1 = f'{d1}/QQQ_quote_1m_0930-1615_dte45_201601.parquet'
+    sup2 = f'{d2}/QQQ_quote_1m_0930-1615_dte45_201602.nodata'
+    by_dir = T.index_dirs([sup1, sup2])
+    assert cloud._remote_done(j1, by_dir) and cloud._remote_done(j2, by_dir)
+    # 不是超集：dte 更小、别的端点（trade_quote）、别的月份
+    for other in (f'{d1}/QQQ_quote_1m_0930-1615_dte5_201601.parquet',
+                  f'{d1}/QQQ_tq_0930-1615_dteNone_201601.parquet',
+                  f'{d1}/QQQ_quote_1m_0930-1615_dte45_201602.parquet'):
+        assert not cloud._remote_done(j1, T.index_dirs([other])), other
+    # 本块自己的月文件照旧算
+    assert cloud._remote_done(j1, T.index_dirs([cloud.rel(j1.path)]))
+
+
+def test_skip_remote_drops_blocks_covered_by_superset(root, tmp_path):
+    """thetadl --skip-remote 也认超集：清单里只有 dte45 的月文件时，dte10 的块不下载。"""
+    jobs, _, err = R.plan(QUOTE)
+    assert err is None
+    skip = tmp_path / 'skip.txt'
+    skip.write_text('\n'.join(f"{cloud.rel(j.path).rpartition('/')[0]}/QQQ_quote_1m_0930-1615_dte45_"
+                              f"{j.a:%Y%m}.parquet" for j in jobs), encoding='utf-8')
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        T.main([*QUOTE, '--cache', str(root), '--plan', '--skip-remote', str(skip)])
+    assert '2 块远端已有' in out.getvalue()
+
+
+def test_remote_year_file_covers_month_eod(root):
+    """EOD 的年区间文件盖住月块（月文件并进年文件后远端月文件删掉，也不重下）。"""
+    jobs, _, err = R.plan(['option-eod', 'QQQ:120', '--tier', 'standard', '--start', '2016-01-01', '--end', '2016-02-29'])
+    assert err is None and len(jobs) == 2
+    d = cloud.rel(jobs[0].path).rpartition('/')[0]
+    by_dir = T.index_dirs([f'{d}/QQQ_eod_dte120_201601-201612.parquet'])
+    assert all(cloud._remote_done(j, by_dir) for j in jobs)
+
+
 def test_upload_pass_frees_verified_intraday_only(root, monkeypatch):
     quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
     eod = 'option_eod/underlying=QQQ/year=2016/QQQ_eod.parquet'
