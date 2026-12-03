@@ -57,17 +57,41 @@ def test_split_then_fill_one_day_rebuilds_month(tmp_path, monkeypatch):
     assert repair.same_days(orig, job.out, have)
 
 
+class _Api:
+    """假 HfApi：bucket 上还没有 STATE（下载抛错 → 从 TARGETS 起步）；记下写回的清单。"""
+    def __init__(self, rels):
+        self.rels, self.saved = rels, None
+
+    def download_bucket_files(self, *a, **k):
+        raise FileNotFoundError
+
+    def get_bucket_paths_info(self, bucket, paths):
+        from types import SimpleNamespace
+        return [SimpleNamespace(path=p, size=100) for p in paths]
+
+    def batch_bucket_files(self, bucket, add):
+        import json
+        self.saved = json.loads(Path(add[0][0]).read_text(encoding='utf-8'))
+
+
 def test_sweep_probes_then_repairs_only_hits(tmp_path, monkeypatch):
-    """插空扫：服务端无数据的目标不修；有数据的把探测响应交给 repair_one（pre），"原文件已有"不算新补。"""
+    """插空扫：远端文件尾已有目标日的直接移出（不探测）；服务端无数据的不修；有数据的把探测响应交给 repair_one（pre）；
+    "原文件已有"不算新补；清单变了写回 bucket。"""
     import json
+    syms = ('QQQ', 'SPY', 'IWM', 'GLD')
     targets = [{'rel': f'option_quote_1m/underlying={s}/year=2022/month=10/{s}_quote_1m_0930-1615_dte45_202210.parquet',
-                'days': ['2022-10-21']} for s in ('QQQ', 'SPY', 'IWM')]
+                'days': ['2022-10-21']} for s in syms]
     f = tmp_path / 't.json'
     f.write_text(json.dumps(targets), encoding='utf-8')
     monkeypatch.setattr(repair, 'TARGETS', f)
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+    monkeypatch.setattr(repair, 'remote_days',                 # GLD 远端已补好
+                        lambda rel, size: {date(2022, 10, 21)} if 'GLD' in rel else {date(2022, 10, 20)})
     day = pl.DataFrame({'date': [20221021]})
+    probed = []
 
     def fake(client, sym, a, b, p):
+        probed.append(sym)
         if sym == 'QQQ':
             raise RuntimeError('No data found')
         return day
@@ -79,7 +103,11 @@ def test_sweep_probes_then_repairs_only_hits(tmp_path, monkeypatch):
         called[sym] = pre
         return {'rel': t['rel'], 'status': '已补并上传' if sym == 'SPY' else '目标日原文件已有，跳过'}
     monkeypatch.setattr(repair, 'repair_one', fake_repair)
-    out = repair.sweep(None, object(), log=lambda _: None)
+    api = _Api(targets)
+    res = repair.sweep(api, object(), log=lambda _: None)
+    assert 'GLD' not in probed                                  # 远端已补好：不探测
     assert set(called) == {'SPY', 'IWM'}                        # QQQ 无数据：不修
     assert all(list(p) == [date(2022, 10, 21)] for p in called.values())
-    assert [r['rel'].split('/')[1] for r in out] == ['underlying=SPY']
+    assert [r['rel'].split('/')[1] for r in res['out']] == ['underlying=SPY']
+    assert res['done'] == 1 and res['left'] == 1
+    assert [t['rel'].split('/')[1] for t in api.saved] == ['underlying=QQQ']   # 写回 bucket 的只剩 QQQ

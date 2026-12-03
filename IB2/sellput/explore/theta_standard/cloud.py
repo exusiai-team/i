@@ -804,11 +804,12 @@ def repair_sweep(report: bool, budget_s: float = 300):
         _hf_lib()
         import repair
         from huggingface_hub import HfApi
-        out = repair.sweep(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
-        fixed = [r for r in out if r.get('status') == '已补并上传']
-        if report and fixed:
-            log_append(f'[{datetime.now(BJ):%m-%d %H:%M}] 插空补整天缺失：新补 {len(fixed)} 个（'
-                       + '，'.join(r['rel'].rsplit('/', 1)[1] for r in fixed[:10]) + '）')
+        res = repair.sweep(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
+        fixed = [r for r in res['out'] if r.get('status') == '已补并上传']
+        if report and (fixed or res['done']):
+            log_append(f'[{datetime.now(BJ):%m-%d %H:%M}] 插空补整天缺失：新补 {len(fixed)} 个'
+                       + ('（' + '，'.join(r['rel'].rsplit('/', 1)[1] for r in fixed[:10]) + '）' if fixed else '')
+                       + f"，远端已补好移出 {res['done']} 个，还剩 {res['left']} 个")
     except Exception as e:  # noqa: BLE001
         print(f'WARN 插空补缺失出错（不影响本轮）：{type(e).__name__}: {str(e)[:200]}', flush=True)
 

@@ -126,13 +126,98 @@ def repair_one(api, client, t: dict, log, pre: dict | None = None) -> dict:
         shutil.rmtree(job.partdir, ignore_errors=True)
 
 
+STATE = '_meta/repair/remaining.json'          # bucket 上的动态待补清单（sweep 维护；没有时从 TARGETS 起步）
+
+
+def remote_days(rel: str, size: int) -> set[date] | None:
+    """远端月文件里有哪些交易日：Range 只取文件尾，读各行组 date 统计（行组的最小、最大值都是真实存在的日期；
+    跨天行组中间的日子不算"有"，宁可多探测一次）。读不出返回 None。"""
+    import io
+    import pyarrow.parquet as pq
+    from huggingface_hub.utils import build_hf_headers, get_session
+    url = f'https://huggingface.co/buckets/{BUCKET}/resolve/{R.REMOTE}/{rel}'
+
+    def get(a, b):
+        r = get_session().get(url, headers={**build_hf_headers(), 'Range': f'bytes={a}-{b}'}, follow_redirects=True,
+                              timeout=60)
+        r.raise_for_status()
+        return r.content
+    try:
+        n = min(size, 262144)
+        tail = get(size - n, size - 1)
+        need = int.from_bytes(tail[-8:-4], 'little') + 8
+        if need > len(tail):
+            tail = get(size - need, size - 1)
+        m = pq.ParquetFile(_Tail(size, tail)).metadata
+        ci = m.schema.names.index('date')
+        out = set()
+        for i in range(m.num_row_groups):
+            st = m.row_group(i).column(ci).statistics
+            out |= {ymd(st.min), ymd(st.max)}
+        return out
+    except Exception:  # noqa: BLE001
+        return None
+
+
+class _Tail:
+    """只有文件尾的只读文件对象（pyarrow 读元数据只碰文件尾）。"""
+    def __init__(self, size, data):
+        self.size, self.data, self.pos, self.off, self.closed = size, data, 0, size - len(data), False
+
+    def seekable(self):
+        return True
+
+    def readable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def seek(self, o, w=0):
+        self.pos = o if w == 0 else (self.pos + o if w == 1 else self.size + o)
+        return self.pos
+
+    def read(self, n=-1):
+        if self.pos < self.off:
+            raise OSError(f'读到文件尾之外 {self.pos}')
+        end = self.size if n is None or n < 0 else min(self.size, self.pos + n)
+        d = self.data[self.pos - self.off: end - self.off]
+        self.pos += len(d)
+        return d
+
+
+def load_state(api) -> list[dict]:
+    """bucket 上的动态待补清单；没有就从仓库的 TARGETS 起步。"""
+    p = WORK / 'remaining.json'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        api.download_bucket_files(BUCKET, [(STATE, p)], raise_on_missing_files=True)
+        return json.loads(p.read_text(encoding='utf-8'))
+    except Exception:  # noqa: BLE001
+        return json.loads(TARGETS.read_text(encoding='utf-8'))
+
+
+def save_state(api, left: list[dict]) -> None:
+    p = WORK / 'remaining.json'
+    p.write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding='utf-8')
+    api.batch_bucket_files(BUCKET, add=[(str(p), STATE)])
+
+
 def sweep(api, client, log=print, budget_s: float = 300) -> list[dict]:
-    """队列每轮开跑前插空扫一遍 repair_targets.json：每个目标先对缺的那天发一次请求（服务端无数据约 0.5 s 就回），
-    拿到数据才修（用这份响应当日分片，不再请求）。整体限时 budget_s；单个目标出错只记不抛。返回修过的结果。
-    已补好的目标：探测有数据 → repair_one 认出"目标日原文件已有" → 跳过（清单不改，补好的下次照样秒过）。"""
+    """队列每轮开跑前插空补整天缺失，清单是 bucket 上的动态 STATE：
+      1. 先读每个目标远端月文件的文件尾（一次 Range 请求），目标日已在 → 已补好，移出清单（不探测、不下整月）；
+      2. 剩下的对缺的那天各发一次请求（服务端无数据约 0.5 s 就回），有数据才修（响应直接当日分片）；
+      3. 清单有变化就写回 bucket。整体限时 budget_s；单个目标出错只记不抛。返回修过的结果。"""
     from concurrent.futures import ThreadPoolExecutor
     t0 = time.time()
-    targets = json.loads(TARGETS.read_text(encoding='utf-8'))
+    state = load_state(api)
+    size = {x.path[len(R.REMOTE) + 1:]: x.size
+            for x in api.get_bucket_paths_info(BUCKET, [f"{R.REMOTE}/{t['rel']}" for t in state])}
+    with ThreadPoolExecutor(8) as ex:
+        have = dict(zip([t['rel'] for t in state],
+                        ex.map(lambda t: remote_days(t['rel'], size[t['rel']]) if t['rel'] in size else None, state)))
+    done = [t for t in state if have.get(t['rel']) and date.fromisoformat(t['days'][0]) in have[t['rel']]]
+    targets = [t for t in state if t not in done]
 
     def probe(t):
         if time.time() - t0 > budget_s:
@@ -149,7 +234,7 @@ def sweep(api, client, log=print, budget_s: float = 300) -> list[dict]:
 
     with ThreadPoolExecutor(4) as ex:
         hits = [x for x in ex.map(probe, targets) if x[2] is not None]
-    out = []
+    out, fixed = [], set()
     for t, d, df in hits:
         if time.time() - t0 > budget_s:
             break
@@ -157,12 +242,20 @@ def sweep(api, client, log=print, budget_s: float = 300) -> list[dict]:
             res = repair_one(api, client, t, log=lambda _: None, pre={d: df})
         except Exception as e:  # noqa: BLE001
             res = dict(rel=t['rel'], status=f'出错 {type(e).__name__}: {str(e)[:150]}')
+        if res.get('status') == '已补并上传' or res.get('status', '').startswith('目标日原文件已有'):
+            fixed.add(t['rel'])
         if not res.get('status', '').startswith('目标日原文件已有'):
             out.append(res)
             log(f"REPAIR {t['rel'].rsplit('/', 1)[1]} {t['days']}：{res['status']}")
-    log(f'REPAIR 插空：{len(targets)} 个目标探测 {len(hits)} 个有数据，新补 '
-        f"{sum(1 for r in out if r.get('status') == '已补并上传')} 个，用时 {time.time() - t0:.0f}s")
-    return out
+    left = [t for t in targets if t['rel'] not in fixed]
+    if len(left) != len(state):
+        try:
+            save_state(api, left)
+        except Exception as e:  # noqa: BLE001  写回失败：下一轮按文件尾再剔一次，结果不变
+            log(f'REPAIR 清单写回 bucket 失败：{type(e).__name__}: {str(e)[:120]}')
+    log(f'REPAIR 插空：清单 {len(state)} 个，远端已补好 {len(done)} 个移出，探测 {len(targets)} 个有数据 {len(hits)} 个，'
+        f"新补 {sum(1 for r in out if r.get('status') == '已补并上传')} 个，还剩 {len(left)}，用时 {time.time() - t0:.0f}s")
+    return dict(out=out, done=len(done), left=len(left))
 
 
 def main(argv=None) -> int:
