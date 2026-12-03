@@ -126,6 +126,45 @@ def repair_one(api, client, t: dict, log, pre: dict | None = None) -> dict:
         shutil.rmtree(job.partdir, ignore_errors=True)
 
 
+def sweep(api, client, log=print, budget_s: float = 300) -> list[dict]:
+    """队列每轮开跑前插空扫一遍 repair_targets.json：每个目标先对缺的那天发一次请求（服务端无数据约 0.5 s 就回），
+    拿到数据才修（用这份响应当日分片，不再请求）。整体限时 budget_s；单个目标出错只记不抛。返回修过的结果。
+    已补好的目标：探测有数据 → repair_one 认出"目标日原文件已有" → 跳过（清单不改，补好的下次照样秒过）。"""
+    from concurrent.futures import ThreadPoolExecutor
+    t0 = time.time()
+    targets = json.loads(TARGETS.read_text(encoding='utf-8'))
+
+    def probe(t):
+        if time.time() - t0 > budget_s:
+            return t, None, None
+        rel = t['rel']
+        sym = rel.split('/')[1].split('=', 1)[1]
+        ep, params, _ = T._parse_name(sym, rel.rsplit('/', 1)[1][:-len('.parquet')])
+        d = date.fromisoformat(t['days'][0])
+        try:
+            df = T.ENDPOINTS[ep](client, sym, d, d, dict(params))
+            return t, d, (df if df is not None and not df.is_empty() else None)
+        except Exception:  # noqa: BLE001  无数据 / 网络错误：本轮跳过
+            return t, d, None
+
+    with ThreadPoolExecutor(4) as ex:
+        hits = [x for x in ex.map(probe, targets) if x[2] is not None]
+    out = []
+    for t, d, df in hits:
+        if time.time() - t0 > budget_s:
+            break
+        try:
+            res = repair_one(api, client, t, log=lambda _: None, pre={d: df})
+        except Exception as e:  # noqa: BLE001
+            res = dict(rel=t['rel'], status=f'出错 {type(e).__name__}: {str(e)[:150]}')
+        if not res.get('status', '').startswith('目标日原文件已有'):
+            out.append(res)
+            log(f"REPAIR {t['rel'].rsplit('/', 1)[1]} {t['days']}：{res['status']}")
+    log(f'REPAIR 插空：{len(targets)} 个目标探测 {len(hits)} 个有数据，新补 '
+        f"{sum(1 for r in out if r.get('status') == '已补并上传')} 个，用时 {time.time() - t0:.0f}s")
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--plan', action='store_true', help='只列目标，不联网')

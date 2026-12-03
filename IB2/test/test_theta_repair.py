@@ -55,3 +55,31 @@ def test_split_then_fill_one_day_rebuilds_month(tmp_path, monkeypatch):
     got = pl.read_parquet(job.out)
     assert got.equals(full)                                     # 拼回后与完整月逐值、逐行序相同
     assert repair.same_days(orig, job.out, have)
+
+
+def test_sweep_probes_then_repairs_only_hits(tmp_path, monkeypatch):
+    """插空扫：服务端无数据的目标不修；有数据的把探测响应交给 repair_one（pre），"原文件已有"不算新补。"""
+    import json
+    targets = [{'rel': f'option_quote_1m/underlying={s}/year=2022/month=10/{s}_quote_1m_0930-1615_dte45_202210.parquet',
+                'days': ['2022-10-21']} for s in ('QQQ', 'SPY', 'IWM')]
+    f = tmp_path / 't.json'
+    f.write_text(json.dumps(targets), encoding='utf-8')
+    monkeypatch.setattr(repair, 'TARGETS', f)
+    day = pl.DataFrame({'date': [20221021]})
+
+    def fake(client, sym, a, b, p):
+        if sym == 'QQQ':
+            raise RuntimeError('No data found')
+        return day
+    monkeypatch.setitem(T.ENDPOINTS, 'option-quote', fake)
+    called = {}
+
+    def fake_repair(api, client, t, log, pre=None):
+        sym = t['rel'].split('/')[1].split('=')[1]
+        called[sym] = pre
+        return {'rel': t['rel'], 'status': '已补并上传' if sym == 'SPY' else '目标日原文件已有，跳过'}
+    monkeypatch.setattr(repair, 'repair_one', fake_repair)
+    out = repair.sweep(None, object(), log=lambda _: None)
+    assert set(called) == {'SPY', 'IWM'}                        # QQQ 无数据：不修
+    assert all(list(p) == [date(2022, 10, 21)] for p in called.values())
+    assert [r['rel'].split('/')[1] for r in out] == ['underlying=SPY']

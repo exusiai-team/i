@@ -789,6 +789,30 @@ def monitor(st: State, report: bool):
 
 # ------------------------------------------------------------------ 主流程
 
+def _hf_lib():
+    """runner 的 venv 只装了下载依赖（hf 平时走 uvx），repair 要 HfApi：缺就装。"""
+    try:
+        import huggingface_hub  # noqa: F401
+    except ImportError:
+        subprocess.run(['uv', 'pip', 'install', '-q', '-p', sys.executable, 'huggingface_hub'], check=True)
+
+
+def repair_sweep(report: bool, budget_s: float = 300):
+    """每轮开跑前插空补一次整天缺失（repair.sweep：先探测、有数据才修；服务端仍无数据时约十几秒）。
+    在 thetadl 子进程登录之前做完：之后子进程的新会话会顶掉这里的会话，这里不再用它。任何异常只记一行，不挡本轮下载。"""
+    try:
+        _hf_lib()
+        import repair
+        from huggingface_hub import HfApi
+        out = repair.sweep(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
+        fixed = [r for r in out if r.get('status') == '已补并上传']
+        if report and fixed:
+            log_append(f'[{datetime.now(BJ):%m-%d %H:%M}] 插空补整天缺失：新补 {len(fixed)} 个（'
+                       + '，'.join(r['rel'].rsplit('/', 1)[1] for r in fixed[:10]) + '）')
+    except Exception as e:  # noqa: BLE001
+        print(f'WARN 插空补缺失出错（不影响本轮）：{type(e).__name__}: {str(e)[:200]}', flush=True)
+
+
 def probe(report: bool):
     """开跑前的一次性测速（检出的代码里有 PROBE_FLAG 时）：download/probe_band.py，硬限 PROBE_LIMIT 秒，
     与下载同一会话、先后串行；汇总行发到 issue #10（日志要等整个 job 结束才能下载）。用完删掉 PROBE_FLAG 再推送。"""
@@ -823,12 +847,11 @@ def main(argv=None) -> int:
     global ZSTD, LOCAL
     ZSTD, LOCAL = a.zstd_level, a.local
     if a.only == ['REPAIR']:            # 补整天缺失（repair.py，目标在 repair_targets.json）；跑完本轮结束，不下批次
-        try:
-            import huggingface_hub  # noqa: F401
-        except ImportError:             # runner 的 venv 只装了下载依赖（hf 平时走 uvx），repair 要 HfApi
-            subprocess.run(['uv', 'pip', 'install', '-q', '-p', sys.executable, 'huggingface_hub'], check=True)
+        _hf_lib()
         import repair
         return repair.main([])
+    if not a.only and not LOCAL:
+        repair_sweep(a.report)
     rows = R.select(a.tier, a.only)
     st = State(a.budget_min * 60)
     print(f'下载队列（{src()}）：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)
