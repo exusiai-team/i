@@ -58,6 +58,16 @@ BAND1S = ['--interval', '1s', *W, '--band', '3', '--nexp', '2']
 # QQQ 是交易载体：IB3 选腿的虚值档最远 3%（IB3/research/legs.py 的 XG），现价带按当天收盘平值划，留盘中 ±2% 的余量 → ±5%；
 # 到期日取最近 3 个（0DTE、次日、再一个）。不下 1 秒全链（2026-11-30 用户定：IB3 不交易深虚值与远月，全链 ~105 h / 190–450 GB）
 QQQ1S = ['--interval', '1s', *W, '--band', '5', '--nexp', '3']
+SPXW1S = ['--interval', '1s', *W, '--band', '5', '--nexp', '2']
+# B6 的组（名, 标的, 现价带）：QQQ 参数与 2025-10 → 2026-10 已下的相同（文件名带 band / nexp，相同才会跳过）
+B6_GROUPS = [('QQQ', ['QQQ'], QQQ1S), ('SPXW', ['SPXW'], SPXW1S), ('SPY', ['SPY'], BAND1S),
+             ('A', ['IWM', *A_LIST, 'FB'], BAND1S), ('B', ['TLT', 'GLD', 'IBIT'], BAND1S), ('NDXP', ['NDXP'], BAND1S)]
+B6_YEARS = list(range(2026, 2015, -1))
+
+
+def year1s(y: int) -> list[str]:
+    """B6 的年批：2026 截到总目标止期 2026-10-31。"""
+    return ['--start', f'{y}-01-01', '--end', '2026-10-31' if y == 2026 else f'{y}-12-31']
 
 # (批名, 档, thetadl.main 的参数)；顺序即下载顺序
 BATCHES: list[tuple[str, str, list[str]]] = [
@@ -75,12 +85,7 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     ('B1-4', 'B1', ['option-greeks1', 'IWM:10', *TS, *A]),
     ('B1-5', 'B1', ['option-greeks1', 'SPXW:45', *W, *TS, *A]),
     ('B1-6', 'B1', ['option-greeks1', 'IWM:45', *W, *TS, *A]),        # IWM 交易到 16:15：对齐 QQQ / SPY（原 B1-4 是 dte10 到 16:00）
-    # B2：1 秒 QQQ、SPXW 现价带 2022-11 起；tick 抽 2024-06 一整月
-    ('B2-1', 'B2', ['option-quote-band', 'QQQ:10', *QQQ1S, *TS, *S2211, *NEW]),
-    ('B2-2', 'B2', ['option-quote-band', 'SPXW:10', '--interval', '1s', *W, '--band', '5', '--nexp', '2', *TS, *S2211,
-                    *NEW]),
-    ('B2-3', 'B2', ['option-quote-band', 'QQQ:10', 'SPXW:10', '--interval', 'tick', '--window', '0929-1615', '--band', '3',
-                    '--nexp', '2', *TS, '--start', '2024-06-01', '--end', '2024-06-30']),
+    # B2：原 1 秒 QQQ、SPXW 2022-11 起与 tick 2024-06 一月，2026-12-03 由 B6 全段取代、tick 不下
     # B3：其余 61 只 2016–19；NDX 类 3 只、新增 10 只全段
     # 58 只 × 4 年太大，按年拆批：下完一年就同步一次（EOD / OI 同理）
     *[(f'B3-1-{y}', 'B3', ['option-quote', *eq_1m(REST_EQ), *TS, *year(y)]) for y in (2019, 2018, 2017, 2016)],
@@ -97,26 +102,24 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     ('B3-12', 'B3', ['option-quote', *dte(['IWM', 'GLD', 'XLF'], 45), *W, *TS, *S16]),
     # G4 官方高频个股 1 分钟改 dte45（原 dte10）；FB 段一并按 dte45 下（取代原 B3-11 只补 2021-07 → 2022-06 的 dte10）
     ('B3-13', 'B3', ['option-quote', *dte([*G4, 'FB'], 45), *TS, *S16]),
-    # B4：1 秒 A 档 13 只；trade_quote A 档 12 只；NDXP 1 秒先量一个月；1 秒 QQQ / SPY / SPXW 2016 → 2022-10 回补；1 秒 B 档
-    ('B4-1', 'B4', ['option-quote-band', *dte(['SPY', 'IWM', *A_LIST], 10), *BAND1S, *TS, *S2211, *NEW]),
+    # B4：trade_quote（B4-2）；原 1 秒批次（B4-1、B4-3–7）2026-12-03 由 B6 取代
     # trade_quote：QQQ + G3 + G4 + FB 不限到期日（SYM:all；QQQ / SPY / IWM 原 dte10 由此重下）；SPXW 已有 dte10 不动；
     # NDXP、SMH、TQQQ 不在官方名单，保持 dte10
     ('B4-2', 'B4', ['option-trade-quote', *[f'{s}:all' for s in ['QQQ', *G3, *G4, 'FB']], *dte(['NDXP', 'SMH', 'TQQQ'], 10),
                     *W, *TS, *S16, *NEW]),
-    ('B4-3', 'B4', ['option-quote-band', 'NDXP:10', *BAND1S, *TS, '--start', '2026-10-01', '--end', '2026-10-31']),   # 先量一个月
-    ('B4-4', 'B4', ['option-quote-band', 'QQQ:10', *QQQ1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
-    ('B4-5', 'B4', ['option-quote-band', 'SPY:10', *BAND1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
-    ('B4-6', 'B4', ['option-quote-band', 'SPXW:10', *BAND1S, *TS, '--start', '2016-01-01', '--end', '2022-10-31']),
-    ('B4-7', 'B4', ['option-quote-band', 'TLT:10', 'GLD:10', 'IBIT:10', *BAND1S, *TS, *S2211]),
+    # B6：1 秒现价带全段 2016-01 → 2026-10（2026-12-03 用户定，不下 tick）；按年拆批、年份从新到旧，按组排优先级：
+    # 交易载体 QQQ → SPXW → 信号源 SPY → A 档（IWM + 11 只，META 前段在 FB）→ B 档 → NDXP。上市前的月份由 TICKER_SPANS 跳过。
+    *[(f'B6-{g}-{y}', 'B6', ['option-quote-band', *dte(syms, 10), *band, *TS, *year1s(y), *NEW])
+      for g, syms, band in B6_GROUPS for y in B6_YEARS],
 ]
 
 # B5：从 bucket 拉 2020–26 旧文件 → `python download/convert.py` 就地转原生格式 → 按文件夹同步。转换脚本由别人写，此处占位。
 B5: list[tuple[str, str, list[str]]] = []
 
-# 暂停的批：队列默认跳过（run.select），--only 点名照样能跑。2026-12-01 用户定：1 秒 / tick 现价带先停——
-# 只能单日逐合约请求（每合约·日 1.5–4.5 s），信号层用不上；成本校准先用已下完的 trade_quote（成交时刻的 NBBO），
-# 它覆盖不到的情形再按样本补 1 秒。B4-2（trade_quote）不停。
-PAUSED = {'B2-1', 'B2-2', 'B2-3', 'B4-1', 'B4-3', 'B4-4', 'B4-5', 'B4-6', 'B4-7'}
+# 暂停的批：队列默认跳过（run.select），--only 点名照样能跑。2026-12-03 用户定：1 秒现价带全段下（B6），不下 tick，
+# 暂停名单清空（原 2026-12-01 暂停的 B2-1/2/3、B4-1/3–7 已由 B6 取代或删掉，见
+# .agents/notes/implemented/process/2026-12-03-theta-1s-full-span-b6.md）。
+PAUSED: set[str] = set()
 
 TIERS = sorted({t for _, t, _ in BATCHES})
 

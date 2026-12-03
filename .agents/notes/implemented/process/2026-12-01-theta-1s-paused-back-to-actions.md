@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 2026-12-03 起 1 秒现价带不再暂停：B0–B4-2 下完后改为全段下（B6）、tick 不下，见 [1 秒现价带全段下](2026-12-03-theta-1s-full-span-b6.md)。本篇的测速结果、切法 A/B 与「回到 Actions」仍成立；「1 秒批次暂停」这一事实已不成立。
+
 ## Problem
 
 [下载搬回下载机](2026-12-01-theta-local-download-actions-recompress.md) 当晚实测：下载机上 B2-1（QQQ 1 秒报价带）每次 SDK 调用

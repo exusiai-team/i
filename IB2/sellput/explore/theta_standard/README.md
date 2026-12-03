@@ -1,6 +1,6 @@
 # theta_standard：Standard 订阅月下载机队列（#10，B 线）
 
-临时脚本，下载机用。`manifest.py` 是 B0–B4 下载命令的正本（39 批，一批 = 一次 `thetadl.main`；各档内容与优先级见 [DOWNLOAD.md](../../../DOWNLOAD.md) 二）；`run.py` 按顺序逐批下载，可选每批下完同步 HF bucket、核对远端大小、释放本地盘中文件。B5（旧数据转原生格式，不联网）用 `download/convert.py`，命令见 DOWNLOAD.md 二「下载机命令」。
+临时脚本，下载机用。`manifest.py` 是 B0–B6 下载命令的正本（99 批，一批 = 一次 `thetadl.main`；各档内容与优先级见 [DOWNLOAD.md](../../../DOWNLOAD.md) 二）；`run.py` 按顺序逐批下载，可选每批下完同步 HF bucket、核对远端大小、释放本地盘中文件。B5（旧数据转原生格式，不联网）用 `download/convert.py`，命令见 DOWNLOAD.md 二「下载机命令」。
 
 ## 下载机准备（一次）
 
@@ -57,10 +57,11 @@ nohup sh -c "python -B sellput/explore/theta_standard/run.py --sync --report > $
 
 ## 云端队列（GitHub Actions，现行）
 
-2026-12-01 晚曾搬到下载机，测速后切回（下载机经代理只有 Actions 的 1/3–1/5）；同时 1 秒 / tick 批次暂停（`manifest.PAUSED`，
-队列默认跳过，`--only` 点名照样能跑）。见 `.agents/notes/implemented/process/2026-12-01-theta-1s-paused-back-to-actions.md`。
+2026-12-01 晚曾搬到下载机，测速后切回（下载机经代理只有 Actions 的 1/3–1/5），见 `.agents/notes/implemented/process/2026-12-01-theta-1s-paused-back-to-actions.md`。
+当时暂停的 1 秒批次 2026-12-03 改为全段下（B6，tick 不下），`manifest.PAUSED` 清空（机制保留：名单里的批队列默认跳过，`--only` 点名照样能跑），
+见 `.agents/notes/implemented/process/2026-12-03-theta-1s-full-span-b6.md`。
 
-`cloud.py` 在 Actions runner 上跑 B0–B4（B0 原由下载机上传，2026-12-01 下载机连不上 HF，改由云端补齐）：bucket 是进度正本（`thetadl --skip-remote` 跳过远端已有的块），下载、上传核对、
+`cloud.py` 在 Actions runner 上跑 B0–B6（B0 原由下载机上传，2026-12-01 下载机连不上 HF，改由云端补齐）：bucket 是进度正本（`thetadl --skip-remote` 跳过远端已有的块），下载、上传核对、
 释放三线程互不等待，每轮最多约 5.5 小时，开头就派下一轮在并发组里排队接力。调度文件在默认分支 `.github/workflows/theta-queue.yml`。
 断链与卡死另有两个看门狗（`watch.py`：默认分支 `theta-queue-watch.yml` 每轮结束触发；下载机计划任务 ThetaWatch 每 15 分钟，
 带 `--stale` 取消状态评论 20 分钟不动的轮），cloud.py 的 guard 线程在内存不足或子进程 15 分钟无输出时重启下载子进程。

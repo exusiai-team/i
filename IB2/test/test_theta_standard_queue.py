@@ -172,8 +172,8 @@ def test_free_requires_sync(q):
 
 def test_real_manifest():
     names = [n for n, _, _ in M.BATCHES]
-    assert names[0] == 'B0-1' and len(names) == 42 and 'B3-11' not in names
-    assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == {'B0': 5, 'B1': 6, 'B2': 3, 'B3': 21, 'B4': 7}
+    assert names[0] == 'B0-1' and len(names) == 99 and 'B3-11' not in names
+    assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == {'B0': 5, 'B1': 6, 'B3': 21, 'B4': 1, 'B6': 66}
     b31 = {n: a for n, _, a in M.BATCHES}['B3-1-2019']
     assert 'SOXL:30' in b31 and 'AAPL:10' in b31 and 'QQQ:10' not in b31 and 'SPX:10' not in b31
     assert all('--tier' in a and 'standard' in a for _, _, a in M.BATCHES)
@@ -182,6 +182,13 @@ def test_real_manifest():
     assert 'IWM:45' in by['B3-12'] and '0930-1615' in by['B3-12'] and 'TSM:45' in by['B3-13'] and 'FB:45' in by['B3-13']
     assert 'TSM:10' not in by['B3-8'] and 'IWM:45' in by['B1-6']
     assert {'QQQ:all', 'SPY:all', 'IWM:all', 'GLD:all', 'XLF:all', 'NVDA:all', 'TSM:all', 'FB:all', 'NDXP:10'} <= set(by['B4-2'])
+    # B6：1 秒全段按年、从新到旧，QQQ 最先；QQQ 参数与已下的 2025-10 → 2026-10 相同；2026 截到 10-31；不下 tick
+    b6 = [n for n in names if n.startswith('B6-')]
+    assert b6[0] == 'B6-QQQ-2026' and b6[10] == 'B6-QQQ-2016' and b6[11] == 'B6-SPXW-2026' and b6[-1] == 'B6-NDXP-2016'
+    q = by['B6-QQQ-2026']
+    assert q[q.index('--band') + 1] == '5' and q[q.index('--nexp') + 1] == '3' and q[q.index('--end') + 1] == '2026-10-31'
+    assert 'FB:10' in by['B6-A-2019'] and 'META:10' in by['B6-A-2019'] and 'IWM:10' in by['B6-A-2019']
+    assert not any('tick' in a for _, _, a in M.BATCHES)
 
 
 def test_real_manifest_parses_in_thetadl(tmp_path, monkeypatch):
@@ -229,12 +236,13 @@ def test_low_disk_waits_for_sync(q, monkeypatch):
     assert order == ['dl', 'sync', 'dl', 'sync', 'dl', 'sync']
 
 
-def test_select_skips_paused_unless_named():
-    """暂停的批（1 秒 / tick 现价带）默认不进队列；--only 点名时照样能跑；档过滤也不放出暂停的批。"""
+def test_select_skips_paused_unless_named(monkeypatch):
+    """暂停的批默认不进队列；--only 点名时照样能跑；档过滤也不放出暂停的批。现行 PAUSED 为空，用替身名单测机制。"""
     import run as R
     M = R.M
+    assert R.select(None, None) == M.BATCHES                    # 2026-12-03 起暂停名单清空
+    monkeypatch.setattr(M, 'PAUSED', {'B6-QQQ-2026', 'B4-2'})
     names = [n for n, _, _ in R.select(None, None)]
-    assert M.PAUSED and not set(names) & M.PAUSED
-    assert len(names) == len(M.BATCHES) - len(M.PAUSED)
-    assert [n for n, _, _ in R.select(None, ['B2-1'])] == ['B2-1']
-    assert [n for n, _, _ in R.select(['B4'], None)] == ['B4-2']
+    assert not set(names) & M.PAUSED and len(names) == len(M.BATCHES) - 2
+    assert [n for n, _, _ in R.select(None, ['B6-QQQ-2026'])] == ['B6-QQQ-2026']
+    assert [n for n, _, _ in R.select(['B4'], None)] == []
