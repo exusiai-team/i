@@ -823,6 +823,10 @@ def main(argv=None) -> int:
     global ZSTD, LOCAL
     ZSTD, LOCAL = a.zstd_level, a.local
     if a.only == ['REPAIR']:            # 补整天缺失（repair.py，目标在 repair_targets.json）；跑完本轮结束，不下批次
+        try:
+            import huggingface_hub  # noqa: F401
+        except ImportError:             # runner 的 venv 只装了下载依赖（hf 平时走 uvx），repair 要 HfApi
+            subprocess.run(['uv', 'pip', 'install', '-q', '-p', sys.executable, 'huggingface_hub'], check=True)
         import repair
         return repair.main([])
     rows = R.select(a.tier, a.only)
