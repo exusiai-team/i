@@ -822,6 +822,9 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     global ZSTD, LOCAL
     ZSTD, LOCAL = a.zstd_level, a.local
+    if a.only == ['REPAIR']:            # 补整天缺失（repair.py，目标在 repair_targets.json）；跑完本轮结束，不下批次
+        import repair
+        return repair.main([])
     rows = R.select(a.tier, a.only)
     st = State(a.budget_min * 60)
     print(f'下载队列（{src()}）：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)
