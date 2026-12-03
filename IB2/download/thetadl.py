@@ -450,11 +450,16 @@ BACKLOG = 8
 # 每隔这么多秒打一行「诊断」（tdxclient.Meter：SDK 调用数、槽占用、每次耗时、行/秒），run 收尾再打一行全程的。
 # 槽占用≈100% 而行/秒低 = 服务端出数慢；槽占用低 = 本地没喂满（见 tdxclient.Meter 文件头）。
 DIAG_EVERY = 300
-# 逐日任务的内存闸（MemGate）：thetadatadx 把一天的响应整个读进内存再转 polars，峰值约每行 MEM_PER_ROW 字节。
+# 逐日任务的内存闸（MemGate）：thetadatadx 把一天的响应整个读进内存再转 polars，峰值约每行 MEM_PER_ROW 字节（MEM_PER_ROW_BY 按端点覆盖）。
 # 2026-12-02 NDXP 2022 起每天约 430 万行，8 天在途时下载进程 13–15 GB，16 GB runner 被饿死（之前 run 46689643733
 # 「runner lost communication」同因）。在途天的预估合计不超过总内存的 MEM_SHARE，可用内存低于 MEM_FLOOR_GB 也不放新的；
 # 至少放行一天，不会卡死。预估按该标的已落盘日分片的行数（续下时读分片元数据），普通标的每天几十 MB，照旧并行。
 MEM_PER_ROW = 450
+# 按端点覆盖：option-quote-band 一天是逐个「行权价·日」请求（每个约 4.8 万行，SDK 峰值只有几十 MB），一天的内存就是累积的
+# polars 小表。2026-12-03 用 QQQ 2025-08-29（719 万行、148 个合约）实测 60 B/行，pl.concat（rechunk=False 不复制）
+# 加写分片只多约 3 B/行；云端 2 天在途时 thetadl RSS 1.2 GB 也对得上。按 450 估时 QQQ 一天 3.4 GB、只放 2 天、4 槽空一半。
+# 取 150（实测的 2.5 倍）：QQQ 一天 ~1.1 GB，16 GB runner 放 7 天，槽占满；估小了还有 MEM_FLOOR_GB 和 cloud guard 兜底。
+MEM_PER_ROW_BY = {'option-quote-band': 150}
 MEM_SHARE = 0.55
 MEM_FLOOR_GB = 3.0
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
@@ -975,6 +980,30 @@ def covered_through(job: Job) -> date | None:
     return through if through is not None and through >= job.a else None
 
 
+def index_dirs(paths) -> dict[str, list[str]]:
+    """远端清单（相对数据根的路径）按目录分组：目录 → 文件名，给 remote_covered 用（每轮建一次）。"""
+    out: dict[str, list[str]] = {}
+    for p in paths:
+        d, _, name = p.rpartition('/')
+        out.setdefault(d, []).append(name)
+    return out
+
+
+def remote_covered(job: Job, rel: str, by_dir: dict[str, list[str]]) -> bool:
+    """远端已能推出整块：同分区有本块的月文件 / .nodata，或有区间盖住本块的超集文件（_superset：dte 更大、时间窗更宽、
+    call+put；或同规格的年区间文件）。rel 是 job.path 相对数据根的路径。只看文件名，不联网。
+    超集的 .nodata 也算：超集整块无数据，子集必然也无。2026-12-03 删 bucket 里被超集覆盖的子集后，队列靠它不重下子集。"""
+    d = rel.rpartition('/')[0]
+    for name in by_dir.get(d, ()):
+        for ext in ('.parquet', '.nodata'):
+            if name.endswith(ext):
+                parsed = _parse_name(job.sym, name[:-len(ext)])
+                if parsed and parsed[2][0] <= job.a and job.b <= parsed[2][1] and _superset(parsed[0], parsed[1], job):
+                    return True
+                break
+    return False
+
+
 def _store(job: Job, df: pl.DataFrame | pl.LazyFrame | None):
     """整块写 parquet，没有数据写 .nodata。"""
     job.path.parent.mkdir(parents=True, exist_ok=True)
@@ -1255,7 +1284,7 @@ class Downloader:
                     self._day_rows[key] = rows
         if rows is None:
             return self._gate.budget / self.slots if self._gate.budget != float('inf') else 0.0
-        return rows * MEM_PER_ROW
+        return rows * MEM_PER_ROW_BY.get(job.endpoint, MEM_PER_ROW)
 
     def _fetch_day(self, job, d):
         """盘中端点的一天：落一个 .parts 分片（已有的分片跳过）。过内存闸，下完记下行数作为同类下一天的预估。"""
@@ -1623,7 +1652,7 @@ def main(argv=None):
     ap.add_argument("--cache", type=Path, default=None, help='hive 数据根，默认 data/extra（单测用临时目录）')
     ap.add_argument("--plan", action="store_true", help="只列出要下的块与估算，不联网")
     ap.add_argument('--skip-remote', type=Path, default=None,
-                    help='文本文件，每行一个相对数据根的路径（远端已有的文件）：月文件或 .nodata 在列的块当已完成，不下载。'
+                    help='文本文件，每行一个相对数据根的路径（远端已有的文件）：月文件、.nodata 或同分区盖住它的超集在列的块当已完成，不下载。'
                          '给云端队列用（本地已释放、远端有）；EOD / OI 这类会并成年区间文件的数据集要先把远端文件拉回本地')
     ap.add_argument('--zstd-level', type=int, default=None,
                     help='盘中月文件的 zstd 级别（默认 19；云端队列用 3 再并行重压成 19）；EOD / OI 始终 19')
@@ -1700,10 +1729,10 @@ def main(argv=None):
     if a.newest_first:
         jobs.sort(key=lambda j: j.a, reverse=True)
     if a.skip_remote is not None:
-        have = set(a.skip_remote.read_text(encoding='utf-8').split())
+        by_dir = index_dirs(a.skip_remote.read_text(encoding='utf-8').split())
         root = root_of(a.cache)
         remote = [j for j in jobs if j.path.is_relative_to(root)
-                  and ({j.path.relative_to(root).as_posix(), j.nodata.relative_to(root).as_posix()} & have)]
+                  and remote_covered(j, j.path.relative_to(root).as_posix(), by_dir)]
         if remote:
             print(f'{len(remote)} 块远端已有（--skip-remote），不下载')
         gone = {id(j) for j in remote}

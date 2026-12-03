@@ -69,3 +69,17 @@ def test_day_est_from_parts_then_default(tmp_path):
     d2 = T.Downloader(client=None, slots=4)
     d2._gate = d._gate
     assert d2._day_est(job) == 300 * T.MEM_PER_ROW          # 续下：已落盘日分片的最大行数
+
+
+def test_day_est_per_endpoint_quote_band_fills_slots(tmp_path):
+    """option-quote-band 按 MEM_PER_ROW_BY 估（逐合约小表，2026-12-03 实测 60 B/行）；QQQ 1 秒一天 ~760 万行时，
+    16 GB runner 的预算放得下 ≥ 4 天（4 槽占满）。其它端点仍按 MEM_PER_ROW。"""
+    d = T.Downloader(client=None, slots=4)
+    d._gate = T.MemGate(budget=16e9 * T.MEM_SHARE, floor=0, probe=lambda: None)
+    band, quote = _Job(tmp_path / 'b.parts'), _Job(tmp_path / 'q.parts')
+    band.endpoint, band.sym, band.params = 'option-quote-band', 'QQQ', {'interval': '1s', 'band': 5, 'nexp': 3}
+    d._day_rows[d._rows_key(band)] = 7.6e6
+    d._day_rows[d._rows_key(quote)] = 7.6e6
+    assert d._day_est(band) == 7.6e6 * T.MEM_PER_ROW_BY['option-quote-band']
+    assert d._day_est(quote) == 7.6e6 * T.MEM_PER_ROW
+    assert d._gate.budget // d._day_est(band) >= 4 > d._gate.budget // d._day_est(quote)
