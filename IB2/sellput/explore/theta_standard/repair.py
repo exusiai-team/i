@@ -54,54 +54,76 @@ def same_days(old: Path, new: Path, days: list[date]) -> bool:
     return a.equals(b, null_equal=True)
 
 
-def repair_one(api, client, t: dict, log) -> dict:
+def repair_one(api, client, t: dict, log, pre: dict | None = None) -> dict:
+    """pre：{日: 已拿到的当天原始响应}——服务端对缺日时有时无（2026-12-03 IWM 2024-06-21 探测有、紧接着再请求又无），
+    已拿到的直接落成日分片，run_job 不再为它发请求。"""
     rel, want = t['rel'], [date.fromisoformat(x) for x in t['days']]
     sym = rel.split('/')[1].split('=', 1)[1]
     name = rel.rsplit('/', 1)[1]
     ep, params, (a, b) = T._parse_name(sym, name[:-len('.parquet')])
     root = WORK / 'extra'
-    shutil.rmtree(root / rel.split('/', 1)[0] / f'underlying={sym}', ignore_errors=True)
     job = T.job_at(ep, sym, a, b, dict(params), root)       # 不经 plan_series：它按订阅档起点裁月份
     if job.out.name != name:
         raise RuntimeError(f'重建的块名 {job.out.name} ≠ {name}')
-    orig = WORK / 'orig' / rel
-    orig.parent.mkdir(parents=True, exist_ok=True)
-    files = [(f'{R.REMOTE}/{rel}', orig)]
-    gaps_rel = rel[:-len('.parquet')] + '.gaps.json'
-    if t.get('gaps'):
-        files.append((f'{R.REMOTE}/{gaps_rel}', orig.with_name(orig.name[:-len('.parquet')] + '.gaps.json')))
-    api.download_bucket_files(BUCKET, files, raise_on_missing_files=True)
-    have = split_parts(orig, job)
-    if t.get('gaps'):                       # 原有缺口记录放进分片目录，_store_gaps 汇总时一并写回
-        shutil.copy(files[1][1], job.partdir / 'orig.gaps.json')
-    miss = [d for d in want if d in have]
-    if miss:
-        return dict(rel=rel, status='目标日原文件已有，跳过', days=[str(d) for d in miss])
-    t0 = time.time()
-    T.Downloader(client, log=log).run_job(job)
-    import polars as pl
-    got = {ymd(v) for v in pl.scan_parquet(job.out).select(pl.col('date').unique()).collect()['date'].to_list()}
-    fixed = [d for d in want if d in got]
-    still = [d for d in want if d not in got]
-    res = dict(rel=rel, fixed=[str(d) for d in fixed], still=[str(d) for d in still], seconds=round(time.time() - t0, 1),
-               old_size=orig.stat().st_size, new_size=job.out.stat().st_size)
-    if not same_days(orig, job.out, have):
-        res['status'] = '原有日子与原文件不一致，不上传'
-        return res
-    if not fixed:
-        res['status'] = '仍缺，不上传'
-        return res
-    add = [(str(job.out), f'{R.REMOTE}/{rel}')]
-    g = job.out.with_name(job.out.name[:-len('.parquet')] + '.gaps.json')
-    if g.exists():
-        add.append((str(g), f'{R.REMOTE}/{gaps_rel}'))
-    api.batch_bucket_files(BUCKET, add=add)
-    info = {x.path: x.size for x in api.get_bucket_paths_info(BUCKET, [f'{R.REMOTE}/{rel}'])}   # 按精确路径查，不列目录
-    ok = info.get(f'{R.REMOTE}/{rel}') == job.out.stat().st_size
-    res['status'] = '已补并上传' if ok and not still else ('部分补上并上传' if ok else '上传后远端大小不符')
-    shutil.rmtree(orig.parent, ignore_errors=True)
+    shutil.rmtree(job.partdir, ignore_errors=True)          # 只清本块：并行修别的块互不干扰
     job.out.unlink(missing_ok=True)
-    return res
+    gaps_rel = rel[:-len('.parquet')] + '.gaps.json'
+    remote = {x.path[len(R.REMOTE) + 1:]: x.size
+              for x in api.get_bucket_paths_info(BUCKET, [f'{R.REMOTE}/{rel}', f'{R.REMOTE}/{gaps_rel}'])}
+    # 原月文件与缺口记录：本机数据根有大小一致的同一份就直接读（只读，不动它），否则从 bucket 下到 WORK/orig
+    tmp = WORK / 'orig'
+    need = []
+    local = R.ROOT / rel
+    orig = local if local.exists() and local.stat().st_size == remote.get(rel) else tmp / rel
+    if orig != local:
+        need.append((f'{R.REMOTE}/{rel}', orig))
+    gaps = None
+    if gaps_rel in remote:
+        lg = R.ROOT / gaps_rel
+        gaps = lg if lg.exists() and lg.stat().st_size == remote[gaps_rel] else tmp / gaps_rel
+        if gaps != lg:
+            need.append((f'{R.REMOTE}/{gaps_rel}', gaps))
+    if need:
+        for _, q in need:
+            q.parent.mkdir(parents=True, exist_ok=True)
+        api.download_bucket_files(BUCKET, need, raise_on_missing_files=True)
+    try:
+        have = split_parts(orig, job)
+        if gaps is not None:                # 原有缺口记录放进分片目录，_store_gaps 汇总时一并写回
+            shutil.copy(gaps, job.partdir / 'orig.gaps.json')
+        dup = [d for d in want if d in have]
+        if dup:
+            return dict(rel=rel, status='目标日原文件已有，跳过', days=[str(d) for d in dup])
+        for d, df in (pre or {}).items():
+            T._atomic_parquet(df, job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet', T.PART)
+        t0 = time.time()
+        T.Downloader(client, log=log).run_job(job)
+        import polars as pl
+        got = {ymd(v) for v in pl.scan_parquet(job.out).select(pl.col('date').unique()).collect()['date'].to_list()}
+        fixed = [d for d in want if d in got]
+        still = [d for d in want if d not in got]
+        res = dict(rel=rel, fixed=[str(d) for d in fixed], still=[str(d) for d in still],
+                   seconds=round(time.time() - t0, 1), old_size=orig.stat().st_size, new_size=job.out.stat().st_size)
+        if not same_days(orig, job.out, have):
+            res['status'] = '原有日子与原文件不一致，不上传'
+            return res
+        if not fixed:
+            res['status'] = '仍缺，不上传'
+            return res
+        add = [(str(job.out), f'{R.REMOTE}/{rel}')]
+        g = job.out.with_name(job.out.name[:-len('.parquet')] + '.gaps.json')
+        if g.exists():
+            add.append((str(g), f'{R.REMOTE}/{gaps_rel}'))
+        api.batch_bucket_files(BUCKET, add=add)
+        info = {x.path: x.size for x in api.get_bucket_paths_info(BUCKET, [f'{R.REMOTE}/{rel}'])}   # 按精确路径查
+        ok = info.get(f'{R.REMOTE}/{rel}') == job.out.stat().st_size
+        res['status'] = '已补并上传' if ok and not still else ('部分补上并上传' if ok else '上传后远端大小不符')
+        res['out'] = str(job.out)          # 新月文件留着，调用方可直接换进本机数据根（不必再从 bucket 下）
+        return res
+    finally:
+        for _, q in need:                  # 只删从 bucket 下到 WORK/orig 的临时件，本机数据根的文件不碰
+            q.unlink(missing_ok=True)
+        shutil.rmtree(job.partdir, ignore_errors=True)
 
 
 def main(argv=None) -> int:
