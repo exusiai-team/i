@@ -289,7 +289,7 @@ ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、�
 
 ## 九、工具规则（trigger → do → don't）
 
-仓库根的 `AGENTS.md` 不入库，所以工具规则写在这里。
+仓库根的 `AGENTS.md` 不入库，所以工具规则写在这里；文件工具 vs Bash 的选用规则在全局 `~/.claude/CLAUDE.md`。
 
 ### Waiting for long-running jobs
 - If a job may take more than ~30s, run it in the background and redirect all
@@ -303,24 +303,6 @@ ThetaData 下载层必须原样保存 SDK 返回的全部列、类型、值、�
   `sleep; tail`, or by re-running the job.
 - Judge completion by the log, not by files appearing in an output folder.
 - Check `EXIT_CODE` before reporting success.
-
-### Reading and finding files
-- Read a file → **Read**. Not `cat`, `head`, `tail`, `less`.
-- Find files by name → **Glob**. Not `find`, `ls -R`.
-- Search file contents → **Grep**. Not `grep` or `rg` via Bash.
-- Find definitions / references → **LSP** if available, otherwise **Grep**.
-- Exception: `tail -F ... | grep --line-buffered ...` inside a **Monitor** command
-  is allowed, because it streams live output.
-
-### Changing files
-- Small change to an existing file → **Edit**. Not `sed`, `awk`, `echo >>`.
-- New file or full rewrite → **Write**. Not heredoc (`cat > file <<EOF`).
-- Jupyter notebooks → **NotebookEdit**. Never edit `.ipynb` JSON by hand.
-- Always **Read** a file before editing it.
-
-### Bash is only for
-- Running programs, scripts, tests, builds, git, and package managers.
-- About to use Bash to read, search, or edit files? Stop and use the dedicated tool.
 
 ### Running code here
 - Run Python from `IB2/` as `uv run python …` (deps live in the root `.venv`, listed in the untracked root `requirements.txt`).
