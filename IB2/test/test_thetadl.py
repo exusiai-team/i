@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,13 +14,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "download"))
 import thetadl as T  # noqa: E402
 
 
+def _ymd(d: date) -> int:
+    return d.year * 10000 + d.month * 100 + d.day
+
+
 def _raw(a: date, b: date) -> pl.DataFrame:
+    """thetadatadx 原生格式的 EOD（date + created_ms_of_day、整数 expiration、right 'P'）。"""
     days = [a + timedelta(days=i) for i in range((b - a).days + 1)]
     return pl.DataFrame({
-        "created": [datetime(d.year, d.month, d.day, 17, 15) for d in days],
-        "expiration": [str(d + timedelta(days=7)) for d in days], "strike": [100.0] * len(days),
-        "right": ["PUT"] * len(days), "bid": [1.0] * len(days), "ask": [1.1] * len(days), "close": [1.05] * len(days),
-        "volume": [1] * len(days), "bid_size": [1] * len(days), "ask_size": [1] * len(days)})
+        "created_ms_of_day": [62_100_000] * len(days), "date": [_ymd(d) for d in days],
+        "expiration": [_ymd(d + timedelta(days=7)) for d in days], "strike": [100.0] * len(days),
+        "right": ["P"] * len(days), "bid": [1.0] * len(days), "ask": [1.1] * len(days), "close": [1.05] * len(days),
+        "volume": [1] * len(days), "bid_size": [1] * len(days), "ask_size": [1] * len(days)},
+        schema_overrides={"created_ms_of_day": pl.Int32, "date": pl.Int32, "expiration": pl.Int32})
+
+
+def _days(df: pl.DataFrame) -> pl.Series:
+    return df["date"].cast(pl.String).str.to_date("%Y%m%d")
 
 
 class Fake:
@@ -37,7 +47,7 @@ class Fake:
         if (end_date - start_date).days > self.max_days:
             raise RuntimeError("LARGE_REQUEST: the request asking for too much data")
         df = _raw(start_date, end_date).filter(
-            ~pl.struct(y=pl.col("created").dt.year(), m=pl.col("created").dt.month())
+            ~pl.struct(y=pl.col("date") // 10000, m=pl.col("date") // 100 % 100)
             .map_elements(lambda r: (r["y"], r["m"]) in self.nodata, return_dtype=pl.Boolean))
         if df.is_empty():      # 真实服务端：区间内完全没有数据才报 NoData
             raise RuntimeError("NoDataFoundError No data found for request")
@@ -97,10 +107,10 @@ class BasicTests(unittest.TestCase):
         self.assertEqual(st["ok"], len(jobs), st)
         self.assertFalse(st["fail"], st)
         q2 = pl.read_parquet(jobs[0].path)          # 2023-06 一块：30 天 ≤ 40 → 一次（外加一次瞬时错误重试）
-        self.assertEqual((q2["created"].dt.date().min(), q2["created"].dt.date().max()), (date(2023, 6, 1), date(2023, 6, 30)))
+        self.assertEqual((_days(q2).min(), _days(q2).max()), (date(2023, 6, 1), date(2023, 6, 30)))
         q3 = pl.read_parquet(jobs[1].path)          # 7–9 月：92 天 > 40 → 逐层二分；8 月没数据
-        self.assertEqual(q3["created"].dt.date().n_unique(), 31 + 30)
-        self.assertEqual(q3["created"].dt.date().max(), date(2023, 9, 30))
+        self.assertEqual(_days(q3).n_unique(), 31 + 30)
+        self.assertEqual(_days(q3).max(), date(2023, 9, 30))
         self.assertEqual(len([c for c in fake.calls if c[1] >= date(2023, 7, 1)]), 6)   # 学习安全块长，少一次过大请求
         self.assertTrue(any("split" in s for s in logs) and any("retry" in s for s in logs))
         n = len(fake.calls)

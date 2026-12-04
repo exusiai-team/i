@@ -10,7 +10,7 @@ import io
 import sys
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -26,11 +26,18 @@ def chain(a: date, b: date) -> pl.DataFrame:
     while d <= b:
         if d.weekday() < 5:
             for dte in (3, 10, 40):
-                for right in ('CALL', 'PUT'):
-                    rows.append(dict(created=datetime(d.year, d.month, d.day, 17, 15), expiration=str(d + timedelta(days=dte)),
+                for right in ('C', 'P'):
+                    e = d + timedelta(days=dte)
+                    rows.append(dict(created_ms_of_day=62_100_000, date=d.year * 10000 + d.month * 100 + d.day,
+                                     expiration=e.year * 10000 + e.month * 100 + e.day,
                                      strike=100.0 + dte, right=right, bid=1.0, ask=1.1, close=1.05, volume=dte, bid_size=1, ask_size=1))
         d += timedelta(days=1)
-    return pl.DataFrame(rows, schema_overrides={'volume': pl.Int64, 'bid_size': pl.Int64, 'ask_size': pl.Int64})
+    return pl.DataFrame(rows, schema_overrides={'created_ms_of_day': pl.Int32, 'date': pl.Int32, 'expiration': pl.Int32,
+                                                'volume': pl.Int64, 'bid_size': pl.Int64, 'ask_size': pl.Int64})
+
+
+def _ymd(c: str) -> pl.Expr:
+    return pl.col(c).cast(pl.String).str.to_date('%Y%m%d')
 
 
 class Server:
@@ -42,9 +49,9 @@ class Server:
         self.calls.append((start_date, end_date, right, max_dte, strike_range))
         df = chain(start_date, end_date)
         if max_dte:
-            df = df.filter((pl.col('expiration').str.to_date() - pl.col('created').dt.date()).dt.total_days() <= max_dte)
+            df = df.filter((_ymd('expiration') - _ymd('date')).dt.total_days() <= max_dte)
         if right != 'both':
-            df = df.filter(pl.col('right') == right.upper())
+            df = df.filter(pl.col('right') == right[0].upper())
         if df.is_empty():
             raise RuntimeError('NoDataFoundError No data found')
         return df

@@ -21,7 +21,7 @@ IB2/download/ 放全部下载代码，每个文件既能直接运行，也能被
 - paths.py：IB2、DATA、EXTRA（`data/extra`，hive 根）、LOCAL（`data/local`，只留本机的 hive 根）、ENV，唯一的数据根定义，从 `__file__` 推出。
 - hive.py：全部数据的布局与唯一读写入口，见 [IB2 全部数据一个 hive 布局](2026-10-20-ib2-data-hive-single-entry.md)。
 - thetadl.py：ThetaData 的 option-eod / put-eod / option-oi / option-at-time / option-quote / events 命令行（期权可写 `SYM:DTE` 单独指定 max_dte），以及研究代码用的 load_range、load_cached。股票 / 指数 EOD 端点已删，见 [IB2 删已否机制与历史残留](../simplification/2026-10-23-ib2-purge-rejected-mechanisms-and-legacy.md)。
-- thetaref.py：日历、到期日、利率等参考资料；futudata.py：富途 1 分钟 K 线；thetadecode.py：替换官方 SDK 的逐值解码。
+- thetaref.py：日历、到期日、利率等参考资料；futudata.py：富途 1 分钟 K 线；tdxclient.py：唯一的 ThetaData 联网客户端（thetadatadx，输出还原成官方 SDK 格式；2026-11-30 取代 thetadecode.py，见[换成 thetadatadx](../process/2026-11-30-thetadata-client-thetadatadx.md)）。
 - ibdata.py：IB 历史 K 线（见 [IB 历史 bar](2026-09-25-ib-bars-any-contract-any-frequency.md)、[切块与限流](2026-09-26-ib-bars-fixed-chunks-serial.md)）。
 - yfdata.py：只有 yf_daily（yfinance 日线，唯一的日线来源，命令行 `yfdata.py SYM ...`）与只读的 daily（按 `SPLITS` 还原成当时的真实成交价）；日内线用富途 `ohlc_1m`。
 - earn.py：按固定的事件表（`sellput/explore/earn/_events.parquet`，不再由本脚本生成）直接调用 thetadl 的 `plan_events` 与 `Downloader` 下载事件期权盘口到 hive `option_events`。

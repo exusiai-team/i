@@ -41,39 +41,9 @@ class DownloaderTests(unittest.TestCase):
         kwargs.setdefault('slots', 1)      # 与 THETADATA_TIER 无关的单槽基线
         return T.Downloader(client or Fake(), log=lambda _: None, **kwargs)
 
-    def test_two_slots_run_together_and_third_request_waits(self):
-        inside, release, peak = [], threading.Event(), [0]
-        guard = threading.Lock()
-        def request():
-            with T.request_slot(2):
-                with guard:
-                    inside.append(1)
-                    peak[0] = max(peak[0], len(inside))
-                release.wait(5)
-                with guard:
-                    inside.pop()
-        threads = [threading.Thread(target=request) for _ in range(3)]
-        for t in threads:
-            t.start()
-        deadline = time.monotonic() + 5
-        while len(inside) < 2 and time.monotonic() < deadline:
-            time.sleep(0.01)
-        time.sleep(0.1)
-        self.assertEqual(len(inside), 2, '前两个请求同时占槽，第三个必须等待')
-        release.set()
-        for t in threads:
-            t.join(5)
-        self.assertEqual(peak[0], 2)
-
-    def test_slot_released_after_error_with_two_slots(self):
-        for _ in range(3):
-            with self.assertRaises(RuntimeError), T.request_slot(2):
-                raise RuntimeError('request failed')
-        with T.request_slot(2), T.request_slot(2):
-            pass       # 两个槽都已释放，可以同时再拿
-
-    def test_downloader_in_flight_requests_never_exceed_slots(self):
-        # OVERSUB=2 时执行者 = 槽数 × 2：多出的执行者只在槽外做事（解码、写盘），在途请求仍不超过槽数
+    def test_in_flight_requests_bounded_by_executors(self):
+        # thetadl 不再自设请求槽（在途上限由 thetadatadx 的请求信号量 = 槽数保证，Fake 没有这层）：
+        # thetadl 自己只保证同时发出的请求不超过执行者数 = 槽数 × OVERSUB
         for oversub in (1, 2):
             with self.subTest(oversub=oversub):
                 state = {'active': 0, 'peak': 0}
@@ -91,10 +61,38 @@ class DownloaderTests(unittest.TestCase):
                                 state['active'] -= 1
                 jobs = [self.job(name=f'n{oversub}_{i}') for i in range(12)]
                 with patch.object(T, 'OVERSUB', oversub):
-                    result = self.dl(Client(), slots=2).run(jobs, workers=4)
-                self.assertEqual(state['peak'], 2)
+                    result = self.dl(Client(), slots=2).run(jobs, workers=8)
+                self.assertEqual(state['peak'], 2 * oversub)
                 self.assertEqual((result['ok'], result['requests']), (12, 12))
                 self.assertTrue(all(j.done() for j in jobs))
+
+    def test_writers_compress_in_parallel_up_to_limit(self):
+        # zstd 19 写盘是 CPU 活：writers 个线程并行写，默认 = 槽数且不超过 workers；writers=1 回到严格串行
+        store = T._store
+        for slots, workers, writers, expect in ((2, 4, 1, 1), (2, 4, 2, 2), (2, 4, None, 2), (4, 2, None, 2)):
+            with self.subTest(slots=slots, workers=workers, writers=writers):
+                state = {'active': 0, 'peak': 0}
+                guard = threading.Lock()
+                def slow_store(job, df):
+                    with guard:
+                        state['active'] += 1
+                        state['peak'] = max(state['peak'], state['active'])
+                    try:
+                        time.sleep(0.05)
+                        return store(job, df)
+                    finally:
+                        with guard:
+                            state['active'] -= 1
+                jobs = [self.job(name=f'w{slots}{workers}{writers}_{i}') for i in range(10)]
+                with patch.object(T, '_store', slow_store):
+                    result = self.dl(slots=slots).run(jobs, workers=workers, writers=writers)
+                self.assertEqual(state['peak'], expect)
+                self.assertEqual((result['ok'], result['fail']), (10, []))
+                self.assertTrue(all(j.done() for j in jobs))
+
+    def test_writers_below_one_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.dl().run([self.job()], workers=2, writers=0)
 
     def test_tier_sets_first_day_slots_and_checks_account(self):
         jobs = T.plan_series('option-eod', ['QQQ'], date(2019, 1, 1), date(2020, 2, 29),

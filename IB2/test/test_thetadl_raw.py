@@ -1,4 +1,4 @@
-"""SDK 响应原样落盘：列/类型/时区/值/空值/重复/行序与续传验收。"""
+"""SDK 响应原样落盘：列/类型/值/空值/重复/行序与续传验收。"""
 import sys
 import tempfile
 import unittest
@@ -16,11 +16,10 @@ from test_thetadl import _raw
 
 def full(a, b):
     df = _raw(a, b).with_columns(
-        pl.col('created').dt.replace_time_zone('America/New_York').dt.cast_time_unit('ms'),
         pl.lit(None, dtype=pl.String).alias('vendor_extra'),
         pl.lit(7, dtype=pl.UInt32).alias('count'),
-        pl.lit(0.0).alias('open'), pl.lit(2.0).alias('high'), pl.lit(0.5).alias('low'))
-    df = df.with_columns(pl.col('created').alias('last_trade'))
+        pl.lit(0.0).alias('open'), pl.lit(2.0).alias('high'), pl.lit(0.5).alias('low'),
+        pl.col('created_ms_of_day').alias('last_trade_ms_of_day'))
     return pl.concat([df.reverse(), df.head(1)])
 
 
@@ -48,7 +47,7 @@ class RawTests(unittest.TestCase):
                 stats = T.Downloader(client, log=lambda _: None).run([job])
                 self.assertEqual(stats['fail'], [])
                 assert_frame_equal(pl.read_parquet(job.out), client.responses[0], check_exact=True)
-                self.assertEqual(pl.read_parquet(job.out)['right'].unique().to_list(), ['PUT'])
+                self.assertEqual(pl.read_parquet(job.out)['right'].unique().to_list(), ['P'])
 
     def test_views_and_lazy_scans_never_change_raw_files(self):
         path = self.root / 'raw.parquet'

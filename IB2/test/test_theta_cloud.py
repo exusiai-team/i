@@ -1,0 +1,569 @@
+"""云端队列（sellput/explore/theta_standard/cloud.py）与 thetadl --skip-remote 离线单测：hf、gh、thetadl 子进程全换成假的。
+uv run python -B -m pytest IB2/test/test_theta_cloud.py -q
+"""
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parents[1] / 'sellput' / 'explore' / 'theta_standard'
+_spec = importlib.util.spec_from_file_location('theta_cloud', HERE / 'cloud.py')
+cloud = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = cloud
+_spec.loader.exec_module(cloud)
+R, T = cloud.R, cloud.T
+
+QUOTE = ['option-quote', 'QQQ:10', '--tier', 'standard', '--start', '2016-01-01', '--end', '2016-02-29']
+
+
+def _no_net(*a, **k):
+    raise AssertionError('单测里不许联网 / 调 hf / 调 gh')
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    r = tmp_path / 'extra'
+    r.mkdir()
+    monkeypatch.setattr(R, 'ROOT', r)
+    monkeypatch.setattr(R, 'hf', _no_net)
+    monkeypatch.setattr(cloud, 'gh', lambda *a, **k: '')
+    monkeypatch.setattr(cloud, 'INTENTS', set())
+    return r
+
+
+def _write(root: Path, rel: str, n: int) -> Path:
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(b'x' * n)
+    return p
+
+
+def test_rewrite_streams_row_groups_exactly(tmp_path):
+    """流式重写：行数、schema 不变，逐值相同（NaN、空值、带时区时间）；压缩成 zstd 19；读回有出入就报错。"""
+    from datetime import datetime
+
+    import polars as pl
+    import pyarrow.parquet as pq
+    n = 30_000
+    df = pl.DataFrame({'a': range(n), 'b': [float('nan'), 1.5, None] * (n // 3), 'c': ['x', None, 'y'] * (n // 3),
+                       't': pl.datetime_range(datetime(2026, 10, 1, 9, 30), datetime(2026, 10, 1, 9, 30, 0, n - 1),
+                                              '1us', eager=True, time_zone='America/New_York')})
+    src, dst = tmp_path / 's.parquet', tmp_path / 'd.parquet'
+    df.lazy().sink_parquet(src, compression='zstd', compression_level=3, row_group_size=4_000)
+    assert pq.ParquetFile(src).num_row_groups > 1
+    assert rc.rewrite(src, dst) == n
+    a, b = pq.ParquetFile(src), pq.ParquetFile(dst)
+    assert b.metadata.num_rows == a.metadata.num_rows and pl.read_parquet_schema(dst) == pl.read_parquet_schema(src)
+    assert b.metadata.row_group(0).column(0).compression == 'ZSTD'
+    pl.testing.assert_frame_equal(pl.read_parquet(dst), df, check_exact=True)
+
+    # 读回时数据有出入（行序被倒过来）：必须报错，不能当成重压成功
+    orig, opened = pq.ParquetFile, []
+
+    def reversed_rows(t):
+        return t.set_column(0, 'a', t.column(0).take(list(range(t.num_rows - 1, -1, -1))))
+
+    def fake(path, *a, **k):
+        f = orig(path, *a, **k)
+        opened.append(path)
+        if Path(path) == src:
+            real = f.read_row_group
+            f.read_row_group = lambda i, *x, **y: reversed_rows(real(i, *x, **y))
+        return f
+    pq.ParquetFile = fake
+    try:
+        with pytest.raises(AssertionError):
+            rc.rewrite(src, dst)
+    finally:
+        pq.ParquetFile = orig
+
+def test_skip_remote_drops_blocks_listed_remote(root, tmp_path):
+    jobs, _, err = R.plan(QUOTE)
+    assert err is None and len(jobs) == 2
+    skip = tmp_path / 'skip.txt'
+    skip.write_text(jobs[0].path.relative_to(root).as_posix() + '\n' + jobs[1].nodata.relative_to(root).as_posix(),
+                    encoding='utf-8')
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        T.main([*QUOTE, '--cache', str(root), '--plan', '--skip-remote', str(skip)])
+    assert '2 块远端已有' in out.getvalue()
+    assert '0 块，已缓存 0，待下载原始数据 0' in out.getvalue()
+
+
+def test_remote_superset_counts_as_done(root):
+    """远端只有超集（dte45、更宽时间窗，或超集的 .nodata）也算完成；更小的 dte、别的端点、没盖住的月份不算。"""
+    jobs, _, err = R.plan(QUOTE)                         # QQQ:10 0930-1600，2016-01、2016-02
+    assert err is None and len(jobs) == 2
+    j1, j2 = jobs
+    d1, d2 = (cloud.rel(j.path).rpartition('/')[0] for j in jobs)
+    sup1 = f'{d1}/QQQ_quote_1m_0930-1615_dte45_201601.parquet'
+    sup2 = f'{d2}/QQQ_quote_1m_0930-1615_dte45_201602.nodata'
+    by_dir = T.index_dirs([sup1, sup2])
+    assert cloud._remote_done(j1, by_dir) and cloud._remote_done(j2, by_dir)
+    # 不是超集：dte 更小、别的端点（trade_quote）、别的月份
+    for other in (f'{d1}/QQQ_quote_1m_0930-1615_dte5_201601.parquet',
+                  f'{d1}/QQQ_tq_0930-1615_dteNone_201601.parquet',
+                  f'{d1}/QQQ_quote_1m_0930-1615_dte45_201602.parquet'):
+        assert not cloud._remote_done(j1, T.index_dirs([other])), other
+    # 本块自己的月文件照旧算
+    assert cloud._remote_done(j1, T.index_dirs([cloud.rel(j1.path)]))
+
+
+def test_skip_remote_drops_blocks_covered_by_superset(root, tmp_path):
+    """thetadl --skip-remote 也认超集：清单里只有 dte45 的月文件时，dte10 的块不下载。"""
+    jobs, _, err = R.plan(QUOTE)
+    assert err is None
+    skip = tmp_path / 'skip.txt'
+    skip.write_text('\n'.join(f"{cloud.rel(j.path).rpartition('/')[0]}/QQQ_quote_1m_0930-1615_dte45_"
+                              f"{j.a:%Y%m}.parquet" for j in jobs), encoding='utf-8')
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        T.main([*QUOTE, '--cache', str(root), '--plan', '--skip-remote', str(skip)])
+    assert '2 块远端已有' in out.getvalue()
+
+
+def test_remote_year_file_covers_month_eod(root):
+    """EOD 的年区间文件盖住月块（月文件并进年文件后远端月文件删掉，也不重下）。"""
+    jobs, _, err = R.plan(['option-eod', 'QQQ:120', '--tier', 'standard', '--start', '2016-01-01', '--end', '2016-02-29'])
+    assert err is None and len(jobs) == 2
+    d = cloud.rel(jobs[0].path).rpartition('/')[0]
+    by_dir = T.index_dirs([f'{d}/QQQ_eod_dte120_201601-201612.parquet'])
+    assert all(cloud._remote_done(j, by_dir) for j in jobs)
+
+
+def test_upload_pass_frees_verified_intraday_only(root, monkeypatch):
+    quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
+    eod = 'option_eod/underlying=QQQ/year=2016/QQQ_eod.parquet'
+    bad = 'option_quote_1m/underlying=QQQ/year=2016/month=2/QQQ_b.parquet'
+    for rel, n in ((quote, 10), (eod, 20), (bad, 30)):
+        _write(root, rel, n)
+    _write(root, 'option_quote_1m/underlying=QQQ/year=2016/month=3/QQQ_c.parts/20160301.parquet', 5)
+    _write(root, 'option_quote_1m/underlying=QQQ/year=2016/month=3/QQQ_c.tmp', 5)
+    calls, regs = [], []
+    monkeypatch.setattr(R, 'sync', lambda: calls.append('sync'))
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {quote: 10, eod: 20, bad: 29})
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: regs.append((intent, sorted(rels))) or True)
+    st = cloud.State(60)
+    known = {}
+    assert cloud.upload_pass(known, st) is True          # bad 大小不符，还没核对上
+    assert calls == ['sync']
+    # 同步前先登记意向（全部待传的盘中 parquet），核对后只登记核对上的；EOD 两步都不登记
+    assert regs == [(True, sorted([quote, bad])), (False, [quote])]
+    assert not (root / quote).exists()                   # 核对一致的盘中 parquet 删掉
+    assert (root / eod).exists() and (root / bad).exists()
+    assert (st.up_files, st.freed, st.freed_bytes) == (2, 1, 10)
+    assert set(known) == {quote, eod}
+
+
+def test_hydrate_failure_skips_batch_without_download(root, monkeypatch):
+    eod = ['option-eod', 'QQQ:120', '--tier', 'standard', '--start', '2016-01-01', '--end', '2016-02-29']
+    rows = [('E-1', 'X', eod)]
+    jobs, _, err = R.plan(eod)
+    d = '/'.join(jobs[0].path.relative_to(root).as_posix().split('/')[:2])
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {f'{d}/year=2016/old.parquet': 1})
+
+    def fail(args):
+        raise RuntimeError('network down')
+    monkeypatch.setattr(R, 'hf', fail)
+    monkeypatch.setattr(cloud, 'run_thetadl', _no_net)
+    st = cloud.State(60)
+    st.batches['E-1'] = [0, len(jobs), '待下', 1.0]
+    cloud.downloader(rows, {'E-1': (jobs, None)}, st, report=False)
+    assert st.batches['E-1'][2].startswith('跳过') and st.complete is False and st.dl_done.is_set()
+
+
+def test_render_progress_line(root):
+    st = cloud.State(3600)
+    st.batches = {'B1-1': [45, 189, '下载中', 1e8], 'B1-2': [0, 328, '待下', 1e8]}
+    st.current, st.run_blocks, st.run_est, st.dl_seconds = 'B1-1', 45, 45e8, 900
+    st.diag, st.recent = 'CPU 95% / 4 核 · 在下 3 块（日分片 1.2 GB）', ['SPY 2026-10 32.9M行 120s']
+    st.sdk = '诊断 5m：SDK 调用 600 次（失败 0）· 槽占用 98% · 每次 1.96s'
+    line, md = cloud.render(st, 8.1, 0.5, 80, 1.2)
+    assert 'CPU 95%' in line and '在下 3 块' in md and '32.9M行' in md and 'SDK：诊断 5m' in md
+    assert 'B1-1' in line and '45/189 块' in line and '█' in line and 'ETA' in line
+    assert md.startswith(cloud.MARK) and '| B1-2 |' in md
+
+
+def test_register_failure_keeps_local_files(root, monkeypatch):
+    quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
+    _write(root, quote, 10)
+    monkeypatch.setattr(R, 'sync', lambda: None)
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {quote: 10})
+    synced = []
+    monkeypatch.setattr(R, 'sync', lambda: synced.append(1))
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: intent)   # 意向登记成功，哈希登记失败
+    st, known = cloud.State(60), {}
+    assert cloud.upload_pass(known, st) is True
+    assert synced and (root / quote).exists() and known == {} and st.freed == 0
+
+
+def test_intent_registered_once_and_failure_blocks_sync(root, monkeypatch):
+    """两阶段登记：意向没登记上就整轮不同步（上传过的 zstd 3 文件一定先有意向）；登记过的意向不重复登记。"""
+    quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
+    _write(root, quote, 10)
+    synced, regs = [], []
+    monkeypatch.setattr(R, 'sync', lambda: synced.append(1))
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {})                     # 远端还没有：核对不上
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: False)
+    st = cloud.State(60)
+    assert cloud.upload_pass({}, st) is True and synced == [] and cloud.INTENTS == set()
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: regs.append((intent, sorted(rels))) or True)
+    cloud.upload_pass({}, st)
+    cloud.upload_pass({}, st)
+    assert regs == [(True, [quote])] and synced == [1, 1]                         # 第二轮不再登记意向
+
+
+# ------------------------------------------------------------------ recompress.py
+
+_rspec = importlib.util.spec_from_file_location('theta_recompress', HERE / 'recompress.py')
+rc = importlib.util.module_from_spec(_rspec)
+sys.modules[_rspec.name] = rc
+_rspec.loader.exec_module(rc)
+
+
+class FakeBucket:
+    """把 hf://buckets/<bucket>/<path> 映射到本地目录；list 返回 size 与内容 md5 当 xet_hash。"""
+
+    def __init__(self, base: Path):
+        self.base = base
+
+    def path(self, uri: str) -> Path:
+        return self.base / uri.split('hf://buckets/', 1)[1].split('/', 2)[2]
+
+    def __call__(self, args):
+        import hashlib
+        import json
+        import shutil as sh
+        op = args[3]
+        if op == 'cp':
+            src, dst = args[4], args[5]
+            s = self.path(src) if src.startswith('hf://') else Path(src)
+            d = self.path(dst) if dst.startswith('hf://') else Path(dst)
+            d.parent.mkdir(parents=True, exist_ok=True)
+            sh.copyfile(s, d)
+            return ''
+        if op == 'list':
+            prefix = self.base / args[4].split('/', 2)[2]
+            out = [{'type': 'file', 'path': p.relative_to(self.base).as_posix(), 'size': p.stat().st_size,
+                    'xet_hash': hashlib.md5(p.read_bytes()).hexdigest()}
+                   for p in (prefix.rglob('*') if prefix.is_dir() else []) if p.is_file()]
+            return json.dumps(out)
+        raise AssertionError(args)
+
+
+def test_recompress_rewrites_zstd3_to_19_and_drops_out(tmp_path, monkeypatch):
+    import polars as pl
+    import pyarrow.parquet as pq
+    bucket = FakeBucket(tmp_path / 'bucket')
+    monkeypatch.setattr(R, 'hf', bucket)
+    monkeypatch.setattr(rc, 'WORK', tmp_path / 'work')
+    rel = 'option_trade_quote/underlying=SPY/year=2026/month=10/SPY_tq.parquet'
+    df = pl.DataFrame({'a': list(range(5000)), 'b': [float('nan'), 1.5] * 2500, 'c': ['x', None] * 2500})
+    remote = bucket.base / 'extra' / rel
+    remote.parent.mkdir(parents=True)
+    df.write_parquet(remote, compression='zstd', compression_level=3)
+    cloud.HASHES.clear()
+    cloud.remote_index({'option_trade_quote'})
+    h3 = cloud.HASHES[rel]
+    reg = {rel: h3, 'option_trade_quote/underlying=SPY/gone.parquet': 'x'}
+    assert rc.pending(reg, 0, 1) == [(rel, h3)]
+    assert rc.one(rel, 'stale-hash').startswith('跳过')            # 远端哈希和登记不一致：不覆盖
+    assert rc.one(rel, h3).startswith('ok')
+    pl.testing.assert_frame_equal(pl.read_parquet(remote), df, check_exact=True)
+    assert pq.ParquetFile(remote).metadata.row_group(0).column(0).compression == 'ZSTD'
+    assert rc.pending(reg, 0, 1) == []                               # 哈希变了，自然出列
+    assert sum(len(rc.pending({f'{rel}{i}': 'h' for i in range(40)}, s, 4)) for s in range(4)) == 0
+
+
+def test_zstd_level_only_for_daily_month_files(root, monkeypatch):
+    monkeypatch.setattr(T, 'DAILY_ZSTD', 19)
+    with contextlib.redirect_stdout(io.StringIO()):
+        T.main([*QUOTE, '--cache', str(root), '--plan', '--zstd-level', '3'])
+    assert T.DAILY_ZSTD == 3
+    seen = []
+    monkeypatch.setattr(T, '_atomic_parquet', lambda df, path, comp=T.PARQUET: seen.append(comp['compression_level']))
+    jobs, _, _ = R.plan(QUOTE)
+    eod = T.Job('option-eod', 'QQQ', jobs[0].a, jobs[0].b, root / 'e.parquet', {'max_dte': 7})
+    import polars as pl
+    T._store(jobs[0], pl.DataFrame({'x': [1]}))
+    T._store(eod, pl.DataFrame({'x': [1]}))
+    assert seen == [3, 19]
+
+
+def test_probe_posts_summary_and_survives_timeout(monkeypatch):
+    out = '\n'.join(['QQQ 2024-06-12：120 个', *[f'  A #{i} 1.50s 48602行' for i in range(50)],
+                     '== A 逐行权价 1s 4并发：50 次', '全程诊断（SDK 计量）：诊断 1m'])
+    posted = []
+    monkeypatch.setattr(cloud, 'log_append', posted.append)       # 测速结果追加到记录评论，不另发评论
+    monkeypatch.setattr(cloud.subprocess, 'run', lambda *a, **k: type('R', (), {'stdout': out})())
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.probe(report=True)
+    body = posted[0]
+    assert '== A 逐行权价' in body and '全程诊断' in body and '  A #39 ' in body and '  A #40 ' not in body
+
+    def slow(*a, **k):
+        raise cloud.subprocess.TimeoutExpired('probe', 360, output=b'QQQ head\n  A #0 1.0s')
+    monkeypatch.setattr(cloud.subprocess, 'run', slow)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.probe(report=True)
+    assert 'QQQ head' in posted[1] and '超过 360s，已停' in posted[1]
+
+
+def test_restore_parts_skips_months_done_remote(root, monkeypatch):
+    a = 'option_quoteb_1s/underlying=QQQ/year=2026/month=10/QQQ_x_202610.parts'
+    b = 'option_quoteb_1s/underlying=QQQ/year=2026/month=9/QQQ_x_202609.parts'
+
+    def fake_hf(args):
+        assert args[:4] == ['uvx', 'hf', 'buckets', 'sync'] and args[4].endswith('/' + cloud.PARTS)
+        stash = Path(args[5])
+        for r in (a, b):
+            _write(stash, f'{r}/abc123/20261001_20261001.parquet', 5)
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_hf)
+    st = cloud.State(60)
+    remote = {b[:-len('.parts')] + '.parquet': 9}
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.restore_parts(remote, st) == 1
+    assert (root / a / 'abc123' / '20261001_20261001.parquet').exists()
+    assert not (root / b).exists() and not cloud._stash().exists()
+
+    def broken(args):
+        raise RuntimeError('404')
+    monkeypatch.setattr(R, 'hf', broken)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.restore_parts(remote, st) == -1
+
+
+def test_stash_parts_mirrors_with_delete_only_when_clean(root, monkeypatch):
+    part = 'option_quoteb_1s/underlying=QQQ/year=2026/month=10/QQQ_x_202610.parts/abc123/20261001_20261001.parquet'
+    _write(root, part, 5)
+    _write(root, 'option_quoteb_1s/underlying=QQQ/year=2026/month=8/QQQ_x_202608.parquet', 7)   # 写完的月文件不动
+    calls = []
+
+    def fake_hf(args):
+        calls.append(args)
+        assert (Path(args[4]) / part).exists()        # 推送时分片已在暂存目录
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_hf)
+    st = cloud.State(60)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.stash_parts(st, clean=True) == 1
+    assert calls[0][5].endswith('/' + cloud.PARTS) and '--delete' in calls[0] and '*.tmp' in calls[0]
+    assert not (root / part).exists() and (root / 'option_quoteb_1s/underlying=QQQ/year=2026/month=8/QQQ_x_202608.parquet').exists()
+    _write(root, part, 5)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.stash_parts(st, clean=False)
+    assert '--delete' not in calls[1]
+
+
+def test_checkpoint_parts_pushes_links_and_keeps_originals(root, monkeypatch):
+    part = 'option_quoteb_1s/underlying=QQQ/year=2026/month=10/QQQ_x_202610.parts/abc123/20261001_20261001.parquet'
+    tmp = part.replace('.parquet', '.parquet.tmp')
+    _write(root, part, 5)
+    _write(root, tmp, 3)
+    seen = []
+
+    def fake_hf(args):
+        assert args[5].endswith('/' + cloud.PARTS) and '--delete' not in args
+        link = Path(args[4])
+        seen.append(((link / part).exists(), (link / tmp).exists()))
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_hf)
+    st = cloud.State(60)
+    assert cloud.checkpoint_parts(st) == 1
+    assert seen == [(True, False)] and st.parts_saved is not None
+    assert (root / part).exists() and not (root.parent / 'parts_link').exists()
+
+    def broken(args):
+        raise RuntimeError('network')
+    monkeypatch.setattr(R, 'hf', broken)
+    st2 = cloud.State(60)
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        assert cloud.checkpoint_parts(st2) == 1
+    assert st2.parts_saved is None and 'WARN 中途推送日分片失败' in out.getvalue() and (root / part).exists()
+
+
+@pytest.mark.parametrize('local, pushes', [(False, True), (True, False)])
+def test_uploader_checkpoints_parts_only_on_actions(root, monkeypatch, local, pushes):
+    """--local：下载机盘留着，日分片不中途推 _parts；Actions 上照旧每 PARTS_EVERY 推。"""
+    st = cloud.State(60)
+    calls, pushed = [], []
+
+    def fake_pass(known, s):
+        calls.append(1)
+        if len(calls) >= 2:
+            s.dl_done.set()
+        return False
+    monkeypatch.setattr(cloud, 'upload_pass', fake_pass)
+    monkeypatch.setattr(cloud, 'checkpoint_parts', lambda s: pushed.append(1) or 0)
+    monkeypatch.setattr(cloud, 'SYNC_EVERY', 0.01)
+    monkeypatch.setattr(cloud, 'PARTS_EVERY', 0)
+    monkeypatch.setattr(cloud, 'LOCAL', local)
+    cloud.uploader(st)
+    assert bool(pushed) is pushes
+    assert cloud.src() == ('本机' if local else 'Actions')
+
+
+def test_hf_timeout_raises_runtime_error(monkeypatch):
+    """代理下 hf 卡住：超过 THETA_HF_TIMEOUT 抛 RuntimeError（调用方按失败处理、下一轮重试），不无限挂着。"""
+    monkeypatch.setenv('THETA_HF_TIMEOUT', '0.5')
+    with pytest.raises(RuntimeError, match='超过'):
+        R.hf([sys.executable, '-c', 'import time; time.sleep(5)'])
+
+
+def test_clear_remote_parts_syncs_empty_dir_with_delete(root, monkeypatch):
+    """--local 拉回后清空 bucket _parts：空目录 sync --delete；失败只告警不抛。"""
+    seen = []
+
+    def fake_hf(args):
+        src = Path(args[4])
+        seen.append((args[5], '--delete' in args, src.is_dir() and not any(src.iterdir())))
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_hf)
+    st = cloud.State(60)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.clear_remote_parts(st) is True
+    assert seen == [(f'hf://buckets/{R.BUCKET}/{cloud.PARTS}', True, True)]
+    assert not (root.parent / 'parts_empty').exists()
+
+    def broken(args):
+        raise RuntimeError('network')
+    monkeypatch.setattr(R, 'hf', broken)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.clear_remote_parts(st) is False
+    assert st.errors and '清空' in st.errors[-1]
+
+
+def test_log_append_creates_then_appends_and_trims(monkeypatch):
+    """记录评论：没有就新建；有就追加到同一条（PATCH），不另发；超过 LOG_LIMIT 从最早的内容截掉。"""
+    store, calls = {}, []
+
+    def fake_gh(*args, body=None):
+        calls.append(args[:2])
+        if args[0] == '-X':
+            store['body'] = body
+            return ''
+        if args[0].endswith('/comments') and '--jq' in args:
+            return '42' if 'body' in store else ''
+        return store.get('body', '')
+    monkeypatch.setattr(cloud, 'gh', fake_gh)
+    monkeypatch.setattr(cloud, 'comment_new', lambda body: store.__setitem__('body', body) or '42')
+    cloud.log_append('- 第一条')
+    assert store['body'].startswith(cloud.LOG_MARK) and store['body'].endswith('- 第一条')
+    cloud.log_append('- 第二条')
+    assert store['body'].count(cloud.LOG_MARK) == 1 and store['body'].endswith('- 第一条\n\n- 第二条')
+    monkeypatch.setattr(cloud, 'LOG_LIMIT', 300)
+    cloud.log_append('x' * 250)
+    assert len(store['body']) <= 300 and store['body'].startswith(cloud.LOG_MARK) and '- 第一条' not in store['body']
+
+
+def test_batch_already_complete_remote_is_not_logged(root, monkeypatch):
+    """远端早已齐全、本轮没起 thetadl 的批（如 B0-4 拉回 OI 后无事可做）：状态记完成，但不写「下载完成」记录。"""
+    rows = [('Q-1', 'X', QUOTE)]
+    jobs, _, err = R.plan(QUOTE)
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {j.path.relative_to(root).as_posix(): 1 for j in jobs})
+    monkeypatch.setattr(cloud, 'run_thetadl', _no_net)
+    logged = []
+    monkeypatch.setattr(cloud, 'log_append', logged.append)
+    st = cloud.State(60)
+    st.batches['Q-1'] = [0, len(jobs), '待下', 1.0]
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.downloader(rows, {'Q-1': (jobs, None)}, st, report=True)
+    assert st.batches['Q-1'][2] == '完成' and logged == []
+
+
+def test_recompress_adopts_intent_only_files(tmp_path, monkeypatch):
+    """只有意向、远端已有的文件（取消卡在上传与登记哈希之间）：补登记远端当前哈希进 META，进待办；远端没有的意向忽略。"""
+    import polars as pl
+    bucket = FakeBucket(tmp_path / 'bucket')
+    monkeypatch.setattr(R, 'hf', bucket)
+    monkeypatch.setattr(rc, 'WORK', tmp_path / 'work')
+    rel = 'option_quote_1m/underlying=BAC/year=2019/month=04/BAC_q.parquet'
+    gone = 'option_quote_1m/underlying=BAC/year=2019/month=05/BAC_q.parquet'
+    remote = bucket.base / 'extra' / rel
+    remote.parent.mkdir(parents=True)
+    pl.DataFrame({'a': [1, 2, 3]}).write_parquet(remote, compression='zstd', compression_level=3)
+    with contextlib.redirect_stdout(io.StringIO()):
+        todo = rc.pending({}, 0, 1, {rel, gone})
+    assert [k for k, _ in todo] == [rel]
+    adopted = list((bucket.base / cloud.META).glob('recompress-adopt-*.tsv'))
+    assert len(adopted) == 1 and adopted[0].read_text(encoding='utf-8') == f'{rel}\t{todo[0][1]}\n'
+
+
+def test_registered_splits_hashes_and_intents(tmp_path, monkeypatch):
+    """登记表解析：有哈希的进 reg；只有意向、且从没登记过哈希的进 intents。"""
+    monkeypatch.setattr(rc, 'WORK', tmp_path / 'work')
+
+    def fake_sync(args):
+        meta = Path(args[5])
+        (meta / 'a-intent.tsv').write_text('p1\t\np2\t\n', encoding='utf-8')
+        (meta / 'b.tsv').write_text('p1\th1\n', encoding='utf-8')
+        return ''
+    monkeypatch.setattr(R, 'hf', fake_sync)
+    reg, intents = rc.registered()
+    assert reg == {'p1': 'h1'} and intents == {'p2'}
+
+
+class _Proc:
+    """guard 用的假子进程：terminate 后 poll 返回码。"""
+    pid = 100
+
+    def __init__(self):
+        self.rc, self.terminated = None, 0
+
+    def poll(self):
+        return self.rc
+
+    def terminate(self):
+        self.terminated += 1
+        self.rc = -15
+
+    def wait(self, timeout=None):
+        return self.rc
+
+    def kill(self):
+        self.rc = -9
+
+
+def _guard_once(st, monkeypatch, avail, rows):
+    """跑 guard 一轮：wait 第一次返回 False（检查一次），第二次返回 True（退出）。"""
+    monkeypatch.setattr(cloud, 'mem_gb', lambda: (avail, 16.0))
+    monkeypatch.setattr(cloud, 'procs', lambda: rows)
+    ticks = iter([False, True])
+    monkeypatch.setattr(st.dl_done, 'wait', lambda t=None: next(ticks))
+    cloud.guard(st, every=0)
+
+
+DL_BIG = [(1, 0, 'cloud', 0.3), (100, 1, 'python3', 9.0), (101, 100, 'x', 1.0), (200, 1, 'hf', 2.0)]
+HF_BIG = [(1, 0, 'cloud', 0.3), (100, 1, 'python3', 2.0), (200, 1, 'hf', 9.0)]
+
+
+@pytest.mark.parametrize('avail, age, last, paused, rows, kill, kind', [
+    (1.0, 600, 0, False, DL_BIG, True, '内存'),     # 内存低、下载子进程（含子孙 10G）最大：杀
+    (1.0, 600, 0, False, HF_BIG, False, None),     # 内存低、但 hf 最大：不杀，只告警
+    (1.0, 600, 0, False, [], True, '内存'),         # 没有进程明细（非 Linux）：照旧杀
+    (1.0, 10, 0, False, DL_BIG, False, None),      # 刚重启 60 秒内：不杀
+    (8.0, 2000, 1000, False, [], True, '卡住'),     # 1000 秒没输出：杀
+    (8.0, 2000, 100, False, [], False, None),       # 正常
+    (8.0, 2000, 1000, True, [], False, None),       # 磁盘保护暂停中：不算卡住
+])
+def test_guard_restarts_on_low_memory_or_stall(monkeypatch, avail, age, last, paused, rows, kill, kind):
+    st = cloud.State(3600)
+    p, now = _Proc(), cloud.time.time()
+    st.proc, st.proc_t0, st.proc_last, st.paused = p, now - age, now - last, paused
+    _guard_once(st, monkeypatch, avail, rows)
+    assert p.terminated == (1 if kill else 0)
+    assert st.restarts == {'内存': int(kind == '内存'), '卡住': int(kind == '卡住')}
+    if rows is HF_BIG:
+        assert any('最大的不是下载子进程' in e and 'hf 9.0G' in e for e in st.errors)
+    if paused:
+        assert now - st.proc_last < 5
+
+
+def test_hogs_groups_thetadl_tree():
+    assert cloud.hogs(DL_BIG, 100) == {'cloud': 0.3, 'thetadl': 10.0, 'hf': 2.0}

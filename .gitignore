@@ -2,6 +2,7 @@
 !/.agents/
 !/IB2/
 !/.pre-commit-config.yaml
+!/ty.toml
 /IB2/data/
 __pycache__/
 *.pyc
