@@ -34,12 +34,12 @@ _SETTLE = {"RUTW": "^RUT", "SPXW": "^GSPC"}
 _CHAIN_COLS = ["expiration", "strike", "right", "bid", "ask"]
 _SNAP_ORDER = ["date", "minute", "expiration", "strike", "right"]
 SNAP_MONTHS_PER_PROC = 36  # 分钟快照要建多个月时，每个子进程建几个月就退出（见 _build_snapshots）
-SNAP_VERSION = 3           # 分钟快照的格式版本，进文件名（一个时刻一个文件、按 _SNAP_ORDER 排序、名字带内容哈希）
+SNAP_VERSION = 4           # 分钟快照的格式版本，进文件名（一个时刻一个文件、按 _SNAP_ORDER 排序、名字带内容哈希）；4：thetadl 视图只认原生格式（2026-12-01）
 _LEG_ORDER = ["expiration", "strike", "right", "minute"]     # _leg_rows 的行序（(合约, 分钟) 唯一）
-EOD_VERSION = 1             # EOD 链缓存的格式版本，进文件名（_eod_chain）；改了这里的读法或 thetadl 的研究视图就加 1
+EOD_VERSION = 2             # EOD 链缓存的格式版本，进文件名（_eod_chain）；改了这里的读法或 thetadl 的研究视图就加 1（2：只认原生格式）
 QUOTE_MEMO = 200_000        # quotes 进程内 memo 的条数上限（一条约 200 B）
 PATH_MEMO = 20000          # minute_path 进程内 memo 的条数上限（一条是几条腿 × 几十分钟，约几 KB）
-LEGS_VERSION = 2           # _day_leg_rows 落盘结果的格式版本，进键；改了 _leg_rows 的输出或读法就加 1
+LEGS_VERSION = 3           # _day_leg_rows 落盘结果的格式版本，进键；改了 _leg_rows 的输出或读法就加 1（3：只认原生格式）
 _LEGS_DTYPE = np.dtype([("m", np.int64), ("leg", np.int64), ("bid", np.float64), ("ask", np.float64)])
 RIGHT = pl.Enum(["C", "P"])     # 链的 right 列：Enum 每行 1–4 字节，String 约 16 字节（全段 1700 万行差 200 MB 以上）；== "C" / "P" 照常用
 _EMPTY_CHAIN = pl.DataFrame(schema=dict(zip(_CHAIN_COLS, (pl.Date, pl.Float64, RIGHT, pl.Float64, pl.Float64))))

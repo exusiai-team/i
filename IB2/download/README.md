@@ -34,6 +34,15 @@ EOD、OI、富途 K 线一个标的一年一个文件（`<规格>_YYYYMM-YYYYMM`
 - FB 是 META 2022-06 改名前的代码：EOD、OI 到 2022-06，NBBO 到 2021-06，与 META 互补；没有 K 线和日线。
 - 确认无数据的月份放 `.nodata` 标记：较晚上市的 COIN、HOOD、IBIT、PLTR、SOFI、TSLL 从上市后才有数据；期权三类里 LLY、MARA、META、SMCI 的 2020-01、02 也是 `.nodata`。
 - NBBO 里因 ThetaData 服务端数据损坏而跳过的少量（日期、到期日、单边、行权价）列在同目录的 `.gaps.json`，其余完整。
+- **整天缺失（ThetaData 服务端，2026-12-03 全景核查）**：下列交易日服务端现在对这些标的的全部端点（EOD、1 分钟报价、trade_quote、Greeks）都回
+  "No data found"，官方 SDK 与 thetadatadx 一样；同日别的标的正常，11 月前下的旧文件里有（服务端回退，不是休市）。
+  月文件照常存在、只少这一天，没有 `.gaps.json` 记录（thetadl 把无数据当空日）。待补清单是
+  `sellput/explore/theta_standard/repair_targets.json`（94 个文件），服务端恢复后跑 `gh workflow run theta-queue.yml -f only=REPAIR` 补回。
+  - 2019-08-28（45 个文件）：1 分钟报价 QQQ SPY SPX SPXW RUT RUTW NDX NDXP 与个股 / ETF 23 只；trade_quote 11 只；Greeks QQQ SPY SPXW。
+    同期 EOD 也缺 2019-08-26 / 27 / 28 / 30 的多只标的。
+  - 2022-10-21（46 个文件）：1 分钟报价 QQQ SPY IWM GLD XLF NDX NDXP XND 与个股 16 只；trade_quote 22 只（含 QQQ、SPXW、SPY）；
+    EOD 缺 DELL LRCX PANW TSM XND。
+  - 2024-06-21：1 分钟报价 LRCX、NDX、PANW 3 个文件（同日另 25 个已于 2026-12-03 重下补齐）。
 
 ## 不在 bucket 上
 
