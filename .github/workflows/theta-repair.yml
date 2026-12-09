@@ -48,7 +48,7 @@ jobs:
         if: steps.gate.outputs.state == 'active'
         run: |
           uv venv -q -p 3.12 .venv
-          uv pip install -q -p .venv thetadatadx-py==0.10.0 polars==2.2.0 pyarrow tzdata python-dotenv
+          uv pip install -q -p .venv thetadatadx-py==0.10.0 polars==2.2.0 pyarrow tzdata python-dotenv huggingface_hub hf_xet
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: 补缺（sweep）
         id: sweep
