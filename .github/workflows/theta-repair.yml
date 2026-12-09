@@ -2,7 +2,7 @@
 #   sweep = 先按远端文件尾剔掉已补好的目标（一次 Range）→ 对剩下的各探测一天 → 只有拿到数据才修、才上传；
 #   清单同时写回 bucket _meta/repair/remaining.json，本机与云端共用同一份"还剩什么"。
 # 为什么定时重试：服务端对这种缺日时有时无 —— 2024-06-21 同一请求重试 8 次命中 5–6 次；2019-08-28 试了 700+ 次仍是 0。
-# 布局：CODE_REF 那个分支的仓库根就是 IB2（download/、sellput/ 在根上，没有 IB2/ 前缀）。
+# 布局：CODE_REF 分支的根下有 IB2/（sparse 用 IB2/download、IB2/sellput/...；本作业 cd 进 IB2 再跑）。
 # 会话：concurrency 与 theta-queue 同组（同一 ThetaData 账户只能一个会话）；补完（left=0）自己 disable。
 name: theta-repair
 on:
@@ -38,8 +38,8 @@ jobs:
         with:
           ref: ${{ env.CODE_REF }}
           sparse-checkout: |
-            download
-            sellput/explore/theta_standard
+            IB2/download
+            IB2/sellput/explore/theta_standard
       - uses: astral-sh/setup-uv@v10.4.0     # Node 24；setup-uv 没有 v10 浮动标签
         if: steps.gate.outputs.state == 'active'
         with:
@@ -60,7 +60,8 @@ jobs:
           PYTHONUNBUFFERED: '1'
           BUDGET: ${{ inputs.budget || '900' }}
         run: |
-          umask 077; printf 'THETADATA_API_KEY=%s\n' "$THETADATA_API_KEY" > .env
+          umask 077; printf 'THETADATA_API_KEY=%s\n' "$THETADATA_API_KEY" > IB2/.env
+          cd IB2
           python -B - <<'PY'
           import os, sys
           sys.path.insert(0, 'sellput/explore/theta_standard')
@@ -76,6 +77,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          rm -f .env
+          rm -f IB2/.env
           echo "left=${{ steps.sweep.outputs.left }} fixed=${{ steps.sweep.outputs.fixed }}"
           if [ "${{ steps.sweep.outputs.left }}" = "0" ]; then gh workflow disable theta-repair.yml -R "$GITHUB_REPOSITORY"; fi
