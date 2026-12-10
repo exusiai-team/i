@@ -1,5 +1,5 @@
 # 独立控制面：不与下载共用 concurrency，runner 退出但 run 占锁时仍能强制收尾。
-# 事件启动主动巡检，cron 仅兜底；只检出可信 main，不执行触发分支代码。
+# 显式预排后继保持巡检，事件与 cron 兜底；只检出可信 main，不执行触发分支代码。
 name: theta-repair-watch
 on:
   workflow_run:
@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      watch_seconds:
+        description: 巡检时长（1–1800 秒，短时用于交接验收；后继用默认值）
+        required: false
+        default: '1800'
 concurrency:
   group: theta-repair-watch
   cancel-in-progress: false
@@ -28,4 +33,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PYTHONUNBUFFERED: '1'
-        run: python3 -B IB2/sellput/explore/theta_standard/repair_watch.py
+          WATCH_SECONDS: ${{ inputs.watch_seconds || '1800' }}
+        run: python3 -B IB2/sellput/explore/theta_standard/repair_watch.py --watch-seconds "$WATCH_SECONDS"
