@@ -262,3 +262,172 @@ def test_setup_only_does_not_prove_runner_finished():
     j = job(age=600)
     j['steps'] = [{'name': 'Set up job', 'status': 'completed', 'completed_at': stamp(300)}]
     assert watch.force_reason(run(), [j], NOW) is None
+
+
+@pytest.mark.parametrize('status', ['in_progress', 'completed'])
+def test_conflicting_cancellation_keeps_monitor_alive(status):
+    import urllib.error
+    api = Api([run()], {1: [job(ended=180)]}, confirm_cancel=False)
+    def conflict(method, path, body=None):
+        if method == 'POST' and path.endswith('/force-cancel'):
+            raise urllib.error.HTTPError(path, 409, 'Conflict', {}, None)
+        if method == 'GET' and path.endswith('/runs/1'):
+            if status == 'completed':
+                api.runs.clear()
+            return {'status': status}
+        return api(method, path, body)
+    assert watch.check(conflict, NOW) is (status == 'in_progress')
+    assert not any(p.endswith('/dispatches') for p, _ in api.posts) if status == 'in_progress' else True
+
+
+@pytest.mark.parametrize('code,retry', [(409, False), (403, False), (429, True), (500, True), (502, True), (503, True), (504, True)])
+def test_retryable_http_errors_are_classified(code, retry):
+    import urllib.error
+    assert watch.retryable(urllib.error.HTTPError('url', code, 'error', {}, None)) is retry
+
+
+def test_transient_failure_does_not_end_monitor(monkeypatch):
+    import urllib.error
+    ticks = []
+    def check(**kwargs):
+        ticks.append(1)
+        if len(ticks) == 1:
+            raise urllib.error.URLError('temporary network failure')
+        return False
+    monkeypatch.delenv('GITHUB_RUN_ID', raising=False)
+    monkeypatch.setattr(watch, 'check', check)
+    monkeypatch.setattr(watch, 'enabled', lambda call: len(ticks) < 2)
+    monkeypatch.setattr(watch.threading.Event, 'wait', lambda self, seconds: None)
+    assert watch.main([]) == 0
+    assert len(ticks) == 2
+
+
+def test_pending_only_does_not_end_monitor(monkeypatch):
+    ticks = []
+    monkeypatch.delenv('GITHUB_RUN_ID', raising=False)
+    monkeypatch.setattr(watch, 'check', lambda **kwargs: ticks.append(1) or False)
+    monkeypatch.setattr(watch, 'enabled', lambda call: len(ticks) < 2)
+    monkeypatch.setattr(watch.threading.Event, 'wait', lambda self, seconds: None)
+    assert watch.main([]) == 0
+    assert len(ticks) == 2
+
+
+@pytest.mark.parametrize('other', [None, 'pending', 'queued', 'in_progress'])
+def test_watch_prequeues_one_successor(other):
+    posts = []
+    def call(method, path, body=None):
+        if method == 'POST':
+            posts.append((path, body))
+            return None
+        if '/runs?' in path:
+            status = parse_qs(urlsplit(path).query)['status'][0]
+            rows = [{'id': 10, 'status': 'in_progress'}] if status == 'in_progress' else []
+            if other == status:
+                rows.append({'id': 11, 'status': other})
+            return {'workflow_runs': rows}
+        return {'state': 'active'}
+    watch.ensure_watch_successor(call, '10')
+    assert len(posts) == (1 if other is None else 0)
+    if posts:
+        assert posts == [(f'{watch.BASE}/workflows/theta-repair-watch.yml/dispatches', {'ref': 'main'})]
+
+
+@pytest.mark.parametrize('disabled', ['theta-repair.yml', 'theta-repair-watch.yml'])
+def test_disabled_workflow_stops_watch_relay(disabled):
+    def call(method, path, body=None):
+        assert method == 'GET'
+        return {'state': 'disabled_manually' if path.endswith(disabled) else 'active'}
+    watch.ensure_watch_successor(call, '10')
+
+
+def test_once_failure_remains_visible(monkeypatch):
+    import urllib.error
+    monkeypatch.setattr(watch, 'check', lambda **kwargs: (_ for _ in ()).throw(urllib.error.URLError('network')))
+    with pytest.raises(urllib.error.URLError):
+        watch.main(['--once'])
+
+
+def test_permanent_failure_remains_visible(monkeypatch):
+    import urllib.error
+    monkeypatch.delenv('GITHUB_RUN_ID', raising=False)
+    monkeypatch.setattr(watch, 'check', lambda **kwargs: (_ for _ in ()).throw(urllib.error.HTTPError('url', 403, 'Forbidden', {}, None)))
+    with pytest.raises(urllib.error.HTTPError):
+        watch.main([])
+
+
+@pytest.mark.parametrize('value,valid', [('1', True), ('120', True), ('1800', True), ('0', False), ('1801', False), ('-1', False), ('nan', False), ('1;exit', False)])
+def test_watch_duration_boundary(value, valid):
+    import argparse
+    if valid:
+        assert watch.watch_seconds(value) == int(value)
+    else:
+        with pytest.raises(argparse.ArgumentTypeError):
+            watch.watch_seconds(value)
+
+
+def test_timed_watch_naturally_hands_over(monkeypatch):
+    calls = []
+    clock = iter([0, 0, 2])
+    monkeypatch.setenv('GITHUB_RUN_ID', '10')
+    monkeypatch.setattr(watch.time, 'monotonic', lambda: next(clock))
+    monkeypatch.setattr(watch, 'ensure_watch_successor', lambda call, rid, pending: calls.append(('relay', rid)) or True)
+    monkeypatch.setattr(watch, 'check', lambda **kwargs: calls.append(('check', None)) or True)
+    monkeypatch.setattr(watch.threading.Event, 'wait', lambda self, seconds: None)
+    assert watch.main(['--watch-seconds', '1']) == 0
+    assert calls == [('relay', '10'), ('check', None), ('check', None)]
+
+
+def test_workflow_duration_is_env_quoted_and_trusted():
+    guard = (ROOT / '.github/workflows/theta-repair-watch.yml').read_text(encoding='utf-8')
+    assert 'watch_seconds:' in guard
+    assert 'WATCH_SECONDS: ${{ inputs.watch_seconds' in guard
+    assert '--watch-seconds "$WATCH_SECONDS"' in guard
+
+
+
+def test_uncertain_dispatch_is_reconciled_not_blindly_repeated():
+    api = Api()
+    pending = set()
+    posts = []
+    def lost_response(method, path, body=None):
+        if method == 'POST':
+            posts.append(path)
+            raise TimeoutError('accepted but response lost')
+        return api(method, path, body)
+    with pytest.raises(TimeoutError):
+        watch.check(lost_response, NOW, dispatch_pending=pending)
+    watch.check(lost_response, NOW, dispatch_pending=pending)
+    watch.check(lost_response, NOW, dispatch_pending=pending)
+    assert len(posts) == 1
+    api.runs = [run(2, 'pending')]
+    watch.check(lost_response, NOW, dispatch_pending=pending)
+    assert not pending
+
+
+def test_uncertain_watch_dispatch_is_not_repeated():
+    pending = set()
+    posts = []
+    def call(method, path, body=None):
+        if method == 'POST':
+            posts.append(path)
+            raise TimeoutError('accepted but response lost')
+        if '/runs?' in path:
+            return {'workflow_runs': []}
+        return {'state': 'active'}
+    with pytest.raises(TimeoutError):
+        watch.ensure_watch_successor(call, '10', pending)
+    assert watch.ensure_watch_successor(call, '10', pending) is False
+    assert len(posts) == 1
+
+
+def test_missing_watch_successor_at_deadline_is_failure(monkeypatch, capsys):
+    clock = iter([0, 2])
+    monkeypatch.setenv('GITHUB_RUN_ID', '10')
+    monkeypatch.setattr(watch.time, 'monotonic', lambda: next(clock))
+    def failure(*args):
+        raise TimeoutError('relay response lost')
+    monkeypatch.setattr(watch, 'ensure_watch_successor', failure)
+    assert watch.main(['--watch-seconds', '1']) == 1
+    output = capsys.readouterr().out
+    assert '未确认后继' in output
+    assert '已预排后继' not in output

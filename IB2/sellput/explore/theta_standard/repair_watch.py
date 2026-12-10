@@ -42,12 +42,36 @@ def api(method: str, path: str, body: dict | None = None):
                 raw = response.read()
             return json.loads(raw) if raw else None
         except (urllib.error.URLError, TimeoutError) as exc:
-            retryable = not isinstance(exc, urllib.error.HTTPError) or exc.code in (429, 500, 502, 503, 504)
-            if method != 'GET' or not retryable or attempt == 2:
+            if method != 'GET' or not retryable(exc) or attempt == 2:
                 raise
             print(f'WARN GET retry {attempt + 1}: {type(exc).__name__}', flush=True)
             threading.Event().wait(2 ** attempt)
     raise AssertionError('unreachable')
+
+
+def retryable(exc) -> bool:
+    return not isinstance(exc, urllib.error.HTTPError) or exc.code in (429, 500, 502, 503, 504)
+
+
+def ensure_watch_successor(call, current_id: str, dispatch_pending: set | None = None) -> bool:
+    """预排独立巡检后继；只在两个工作流均启用且无后继时派 main。"""
+    dispatch_pending = dispatch_pending if dispatch_pending is not None else set()
+    workflow = f'{BASE}/workflows/theta-repair-watch.yml'
+    if not enabled(call) or call('GET', workflow)['state'] != 'active':
+        return False
+    for status in ACTIVE:
+        runs = pages(call, f'{workflow}/runs?status={status}', 'workflow_runs')
+        if any(str(run['id']) != current_id and run['status'] in ACTIVE for run in runs):
+            dispatch_pending.discard('watch')
+            return True
+    if 'watch' in dispatch_pending:
+        print('WARN 巡检派单结果未确认；仅对账，不重复派单', flush=True)
+        return False
+    if enabled(call) and call('GET', workflow)['state'] == 'active':
+        dispatch_pending.add('watch')
+        call('POST', f'{workflow}/dispatches', {'ref': 'main'})
+        print('WATCH_RELAY 已提交 main 后继巡检；下一轮核对可见性', flush=True)
+    return False
 
 
 def pages(call, path: str, key: str) -> list[dict]:
@@ -101,13 +125,16 @@ def enabled(call) -> bool:
     return call('GET', f'{BASE}/workflows/{WORKFLOW}')['state'] == 'active'
 
 
-def check(call=api, now: datetime | None = None, dry_run: bool = False) -> bool:
+def check(call=api, now: datetime | None = None, dry_run: bool = False, dispatch_pending: set | None = None) -> bool:
     """一轮巡检；返回是否仍有运行中的轮需要继续监视。接受取消不等于已释放锁。"""
+    dispatch_pending = dispatch_pending if dispatch_pending is not None else set()
     now = now or datetime.now(UTC)
     if not enabled(call):
         print('STOP theta-repair 已停用，不取消、不补派', flush=True)
         return False
     runs = active_runs(call)
+    if runs:
+        dispatch_pending.discard('repair')
     seen = ', '.join(f"{r['id']}:{r['status']}" for r in runs) or '空'
     print(f'[{now:%Y-%m-%d %H:%M:%S}Z] theta-repair {seen}', flush=True)
     changed = False
@@ -127,9 +154,10 @@ def check(call=api, now: datetime | None = None, dry_run: bool = False) -> bool:
         try:
             call('POST', f"{BASE}/runs/{run['id']}/force-cancel")
         except urllib.error.HTTPError as exc:
-            # 判定和动作之间可能已正常结束；只有明确证实 completed 才忽略 409。
-            if exc.code != 409 or call('GET', f"{BASE}/runs/{run['id']}")['status'] != 'completed':
+            if exc.code != 409:
                 raise
+            status = call('GET', f"{BASE}/runs/{run['id']}")['status']
+            print(f"WARN force-cancel {run['id']} HTTP 409，当前 {status}；重查队列继续巡检", flush=True)
         changed = True
     if changed or not runs:
         # 不从“计划取消”的集合扣掉旧轮，重新读取实际状态；仍挂着就不另开会话。
@@ -137,23 +165,51 @@ def check(call=api, now: datetime | None = None, dry_run: bool = False) -> bool:
         if not runs and enabled(call):
             print('DISPATCH 接力链为空，补派一轮' + ('（dry-run）' if dry_run else ''), flush=True)
             if not dry_run:
-                call('POST', f'{BASE}/workflows/{WORKFLOW}/dispatches', {'ref': REF, 'inputs': {'chain': '1'}})
+                if 'repair' in dispatch_pending:
+                    print('WARN 补漏派单结果未确认；仅对账，不重复派单', flush=True)
+                else:
+                    dispatch_pending.add('repair')
+                    call('POST', f'{BASE}/workflows/{WORKFLOW}/dispatches', {'ref': REF, 'inputs': {'chain': '1'}})
     return any(r['status'] == 'in_progress' for r in runs)
+
+
+def watch_seconds(value: str) -> int:
+    try:
+        seconds = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError('巡检时长必须是 1–1800 秒整数') from exc
+    if not 1 <= seconds <= WATCH_S:
+        raise argparse.ArgumentTypeError('巡检时长必须在 1–1800 秒内')
+    return seconds
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--once', action='store_true', help='只巡检一次')
     parser.add_argument('--dry-run', action='store_true', help='只打印，不取消、不补派；只巡检一次')
+    parser.add_argument('--watch-seconds', type=watch_seconds, default=WATCH_S, help='巡检 1–1800 秒，后继用默认 1800 秒')
     args = parser.parse_args(argv)
-    deadline = time.monotonic() + WATCH_S
+    deadline = time.monotonic() + args.watch_seconds
+    relay_ready = False
+    dispatch_pending = set()
+    current_id = os.environ.get('GITHUB_RUN_ID')
     while True:
-        follow = check(dry_run=args.dry_run)
-        if args.once or args.dry_run or not follow:
-            return 0
+        try:
+            if not (args.once or args.dry_run or relay_ready):
+                relay_ready = ensure_watch_successor(api, current_id, dispatch_pending) if current_id else True
+            follow = check(dry_run=args.dry_run, dispatch_pending=dispatch_pending)
+            if args.once or args.dry_run or (not follow and not enabled(api)):
+                return 0
+        except (urllib.error.URLError, TimeoutError) as exc:
+            if args.once or args.dry_run or not retryable(exc):
+                raise
+            print(f'WARN 巡检 API 暂时失败：{exc}；下一轮重查，不假定队列为空', flush=True)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            print('巡检满 30 分钟退出，后续 workflow_run / cron 巡检接力', flush=True)
+            if current_id and not relay_ready:
+                print('ERROR 巡检到期但未确认后继，需恢复控制面；不报告交接成功', flush=True)
+                return 1
+            print(f'巡检满 {args.watch_seconds} 秒退出，已确认后继；workflow_run / cron 仍兜底', flush=True)
             return 0
         threading.Event().wait(min(INTERVAL_S, remaining))
 
