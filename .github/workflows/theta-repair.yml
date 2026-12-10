@@ -1,6 +1,7 @@
 # 每小时试一次把「整天缺失」的交易日补回来，全在 GitHub 上跑，不依赖任何本机。
-# 入口是 repair.sweep（轻量）：先按远端文件尾剔掉已补好的目标（一次 Range）→ 对剩下的各探测一天 →
-#   只有拿到数据才修、才上传；清单写回 bucket _meta/repair/remaining.json，本机与云端共用同一份"还剩什么"。
+# 入口是 cloud.py --repair-round（repair.sweep）：先补整天缺失（预算六成）：按远端文件尾剔掉已补好的目标 → 对剩下的各探测一天 →
+#   只有拿到数据才修、才上传，清单 bucket _meta/repair/remaining.json；再用剩余预算逐合约补部分缺失（_meta/repair/gaps.json）。
+# 汇报像 theta-queue：issue #10 上一条 theta-repair 状态评论每 60 秒原地更新，每轮一行小结追加到 theta-repair 记录评论。
 # 节拍靠接力不靠 cron（本仓库 cron 很飘：theta-queue 注解写着 12-01 一整天没触发；theta-recompress 晚 22–51 分钟）：
 #   每轮开头先把下一轮 gh workflow run 排进同一个 concurrency 组 → 本轮做完占位到约 55 分钟再退出 → 下一轮接上。
 #   runner 中途失联时，排着的下一轮照样会启动，链路不断。cron 只留两拍看门狗，链路断了当天补回来。
@@ -84,6 +85,7 @@ jobs:
         id: sweep
         if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
         env:
+          GH_TOKEN: ${{ github.token }}     # 状态评论与每轮记录（cloud.gh 走 gh api）
           THETADATA_API_KEY: ${{ secrets.THETADATA_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_XET_HIGH_PERFORMANCE: '1'
@@ -92,16 +94,7 @@ jobs:
         run: |
           umask 077; printf 'THETADATA_API_KEY=%s\n' "$THETADATA_API_KEY" > IB2/.env
           cd IB2
-          python -B - <<'PY'
-          import os, sys
-          sys.path.insert(0, 'sellput/explore/theta_standard')
-          import repair as RP
-          from huggingface_hub import HfApi
-          res = RP.sweep(HfApi(), RP.T.make_client('standard'), budget_s=float(os.environ.get('BUDGET', '900')))
-          print('SWEEP', res, flush=True)
-          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
-              f.write(f"left={res['left']}\nfixed={sum(1 for r in res['out'] if r.get('status') == '已补并上传')}\n")
-          PY
+          python -B sellput/explore/theta_standard/cloud.py --repair-round "$BUDGET" --report
       - name: 补完就收工
         if: ${{ !cancelled() && steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1' }}
         env:
