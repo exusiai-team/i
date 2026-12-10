@@ -1,22 +1,24 @@
-# 每小时试一次把「整天缺失」的交易日补回来。入口是 repair.sweep（轻量），不是 repair.main（后者会把每个目标整月下回来重拼）：
-#   sweep = 先按远端文件尾剔掉已补好的目标（一次 Range）→ 对剩下的各探测一天 → 只有拿到数据才修、才上传；
-#   清单同时写回 bucket _meta/repair/remaining.json，本机与云端共用同一份"还剩什么"。
-# 为什么定时重试：服务端对这种缺日时有时无 —— 2024-06-21 同一请求重试 8 次命中 5–6 次；2019-08-28 试了 700+ 次仍是 0。
-# cron 在这个仓库不准（theta-queue 注解里写着 12-01 一整天没触发；本作业 12-09 13:45 建好后 17 小时只等到 1 次）：
-#   所以按最密的 5 分钟一档多给机会（实测 :55/:05 也常丢），再用"最近一轮完成不到 55 分钟就跳过"的冷却把真跑压到一小时一次；
-#   被冷却跳过的档只花几秒（冷却步骤在 checkout 之前），成本可以忽略。
-# 布局：CODE_REF 分支的根下有 IB2/（sparse 用 IB2/download、IB2/sellput/...；本作业 cd 进 IB2 再跑）。
-# 会话：concurrency 与 theta-queue 同组（同一 ThetaData 账户只能一个会话）；补完（left=0）自己 disable。
+# 每小时试一次把「整天缺失」的交易日补回来，全在 GitHub 上跑，不依赖任何本机。
+# 入口是 repair.sweep（轻量）：先按远端文件尾剔掉已补好的目标（一次 Range）→ 对剩下的各探测一天 →
+#   只有拿到数据才修、才上传；清单写回 bucket _meta/repair/remaining.json，本机与云端共用同一份"还剩什么"。
+# 节拍靠接力不靠 cron（本仓库 cron 很飘：theta-queue 注解写着 12-01 一整天没触发；theta-recompress 晚 22–51 分钟）：
+#   每轮开头先把下一轮 gh workflow run 排进同一个 concurrency 组 → 本轮做完占位到约 55 分钟再退出 → 下一轮接上。
+#   runner 中途失联时，排着的下一轮照样会启动，链路不断。cron 只留两拍看门狗，链路断了当天补回来。
+# 会话：concurrency 与 theta-queue 同组（同一 ThetaData 账户只能一个会话）；left=0（补完）自己 disable，链路随之停。
 name: theta-repair
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '23 5,17 * * *'      # 只看门狗，不当节拍
   workflow_dispatch:
     inputs:
       budget:
         description: 本轮时间预算（秒）
         required: false
         default: '900'
+      chain:
+        description: 接力标记（'1' 表示由上一轮派出，跳过冷却）
+        required: false
+        default: ''
 concurrency:
   group: thetadata-session
   cancel-in-progress: false
@@ -26,19 +28,20 @@ permissions:
   actions: write
 env:
   CODE_REF: i10/r1-thetadatadx
+  CYCLE_S: '3300'                # 一轮占位时长：55 分钟
 jobs:
   repair:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - name: 停用了就不跑（disable 之前就排着的轮仍会启动）
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "state=$(gh api repos/$GITHUB_REPOSITORY/actions/workflows/theta-repair.yml -q .state)" >> "$GITHUB_OUTPUT"
-      - name: 冷却（多档 cron 只留一小时一次真跑）
+      - name: 冷却（看门狗/手动落在链路中间时跳过，接力轮不受限）
         id: cool
-        if: github.event_name == 'schedule'
+        if: steps.gate.outputs.state == 'active' && inputs.chain != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -51,6 +54,15 @@ jobs:
             if [ "$age" -lt 3300 ]; then cool=1; fi
           fi
           echo "cool=$cool" >> "$GITHUB_OUTPUT"
+      - name: 起跑时间
+        id: t0
+        if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
+        run: echo "epoch=$(date -u +%s)" >> "$GITHUB_OUTPUT"
+      - name: 接力（下一轮先排进 concurrency 组）
+        if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run theta-repair.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" -f chain=1 || true
       - uses: actions/checkout@v7            # Node 24
         if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
         with:
@@ -98,3 +110,9 @@ jobs:
           rm -f IB2/.env
           echo "left=${{ steps.sweep.outputs.left }} fixed=${{ steps.sweep.outputs.fixed }}"
           if [ "${{ steps.sweep.outputs.left }}" = "0" ]; then gh workflow disable theta-repair.yml -R "$GITHUB_REPOSITORY"; fi
+      - name: 占位到下一轮（链路不断、节拍约 55 分钟）
+        if: ${{ !cancelled() && steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1' }}
+        run: |
+          left=$(( CYCLE_S - ( $(date -u +%s) - ${{ steps.t0.outputs.epoch }} ) ))
+          echo "sleep ${left}s"
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
