@@ -3,13 +3,14 @@
 #   清单同时写回 bucket _meta/repair/remaining.json，本机与云端共用同一份"还剩什么"。
 # 为什么定时重试：服务端对这种缺日时有时无 —— 2024-06-21 同一请求重试 8 次命中 5–6 次；2019-08-28 试了 700+ 次仍是 0。
 # cron 在这个仓库不准（theta-queue 注解里写着 12-01 一整天没触发；本作业 12-09 13:45 建好后 17 小时只等到 1 次）：
-#   所以开 6 档（每 10 分钟一档）多给几次机会，再用"最近一轮完成不到 50 分钟就跳过"的冷却保证真干活一小时一次。
+#   所以按最密的 5 分钟一档多给机会（实测 :55/:05 也常丢），再用"最近一轮完成不到 55 分钟就跳过"的冷却把真跑压到一小时一次；
+#   被冷却跳过的档只花几秒（冷却步骤在 checkout 之前），成本可以忽略。
 # 布局：CODE_REF 分支的根下有 IB2/（sparse 用 IB2/download、IB2/sellput/...；本作业 cd 进 IB2 再跑）。
 # 会话：concurrency 与 theta-queue 同组（同一 ThetaData 账户只能一个会话）；补完（left=0）自己 disable。
 name: theta-repair
 on:
   schedule:
-    - cron: '5,15,25,35,45,55 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       budget:
@@ -47,7 +48,7 @@ jobs:
           if [ -n "$last" ] && [ "$last" != "null" ]; then
             age=$(( $(date -u +%s) - $(date -u -d "$last" +%s) ))
             echo "age_s=$age"
-            if [ "$age" -lt 3000 ]; then cool=1; fi
+            if [ "$age" -lt 3300 ]; then cool=1; fi
           fi
           echo "cool=$cool" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7            # Node 24
