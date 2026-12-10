@@ -420,7 +420,8 @@ def test_sweep_runs_days_then_gaps_and_sums_left(tmp_path, monkeypatch):
     """入口 sweep：先整天（预算六成），再部分缺失（剩余预算）；left 两张清单合计，部分缺失清单读不出按 1 计。"""
     calls = []
     monkeypatch.setattr(repair, 'sweep_days', lambda api, client, log, budget_s: calls.append(('d', budget_s)) or
-                        {'left': 0, 'out': []})
+                        {'left': 0, 'out': [], 'done': 0, 'nodata': 0, 'skipped': 0,
+                                                           'probe_err': [], 'tail_err': [], 'fix_err': []})
     monkeypatch.setattr(repair, 'gap_sweep', lambda api, client, log, budget_s: calls.append(('g', budget_s)) or
                         {'left': None})
     res = repair.sweep(object(), object(), log=lambda _: None, budget_s=100)

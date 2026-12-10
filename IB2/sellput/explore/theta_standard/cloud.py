@@ -57,6 +57,8 @@ STALL_S = 900           # 下载子进程这么久没有任何输出算卡住（
 GUARD_EVERY = 5         # guard 线程的检查间隔（秒）：内存涨起来很快，不能等监控的 60 秒
 MARK = '<!-- theta-cloud-status -->'
 LOG_MARK = '<!-- theta-cloud-log -->'   # 记录评论：批次完成、测速结果都追加到这一条里，不另发评论（2026-12-01 刷屏后改）
+REPAIR_MARK = '<!-- theta-repair-status -->'   # theta-repair 的实时状态评论（每 TICK 秒原地改）
+REPAIR_LOG_MARK = '<!-- theta-repair-log -->'  # theta-repair 每轮一行的记录评论（与下载队列的记录分开，免得刷掉批次记录）
 LOG_LIMIT = 60000                        # GitHub 评论上限 65536 字符；超了从最早的记录截掉
 DONE_FLAG = HERE / 'ALL_DONE'
 PROBE_FLAG, PROBE_LIMIT = HERE / 'PROBE_ONCE', 360   # 有这个文件就在开跑前测速一次（见 probe()）
@@ -749,12 +751,13 @@ def comment_new(body: str) -> str:
     return str(json.loads(out)['id']) if out else ''
 
 
-def log_append(section: str) -> None:
-    """把一段记录追加到 issue #10 上带 LOG_MARK 的那条记录评论（没有就新建）；超过 LOG_LIMIT 从最早的内容截掉。"""
+def log_append(section: str, mark: str = LOG_MARK,
+               title: str = 'ThetaData 下载队列 · 记录（批次完成、测速结果追加在这里，不另发评论）') -> None:
+    """把一段记录追加到 issue #10 上带 mark 的那条记录评论（没有就新建）；超过 LOG_LIMIT 从最早的内容截掉。"""
     repo = os.environ.get('GITHUB_REPOSITORY')
     ids = gh(f'repos/{repo}/issues/{R.ISSUE}/comments', '--paginate', '--jq',
-             f'.[] | select(.body | startswith("{LOG_MARK}")) | .id').split()
-    head = f'{LOG_MARK}\n### ThetaData 下载队列 · 记录（批次完成、测速结果追加在这里，不另发评论）\n\n'
+             f'.[] | select(.body | startswith("{mark}")) | .id').split()
+    head = f'{mark}\n### {title}\n\n'
     if not ids:
         comment_new(head + section)
         return
@@ -764,13 +767,13 @@ def log_append(section: str) -> None:
     gh('-X', 'PATCH', f'repos/{repo}/issues/comments/{ids[-1]}', body=head + rest)
 
 
-def status_comment() -> str:
-    """issue #10 上带 MARK 的那条状态评论（没有就新建），以后每分钟原地改它。"""
+def status_comment(mark: str = MARK) -> str:
+    """issue #10 上带 mark 的那条状态评论（没有就新建），以后每分钟原地改它。"""
     repo = os.environ.get('GITHUB_REPOSITORY')
     out = gh(f'repos/{repo}/issues/{R.ISSUE}/comments', '--paginate', '--jq',
-             f'.[] | select(.body | startswith("{MARK}")) | .id')
+             f'.[] | select(.body | startswith("{mark}")) | .id')
     ids = out.split()
-    return ids[-1] if ids else comment_new(f'{MARK}\n（云端队列启动中）')
+    return ids[-1] if ids else comment_new(f'{mark}\n（启动中）')
 
 
 def suspend(p, on: bool) -> bool:
@@ -880,6 +883,90 @@ def repair_sweep(report: bool, budget_s: float = 300):
                       if errs else ''))
 
 
+def repair_md(p: dict, res: dict | None = None) -> str:
+    """theta-repair 状态评论：当前阶段、进度条、正在处理的、已补、两张清单还剩多少、最近日志。"""
+    run = os.environ.get('GITHUB_RUN_ID')
+    url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{run}"
+    who = f'run [{run}]({url})' if run else f'本机 {platform.node()}'
+    now = time.time()
+    t0, budget = p.get('round_t0', now), p.get('round_budget', 0)
+    done, total = p.get('done', 0), p.get('total', 0)
+    d = p.get('days_res')
+    days = (f"整天缺失：新补 {d['new']}，远端已补好移出 {d['done']}，服务端仍无数据 {d['nodata']}，超时没探 {d['skipped']}，"
+            f"出错 {d['err']}，清单还剩 **{d['left']}**" if d else '整天缺失：进行中')
+    g = (res or {}).get('gaps')
+    gaps = (f"部分缺失：处理 {g['files']} 个文件，补上 {g['fixed']} 个合约·日，出错 {len(g['err'])}，清单还剩 **{g['left']}**"
+            if g else ('部分缺失：进行中，已补 ' + str(p.get('fixed', 0)) + ' 个合约·日' if p.get('phase') == '部分缺失'
+                       else '部分缺失：未开始'))
+    phase = p.get('phase', '准备中')
+    cur = (f"**{phase}** · {p.get('step', '')} `{bar(done, total)}` {done}/{total}" if phase not in ('完成', '准备中')
+           else f'**{phase}**')
+    recent = '\n'.join(f'    {s}' for s in p.get('recent', [])) or '    —'
+    return (f'{REPAIR_MARK}\n### theta-repair 补缺 · 实时状态（每 {TICK}s 更新；约 55 分钟一轮）\n'
+            f'更新 {datetime.now(BJ):%Y-%m-%d %H:%M}（北京） · {who} · 本轮已跑 {hms(now - t0)} / 预算 {hms(budget)}\n\n'
+            f'{cur}' + (f" · 正在：{p['current']}" if p.get('current') else '') + '\n\n'
+            f'- {days}\n- {gaps}\n\n最近日志：\n\n{recent}\n')
+
+
+def repair_round(report: bool, budget_s: float) -> int:
+    """theta-repair 工作流的一轮：repair.sweep（整天 → 部分缺失），同时像下载队列一样每 TICK 秒原地更新 issue #10 的状态评论，
+    结束时往 theta-repair 记录评论追加一行本轮小结；left / fixed 写进 GITHUB_OUTPUT（left=0 时工作流自停）。"""
+    _hf_lib()
+    import repair
+    from huggingface_hub import HfApi
+    repo = os.environ.get('GITHUB_REPOSITORY')
+    cid = status_comment(REPAIR_MARK) if report else ''
+    stop = threading.Event()
+
+    def push(md):
+        if cid:
+            gh('-X', 'PATCH', f'repos/{repo}/issues/comments/{cid}', body=md)
+
+    def tick():
+        while not stop.wait(TICK):
+            md = repair_md(repair.progress())
+            print(md.splitlines()[4], flush=True)
+            push(md)
+    th = threading.Thread(target=tick, name='repair-status', daemon=True)
+    th.start()
+    push(repair_md(repair.progress()))
+    stamp = f'[{datetime.now(BJ):%m-%d %H:%M}]'
+    title = 'theta-repair 补缺 · 每轮记录（每轮一行；实时进度见状态评论）'
+    try:
+        res = repair.sweep(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
+    except Exception as e:  # noqa: BLE001  整轮出错：状态评论与记录都写明，再抛给工作流（本步失败可见）
+        stop.set()
+        msg = f'{type(e).__name__}: {str(e)[:300]}'
+        push(repair_md(repair.progress()) + f'\n**本轮出错**：{msg}\n')
+        if report:
+            log_append(f'{stamp} 本轮出错：{msg}', REPAIR_LOG_MARK, title)
+        raise
+    stop.set()
+    th.join(5)
+    md = repair_md(repair.progress(), res)
+    push(md)
+    g = res['gaps']
+    new = [x for x in res['out'] if x.get('status') == '已补并上传']
+    errs = [*res['probe_err'], *res['tail_err'], *res['fix_err'], *g['err'], *([res['save_err']] if res['save_err'] else [])]
+    line = (f"{stamp} 整天：新补 {len(new)}"
+            + ('（' + '，'.join(f"{x['rel'].rsplit('/', 1)[1]} {'、'.join(x.get('fixed', []))}" for x in new[:5]) + '）' if new else '')
+            + f"，移出 {res['done']}，仍无数据 {res['nodata']}，超时 {res['skipped']}，还剩 {res['days_left']} · "
+            f"部分：{g['files']} 个文件补上 {g['fixed']} 个合约·日，还剩 {g['left']} · 出错 {len(errs)}"
+            + ''.join(f'\n  - {s}' for s in errs[:5]))
+    print(line, flush=True)
+    if report:
+        log_append(line, REPAIR_LOG_MARK, title)
+    out = os.environ.get('GITHUB_OUTPUT')
+    if out:
+        with open(out, 'a', encoding='utf-8') as f:
+            f.write(f"left={res['left']}\nfixed={len(new) + g['fixed']}\n")
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary:
+        with open(summary, 'a', encoding='utf-8') as f:
+            f.write(md.replace(REPAIR_MARK, '') + '\n')
+    return 0
+
+
 def probe(report: bool):
     """开跑前的一次性测速（检出的代码里有 PROBE_FLAG 时）：download/probe_band.py，硬限 PROBE_LIMIT 秒，
     与下载同一会话、先后串行；汇总行发到 issue #10（日志要等整个 job 结束才能下载）。用完删掉 PROBE_FLAG 再推送。"""
@@ -910,7 +997,11 @@ def main(argv=None) -> int:
     ap.add_argument('--report', action='store_true', help='更新 issue #10 的状态评论；批次完成、测速结果追加到记录评论（LOG_MARK），不另发评论')
     ap.add_argument('--zstd-level', type=int, default=3, help='盘中月文件的 zstd 级别（默认 3；不是 19 时登记给 recompress.py 重压）')
     ap.add_argument('--local', action='store_true', help='下载机常驻跑：日分片留本地 .parts，不中途 / 收尾推 bucket _parts')
+    ap.add_argument('--repair-round', type=float, default=None, metavar='BUDGET_S',
+                    help='theta-repair 的一轮：补整天与部分缺失，预算 BUDGET_S 秒；配 --report 每分钟更新 issue 状态评论')
     a = ap.parse_args(argv)
+    if a.repair_round is not None:
+        return repair_round(a.report, a.repair_round)
     global ZSTD, LOCAL, REPORT
     ZSTD, LOCAL, REPORT = a.zstd_level, a.local, a.report
     if a.only == ['REPAIR']:            # 补整天缺失（repair.py，目标在 repair_targets.json）；跑完本轮结束，不下批次

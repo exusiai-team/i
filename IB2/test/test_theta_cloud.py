@@ -647,3 +647,41 @@ def test_prune_superseded_failure_is_reported_not_raised(monkeypatch):
     st = cloud.State(60)
     assert cloud.prune_superseded({new: 1}, {new: 1, old: 1}, st) == []
     assert st.errors and '删除被覆盖的旧文件失败' in st.errors[-1] and '403' in st.errors[-1]
+
+
+def test_repair_round_reports_like_queue(tmp_path, monkeypatch):
+    """theta-repair 一轮：开跑就写状态评论、跑的时候每 TICK 秒原地改（含进度条与正在处理的）、收尾写小结；
+    每轮一行追加到 theta-repair 记录评论（不混进下载队列的记录）；left / fixed 写进 GITHUB_OUTPUT。"""
+    import time
+    import types
+    sent, logged = [], []
+    prog = {'round_t0': time.time(), 'round_budget': 900, 'phase': '部分缺失', 'step': '逐合约', 'total': 4, 'done': 1,
+            'fixed': 2, 'current': 'QQQ_x.parquet（3 条）', 'recent': ['09:00:00 GAPS x']}
+
+    def sweep(api, client, log, budget_s):
+        time.sleep(0.25)                                   # 让 tick 线程至少更新一次
+        return {'out': [{'rel': 'a/b/QQQ_m.parquet', 'status': '已补并上传', 'fixed': ['2022-08-01']}], 'done': 1,
+                'nodata': 5, 'skipped': 0, 'probe_err': [], 'tail_err': [], 'fix_err': [], 'save_err': None,
+                'days_left': 640, 'left': 640 + 2370,
+                'gaps': {'files': 3, 'fixed': 10, 'left': 2370, 'err': ['x.parquet：出错 OSError']}}
+    fake = types.SimpleNamespace(sweep=sweep, progress=lambda: dict(prog))
+    monkeypatch.setitem(sys.modules, 'repair', fake)
+    monkeypatch.setattr(cloud, '_hf_lib', lambda: None)
+    monkeypatch.setattr(cloud.T, 'make_client', lambda tier: object())
+    monkeypatch.setattr(cloud, 'TICK', 0.05)
+    monkeypatch.setattr(cloud, 'status_comment', lambda mark=cloud.MARK: '77' if mark == cloud.REPAIR_MARK else 'WRONG')
+    monkeypatch.setattr(cloud, 'gh', lambda *a, body=None: sent.append((a, body)) or '')
+    monkeypatch.setattr(cloud, 'log_append', lambda s, mark=cloud.LOG_MARK, title='': logged.append((s, mark)))
+    out = tmp_path / 'out.txt'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(out))
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
+    assert cloud.main(['--repair-round', '900', '--report']) == 0
+    bodies = [b for a, b in sent if a[:2] == ('-X', 'PATCH') and a[2].endswith('/comments/77')]
+    assert len(bodies) >= 3                                  # 开跑 + 至少一次 tick + 收尾
+    assert all(b.startswith(cloud.REPAIR_MARK) for b in bodies)
+    assert '正在：QQQ_x.parquet（3 条）' in bodies[1] and '1/4' in bodies[1]
+    assert '清单还剩 **2370**' in bodies[-1]
+    assert len(logged) == 1 and logged[0][1] == cloud.REPAIR_LOG_MARK
+    assert '整天：新补 1（QQQ_m.parquet 2022-08-01）' in logged[0][0] and '补上 10 个合约·日' in logged[0][0]
+    assert 'x.parquet：出错 OSError' in logged[0][0]
+    assert out.read_text(encoding='utf-8') == 'left=3010\nfixed=11\n'

@@ -176,6 +176,23 @@ def repair_one(api, client, t: dict, log, pre: dict | None = None) -> dict:
         shutil.rmtree(job.partdir, ignore_errors=True)
 
 
+PROGRESS: dict = {}            # 本轮进度（cloud.repair_round 每分钟读它更新 issue 状态评论）；只经 _prog 改
+_PLOCK = __import__('threading').Lock()
+
+
+def _prog(inc: dict | None = None, **kw) -> None:
+    """改 PROGRESS：kw 直接覆盖，inc 里的计数累加（探测在线程池里跑，要加锁）。"""
+    with _PLOCK:
+        PROGRESS.update(kw)
+        for k, v in (inc or {}).items():
+            PROGRESS[k] = PROGRESS.get(k, 0) + v
+
+
+def progress() -> dict:
+    with _PLOCK:
+        return {**PROGRESS, 'recent': list(PROGRESS.get('recent', []))}
+
+
 STATE = '_meta/repair/remaining.json'          # bucket 上的动态待补清单（sweep 维护；没有时从 TARGETS 起步）
 
 
@@ -274,6 +291,7 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
         except Exception as e:  # noqa: BLE001  读不出照常去探测，但要报出来
             return None, f'{type(e).__name__}: {str(e)[:120]}'
 
+    _prog(phase='整天缺失', step='读文件尾', total=len(state), done=0, fixed=0, current='', t0=t0, budget=budget_s)
     with ThreadPoolExecutor(8) as ex:
         tails = dict(zip([t['rel'] for t in state], ex.map(tail, state)))
     tail_err = [f'{name(t)}：{tails[t["rel"]][1]}' for t in state if tails[t['rel']][1]]
@@ -281,6 +299,7 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
         log(f'REPAIR 文件尾读不出 {s}')
     done = [t for t in state if tails[t['rel']][0] and date.fromisoformat(t['days'][0]) in tails[t['rel']][0]]
     targets = [t for t in state if t not in done]
+    _prog(step='逐个探测缺的那天', total=len(targets), done=0, moved=len(done))
 
     def probe(t):
         """返回 (目标, 日, 当天数据 DataFrame 或者一个说明字符串：'无数据' / '超时' / '出错 …')。"""
@@ -290,6 +309,7 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
         sym = rel.split('/')[1].split('=', 1)[1]
         ep, params, _ = T._parse_name(sym, rel.rsplit('/', 1)[1][:-len('.parquet')])
         d = date.fromisoformat(t['days'][0])
+        _prog({'done': 1}, current=name(t))
         try:
             df = T.ENDPOINTS[ep](client, sym, d, d, dict(params))
         except Exception as e:  # noqa: BLE001  按类型分：服务端无数据是预期，其余是我们没问到
@@ -307,7 +327,9 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
     for s in probe_err:
         log(f'REPAIR 探测出错 {s}')
     out, fixed, fix_err = [], set(), []
+    _prog(step='有数据的重建上传', total=len(hits), done=0, hits=len(hits))
     for t, d, df in hits:
+        _prog({'done': 1}, current=name(t))
         if time.time() - t0 > budget_s:
             skipped += 1                   # 有数据但没时间修：留在清单里，下一轮再探
             continue
@@ -317,6 +339,7 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
             res = dict(rel=t['rel'], status=f'出错 {type(e).__name__}: {str(e)[:150]}')
         st = res.get('status', '')
         if st == '已补并上传' or st.startswith('目标日原文件已有'):
+            _prog({'fixed': 1})
             fixed.add((t['rel'], t['days'][0]))   # 按（文件, 日）记：同一月文件可有多条（一天一条），补上一天不能连带移出别的天
         if st.startswith('出错') or st in ('原有日子与原文件不一致，不上传', '上传后远端大小不符'):
             fix_err.append(f'{name(t)}：{st}')
@@ -526,15 +549,19 @@ def gap_sweep(api, client, log=print, budget_s: float = 300) -> dict:
         groups[g['rel']].append(g)
     order = sorted(groups, key=lambda r: min(g.get('tries', 0) for g in groups[r]))
     fixed, touched, errs, out = set(), set(), [], []
+    _prog(phase='部分缺失', step='逐合约请求、有数据才改文件', total=len(order), done=0, fixed=0, current='', t0=t0,
+          budget=budget_s, entries=len(state))
     for rel in order:
         if time.time() - t0 > budget_s:
             break
+        _prog({'done': 1}, current=f"{rel.rsplit('/', 1)[1]}（{len(groups[rel])} 条）")
         try:
             r = gapfix_file(api, client, rel, groups[rel], log, deadline=t0 + budget_s)
         except Exception as e:  # noqa: BLE001  一个文件出错不挡别的，但要报出来
             r = dict(rel=rel, fixed=[], still=[], status=f'出错 {type(e).__name__}: {str(e)[:150]}')
             errs.append(f'{rel.rsplit("/", 1)[1]}：{r["status"]}')
         fixed |= set(r['fixed'])
+        _prog({'fixed': len(r['fixed'])})
         touched |= {gap_key(g) for g in groups[rel] if not g.get('check')} | {gap_key(g) for g in r.get('still', [])}
         out.append(r)
         log(f"GAPS {rel.rsplit('/', 1)[1]}：{r['status']}（补上 {len(r['fixed'])}，仍缺 {len(r.get('still', []))}）")
@@ -576,9 +603,22 @@ def sweep(api, client, log=print, budget_s: float = 300) -> dict:
     """theta-repair 与 theta-queue 开跑前的入口：先补整天缺失（sweep_days），再在剩余预算里补部分缺失（gap_sweep）。
     返回 sweep_days 的结果，另加 gaps（gap_sweep 的结果）、days_left；left = 两张清单合计还剩多少
     （部分缺失清单读不出时按 1 计，免得工作流误以为补完而自停）。"""
+    import collections
     t0 = time.time()
-    res = sweep_days(api, client, log=log, budget_s=budget_s * DAY_SHARE)
-    g = gap_sweep(api, client, log=log, budget_s=max(0.0, budget_s - (time.time() - t0)))
+    with _PLOCK:
+        PROGRESS.clear()
+        PROGRESS.update(round_t0=t0, round_budget=budget_s, recent=collections.deque(maxlen=10))
+
+    def say(s):
+        with _PLOCK:
+            PROGRESS['recent'].append(f'{datetime.now(timezone.utc):%H:%M:%S} {s}')
+        log(s)
+    res = sweep_days(api, client, log=say, budget_s=budget_s * DAY_SHARE)
+    _prog(days_res=dict(left=res['left'], done=res['done'], nodata=res['nodata'], skipped=res['skipped'],
+                        new=sum(1 for x in res['out'] if x.get('status') == '已补并上传'),
+                        err=len(res['probe_err']) + len(res['tail_err']) + len(res['fix_err'])))
+    g = gap_sweep(api, client, log=say, budget_s=max(0.0, budget_s - (time.time() - t0)))
+    _prog(phase='完成', step='', current='')
     res.update(gaps=g, days_left=res['left'], left=res['left'] + (1 if g['left'] is None else g['left']))
     return res
 
