@@ -32,23 +32,28 @@ EOD、OI、富途 K 线一个标的一年一个文件（`<规格>_YYYYMM-YYYYMM`
 ## 例外
 
 - FB 是 META 2022-06 改名前的代码：EOD、OI 到 2022-06，NBBO 到 2021-06，与 META 互补；没有 K 线和日线。
-- 确认无数据的月份放 `.nodata` 标记：较晚上市的 COIN、HOOD、IBIT、PLTR、SOFI、TSLL 从上市后才有数据；期权三类里 LLY、MARA、META、SMCI 的 2020-01、02 也是 `.nodata`。
+- 确认无数据的月份放 `.nodata` 标记：较晚上市的 COIN、HOOD、IBIT、PLTR、SOFI、TSLL 从上市后才有数据；期权三类里 LLY、MARA、META、SMCI 的 2020-01、02 也是 `.nodata`（LLY、MARA 这两个月 2026-12-10 核查发现逐笔有成交，按真缺进了补数清单，见下）。
 - NBBO 里因 ThetaData 服务端数据损坏而跳过的少量（日期、到期日、单边、行权价）列在同目录的 `.gaps.json`，其余完整。
-- **整天缺失（ThetaData 服务端，2026-12-03 全景核查）**：下列交易日服务端现在对这些标的的全部端点（EOD、1 分钟报价、trade_quote、Greeks）都回
-  "No data found"，官方 SDK 与 thetadatadx 一样；同日别的标的正常，11 月前下的旧文件里有（服务端回退，不是休市）。
-  月文件照常存在、只少这一天，没有 `.gaps.json` 记录（thetadl 把无数据当空日）。待补清单是
-  `sellput/explore/theta_standard/repair_targets.json`（53 条：2019-08-28 的 45 个文件，加 2022 年 QQQ 1 秒报价 8 天），服务端恢复后跑
-  `gh workflow run theta-queue.yml -f only=REPAIR` 补回；bucket 上的动态清单 `_meta/repair/remaining.json` 每轮开跑前按远端文件尾自动剔已补的。
-  - 2019-08-28（45 个文件，仍缺）：1 分钟报价 QQQ SPY SPX SPXW RUT RUTW NDX NDXP 与个股 / ETF 23 只；trade_quote 11 只；Greeks QQQ SPY SPXW。
-    同期 EOD 也缺 2019-08-26 / 27 / 28 / 30 的多只标的。2026-12-09 复核：v3 的 1 分钟、1 秒、逐笔、EOD、OI、Greeks（两个模型 ×
-    latest/1）与 symbol 通配、at-time、extended hours，PROD 与 STAGE 都试过，同一请求重试 8 次仍全回无数据。
-  - 2022-10-21（46 个文件）：1 分钟报价 QQQ SPY IWM GLD XLF NDX NDXP XND 与个股 16 只；trade_quote 22 只（含 QQQ、SPXW、SPY）；
-    EOD 缺 DELL LRCX PANW TSM XND。**已补**：云端 2026-12-08 重传月文件、本机 12-09 换入；2026-12-09 逐条复核，46 个目标服务端都回数据。
-  - 2024-06-21：1 分钟报价 LRCX、NDX、PANW 3 个文件（同日另 25 个已于 2026-12-03 重下补齐）。**已补**：2026-12-09 复核，
-    三个月文件的远端文件尾已含这一天；服务端对这天时有时无（同一条请求重试 8 次命中 5–6 次），补数时要重试。
-  - QQQ 1 秒报价（`option_quoteb_1s` b5_n3，2026-12-10 本机全段核查，仍缺）：2022-07-28、07-29、08-01、08-03、08-04、08-05、08-08、
-    10-21 整天无行，同日 1 分钟报价与 K 线都有；07 / 08 两月的 `.gaps.json` 对这 7 天各记约 100 条服务端报错（Corrupt FIT data /
-    Wrong number of data fields）。8 条已加进 `repair_targets.json` 与 bucket 的 `_meta/repair/remaining.json`（一天一条）。
+- **整天缺失（2026-12-10 全 bucket 逐日核查）**：纯云端读了 22,943 个盘中与 EOD / OI 文件的逐日日期（文件尾元数据 + 跨天行组的 date 列，
+  脚本与步骤见 `sellput/explore/theta_standard/audit/`），对照 XNYS 交易日，在每个（数据集，标的）有数据的首末日之间找缺的交易日，共 9,686 个（文件，日）。逐条归因后：
+  - **不是缺失（9,039 个）**：dte 有上限的文件当天窗口内没有到期日，或周度合约当天还没挂牌（按同日 EOD 已挂牌的最近到期日判）；
+    逐笔当天全链成交量为 0（EOD）；反向拆股、分拆当天及之后 5 个交易日（期权改成调整后代码，如 UVXY1，原代码查不到；拆股日来自 yfinance）；
+    SMCI 2018-08 被摘牌到 2020 年重新上市之间。
+  - **疑似公司行为、不进补数清单（15 个）**：BABA 2024-06-13、2025-06-12，GME 2025-10-03，TSLL 2025-12-10，都是当天各数据集全缺、次日 OI 缺，与拆股日一样的形态。
+  - **真缺，进补数清单（647 条，一天一条）**：`sellput/explore/theta_standard/repair_targets.json`，bucket 动态清单 `_meta/repair/remaining.json`，
+    theta-repair 每轮探测、有数据就补。EOD / OI 年文件按日插回（`repair.splice_one`）。
+    - 2019-08-26 → 30：242 条。08-28 全市场；08-27、08-30 是 S 到 X 开头的约 20 只；08-26 只有 LLY、LRCX、MARA。
+    - LLY、MARA 2019-09 → 2020-03：197 条（EOD / OI 为主；同期逐笔有成交，可见不是没交易）。
+    - LLY、LRCX 2022-06-16 → 08-17：120 条（EOD、OI、1 分钟报价，逐笔有）。
+    - 2022-10-21：27 条（13 只的 1 秒现价带，DELL、LRCX、NDX、NDXP、PANW、TSM、XND 的 EOD / OI）。
+    - QQQ 1 秒 2022-08-01 → 08-08 共 5 天（07-28、07-29 已于 2026-12-10 由 theta-repair 补回），AAPL 2019-10-24、25 各 5 个数据集，
+      AMD 1 秒 2016-04-29，MARA OI 2016-09-20 → 11-16，IWM、JPM、KRE OI 2019-02-06。
+  - 已补回的：2022-10-21 的 1 分钟报价与逐笔 46 个文件（2026-12-08 云端重下），2024-06-21 的 28 个文件（12-03 / 12-09），
+    QQQ 1 秒 2022-07-28、07-29（12-10 theta-repair）。服务端对缺日时有时无（同一请求重试 8 次命中 5–6 次），所以补数靠每轮重探。
+  - 2019-08-28 在 2026-12-09 用官方 SDK、官方终端 REST、at-time、IV 等路径复核仍全回无数据，官方日期索引却列出这一天，可交供应商的复现见 #10。
+  - 原清单里 ARKK、ASML、DELL、MARA、MRNA、MSTR、SOXX、SQQQ 的 2019-08-28 dte10 1 分钟报价是合法空日（2026-12-09 已核实），已移出。
+  - 部分缺失（某天只缺部分合约）不在补数范围：`.gaps.json` 共 2,378 条服务端报错（多为 1 秒现价带），另有 3 个 1 秒文件某天行数不到当月中位的 15%
+    （TQQQ 2020-10-12、SPXW 2020-09-22、FB 2016-04-29）。
 
 ## 不在 bucket 上
 

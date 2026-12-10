@@ -53,6 +53,55 @@ def same_days(old: Path, new: Path, days: list[date]) -> bool:
     return a.equals(b, null_equal=True)
 
 
+def splice_one(api, client, t: dict, rel: str, sym: str, ep: str, params: dict, want: list, pre: dict | None, log) -> dict:
+    """年文件（hive.compact 并成的 EOD / OI）补缺日：拉回年文件，缺的那天单独请求，按 date 稳定排序插回原位；
+    原有各行逐行逐值不变、列名与类型一致才覆盖上传。job_at 只认月块，年文件不能走 repair_one 的月块重建。"""
+    import polars as pl
+    tmp = WORK / 'orig' / rel
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    local = R.ROOT / rel
+    remote = {x.path[len(R.REMOTE) + 1:]: x.size for x in api.get_bucket_paths_info(BUCKET, [f'{R.REMOTE}/{rel}'])}
+    orig = local if local.exists() and local.stat().st_size == remote.get(rel) else tmp
+    if orig == tmp:
+        api.download_bucket_files(BUCKET, [(f'{R.REMOTE}/{rel}', tmp)], raise_on_missing_files=True)
+    try:
+        old = pl.read_parquet(orig)
+        have = set(old['date'].unique().to_list())
+        ints = {d: d.year * 10000 + d.month * 100 + d.day for d in want}
+        dup = [d for d in want if ints[d] in have]
+        if dup:
+            return dict(rel=rel, status='目标日原文件已有，跳过', days=[str(d) for d in dup])
+        got, still = [], []
+        for d in want:
+            df = (pre or {}).get(d)
+            if df is None:
+                df = T.ENDPOINTS[ep](client, sym, d, d, dict(params))
+            (got if df is not None and not df.is_empty() else still).append((d, df))
+        res = dict(rel=rel, fixed=[str(d) for d, _ in got], still=[str(d) for d, _ in still], old_size=orig.stat().st_size)
+        if not got:
+            res['status'] = '仍缺，不上传'
+            return res
+        bad = [str(d) for d, df in got if df.schema != old.schema]
+        if bad:
+            res['status'] = f'列名或类型与原文件不一致（{",".join(bad)}），不上传'
+            return res
+        new = pl.concat([old, *(df for _, df in got)], how='vertical').sort('date', maintain_order=True)
+        if not new.filter(~pl.col('date').is_in([ints[d] for d, _ in got])).equals(old, null_equal=True):
+            res['status'] = '原有日子与原文件不一致，不上传'
+            return res
+        out = WORK / 'new' / rel
+        out.parent.mkdir(parents=True, exist_ok=True)
+        T._atomic_parquet(new, out, T.PARQUET)
+        api.batch_bucket_files(BUCKET, add=[(str(out), f'{R.REMOTE}/{rel}')])
+        info = {x.path: x.size for x in api.get_bucket_paths_info(BUCKET, [f'{R.REMOTE}/{rel}'])}
+        ok = info.get(f'{R.REMOTE}/{rel}') == out.stat().st_size
+        res.update(new_size=out.stat().st_size, out=str(out))
+        res['status'] = '已补并上传' if ok and not still else ('部分补上并上传' if ok else '上传后远端大小不符')
+        return res
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def repair_one(api, client, t: dict, log, pre: dict | None = None) -> dict:
     """pre：{日: 已拿到的当天原始响应}——服务端对缺日时有时无（2026-12-03 IWM 2024-06-21 探测有、紧接着再请求又无），
     已拿到的直接落成日分片，run_job 不再为它发请求。"""
@@ -60,6 +109,8 @@ def repair_one(api, client, t: dict, log, pre: dict | None = None) -> dict:
     sym = rel.split('/')[1].split('=', 1)[1]
     name = rel.rsplit('/', 1)[1]
     ep, params, (a, b) = T._parse_name(sym, name[:-len('.parquet')])
+    if '-' in name.rsplit('_', 1)[1]:                       # EOD / OI 的年文件（<规格>_YYYYMM-YYYYMM）：按日拼接，不走月块重建
+        return splice_one(api, client, t, rel, sym, ep, params, want, pre, log)
     root = WORK / 'extra'
     job = T.job_at(ep, sym, a, b, dict(params), root)       # 不经 plan_series：它按订阅档起点裁月份
     if job.out.name != name:
@@ -266,17 +317,19 @@ def sweep(api, client, log=print, budget_s: float = 300) -> list[dict]:
             res = dict(rel=t['rel'], status=f'出错 {type(e).__name__}: {str(e)[:150]}')
         st = res.get('status', '')
         if st == '已补并上传' or st.startswith('目标日原文件已有'):
-            fixed.add(t['rel'])
+            fixed.add((t['rel'], t['days'][0]))   # 按（文件, 日）记：同一月文件可有多条（一天一条），补上一天不能连带移出别的天
         if st.startswith('出错') or st in ('原有日子与原文件不一致，不上传', '上传后远端大小不符'):
             fix_err.append(f'{name(t)}：{st}')
         if not st.startswith('目标日原文件已有'):
             out.append(res)
             log(f"REPAIR {t['rel'].rsplit('/', 1)[1]} {t['days']}：{st}")
-    left = [t for t in targets if t['rel'] not in fixed]
+    left = [t for t in targets if (t['rel'], t['days'][0]) not in fixed]
     save_err = None
     if len(left) != len(state):
         try:
-            save_state(api, left)
+            # 写回前重读远端清单，只删本轮移出的条目：本轮跑的十几分钟里别处（本机核查）加进去的条目不被覆盖掉
+            gone = {(t['rel'], t['days'][0]) for t in done} | fixed
+            save_state(api, [t for t in load_state(api, log) if (t['rel'], t['days'][0]) not in gone])
         except Exception as e:  # noqa: BLE001  写回失败：下一轮按文件尾再剔一次，结果不变；但要报出来
             save_err = f'{type(e).__name__}: {str(e)[:120]}'
             log(f'REPAIR 清单写回 bucket 失败：{save_err}')

@@ -159,3 +159,63 @@ def test_sweep_reports_unread_tails_and_budget_skips(tmp_path, monkeypatch):
     assert res['nodata'] == 2                                              # 文件尾读不出的照常探测
     res, logs = _sweep_case(tmp_path, monkeypatch, ('QQQ', 'SPY'), fake, budget_s=-1)
     assert res['skipped'] == 2 and res['nodata'] == 0 and res['left'] == 2
+
+
+def test_sweep_keeps_other_days_of_same_file(tmp_path, monkeypatch):
+    """同一月文件一天一条：补上其中一天，只移出那一条，同文件别的缺日留在清单（2026-12-10 修：原来按文件移出）。"""
+    import json
+    rel = 'option_quoteb_1s/underlying=QQQ/year=2022/month=08/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_202208.parquet'
+    targets = [{'rel': rel, 'days': [d]} for d in ('2022-08-01', '2022-08-03')]
+    f = tmp_path / 't.json'
+    f.write_text(json.dumps(targets), encoding='utf-8')
+    monkeypatch.setattr(repair, 'TARGETS', f)
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+    monkeypatch.setattr(repair, 'remote_days', lambda rel, size: {date(2022, 8, 2)})
+
+    def fake(client, sym, a, b, p):
+        if a == date(2022, 8, 3):
+            raise RuntimeError('No data found')
+        return pl.DataFrame({'date': [20220801]})
+    monkeypatch.setitem(T.ENDPOINTS, 'option-quote-band', fake)
+    monkeypatch.setattr(repair, 'repair_one', lambda api, client, t, log, pre=None: {'rel': t['rel'], 'status': '已补并上传'})
+    api = _Api(targets)
+    res = repair.sweep(api, object(), log=lambda _: None)
+    assert res['left'] == 1
+    assert api.saved == [{'rel': rel, 'days': ['2022-08-03']}]
+
+
+def test_splice_year_file_inserts_day_in_place(tmp_path, monkeypatch):
+    """EOD / OI 年文件：缺的那天按 date 稳定排序插回原位，原有行逐行不变；已有的天跳过；列类型不一致不上传。"""
+    import shutil
+    from types import SimpleNamespace
+    rel = 'option_eod/underlying=ZZZ/year=2020/ZZZ_eod_dte120_202001-202012.parquet'
+    old = pl.DataFrame({'date': [20200102, 20200102, 20200106], 'strike': [1, 2, 3], 'expiration': [20200117] * 3})
+    src = tmp_path / 'src.parquet'
+    old.write_parquet(src)
+    up = {}
+
+    class Api:
+        def get_bucket_paths_info(self, b, ps):
+            return [SimpleNamespace(path=p, size=up[p].stat().st_size if p in up else src.stat().st_size) for p in ps]
+
+        def download_bucket_files(self, b, pairs, raise_on_missing_files=True):
+            for _, q in pairs:
+                Path(q).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(src, q)
+
+        def batch_bucket_files(self, b, add):
+            for a, p in add:
+                up[p] = Path(a)
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+    monkeypatch.setattr(repair.R, 'ROOT', tmp_path / 'noroot')
+    day = pl.DataFrame({'date': [20200103, 20200103], 'strike': [9, 8], 'expiration': [20200117] * 2})
+    res = repair.repair_one(Api(), None, {'rel': rel, 'days': ['2020-01-03']}, print, pre={date(2020, 1, 3): day})
+    assert res['status'] == '已补并上传'
+    new = pl.read_parquet(res['out'])
+    assert new['date'].to_list() == [20200102, 20200102, 20200103, 20200103, 20200106]
+    assert new['strike'].to_list() == [1, 2, 9, 8, 3]
+    res = repair.repair_one(Api(), None, {'rel': rel, 'days': ['2020-01-02']}, print, pre={})
+    assert res['status'].startswith('目标日原文件已有')
+    bad = day.with_columns(pl.col('strike').cast(pl.Float64))
+    res = repair.repair_one(Api(), None, {'rel': rel, 'days': ['2020-01-03']}, print, pre={date(2020, 1, 3): bad})
+    assert res['status'].startswith('列名或类型')
