@@ -1,9 +1,9 @@
-# 每小时试一次把「整天缺失」的交易日补回来，全在 GitHub 上跑，不依赖任何本机。
+# 连续补缺：每轮完成立即进入下一轮，全在 GitHub 上跑，不依赖任何本机。
 # 入口是 cloud.py --repair-round（repair.sweep）：先补整天缺失（预算六成）：按远端文件尾剔掉已补好的目标 → 对剩下的各探测一天 →
 #   只有拿到数据才修、才上传，清单 bucket _meta/repair/remaining.json；再用剩余预算逐合约补部分缺失（_meta/repair/gaps.json）。
 # 汇报像 theta-queue：issue #10 上一条 theta-repair 状态评论每 60 秒原地更新，每轮一行小结追加到 theta-repair 记录评论。
 # 节拍靠接力不靠 cron（本仓库 cron 很飘：theta-queue 注解写着 12-01 一整天没触发；theta-recompress 晚 22–51 分钟）：
-#   每轮开头先把下一轮 gh workflow run 排进同一个 concurrency 组 → 本轮做完占位到约 55 分钟再退出 → 下一轮接上。
+#   每轮开头先把下一轮 gh workflow run 排进同一个 concurrency 组 → 本轮做完立即退出 → 下一轮接上。
 #   runner 中途失联时，排着的下一轮照样会启动，链路不断。cron 只留两拍看门狗，链路断了当天补回来。
 # 会话：concurrency 与 theta-queue 同组（同一 ThetaData 账户只能一个会话）；left=0（补完）自己 disable，链路随之停。
 name: theta-repair
@@ -17,7 +17,7 @@ on:
         required: false
         default: '900'
       chain:
-        description: 接力标记（'1' 表示由上一轮派出，跳过冷却）
+        description: 接力标记（'1' 表示由上一轮派出）
         required: false
         default: ''
 concurrency:
@@ -29,7 +29,6 @@ permissions:
   actions: write
 env:
   CODE_REF: i10/r1-thetadatadx
-  CYCLE_S: '3300'                # 一轮占位时长：55 分钟
 jobs:
   repair:
     runs-on: ubuntu-latest
@@ -40,50 +39,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "state=$(gh api repos/$GITHUB_REPOSITORY/actions/workflows/theta-repair.yml -q .state)" >> "$GITHUB_OUTPUT"
-      - name: 冷却（看门狗/手动落在链路中间时跳过，接力轮不受限）
-        id: cool
-        if: steps.gate.outputs.state == 'active' && inputs.chain != '1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          last=$(gh run list -R "$GITHUB_REPOSITORY" --workflow theta-repair.yml --status completed --limit 10 --json createdAt --jq 'map(.createdAt) | max')
-          echo "last_completed=$last"
-          cool=0
-          if [ -n "$last" ] && [ "$last" != "null" ]; then
-            age=$(( $(date -u +%s) - $(date -u -d "$last" +%s) ))
-            echo "age_s=$age"
-            if [ "$age" -lt 3300 ]; then cool=1; fi
-          fi
-          echo "cool=$cool" >> "$GITHUB_OUTPUT"
-      - name: 起跑时间
-        id: t0
-        if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
-        run: echo "epoch=$(date -u +%s)" >> "$GITHUB_OUTPUT"
       - name: 接力（下一轮先排进 concurrency 组）
-        if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
+        if: steps.gate.outputs.state == 'active'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run theta-repair.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" -f chain=1 || true
       - uses: actions/checkout@v7            # Node 24
-        if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
+        if: steps.gate.outputs.state == 'active'
         with:
           ref: ${{ env.CODE_REF }}
           sparse-checkout: |
             IB2/download
             IB2/sellput/explore/theta_standard
       - uses: astral-sh/setup-uv@v10.4.0     # Node 24；setup-uv 没有 v10 浮动标签
-        if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
+        if: steps.gate.outputs.state == 'active'
         with:
           enable-cache: false                # 与 theta-queue 同版本依赖，装一次几秒
       - name: 依赖（与下载机同版本）
-        if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
+        if: steps.gate.outputs.state == 'active'
         run: |
           uv venv -q -p 3.12 .venv
           uv pip install -q -p .venv thetadatadx-py==0.10.0 polars==2.2.0 pyarrow tzdata python-dotenv huggingface_hub hf_xet
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: 补缺（sweep）
         id: sweep
-        if: steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1'
+        if: steps.gate.outputs.state == 'active'
         env:
           GH_TOKEN: ${{ github.token }}     # 状态评论与每轮记录（cloud.gh 走 gh api）
           THETADATA_API_KEY: ${{ secrets.THETADATA_API_KEY }}
@@ -96,16 +76,10 @@ jobs:
           cd IB2
           python -B sellput/explore/theta_standard/cloud.py --repair-round "$BUDGET" --report
       - name: 补完就收工
-        if: ${{ !cancelled() && steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1' }}
+        if: ${{ !cancelled() && steps.gate.outputs.state == 'active' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           rm -f IB2/.env
           echo "left=${{ steps.sweep.outputs.left }} fixed=${{ steps.sweep.outputs.fixed }}"
           if [ "${{ steps.sweep.outputs.left }}" = "0" ]; then gh workflow disable theta-repair.yml -R "$GITHUB_REPOSITORY"; fi
-      - name: 占位到下一轮（链路不断、节拍约 55 分钟）
-        if: ${{ !cancelled() && steps.gate.outputs.state == 'active' && steps.cool.outputs.cool != '1' }}
-        run: |
-          left=$(( CYCLE_S - ( $(date -u +%s) - ${{ steps.t0.outputs.epoch }} ) ))
-          echo "sleep ${left}s"
-          if [ "$left" -gt 0 ]; then sleep "$left"; fi
