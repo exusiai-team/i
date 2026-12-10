@@ -902,7 +902,7 @@ def repair_md(p: dict, res: dict | None = None) -> str:
     cur = (f"**{phase}** · {p.get('step', '')} `{bar(done, total)}` {done}/{total}" if phase not in ('完成', '准备中')
            else f'**{phase}**')
     recent = '\n'.join(f'    {s}' for s in p.get('recent', [])) or '    —'
-    return (f'{REPAIR_MARK}\n### theta-repair 补缺 · 实时状态（每 {TICK}s 更新；约 55 分钟一轮）\n'
+    return (f'{REPAIR_MARK}\n### theta-repair 补缺 · 实时状态（每 {TICK}s 更新；每轮完成立即接力）\n'
             f'更新 {datetime.now(BJ):%Y-%m-%d %H:%M}（北京） · {who} · 本轮已跑 {hms(now - t0)} / 预算 {hms(budget)}\n\n'
             f'{cur}' + (f" · 正在：{p['current']}" if p.get('current') else '') + '\n\n'
             f'- {days}\n- {gaps}\n\n最近日志：\n\n{recent}\n')
