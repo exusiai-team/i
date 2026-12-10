@@ -104,7 +104,7 @@ def test_sweep_probes_then_repairs_only_hits(tmp_path, monkeypatch):
         return {'rel': t['rel'], 'status': '已补并上传' if sym == 'SPY' else '目标日原文件已有，跳过'}
     monkeypatch.setattr(repair, 'repair_one', fake_repair)
     api = _Api(targets)
-    res = repair.sweep(api, object(), log=lambda _: None)
+    res = repair.sweep_days(api, object(), log=lambda _: None)
     assert 'GLD' not in probed                                  # 远端已补好：不探测
     assert set(called) == {'SPY', 'IWM'}                        # QQQ 无数据：不修
     assert all(list(p) == [date(2022, 10, 21)] for p in called.values())
@@ -126,7 +126,7 @@ def _sweep_case(tmp_path, monkeypatch, syms, fake, tail=None, budget_s=300):
     monkeypatch.setitem(T.ENDPOINTS, 'option-quote', fake)
     monkeypatch.setattr(repair, 'repair_one', lambda api, client, t, log, pre=None: {'rel': t['rel'], 'status': '已补并上传'})
     logs = []
-    res = repair.sweep(_Api(targets), object(), log=logs.append, budget_s=budget_s)
+    res = repair.sweep_days(_Api(targets), object(), log=logs.append, budget_s=budget_s)
     return res, logs
 
 
@@ -179,7 +179,7 @@ def test_sweep_keeps_other_days_of_same_file(tmp_path, monkeypatch):
     monkeypatch.setitem(T.ENDPOINTS, 'option-quote-band', fake)
     monkeypatch.setattr(repair, 'repair_one', lambda api, client, t, log, pre=None: {'rel': t['rel'], 'status': '已补并上传'})
     api = _Api(targets)
-    res = repair.sweep(api, object(), log=lambda _: None)
+    res = repair.sweep_days(api, object(), log=lambda _: None)
     assert res['left'] == 1
     assert api.saved == [{'rel': rel, 'days': ['2022-08-03']}]
 
@@ -219,3 +219,210 @@ def test_splice_year_file_inserts_day_in_place(tmp_path, monkeypatch):
     bad = day.with_columns(pl.col('strike').cast(pl.Float64))
     res = repair.repair_one(Api(), None, {'rel': rel, 'days': ['2020-01-03']}, print, pre={date(2020, 1, 3): bad})
     assert res['status'].startswith('列名或类型')
+
+
+# ------------------------------------------------------------------ 部分缺失：逐合约补（gapfix_file / gap_sweep）
+
+def _rows(day, exp, k, right, n=2):
+    return [dict(date=day, ms_of_day=34_200_000 + i * 1000, expiration=exp, strike=k, right=right, bid=1.0, ask=1.1)
+            for i in range(n)]
+
+
+class _GapApi:
+    """假 HfApi：bucket 是 {远端路径: 本地文件}；download 复制、batch 记下上传 / 删除。"""
+    def __init__(self, tmp, files):
+        import shutil
+        self.tmp, self.store, self.shutil = tmp, dict(files), shutil
+        self.deleted = []
+
+    def get_bucket_paths_info(self, b, ps):
+        from types import SimpleNamespace
+        return [SimpleNamespace(path=p, size=Path(self.store[p]).stat().st_size) for p in ps if p in self.store]
+
+    def download_bucket_files(self, b, pairs, raise_on_missing_files=True):
+        for r, q in pairs:
+            if r not in self.store:
+                raise FileNotFoundError(r)
+            Path(q).parent.mkdir(parents=True, exist_ok=True)
+            self.shutil.copy(self.store[r], q)
+
+    def batch_bucket_files(self, b, add=None, delete=None):
+        for a, p in add or []:
+            keep = self.tmp / 'up' / p.replace('/', '__')
+            keep.parent.mkdir(parents=True, exist_ok=True)
+            self.shutil.copy(a, keep)
+            self.store[p] = keep
+        for p in delete or []:
+            self.store.pop(p)
+            self.deleted.append(p)
+
+
+def _gap_setup(tmp_path, monkeypatch, rel, old, gaps):
+    import json
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    src = tmp_path / 'src.parquet'
+    old.write_parquet(src)
+    files = {f'{repair.R.REMOTE}/{rel}': src}
+    if gaps is not None:
+        g = tmp_path / 'src.gaps.json'
+        g.write_text(json.dumps({'gaps': gaps}), encoding='utf-8')
+        files[f'{repair.R.REMOTE}/{rel[:-len(".parquet")]}.gaps.json'] = g
+    return _GapApi(tmp_path, files)
+
+
+def test_insert_contract_band_and_isolate_order():
+    """现价带一天内按（到期日，行权价）串接；_isolate 拆出来的按（到期日，put 先 call 后，行权价）。插进去原有行顺序不动。"""
+    day = pl.DataFrame(_rows(1, 10, 1.0, 'C') + _rows(1, 10, 3.0, 'P') + _rows(1, 20, 1.0, 'P'))
+    add = pl.DataFrame(_rows(1, 10, 2.0, 'C', n=1))
+    got = repair.insert_contract(day, add, band=True)
+    assert got.select('expiration', 'strike').rows()[:5] == [(10, 1.0), (10, 1.0), (10, 2.0), (10, 3.0), (10, 3.0)]
+    iso = pl.DataFrame(_rows(1, 10, 1.0, 'P') + _rows(1, 10, 3.0, 'P') + _rows(1, 10, 1.0, 'C') + _rows(1, 20, 1.0, 'P'))
+    got = repair.insert_contract(iso, pl.DataFrame(_rows(1, 10, 2.0, 'P', n=1)), band=False)
+    assert got['strike'].to_list()[:5] == [1.0, 1.0, 2.0, 3.0, 3.0]
+    got = repair.insert_contract(iso, pl.DataFrame(_rows(1, 10, 9.0, 'C', n=1)), band=False)
+    assert got.select('expiration', 'right', 'strike').row(6) == (10, 'C', 9.0)      # call 段末尾、下一个到期日之前
+    got = repair.insert_contract(iso, pl.DataFrame(_rows(1, 30, 1.0, 'C', n=1)), band=False)
+    assert got.row(-1, named=True)['expiration'] == 30                              # 排在最后
+
+
+def test_gapfix_band_file_inserts_contract_and_shrinks_gaps(tmp_path, monkeypatch):
+    """1 秒现价带：拿到的合约插回那天原位，别的天原样，.gaps.json 只去掉补上的；仍损坏的留着、带原因；不改动的文件不上传。"""
+    import json
+    rel = 'option_quoteb_1s/underlying=QQQ/year=2022/month=08/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_202208.parquet'
+    full = pl.DataFrame(_rows(20220801, 20220805, 1.0, 'C') + _rows(20220801, 20220805, 2.0, 'C')
+                        + _rows(20220801, 20220805, 3.0, 'C') + _rows(20220802, 20220805, 1.0, 'C'))
+    old = full.filter(~((pl.col('date') == 20220801) & (pl.col('strike') == 2.0)))
+    gaps = [{'sym': 'QQQ', 'date': '2022-08-01', 'expiration': '2022-08-05', 'right': 'both', 'strike': 2.0, 'error': 'Corrupt'},
+            {'sym': 'QQQ', 'date': '2022-08-02', 'expiration': '2022-08-05', 'right': 'both', 'strike': 9.0, 'error': 'Corrupt'}]
+    api = _gap_setup(tmp_path, monkeypatch, rel, old, gaps)
+
+    class Client:
+        def option_history_quote(self, symbol, expiration, strike, right, date, interval, start_time, end_time):
+            assert right == 'both' and interval == '1s'
+            if strike == '9.000':
+                raise RuntimeError('Corrupt FIT data')
+            return full.filter((pl.col('date') == 20220801) & (pl.col('strike') == 2.0))
+    ent = [{'rel': rel, **{k: g[k] for k in ('date', 'expiration', 'right', 'strike')}} for g in gaps]
+    res = repair.gapfix_file(api, Client(), rel, ent, print, deadline=1e18)
+    assert res['status'].startswith('补上 1 个') and len(res['fixed']) == 1
+    assert len(res['still']) == 1 and 'corrupt' in res['still'][0]['why']
+    new = pl.read_parquet(api.store[f'{repair.R.REMOTE}/{rel}'])
+    assert new.equals(full)                                          # 插回原位：与从未缺过的文件逐行相同
+    left = json.loads(Path(api.store[f'{repair.R.REMOTE}/{rel[:-8]}.gaps.json']).read_text(encoding='utf-8'))['gaps']
+    assert [g['strike'] for g in left] == [9.0]
+    # 全都拿不到：不下文件、不上传
+    api2 = _gap_setup(tmp_path / 'b', monkeypatch, rel, old, gaps)
+    before = dict(api2.store)
+    res = repair.gapfix_file(api2, Client(), rel, ent[1:], print, deadline=1e18)
+    assert res['fixed'] == [] and api2.store == before and not (tmp_path / 'b' / 'up').exists()
+
+
+def test_gapfix_isolate_file_uses_single_contract_fetch_and_drops_empty_gaps(tmp_path, monkeypatch):
+    """1 分钟报价（_isolate 拆出来的）：按单边、行权价调 ENDPOINTS[ep].fetch；补完 .gaps.json 空了就删远端那个文件；
+    返回的列类型与原文件不同就不上传。"""
+    from types import SimpleNamespace
+    rel = 'option_quote_1m/underlying=IWM/year=2024/month=06/IWM_quote_1m_0930-1615_dte45_202406.parquet'
+    full = pl.DataFrame(_rows(20240603, 20240607, 1.0, 'P') + _rows(20240603, 20240607, 2.0, 'P')
+                        + _rows(20240603, 20240607, 1.0, 'C') + _rows(20240604, 20240607, 1.0, 'P'))
+    hole = (pl.col('date') == 20240603) & (pl.col('strike') == 2.0)
+    old = full.filter(~hole)
+    gaps = [{'sym': 'IWM', 'date': '2024-06-03', 'expiration': '2024-06-07', 'right': 'put', 'strike': 2.0, 'error': 'x'}]
+    asked = []
+
+    def fetch(client, sym, d, p, e, right=None, strike=None):
+        asked.append((d, e, right, strike))
+        return full.filter(hole)
+    monkeypatch.setitem(T.ENDPOINTS, 'option-quote', SimpleNamespace(fetch=fetch))
+    api = _gap_setup(tmp_path, monkeypatch, rel, old, gaps)
+    ent = [{'rel': rel, 'date': '2024-06-03', 'expiration': '2024-06-07', 'right': 'put', 'strike': 2.0}]
+    res = repair.gapfix_file(api, object(), rel, ent, print, deadline=1e18)
+    assert asked == [(date(2024, 6, 3), date(2024, 6, 7), 'put', 2.0)]
+    assert res['status'].startswith('补上 1 个')
+    assert pl.read_parquet(api.store[f'{repair.R.REMOTE}/{rel}']).equals(full)
+    assert api.deleted == [f'{repair.R.REMOTE}/{rel[:-8]}.gaps.json']
+    monkeypatch.setitem(T.ENDPOINTS, 'option-quote', SimpleNamespace(
+        fetch=lambda *a, **k: full.filter(hole).with_columns(pl.col('strike').cast(pl.Float32))))
+    api = _gap_setup(tmp_path / 'b', monkeypatch, rel, old, gaps)
+    res = repair.gapfix_file(api, object(), rel, ent, print, deadline=1e18)
+    assert res['fixed'] == [] and res['status'].startswith('返回的列名或类型')
+
+
+def test_gapfix_skips_contract_already_in_file(tmp_path, monkeypatch):
+    """清单过期（整月重下时已拿到）：文件当天已有这个合约，不重复插，不改文件，算补好；1 分钟单边看 right。"""
+    from types import SimpleNamespace
+    rel = 'option_quote_1m/underlying=IWM/year=2024/month=06/IWM_quote_1m_0930-1615_dte45_202406.parquet'
+    old = pl.DataFrame(_rows(20240603, 20240607, 2.0, 'P') + _rows(20240603, 20240607, 3.0, 'C'))
+    call = pl.DataFrame(_rows(20240603, 20240607, 2.0, 'C'))
+    monkeypatch.setitem(T.ENDPOINTS, 'option-quote', SimpleNamespace(
+        fetch=lambda c, s, d, p, e, right=None, strike=None: old.filter(pl.col('strike') == 2.0) if right == 'put' else call))
+    api = _gap_setup(tmp_path, monkeypatch, rel, old, None)
+    put = {'rel': rel, 'date': '2024-06-03', 'expiration': '2024-06-07', 'right': 'put', 'strike': 2.0}
+    res = repair.gapfix_file(api, object(), rel, [put], print, deadline=1e18)
+    assert res['status'].startswith('1 个已在文件里') and len(res['fixed']) == 1 and not (tmp_path / 'up').exists()
+    res = repair.gapfix_file(api, object(), rel, [{**put, 'right': 'call'}], print, deadline=1e18)   # 同行权价另一边：要插
+    assert res['status'].startswith('补上 1 个')
+    assert pl.read_parquet(api.store[f'{repair.R.REMOTE}/{rel}'])['right'].to_list() == ['P', 'P', 'C', 'C', 'C', 'C']
+
+
+def test_gapfix_band_check_derives_missing_contracts(tmp_path, monkeypatch):
+    """行数异常少的天（check='band'）：按 _band_contracts 算应有合约，只请求文件里没有的那些。"""
+    rel = 'option_quoteb_1s/underlying=QQQ/year=2022/month=08/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_202208.parquet'
+    full = pl.DataFrame(_rows(20220801, 20220805, 1.0, 'C') + _rows(20220801, 20220805, 2.0, 'C'))
+    old = full.filter(pl.col('strike') == 1.0)
+    api = _gap_setup(tmp_path, monkeypatch, rel, old, None)
+    monkeypatch.setattr(T, '_band_contracts', lambda c, s, d, p: [(date(2022, 8, 5), 1.0), (date(2022, 8, 5), 2.0)])
+    asked = []
+
+    class Client:
+        def option_history_quote(self, symbol, expiration, strike, right, date, interval, start_time, end_time):
+            asked.append(strike)
+            return full.filter(pl.col('strike') == float(strike))
+    res = repair.gapfix_file(api, Client(), rel, [{'rel': rel, 'date': '2022-08-01', 'check': 'band'}], print, deadline=1e18)
+    assert asked == ['2.000'] and res['checked'] and res['status'].startswith('补上 1 个')
+    assert pl.read_parquet(api.store[f'{repair.R.REMOTE}/{rel}']).equals(full)
+
+
+def test_gap_sweep_updates_state(tmp_path, monkeypatch):
+    """清单：补上的移出；没补上的 tries+1、记原因；band 核对条目换成算出的具体合约；出错的文件条目原样留着（tries+1）。"""
+    import json
+    st = tmp_path / 'state.json'
+    a, b, c = (f'option_quoteb_1s/underlying={s}/year=2022/month=08/{s}_quoteb_1s_0930-1615_b5_n3_dte10_202208.parquet'
+               for s in ('AAA', 'BBB', 'CCC'))
+    state = [{'rel': a, 'date': '2022-08-01', 'expiration': '2022-08-05', 'right': 'both', 'strike': 1.0},
+             {'rel': a, 'date': '2022-08-01', 'expiration': '2022-08-05', 'right': 'both', 'strike': 2.0, 'tries': 3},
+             {'rel': b, 'date': '2022-08-02', 'check': 'band'},
+             {'rel': c, 'date': '2022-08-03', 'expiration': '2022-08-05', 'right': 'both', 'strike': 1.0}]
+    st.write_text(json.dumps(state), encoding='utf-8')
+    api = _GapApi(tmp_path, {repair.GAPS_STATE: st})
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+
+    def fake(api, client, rel, entries, log, deadline):
+        if rel == a:
+            return dict(rel=rel, fixed=[repair.gap_key(entries[0])], still=[{**entries[1], 'why': 'corrupt x'}],
+                        checked=True, status='ok')
+        if rel == b:
+            g = {'rel': b, 'date': '2022-08-02', 'expiration': '2022-08-05', 'right': 'both', 'strike': 7.0, 'why': '无数据'}
+            return dict(rel=rel, fixed=[], still=[g], checked=True, status='ok')
+        raise OSError('boom')
+    monkeypatch.setattr(repair, 'gapfix_file', fake)
+    res = repair.gap_sweep(api, object(), log=lambda _: None)
+    saved = json.loads(Path(api.store[repair.GAPS_STATE]).read_text(encoding='utf-8'))
+    key = {(g['rel'][-40:-35], g.get('strike'), g.get('check')): g for g in saved}
+    assert res['fixed'] == 1 and res['left'] == 3 and len(res['err']) == 1
+    assert {k[:2] for k in key} == {(a[-40:-35], 2.0), (b[-40:-35], 7.0), (c[-40:-35], 1.0)}
+    assert key[(a[-40:-35], 2.0, None)]['tries'] == 4 and key[(a[-40:-35], 2.0, None)]['why'] == 'corrupt x'
+    assert key[(b[-40:-35], 7.0, None)]['tries'] == 1
+    assert key[(c[-40:-35], 1.0, None)]['tries'] == 1
+
+
+def test_sweep_runs_days_then_gaps_and_sums_left(tmp_path, monkeypatch):
+    """入口 sweep：先整天（预算六成），再部分缺失（剩余预算）；left 两张清单合计，部分缺失清单读不出按 1 计。"""
+    calls = []
+    monkeypatch.setattr(repair, 'sweep_days', lambda api, client, log, budget_s: calls.append(('d', budget_s)) or
+                        {'left': 0, 'out': []})
+    monkeypatch.setattr(repair, 'gap_sweep', lambda api, client, log, budget_s: calls.append(('g', budget_s)) or
+                        {'left': None})
+    res = repair.sweep(object(), object(), log=lambda _: None, budget_s=100)
+    assert calls[0] == ('d', 60) and calls[1][0] == 'g' and 99 < calls[1][1] <= 100     # 整天那段没用完的也归部分缺失
+    assert res['left'] == 1 and res['days_left'] == 0

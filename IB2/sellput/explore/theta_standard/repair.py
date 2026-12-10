@@ -250,7 +250,7 @@ def save_state(api, left: list[dict]) -> None:
     api.batch_bucket_files(BUCKET, add=[(str(p), STATE)])
 
 
-def sweep(api, client, log=print, budget_s: float = 300) -> list[dict]:
+def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
     """队列每轮开跑前插空补整天缺失，清单是 bucket 上的动态 STATE：
       1. 先读每个目标远端月文件的文件尾（一次 Range 请求），目标日已在 → 已补好，移出清单（不探测、不下整月）；
       2. 剩下的对缺的那天各发一次请求（服务端无数据约 0.5 s 就回），有数据才修（响应直接当日分片）；
@@ -339,6 +339,248 @@ def sweep(api, client, log=print, budget_s: float = 300) -> list[dict]:
         f'用时 {time.time() - t0:.0f}s')
     return dict(out=out, done=len(done), left=len(left), nodata=nodata, probe_err=probe_err, tail_err=tail_err,
                 fix_err=fix_err, skipped=skipped, save_err=save_err)
+
+
+# ------------------------------------------------------------------ 部分缺失：.gaps.json 里的单个合约·日（2026-12-10）
+
+GAPS_STATE = '_meta/repair/gaps.json'     # [{rel, date, expiration, right, strike, tries}]；'check': 'band' 的条目表示整天按现价带重新核对合约
+
+
+def gap_key(g: dict) -> tuple:
+    return (g['rel'], g['date'], g.get('expiration'), g.get('right'), g.get('strike'), g.get('check'))
+
+
+def gap_fetch(client, ep: str, sym: str, d: date, params: dict, e: date, right: str, k: float):
+    """单个合约·日：现价带（1 秒）与下载时一样 right='both' 一个请求；其余（_isolate 拆出来的）按单边、行权价请求。"""
+    if ep == 'option-quote-band':
+        return client.option_history_quote(symbol=sym, expiration=e, strike=f'{k:.3f}', right='both', date=d,
+                                           interval=params['interval'], start_time=T._hms(params['start']),
+                                           end_time=T._hms(params['end']))
+    return T.ENDPOINTS[ep].fetch(client, sym, d, dict(params), e, right, k)
+
+
+def insert_contract(day, add, band: bool):
+    """把一个合约的行插进当天的行里：下载时一天内按（到期日，[单边 put 先 call 后]，行权价）依次串接，
+    插在第一个排在它后面的行之前，原有行顺序不动。"""
+    import polars as pl
+    e, k = add['expiration'][0], add['strike'][0]
+    after = (pl.col('expiration') > e) | ((pl.col('expiration') == e) & (pl.col('strike') > k))
+    if not band:
+        r = 1 if add['right'][0] == 'C' else 0
+        rank = (pl.col('right') == 'C').cast(pl.Int8)
+        after = (pl.col('expiration') > e) | ((pl.col('expiration') == e) & (rank > r)) | \
+                ((pl.col('expiration') == e) & (rank == r) & (pl.col('strike') > k))
+    hit = day.select(after.arg_true().first()).item()
+    i = day.height if hit is None else hit
+    return pl.concat([day.slice(0, i), add, day.slice(i)], how='vertical')
+
+
+def gapfix_file(api, client, rel: str, entries: list[dict], log, deadline: float) -> dict:
+    """一个文件的部分缺失：先逐个合约请求（拿不到就不下文件）；有拿到的才拉回文件，按天插回、其它天流式原样拷贝，
+    核对行数与原有行逐值不变，重写 .gaps.json（只去掉补上的那些），覆盖上传。返回 {fixed: [...], still: [...], status}。"""
+    import polars as pl
+    sym = rel.split('/')[1].split('=', 1)[1]
+    name = rel.rsplit('/', 1)[1]
+    ep, params, _ = T._parse_name(sym, name[:-len('.parquet')])
+    band = ep == 'option-quote-band'
+    gaps_rel = rel[:-len('.parquet')] + '.gaps.json'
+    root = WORK / 'gapfix'
+    orig, gfile = root / 'orig' / rel, root / 'orig' / gaps_rel
+
+    def pull():
+        if orig.exists():
+            return
+        need = [(f'{R.REMOTE}/{rel}', orig)]
+        if any(x.path == f'{R.REMOTE}/{gaps_rel}' for x in api.get_bucket_paths_info(BUCKET, [f'{R.REMOTE}/{gaps_rel}'])):
+            need.append((f'{R.REMOTE}/{gaps_rel}', gfile))
+        for _, q in need:
+            q.parent.mkdir(parents=True, exist_ok=True)
+        api.download_bucket_files(BUCKET, need, raise_on_missing_files=True)
+    todo = [g for g in entries if not g.get('check')]
+    checked = False
+    try:
+        for g in [g for g in entries if g.get('check') == 'band']:      # 行数异常少、没有 .gaps.json 记录的天：按现价带重算应有的合约
+            pull()
+            d = date.fromisoformat(g['date'])
+            v = d.year * 10000 + d.month * 100 + d.day
+            have = set(pl.scan_parquet(orig).filter(pl.col('date') == v).select('expiration', 'strike').unique()
+                       .collect().iter_rows())
+            for e, k in T._band_contracts(client, sym, d, params):
+                if (e.year * 10000 + e.month * 100 + e.day, k) not in have:
+                    todo.append({'rel': rel, 'date': g['date'], 'expiration': e.isoformat(), 'right': 'both', 'strike': k})
+        checked = True
+        seen = set()
+        todo = [g for g in todo if not (gap_key(g) in seen or seen.add(gap_key(g)))]   # 核对算出的与 .gaps.json 记的可能重叠
+        got, still = [], []
+        for g in todo:
+            if time.time() > deadline:
+                still.append({**g, 'why': '超时没请求'})
+                continue
+            d, e = date.fromisoformat(g['date']), date.fromisoformat(g['expiration'])
+            try:
+                df = gap_fetch(client, ep, sym, d, params, e, g['right'], float(g['strike']))
+            except Exception as err:  # noqa: BLE001  按类型记下：无数据 / 仍损坏 / 其它，都留在清单里
+                still.append({**g, 'why': f'{T._kind(err)} {type(err).__name__}: {str(err)[:120]}'})
+                continue
+            if df is None or df.is_empty():
+                still.append({**g, 'why': '无数据'})
+            else:
+                got.append((g, df))
+        res = dict(rel=rel, fixed=[gap_key(g) for g, _ in got], still=still, checked=checked)
+        if not got:
+            res['status'] = '没有拿到数据，不改文件'
+            return res
+        pull()
+        old = pl.scan_parquet(orig)
+        schema = old.collect_schema()
+        bad = [g for g, df in got if df.schema != schema]
+        if bad:
+            res.update(fixed=[], status=f'返回的列名或类型与原文件不一致（{len(bad)} 个），不上传')
+            return res
+        # 清单可能过期（之后整月重下时已拿到）：当天文件里已有这个合约的，不再插（否则重复），直接算补好
+        num = lambda s: int(s.replace('-', ''))                                         # noqa: E731
+        keys = pl.LazyFrame([dict(date=num(g['date']), expiration=num(g['expiration']), strike=float(g['strike']))
+                             for g, _ in got]).cast({'date': schema['date'], 'expiration': schema['expiration']})
+        cols = ['date', 'expiration', pl.col('strike').cast(pl.Float64)] + ([] if band else ['right'])   # 单边请求：另一边在不算有
+        have = set(old.select(cols).join(keys, on=['date', 'expiration', 'strike'], how='semi').unique().collect().iter_rows())
+
+        def present(g, df):
+            k = (num(g['date']), num(g['expiration']), float(g['strike']))
+            return (k in have) if band else ((*k, df['right'][0]) in have)
+        already = [g for g, df in got if present(g, df)]
+        got = [(g, df) for g, df in got if not present(g, df)]
+        if not got:
+            res['status'] = f'{len(already)} 个已在文件里（清单过期），不改文件'
+            return res
+        by_day: dict[int, list] = {}
+        for g, df in got:
+            d = date.fromisoformat(g['date'])
+            by_day.setdefault(d.year * 10000 + d.month * 100 + d.day, []).append(df)
+        parts, prev, added = [], None, 0
+        for v in sorted(by_day):
+            lo = pl.col('date') > prev if prev is not None else pl.lit(True)
+            parts.append(old.filter(lo & (pl.col('date') < v)))
+            day = old.filter(pl.col('date') == v).collect()
+            new = day.with_columns(pl.lit(False).alias('_add'))
+            for df in sorted(by_day[v], key=lambda x: (x['expiration'][0], x['strike'][0], x['right'][0])):
+                new = insert_contract(new, df.with_columns(pl.lit(True).alias('_add')), band)
+                added += df.height
+            if not new.filter(~pl.col('_add')).drop('_add').equals(day, null_equal=True):
+                res.update(fixed=[], status=f'{v} 原有行插入后不一致，不上传')
+                return res
+            parts.append(new.drop('_add').lazy())
+            prev = v
+        parts.append(old.filter(pl.col('date') > prev))
+        out = root / 'new' / rel
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.name + '.tmp')
+        pl.concat(parts, how='vertical').sink_parquet(tmp, maintain_order=True, **T.PARQUET)
+        tmp.replace(out)
+        n_old = pl.scan_parquet(orig).select(pl.len()).collect().item()
+        n_new = pl.scan_parquet(out).select(pl.len()).collect().item()
+        cnt = lambda p: pl.scan_parquet(p).group_by('date').len().sort('date').collect()   # noqa: E731
+        a, b = cnt(orig), cnt(out)
+        other = lambda t: t.filter(~pl.col('date').is_in(list(by_day)))                    # noqa: E731
+        if n_new != n_old + added or not other(a).equals(other(b)):
+            res.update(fixed=[], status=f'重写后行数不符（原 {n_old} + 补 {added} ≠ 新 {n_new}），不上传')
+            return res
+        fixed = {(g['date'], g['expiration'], g['right'], float(g['strike'])) for g in [*(g for g, _ in got), *already]}
+        left = []
+        if gfile.exists():
+            left = [x for x in json.loads(gfile.read_text(encoding='utf-8'))['gaps']
+                    if (x['date'], x['expiration'], x['right'], float(x['strike'])) not in fixed]
+        add = [(str(out), f'{R.REMOTE}/{rel}')]
+        delete = []
+        if left:
+            gnew = root / 'new' / gaps_rel
+            gnew.write_text(json.dumps({'gaps': left}, ensure_ascii=False), encoding='utf-8')
+            add.append((str(gnew), f'{R.REMOTE}/{gaps_rel}'))
+        elif gfile.exists():
+            delete.append(f'{R.REMOTE}/{gaps_rel}')
+        api.batch_bucket_files(BUCKET, add=add, delete=delete or None)
+        info = {x.path: x.size for x in api.get_bucket_paths_info(BUCKET, [f'{R.REMOTE}/{rel}'])}
+        ok = info.get(f'{R.REMOTE}/{rel}') == out.stat().st_size
+        res['status'] = f'补上 {len(got)} 个合约·日、{added} 行并上传' if ok else '上传后远端大小不符'
+        if not ok:
+            res['fixed'] = []
+        return res
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def gap_sweep(api, client, log=print, budget_s: float = 300) -> dict:
+    """部分缺失插空补：读 bucket 的 GAPS_STATE，按试过次数从少到多、同文件一组，在预算内逐个请求；补上的移出，
+    其余 tries+1 写回（写回前重读远端，只改本轮碰过的条目）。"""
+    import collections
+    t0 = time.time()
+    p = WORK / 'gaps.json'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        api.download_bucket_files(BUCKET, [(GAPS_STATE, p)], raise_on_missing_files=True)
+        state = json.loads(p.read_text(encoding='utf-8'))
+    except Exception as e:  # noqa: BLE001
+        log(f'GAPS 读 {GAPS_STATE} 失败（{type(e).__name__}: {str(e)[:120]}），本轮不补部分缺失')
+        return dict(files=0, fixed=0, left=None, err=[f'读清单：{type(e).__name__}'])
+    groups = collections.defaultdict(list)
+    for g in sorted(state, key=lambda g: g.get('tries', 0)):
+        groups[g['rel']].append(g)
+    order = sorted(groups, key=lambda r: min(g.get('tries', 0) for g in groups[r]))
+    fixed, touched, errs, out = set(), set(), [], []
+    for rel in order:
+        if time.time() - t0 > budget_s:
+            break
+        try:
+            r = gapfix_file(api, client, rel, groups[rel], log, deadline=t0 + budget_s)
+        except Exception as e:  # noqa: BLE001  一个文件出错不挡别的，但要报出来
+            r = dict(rel=rel, fixed=[], still=[], status=f'出错 {type(e).__name__}: {str(e)[:150]}')
+            errs.append(f'{rel.rsplit("/", 1)[1]}：{r["status"]}')
+        fixed |= set(r['fixed'])
+        touched |= {gap_key(g) for g in groups[rel] if not g.get('check')} | {gap_key(g) for g in r.get('still', [])}
+        out.append(r)
+        log(f"GAPS {rel.rsplit('/', 1)[1]}：{r['status']}（补上 {len(r['fixed'])}，仍缺 {len(r.get('still', []))}）")
+    # 写回：重读远端；补上的删，碰过的 tries+1；band 核对条目换成算出来的具体合约
+    if out:
+        try:
+            api.download_bucket_files(BUCKET, [(GAPS_STATE, p)], raise_on_missing_files=True)
+            cur = json.loads(p.read_text(encoding='utf-8'))
+        except Exception:  # noqa: BLE001
+            cur = state
+        new_still = {gap_key(g): g for r in out for g in r.get('still', [])}
+        checked = {r['rel'] for r in out if r.get('checked')}      # 核对没做完（出错）的 band 条目留着下轮再算
+        left = []
+        for g in cur:
+            k = gap_key(g)
+            if k in fixed or (g.get('check') and g['rel'] in checked):
+                continue
+            if k in touched:
+                g = {**g, 'tries': g.get('tries', 0) + 1}
+                if k in new_still:
+                    g['why'] = new_still[k].get('why')
+            left.append(g)
+        have = {gap_key(g) for g in left}
+        left += [{**{x: g[x] for x in ('rel', 'date', 'expiration', 'right', 'strike')}, 'tries': 1, 'why': g.get('why')}
+                 for k, g in new_still.items() if k not in have and k not in fixed]
+        p.write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding='utf-8')
+        api.batch_bucket_files(BUCKET, add=[(str(p), GAPS_STATE)])
+    else:
+        left = state
+    log(f'GAPS 部分缺失：{len(out)} 个文件，补上 {len(fixed)} 个合约·日，清单还剩 {len(left)}，出错 {len(errs)}，'
+        f'用时 {time.time() - t0:.0f}s')
+    return dict(files=len(out), fixed=len(fixed), left=len(left), err=errs, out=out)
+
+
+DAY_SHARE = 0.6     # 整天缺失先用预算的六成；剩下的（含整天那段没用完的）给部分缺失
+
+
+def sweep(api, client, log=print, budget_s: float = 300) -> dict:
+    """theta-repair 与 theta-queue 开跑前的入口：先补整天缺失（sweep_days），再在剩余预算里补部分缺失（gap_sweep）。
+    返回 sweep_days 的结果，另加 gaps（gap_sweep 的结果）、days_left；left = 两张清单合计还剩多少
+    （部分缺失清单读不出时按 1 计，免得工作流误以为补完而自停）。"""
+    t0 = time.time()
+    res = sweep_days(api, client, log=log, budget_s=budget_s * DAY_SHARE)
+    g = gap_sweep(api, client, log=log, budget_s=max(0.0, budget_s - (time.time() - t0)))
+    res.update(gaps=g, days_left=res['left'], left=res['left'] + (1 if g['left'] is None else g['left']))
+    return res
 
 
 def main(argv=None) -> int:

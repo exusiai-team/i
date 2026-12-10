@@ -865,6 +865,11 @@ def repair_sweep(report: bool, budget_s: float = 300):
     fixed = [r for r in res['out'] if r.get('status') == '已补并上传']
     errs = [*(f'探测 {s}' for s in res['probe_err']), *(f'文件尾 {s}' for s in res['tail_err']),
             *(f'修复 {s}' for s in res['fix_err']), *([f"清单写回 {res['save_err']}"] if res['save_err'] else [])]
+    g = res.get('gaps') or {}
+    if report and (g.get('fixed') or g.get('err')):
+        log_append(f"{stamp.replace('整天缺失', '部分缺失（逐合约）')}：{g.get('files', 0)} 个文件，补上 {g.get('fixed', 0)} 个合约·日，"
+                   f"清单还剩 {g.get('left')}，出错 {len(g.get('err') or [])}"
+                   + ''.join(f'\n  - {s}' for s in (g.get('err') or [])[:5]))
     if report and (fixed or res['done'] or errs or res['skipped']):
         log_append(f'{stamp}：新补 {len(fixed)} 个'
                    + ('（' + '，'.join(r['rel'].rsplit('/', 1)[1] for r in fixed[:10]) + '）' if fixed else '')

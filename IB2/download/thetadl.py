@@ -315,6 +315,7 @@ def _single_day(fetch):
             return df
         return _isolate(client, sym, a, p, fetch)
     run.__name__ = fetch.__name__
+    run.fetch = fetch          # 逐合约补缺（repair.gapfix_file）按 _isolate 同样的参数单独请求一个（到期日，单边，行权价）
     return run
 
 
