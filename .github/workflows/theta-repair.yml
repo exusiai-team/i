@@ -1,9 +1,11 @@
 # 连续补缺：每轮完成立即进入下一轮，全在 GitHub 上跑，不依赖任何本机。
-# 入口是 repair.sweep（轻量）：先按远端文件尾剔掉已补好的目标（一次 Range）→ 对剩下的各探测一天 →
-#   只有拿到数据才修、才上传；清单写回 bucket _meta/repair/remaining.json，本机与云端共用同一份"还剩什么"。
+# 入口是 cloud.py --repair-round（repair.sweep）：先补整天缺失（预算六成）：按远端文件尾剔掉已补好的目标 → 对剩下的各探测一天 →
+#   只有拿到数据才修、才上传，清单 bucket _meta/repair/remaining.json；再用剩余预算逐合约补部分缺失（_meta/repair/gaps.json）。
+# 汇报像 theta-queue：issue #10 上一条 theta-repair 状态评论每 60 秒原地更新，每轮一行小结追加到 theta-repair 记录评论。
 # 节拍靠接力不靠 cron（本仓库 cron 很飘：theta-queue 注解写着 12-01 一整天没触发；theta-recompress 晚 22–51 分钟）：
 #   每轮开头先把下一轮 gh workflow run 排进同一个 concurrency 组 → 本轮做完立即退出 → 下一轮接上。
 #   runner 中途失联时，排着的下一轮照样会启动，链路不断。cron 只留两拍看门狗，链路断了当天补回来。
+# 强制恢复：进程预算 + 180s（TERM 后 30s KILL），job 25 分钟；独立 theta-repair-watch 强制清理终态挂起与超时。
 # 会话：concurrency 与 theta-queue 同组（同一 ThetaData 账户只能一个会话）；left=0（补完）自己 disable，链路随之停。
 name: theta-repair
 on:
@@ -12,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       budget:
-        description: 本轮时间预算（秒）
+        description: 本轮时间预算（1–1200 秒，默认 900）
         required: false
         default: '900'
       chain:
@@ -31,18 +33,31 @@ env:
 jobs:
   repair:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 25
     steps:
       - name: 停用了就不跑（disable 之前就排着的轮仍会启动）
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "state=$(gh api repos/$GITHUB_REPOSITORY/actions/workflows/theta-repair.yml -q .state)" >> "$GITHUB_OUTPUT"
+      - name: 预算检查（派下一轮前拒绝非法参数）
+        id: budget
+        if: steps.gate.outputs.state == 'active'
+        env:
+          BUDGET: ${{ inputs.budget || '900' }}
+        run: |
+          case "$BUDGET" in ''|*[!0-9]*) echo 'budget 必须是 1–1200 的整数秒'; exit 2;; esac
+          if [ "${#BUDGET}" -gt 4 ]; then echo 'budget 超出上限'; exit 2; fi
+          BUDGET=$((10#$BUDGET))
+          if [ "$BUDGET" -lt 1 ] || [ "$BUDGET" -gt 1200 ]; then echo 'budget 必须在 1–1200 秒内'; exit 2; fi
+          echo "seconds=$BUDGET" >> "$GITHUB_OUTPUT"
       - name: 接力（下一轮先排进 concurrency 组）
         if: steps.gate.outputs.state == 'active'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run theta-repair.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" -f chain=1 || true
+        run: |
+          gh workflow run theta-repair.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" \
+            -f chain=1 -f budget="${{ steps.budget.outputs.seconds }}" || echo '::warning::派下一轮失败，独立看门狗将检查并补派'
       - uses: actions/checkout@v7            # Node 24
         if: steps.gate.outputs.state == 'active'
         with:
@@ -64,24 +79,18 @@ jobs:
         id: sweep
         if: steps.gate.outputs.state == 'active'
         env:
+          GH_TOKEN: ${{ github.token }}     # 状态评论与每轮记录（cloud.gh 走 gh api）
           THETADATA_API_KEY: ${{ secrets.THETADATA_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_XET_HIGH_PERFORMANCE: '1'
           PYTHONUNBUFFERED: '1'
-          BUDGET: ${{ inputs.budget || '900' }}
+          BUDGET: ${{ steps.budget.outputs.seconds }}
         run: |
+          trap 'rm -f "$GITHUB_WORKSPACE/IB2/.env"' EXIT
           umask 077; printf 'THETADATA_API_KEY=%s\n' "$THETADATA_API_KEY" > IB2/.env
           cd IB2
-          python -B - <<'PY'
-          import os, sys
-          sys.path.insert(0, 'sellput/explore/theta_standard')
-          import repair as RP
-          from huggingface_hub import HfApi
-          res = RP.sweep(HfApi(), RP.T.make_client('standard'), budget_s=float(os.environ.get('BUDGET', '900')))
-          print('SWEEP', res, flush=True)
-          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
-              f.write(f"left={res['left']}\nfixed={sum(1 for r in res['out'] if r.get('status') == '已补并上传')}\n")
-          PY
+          timeout --signal=TERM --kill-after=30s "$((BUDGET + 180))s" \
+            python -B sellput/explore/theta_standard/cloud.py --repair-round "$BUDGET" --report
       - name: 补完就收工
         if: ${{ !cancelled() && steps.gate.outputs.state == 'active' }}
         env:

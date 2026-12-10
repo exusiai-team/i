@@ -1,0 +1,31 @@
+# 独立控制面：不与下载共用 concurrency，runner 退出但 run 占锁时仍能强制收尾。
+# 事件启动主动巡检，cron 仅兜底；只检出可信 main，不执行触发分支代码。
+name: theta-repair-watch
+on:
+  workflow_run:
+    workflows: [theta-repair]
+    types: [in_progress, completed]
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: theta-repair-watch
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          sparse-checkout: IB2/sellput/explore/theta_standard
+          persist-credentials: false
+      - name: 强制收尾与接力巡检（不连接行情源）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: '1'
+        run: python3 -B IB2/sellput/explore/theta_standard/repair_watch.py
