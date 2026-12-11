@@ -225,6 +225,65 @@ def test_sweep_puts_previously_crashed_target_last_and_skips_after_max(tmp_path,
     assert api.marks[-1]['crashes'] == {key('IWM'): repair.MAX_CRASH}   # 补好的 QQQ 不再记中断
 
 
+def _rotation_case(tmp_path, monkeypatch, crash, fake, share=0.5):
+    import json
+    syms = ('QQQ', 'SPY', 'IWM', 'GLD')
+    targets = [{'rel': f'option_quote_1m/underlying={s}/year=2022/month=10/{s}_quote_1m_0930-1615_dte45_202210.parquet',
+                'days': ['2022-10-21']} for s in syms]
+    f = tmp_path / 't.json'
+    f.write_text(json.dumps(targets), encoding='utf-8')
+    monkeypatch.setattr(repair, 'TARGETS', f)
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+    monkeypatch.setattr(repair, 'PROBE_SHARE', share)
+    monkeypatch.setattr(repair, 'PROBE_WORKERS', 1)                # 单线程：探测顺序确定
+    monkeypatch.setattr(repair, 'remote_days', lambda rel, size: {date(2022, 10, 20)})
+    monkeypatch.setitem(T.ENDPOINTS, 'option-quote', fake)
+    fixed = []
+    monkeypatch.setattr(repair, 'repair_one', lambda api, client, t, log, pre=None:
+                        fixed.append(t['rel'].split('/')[1][11:]) or {'rel': t['rel'], 'status': '仍缺，不上传'})
+
+    class Api(_Api):
+        def download_bucket_files(self, bucket, pairs, raise_on_missing_files=True):
+            if pairs[0][0] != repair.CRASH_STATE:
+                raise FileNotFoundError
+            Path(pairs[0][1]).write_text(json.dumps(crash), encoding='utf-8')
+    api = Api(targets)
+    key = lambda s: f"{targets[syms.index(s)]['rel']} 2022-10-21"   # noqa: E731
+    return api, fixed, key
+
+
+def test_probe_order_and_hot_cold_carry_over(tmp_path, monkeypatch):
+    """上一轮有数据没修的先探、上一轮无数据的最后探；本轮结果写回 hot / cold，下一轮照此排序。"""
+    import threading
+    order, lock = [], threading.Lock()
+
+    def fake(client, sym, a, b, p):
+        with lock:
+            order.append(sym)
+        if sym in ('QQQ', 'GLD'):
+            raise RuntimeError('No data found')
+        return pl.DataFrame({'date': [20221021]})
+    rel = lambda s: f'option_quote_1m/underlying={s}/year=2022/month=10/{s}_quote_1m_0930-1615_dte45_202210.parquet 2022-10-21'  # noqa: E731
+    api, fixed, key = _rotation_case(tmp_path, monkeypatch, {'hot': [rel('IWM')], 'cold': [rel('QQQ')]}, fake)
+    res = repair.sweep_days(api, object(), log=lambda _: None)
+    assert order[0] == 'IWM' and order[-1] == 'QQQ'
+    assert fixed[0] == 'IWM'
+    last = api.marks[-1]
+    assert set(last['hot']) == {key('IWM'), key('SPY')} and set(last['cold']) == {key('QQQ'), key('GLD')}
+    assert last['inflight'] is None and res['left'] == 4
+
+
+def test_probe_budget_keeps_previous_rotation(tmp_path, monkeypatch):
+    """探测预算用完没探到的：上一轮的 hot / cold 原样留着，不被清掉。"""
+    def fake(client, sym, a, b, p):
+        raise AssertionError('预算为 0，不该探测')
+    rel = lambda s: f'option_quote_1m/underlying={s}/year=2022/month=10/{s}_quote_1m_0930-1615_dte45_202210.parquet 2022-10-21'  # noqa: E731
+    api, fixed, key = _rotation_case(tmp_path, monkeypatch, {'hot': [rel('IWM')], 'cold': [rel('QQQ')]}, fake, share=0)
+    res = repair.sweep_days(api, object(), log=lambda _: None)
+    assert res['skipped'] == 4 and not fixed
+    assert api.marks[-1]['hot'] == [key('IWM')] and api.marks[-1]['cold'] == [key('QQQ')]
+
+
 def _splice_api(tmp_path, src):
     import shutil
     from types import SimpleNamespace

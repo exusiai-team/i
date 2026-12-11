@@ -371,8 +371,12 @@ def save_state(api, left: list[dict]) -> None:
     api.batch_bucket_files(BUCKET, add=[(str(p), STATE)])
 
 
-CRASH_STATE = '_meta/repair/inflight.json'    # {"inflight": 正在修的 "文件 日" 或 null, "crashes": {"文件 日": 次数}}
+CRASH_STATE = '_meta/repair/inflight.json'    # 轮间状态：{"inflight": 正在修的 "文件 日" 或 null, "crashes": {"文件 日": 次数},
+                                              #   "hot": [上一轮探到有数据、没来得及修的], "cold": [上一轮探过、服务端仍无数据的]}
 MAX_CRASH = 3                                 # 同一个目标修到一半整轮中断（runner 被杀、内存闸退出）满这么多次就跳过，等人处理
+PROBE_WORKERS = 4                             # 探测并发
+PROBE_SHARE = 0.5                             # 探测最多用整天缺失预算的一半，剩下的留给修（2026-12-11：探测 383 个用了 833s，
+                                              #   73 个有数据的一个没修；之后每轮都从头再探一遍，永远修不到）
 
 
 def _crash_key(t: dict) -> str:
@@ -388,8 +392,10 @@ def load_crashes(api, log=print) -> dict:
         api.download_bucket_files(BUCKET, [(CRASH_STATE, p)], raise_on_missing_files=True)
         st = json.loads(p.read_text(encoding='utf-8'))
     except Exception:  # noqa: BLE001
-        return {'inflight': None, 'crashes': {}}
+        return {'inflight': None, 'crashes': {}, 'hot': [], 'cold': []}
     st.setdefault('crashes', {})
+    st.setdefault('hot', [])
+    st.setdefault('cold', [])
     if st.get('inflight'):
         k = st['inflight']
         st['crashes'][k] = st['crashes'].get(k, 0) + 1
@@ -443,11 +449,17 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
         log(f'REPAIR 文件尾读不出 {s}')
     done = [t for t in state if tails[t['rel']][0] and date.fromisoformat(t['days'][0]) in tails[t['rel']][0]]
     targets = [t for t in state if t not in done]
+    # 探测顺序：上一轮探到有数据没来得及修的 → 上一轮没探到的 → 上一轮服务端仍无数据的（轮流探，不总是同一批排前面）
+    crash = load_crashes(api, log)
+    seen = crash['crashes']
+    hot, cold = set(crash['hot']), set(crash['cold'])
+    targets.sort(key=lambda t: 0 if _crash_key(t) in hot else (2 if _crash_key(t) in cold else 1))
+    probe_until = t0 + budget_s * PROBE_SHARE
     _prog(step='逐个探测缺的那天', total=len(targets), done=0, moved=len(done))
 
     def probe(t):
         """返回 (目标, 日, 当天数据 DataFrame 或者一个说明字符串：'无数据' / '超时' / '出错 …')。"""
-        if time.time() - t0 > budget_s:
+        if time.time() > probe_until:
             return t, None, '超时'
         rel = t['rel']
         sym = rel.split('/')[1].split('=', 1)[1]
@@ -470,7 +482,7 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
     hits_dir = WORK / 'hits'
     shutil.rmtree(hits_dir, ignore_errors=True)
     hits_dir.mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(4) as ex:
+    with ThreadPoolExecutor(PROBE_WORKERS) as ex:
         probed = list(ex.map(probe, targets))
     hits = [x for x in probed if not isinstance(x[2], str)]
     notes = [x[2] for x in probed if isinstance(x[2], str)]      # DataFrame 不能和字符串用 == 比
@@ -479,8 +491,6 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
     for s in probe_err:
         log(f'REPAIR 探测出错 {s}')
     out, fixed, fix_err, crashed = [], set(), [], []
-    crash = load_crashes(api, log) if hits else {'inflight': None, 'crashes': {}}
-    seen = crash['crashes']
     hits.sort(key=lambda x: seen.get(_crash_key(x[0]), 0))     # 以前中断过的排到最后：先把能修的修掉
     _prog(step='有数据的重建上传', total=len(hits), done=0, hits=len(hits))
     for t, d, df in hits:
@@ -508,9 +518,16 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
             out.append(res)
             log(f"REPAIR {t['rel'].rsplit('/', 1)[1]} {t['days']}：{st}")
     shutil.rmtree(hits_dir, ignore_errors=True)
-    if hits:                               # 本轮正常走完：清掉 inflight（含上一轮遗留的），补好的不再记中断
-        fixed_keys = {f'{r} {d}' for r, d in fixed}
-        save_crashes(api, {'inflight': None, 'crashes': {k: n for k, n in seen.items() if k not in fixed_keys}}, log)
+    # 本轮正常走完：清掉 inflight（含上一轮遗留的），补好的不再记中断；记下哪些有数据没修、哪些仍无数据，下一轮排序用
+    fixed_keys = {f'{r} {d}' for r, d in fixed}
+    probed_now = {_crash_key(t): r for t, _, r in probed}
+    hot_next = [k for k, r in probed_now.items() if not isinstance(r, str) and k not in fixed_keys]
+    unseen = lambda k: probed_now.get(k, '超时') == '超时'                                # noqa: E731  这轮没轮到探测
+    hot_next += [k for k in crash['hot'] if unseen(k) and k not in fixed_keys]              # 老热点、老冷门原样留着
+    cold_next = [k for k, r in probed_now.items() if r == '无数据']
+    cold_next += [k for k in crash['cold'] if unseen(k)]
+    save_crashes(api, {'inflight': None, 'crashes': {k: n for k, n in seen.items() if k not in fixed_keys},
+                       'hot': hot_next, 'cold': cold_next}, log)
     left = [t for t in targets if (t['rel'], t['days'][0]) not in fixed]
     save_err = None
     if len(left) != len(state):
