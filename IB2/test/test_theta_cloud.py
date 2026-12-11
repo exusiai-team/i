@@ -462,6 +462,23 @@ def test_log_append_creates_then_appends_and_trims(monkeypatch):
     assert len(store['body']) <= 300 and store['body'].startswith(cloud.LOG_MARK) and '- 第一条' not in store['body']
 
 
+def test_log_append_replace_overwrites_whole_comment(monkeypatch):
+    """theta-repair 每轮记录：replace=True 时整条覆盖成最新一轮，不越积越长。"""
+    store = {'body': f'{cloud.REPAIR_LOG_MARK}\n### t\n\n[12-12 02:57] 旧\n\n[12-12 02:58] 旧'}
+
+    def fake_gh(*args, body=None):
+        if args[0] == '-X':
+            store['body'] = body
+            return ''
+        if args[0].endswith('/comments') and '--jq' in args:
+            return '42'
+        return store['body']
+    monkeypatch.setattr(cloud, 'gh', fake_gh)
+    for line in ('[12-12 04:10] 第一轮', '[12-12 04:11] 第二轮'):
+        cloud.log_append(line, cloud.REPAIR_LOG_MARK, 't', replace=True)
+    assert store['body'] == f'{cloud.REPAIR_LOG_MARK}\n### t\n\n[12-12 04:11] 第二轮'
+
+
 def test_batch_already_complete_remote_is_not_logged(root, monkeypatch):
     """远端早已齐全、本轮没起 thetadl 的批（如 B0-4 拉回 OI 后无事可做）：状态记完成，但不写「下载完成」记录。"""
     rows = [('Q-1', 'X', QUOTE)]
@@ -671,7 +688,7 @@ def test_repair_round_reports_like_queue(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, 'TICK', 0.05)
     monkeypatch.setattr(cloud, 'status_comment', lambda mark=cloud.MARK: '77' if mark == cloud.REPAIR_MARK else 'WRONG')
     monkeypatch.setattr(cloud, 'gh', lambda *a, body=None: sent.append((a, body)) or '')
-    monkeypatch.setattr(cloud, 'log_append', lambda s, mark=cloud.LOG_MARK, title='': logged.append((s, mark)))
+    monkeypatch.setattr(cloud, 'log_append', lambda s, mark=cloud.LOG_MARK, title='', replace=False: logged.append((s, mark, replace)))
     out = tmp_path / 'out.txt'
     monkeypatch.setenv('GITHUB_OUTPUT', str(out))
     monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
@@ -681,7 +698,7 @@ def test_repair_round_reports_like_queue(tmp_path, monkeypatch):
     assert all(b.startswith(cloud.REPAIR_MARK) for b in bodies)
     assert '正在：QQQ_x.parquet（3 条）' in bodies[1] and '1/4' in bodies[1]
     assert '清单还剩 **2370**' in bodies[-1]
-    assert len(logged) == 1 and logged[0][1] == cloud.REPAIR_LOG_MARK
+    assert len(logged) == 1 and logged[0][1] == cloud.REPAIR_LOG_MARK and logged[0][2] is True   # 每轮覆盖，不追加
     assert '整天：新补 1（QQQ_m.parquet 2022-08-01）' in logged[0][0] and '补上 10 个合约·日' in logged[0][0]
     assert 'x.parquet：出错 OSError' in logged[0][0]
     assert out.read_text(encoding='utf-8') == 'left=3010\nfixed=11\n'

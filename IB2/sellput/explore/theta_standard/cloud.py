@@ -752,14 +752,19 @@ def comment_new(body: str) -> str:
 
 
 def log_append(section: str, mark: str = LOG_MARK,
-               title: str = 'ThetaData 下载队列 · 记录（批次完成、测速结果追加在这里，不另发评论）') -> None:
-    """把一段记录追加到 issue #10 上带 mark 的那条记录评论（没有就新建）；超过 LOG_LIMIT 从最早的内容截掉。"""
+               title: str = 'ThetaData 下载队列 · 记录（批次完成、测速结果追加在这里，不另发评论）',
+               replace: bool = False) -> None:
+    """把一段记录追加到 issue #10 上带 mark 的那条记录评论（没有就新建）；超过 LOG_LIMIT 从最早的内容截掉。
+    replace=True 时不追加，整条覆盖成这一段（theta-repair 每轮记录：只留最近一轮，2026-12-12 起）。"""
     repo = os.environ.get('GITHUB_REPOSITORY')
     ids = gh(f'repos/{repo}/issues/{R.ISSUE}/comments', '--paginate', '--jq',
              f'.[] | select(.body | startswith("{mark}")) | .id').split()
     head = f'{mark}\n### {title}\n\n'
     if not ids:
         comment_new(head + section)
+        return
+    if replace:
+        gh('-X', 'PATCH', f'repos/{repo}/issues/comments/{ids[-1]}', body=(head + section)[:LOG_LIMIT])
         return
     old = gh(f'repos/{repo}/issues/comments/{ids[-1]}', '--jq', '.body')
     rest = (old[len(head):] if old.startswith(head) else old.split('\n', 1)[-1]).strip()
@@ -956,7 +961,7 @@ def repair_round(report: bool, budget_s: float) -> int:
     threading.Thread(target=repair_mem_guard, args=(stop, low), name='repair-mem', daemon=True).start()
     push(repair_md(repair.progress()))
     stamp = f'[{datetime.now(BJ):%m-%d %H:%M}]'
-    title = 'theta-repair 补缺 · 每轮记录（每轮一行；实时进度见状态评论）'
+    title = 'theta-repair 补缺 · 最近一轮记录（每轮覆盖这一条；实时进度见状态评论）'
     try:
         res = repair.sweep(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
     except Exception as e:  # noqa: BLE001  整轮出错：状态评论与记录都写明，再抛给工作流（本步失败可见）
@@ -964,7 +969,7 @@ def repair_round(report: bool, budget_s: float) -> int:
         msg = f'{type(e).__name__}: {str(e)[:300]}'
         push(repair_md(repair.progress()) + f'\n**本轮出错**：{msg}\n')
         if report:
-            log_append(f'{stamp} 本轮出错：{msg}', REPAIR_LOG_MARK, title)
+            log_append(f'{stamp} 本轮出错：{msg}', REPAIR_LOG_MARK, title, replace=True)
         raise
     stop.set()
     th.join(5)
@@ -981,7 +986,7 @@ def repair_round(report: bool, budget_s: float) -> int:
             + ''.join(f'\n  - {s}' for s in errs[:5]))
     print(line, flush=True)
     if report:
-        log_append(line, REPAIR_LOG_MARK, title)
+        log_append(line, REPAIR_LOG_MARK, title, replace=True)
     out = os.environ.get('GITHUB_OUTPUT')
     if out:
         with open(out, 'a', encoding='utf-8') as f:
