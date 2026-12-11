@@ -183,6 +183,45 @@ def check(call=api, now: datetime | None = None, dry_run: bool = False, dispatch
     return any(r['status'] == 'in_progress' for r in runs)
 
 
+SELF_LIMIT_S = 58 * 60       # 同一轮里的看守最多守这么久：前一轮最多占锁约 26 分钟（排队）+ 本轮 repair job 26 分钟上限
+
+
+def guard_self(run_id: str, call=api, clock=None, wait=None, limit_s: float = SELF_LIMIT_S) -> int:
+    """同一轮 theta-repair 里的看守 job（不进 thetadata-session 组，与 repair job 同时开跑，跑在另一台 runner 上）：
+    每 INTERVAL_S 秒看一次本轮的 repair job，用 force_reason 同样的判定；runner 失联、步骤挂住时直接 force-cancel 本轮，
+    锁立刻释放、排着的下一轮马上接上。这样不靠 main 上的 theta-repair-watch 也能在几分钟内恢复。
+    repair job 结束（成功 / 失败 / 跳过）就退出；只取消自己这一轮，从不派单。"""
+    clock = clock or (lambda: datetime.now(UTC))
+    wait = wait or (lambda s: threading.Event().wait(s))
+    start = time.monotonic()
+    while time.monotonic() - start < limit_s:
+        try:
+            jobs = [j for j in pages(call, f'{BASE}/runs/{run_id}/jobs?filter=latest', 'jobs') if j.get('name') == 'repair']
+            if not jobs:
+                print('SELF 还没看到 repair job，继续等', flush=True)
+            elif all(j.get('status') == 'completed' for j in jobs):
+                print(f"SELF repair job 已结束（{jobs[0].get('conclusion')}），看守退出", flush=True)
+                return 0
+            else:
+                reason = force_reason({'status': 'in_progress'}, jobs, clock())
+                if reason:
+                    print(f'SELF_FORCE_CANCEL {run_id}: {reason}', flush=True)
+                    try:
+                        call('POST', f'{BASE}/runs/{run_id}/force-cancel')
+                    except urllib.error.HTTPError as exc:
+                        if exc.code != 409:
+                            raise
+                        print(f'WARN force-cancel {run_id} HTTP 409（多半已在取消）；看守退出', flush=True)
+                    return 0
+        except (urllib.error.URLError, TimeoutError) as exc:
+            if not retryable(exc):
+                raise
+            print(f'WARN 看守 API 暂时失败：{exc}；下一次再看', flush=True)
+        wait(INTERVAL_S)
+    print('SELF 看守到时退出；repair job 自己的 25 分钟上限与 main 上的看门狗仍兜底', flush=True)
+    return 0
+
+
 def watch_seconds(value: str) -> int:
     try:
         seconds = int(value)
@@ -198,7 +237,10 @@ def main(argv=None) -> int:
     parser.add_argument('--once', action='store_true', help='只巡检一次')
     parser.add_argument('--dry-run', action='store_true', help='只打印，不取消、不补派；只巡检一次')
     parser.add_argument('--watch-seconds', type=watch_seconds, default=WATCH_S, help='巡检 1–1800 秒，后继用默认 1800 秒')
+    parser.add_argument('--self-run', metavar='RUN_ID', help='只看守这一轮自己的 repair job（theta-repair.yml 的 guard job 用）')
     args = parser.parse_args(argv)
+    if args.self_run:
+        return guard_self(args.self_run)
     deadline = time.monotonic() + args.watch_seconds
     relay_ready = False
     dispatch_pending = set()

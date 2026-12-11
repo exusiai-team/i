@@ -5,7 +5,8 @@
 # 节拍靠接力不靠 cron（本仓库 cron 很飘：theta-queue 注解写着 12-01 一整天没触发；theta-recompress 晚 22–51 分钟）：
 #   每轮开头先把下一轮 gh workflow run 排进同一个 concurrency 组 → 本轮做完立即退出 → 下一轮接上。
 #   runner 中途失联时，排着的下一轮照样会启动，链路不断。cron 只留两拍看门狗，链路断了当天补回来。
-# 强制恢复：进程预算 + 180s（TERM 后 30s KILL），job 25 分钟；独立 theta-repair-watch 强制清理终态挂起与超时。
+# 强制恢复：进程预算 + 180s（TERM 后 30s KILL），job 25 分钟；本轮自带的 guard job 在步骤挂住几分钟内 force-cancel 本轮；
+#   main 上独立的 theta-repair-watch 仍作外层兜底。
 # 会话：concurrency 与 theta-queue 同组（同一 ThetaData 账户只能一个会话）；left=0（补完）自己 disable，链路随之停。
 name: theta-repair
 on:
@@ -21,9 +22,6 @@ on:
         description: 接力标记（'1' 表示由上一轮派出）
         required: false
         default: ''
-concurrency:
-  group: thetadata-session
-  cancel-in-progress: false
 permissions:
   contents: read
   issues: write
@@ -34,6 +32,9 @@ jobs:
   repair:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    concurrency:                      # 锁放在 job 上（同名组，和以前一样一次只有一个会话），这样同一轮的 guard 不被锁挡住
+      group: thetadata-session
+      cancel-in-progress: false
     steps:
       - name: 停用了就不跑（disable 之前就排着的轮仍会启动）
         id: gate
@@ -99,3 +100,22 @@ jobs:
           rm -f IB2/.env
           echo "left=${{ steps.sweep.outputs.left }} fixed=${{ steps.sweep.outputs.fixed }}"
           if [ "${{ steps.sweep.outputs.left }}" = "0" ]; then gh workflow disable theta-repair.yml -R "$GITHUB_REPOSITORY"; fi
+  guard:
+    # 本轮自带看守：不拿会话锁，和 repair 同时开跑、在另一台 runner 上。
+    # 每 30 秒看一次本轮 repair job：非补缺步骤开始 5 分钟没结束、Complete job 挂 2 分钟、或超 26 分钟，就 force-cancel 本轮，
+    # 锁立即释放，已排好的下一轮马上接上。代码全在本分支，不依赖 main 上的 theta-repair-watch（它仍作为外层兜底）。
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CODE_REF }}
+          sparse-checkout: IB2/sellput/explore/theta_standard
+      - name: 看守本轮 repair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: '1'
+        run: python3 -B IB2/sellput/explore/theta_standard/repair_watch.py --self-run "$GITHUB_RUN_ID"

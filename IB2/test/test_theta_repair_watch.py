@@ -87,6 +87,54 @@ def test_long_sweep_step_is_only_bounded_by_execution_cap():
     assert watch.force_reason(run(), [j], NOW) is None
 
 
+def _guard_calls(sequence):
+    """sequence: 每次看守读到的 repair job（None 表示还没出现）。"""
+    calls, it = [], iter(sequence)
+
+    def call(method, path, body=None):
+        calls.append((method, path))
+        if method == 'POST':
+            return None
+        j = next(it)
+        return {'jobs': ([] if j is None else [j]) + [{'name': 'guard', 'status': 'in_progress'}]}
+    return calls, call
+
+
+def test_self_guard_force_cancels_own_run_when_step_stalls():
+    queued = {'name': 'repair', 'status': 'queued', 'steps': []}
+    calls, call = _guard_calls([None, queued, _stalled('补完就收工', 299), _stalled('补完就收工', 300)])
+    waits = []
+    assert watch.guard_self('77', call=call, clock=lambda: NOW, wait=waits.append) == 0
+    assert calls[-1] == ('POST', f'{watch.BASE}/runs/77/force-cancel')
+    assert sum(m == 'POST' for m, _ in calls) == 1 and len(waits) == 3
+
+
+def test_self_guard_exits_quietly_when_repair_finishes():
+    done = job(age=60)
+    done['status'] = 'completed'
+    calls, call = _guard_calls([job(age=60), done])
+    assert watch.guard_self('77', call=call, clock=lambda: NOW, wait=lambda s: None) == 0
+    assert all(m == 'GET' for m, _ in calls)
+
+
+def test_self_guard_never_cancels_while_waiting_for_session_lock():
+    queued = {'name': 'repair', 'status': 'waiting', 'steps': [], 'started_at': stamp(3000)}
+    calls, call = _guard_calls([queued] * 100000)
+    assert watch.guard_self('77', call=call, clock=lambda: NOW, wait=lambda s: None, limit_s=0.05) == 0
+    assert all(m == 'GET' for m, _ in calls)
+
+
+def test_worker_has_in_run_guard_outside_session_lock():
+    worker = (ROOT / '.github/workflows/theta-repair.yml').read_text(encoding='utf-8')
+    head, jobs = worker.split('\njobs:\n', 1)
+    assert 'thetadata-session' not in head                      # 锁只在 repair job 上
+    repair, guard = jobs.split('\n  guard:\n', 1)
+    assert 'group: thetadata-session' in repair and 'cancel-in-progress: false' in repair
+    assert 'thetadata-session' not in guard and 'concurrency' not in guard
+    assert '--self-run "$GITHUB_RUN_ID"' in guard and 'actions: write' in guard
+    assert 'THETADATA_API_KEY' not in guard and 'HF_TOKEN' not in guard
+
+
 def test_missing_jobs_or_timestamps_fail_closed():
     assert watch.force_reason(run(), [], NOW) is None
     assert watch.force_reason(run(), [{'name': 'repair', 'status': 'in_progress', 'steps': []}], NOW) is None
