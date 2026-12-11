@@ -21,6 +21,8 @@ REF = 'i10/r1-thetadatadx'
 ACTIVE = ('in_progress', 'pending', 'queued', 'waiting', 'requested')
 TERMINAL_GRACE_S = 120
 MAX_RUN_S = 26 * 60
+SWEEP_STEP = '补缺（sweep）'    # 只有它会合法地跑很久（预算 + 180s），由 MAX_RUN_S 兜底
+STEP_STALL_S = 5 * 60          # 其余步骤都是几秒的事：开始后 5 分钟还没结束，就是 runner 已失联（2026-12-11 实测）
 INTERVAL_S = 30
 WATCH_S = 30 * 60
 BASE = f'repos/{REPO}/actions'
@@ -115,6 +117,14 @@ def force_reason(run: dict, jobs: list[dict], now: datetime) -> str | None:
             ended.append(job['completed_at'])
         if terminal and ended and (now - max(map(ts, ended))).total_seconds() >= TERMINAL_GRACE_S:
             return '所有步骤/job 已结束超过 120 秒，但运行仍占锁'
+        # runner 被饿死 / 失联时 GitHub 不会自己收尾：补缺步骤失败后「补完就收工」或「Complete job」开了头就一直挂着，
+        # 以前要等到 26 分钟硬上限（再加 force-cancel 生效的几分钟），接力链每轮白等约半小时
+        for st in steps:
+            if st.get('status') == 'completed' or not st.get('started_at') or st.get('name') == SWEEP_STEP:
+                continue
+            limit = TERMINAL_GRACE_S if st.get('name') == 'Complete job' else STEP_STALL_S
+            if (now - ts(st['started_at'])).total_seconds() >= limit:
+                return f"步骤「{st.get('name')}」开始后 {limit // 60} 分钟仍没结束，runner 多半已失联"
         start = job.get('started_at')
         if start and (now - ts(start)).total_seconds() >= MAX_RUN_S:
             return '实际 job 运行超过 26 分钟硬上限'

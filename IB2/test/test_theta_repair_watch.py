@@ -62,6 +62,31 @@ def test_absolute_execution_cap(age, force):
     assert bool(watch.force_reason(run(), [job(age=age)], NOW)) is force
 
 
+def _stalled(name, started):
+    """2026-12-11 实测：补缺步骤失败后下一步开了头就一直挂着（runner 已失联），job 与运行都不收尾。"""
+    j = job(age=started + 60)
+    j['steps'] = [{'name': '补缺（sweep）', 'status': 'completed', 'conclusion': 'failure', 'started_at': stamp(started + 60),
+                   'completed_at': stamp(started)},
+                  {'name': name, 'status': 'in_progress', 'conclusion': None, 'started_at': stamp(started), 'completed_at': None}]
+    return j
+
+
+@pytest.mark.parametrize('started,force', [(299, False), (300, True), (1200, True)])
+def test_short_step_stalled_after_runner_loss(started, force):
+    assert bool(watch.force_reason(run(), [_stalled('补完就收工', started)], NOW)) is force
+
+
+@pytest.mark.parametrize('started,force', [(119, False), (120, True)])
+def test_complete_job_stalled_after_runner_loss(started, force):
+    assert bool(watch.force_reason(run(), [_stalled('Complete job', started)], NOW)) is force
+
+
+def test_long_sweep_step_is_only_bounded_by_execution_cap():
+    j = job(age=1500)
+    j['steps'] = [{'name': '补缺（sweep）', 'status': 'in_progress', 'started_at': stamp(1490), 'completed_at': None}]
+    assert watch.force_reason(run(), [j], NOW) is None
+
+
 def test_missing_jobs_or_timestamps_fail_closed():
     assert watch.force_reason(run(), [], NOW) is None
     assert watch.force_reason(run(), [{'name': 'repair', 'status': 'in_progress', 'steps': []}], NOW) is None

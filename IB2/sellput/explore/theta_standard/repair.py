@@ -32,25 +32,123 @@ def ymd(v: int) -> date:
 
 
 def split_parts(src: Path, job) -> list[date]:
-    """原月文件按 date 拆成日分片（行序不变），写进 job.partdir；返回原有的日子。"""
+    """原月文件按 date 拆成日分片（行序不变），写进 job.partdir；返回原有的日子。
+    逐天惰性过滤、流式写出（2026-12-11：以前整月 read_parquet 再 group_by，1 秒报价的大月文件把 runner 内存撑爆）。"""
     import polars as pl
-    df = pl.read_parquet(src)
+    lf = pl.scan_parquet(src)
     job.partdir.mkdir(parents=True, exist_ok=True)
     days = []
-    for (v,), g in df.group_by('date', maintain_order=True):
+    for v in lf.select(pl.col('date').unique(maintain_order=True)).collect()['date'].to_list():
         d = ymd(v)
-        T._atomic_parquet(g, job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet', T.PART)
+        T._atomic_parquet(lf.filter(pl.col('date') == v), job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet', T.PART)
         days.append(d)
     return days
 
 
 def same_days(old: Path, new: Path, days: list[date]) -> bool:
-    """新文件里原有那些天的行与原文件逐行逐值相同（含行序）。"""
+    """新文件里原有那些天的行与原文件逐行逐值相同（含行序）。逐天比较，内存里同时只有两份一天的数据。"""
     import polars as pl
     ints = [d.year * 10000 + d.month * 100 + d.day for d in days]
-    a = pl.read_parquet(old)
-    b = pl.read_parquet(new).filter(pl.col('date').is_in(ints))
-    return a.equals(b, null_equal=True)
+    a, b = pl.scan_parquet(old), pl.scan_parquet(new)
+    if a.collect_schema() != b.collect_schema():
+        return False
+    order = a.select(pl.col('date').unique(maintain_order=True)).collect()['date'].to_list()
+    kept = [v for v in b.select(pl.col('date').unique(maintain_order=True)).collect()['date'].to_list() if v in set(ints)]
+    if order != kept:
+        return False
+    for v in ints:
+        if not a.filter(pl.col('date') == v).collect().equals(b.filter(pl.col('date') == v).collect(), null_equal=True):
+            return False
+    return True
+
+
+def _date_int(d: date) -> int:
+    return d.year * 10000 + d.month * 100 + d.day
+
+
+def _pre_frame(x):
+    """pre 的值：探测时拿到的当天响应，DataFrame，或 sweep_days 落盘的日分片路径（不把几十天的响应都留在内存里）。"""
+    import polars as pl
+    return pl.read_parquet(x) if isinstance(x, (str, Path)) else x
+
+
+def splice_month(api, rel: str, want: list[date], pre: dict, log, keep_out: bool = False) -> dict:
+    """盘中月文件补整天：缺的那些天都已在 pre 里（探测拿到的当天响应），就不必像 repair_one 那样拆回日分片、
+    run_job 重建、再整月比较：原月文件惰性按日期切段，把新的天插到对应位置，流式写出（内存里最多一天），
+    核对总行数 = 原行数 + 新增行数、原有各天行数不变、日期顺序不乱，才覆盖上传。.gaps.json 只记原有天的损坏片段，不动它。"""
+    import polars as pl
+    tmp = WORK / 'orig' / rel
+    local = R.ROOT / rel
+    remote = {x.path[len(R.REMOTE) + 1:]: x.size for x in api.get_bucket_paths_info(BUCKET, [f'{R.REMOTE}/{rel}'])}
+    if rel not in remote:
+        return dict(rel=rel, status='出错 远端没有这个文件')
+    orig = local if local.exists() and local.stat().st_size == remote[rel] else tmp
+    if orig == tmp:
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        api.download_bucket_files(BUCKET, [(f'{R.REMOTE}/{rel}', tmp)], raise_on_missing_files=True)
+    out = WORK / 'new' / rel
+    try:
+        old = pl.scan_parquet(orig)
+        schema = old.collect_schema()
+        order = old.select(pl.col('date').unique(maintain_order=True)).collect()['date'].to_list()
+        if order != sorted(order) or old.select((pl.col('date').diff() < 0).any()).collect().item():
+            return dict(rel=rel, status='原月文件日期不是升序，不能按日期插入，不上传')
+        dup = [str(d) for d in want if _date_int(d) in set(order)]
+        if dup:
+            return dict(rel=rel, status='目标日原文件已有，跳过', days=dup)
+        got, still, rows = {}, [], {}
+        for d in want:
+            df = _pre_frame(pre[d])
+            if df is None or df.is_empty():
+                still.append(d)
+                continue
+            got[d] = df
+            rows[_date_int(d)] = df.height
+        res = dict(rel=rel, fixed=[str(d) for d in got], still=[str(d) for d in still], old_size=orig.stat().st_size)
+        if not got:
+            res['status'] = '仍缺，不上传'
+            return res
+        bad = [str(d) for d, df in got.items() if df.schema != schema]
+        if bad:
+            res['status'] = f'列名或类型与原文件不一致（{",".join(bad)}），不上传'
+            return res
+        wrong = [str(d) for d, df in got.items() if df['date'].n_unique() != 1 or df['date'][0] != _date_int(d)]
+        if wrong:
+            res['status'] = f'响应里的日期与目标日不符（{",".join(wrong)}），不上传'
+            return res
+        parts, prev = [], None
+        for d in sorted(got):
+            v = _date_int(d)
+            lo = pl.col('date') > prev if prev is not None else pl.lit(True)
+            parts += [old.filter(lo & (pl.col('date') < v)), got[d].lazy()]
+            prev = v
+        parts.append(old.filter(pl.col('date') > prev))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        part = out.with_name(out.name + '.tmp')
+        pl.concat(parts, how='vertical').sink_parquet(part, maintain_order=True, **T.PARQUET)
+        part.replace(out)
+        cnt = lambda p: pl.scan_parquet(p).group_by('date', maintain_order=True).len().collect()   # noqa: E731
+        a, b = cnt(orig), cnt(out)
+        want_b = pl.concat([a, pl.DataFrame({'date': list(rows), 'len': list(rows.values())}, schema=a.schema)]).sort('date')
+        if not b.equals(want_b):
+            res['status'] = '重写后各天行数或日期顺序不符，不上传'
+            return res
+        if pl.scan_parquet(out).collect_schema() != schema:
+            res['status'] = '重写后列名或类型变了，不上传'
+            return res
+        api.batch_bucket_files(BUCKET, add=[(str(out), f'{R.REMOTE}/{rel}')])
+        info = {x.path: x.size for x in api.get_bucket_paths_info(BUCKET, [f'{R.REMOTE}/{rel}'])}
+        ok = info.get(f'{R.REMOTE}/{rel}') == out.stat().st_size
+        res.update(new_size=out.stat().st_size, added=sum(rows.values()))
+        res['status'] = '已补并上传' if ok and not still else ('部分补上并上传' if ok else '上传后远端大小不符')
+        if keep_out:
+            res['out'] = str(out)
+        return res
+    finally:
+        if orig == tmp:
+            tmp.unlink(missing_ok=True)
+        if not keep_out:
+            out.unlink(missing_ok=True)
 
 
 def splice_one(api, client, t: dict, rel: str, sym: str, ep: str, params: dict, want: list, pre: dict | None, log) -> dict:
@@ -73,7 +171,7 @@ def splice_one(api, client, t: dict, rel: str, sym: str, ep: str, params: dict, 
             return dict(rel=rel, status='目标日原文件已有，跳过', days=[str(d) for d in dup])
         got, still = [], []
         for d in want:
-            df = (pre or {}).get(d)
+            df = _pre_frame((pre or {}).get(d))
             if df is None:
                 df = T.ENDPOINTS[ep](client, sym, d, d, dict(params))
             (got if df is not None and not df.is_empty() else still).append((d, df))
@@ -111,6 +209,8 @@ def repair_one(api, client, t: dict, log, pre: dict | None = None) -> dict:
     ep, params, (a, b) = T._parse_name(sym, name[:-len('.parquet')])
     if '-' in name.rsplit('_', 1)[1]:                       # EOD / OI 的年文件（<规格>_YYYYMM-YYYYMM）：按日拼接，不走月块重建
         return splice_one(api, client, t, rel, sym, ep, params, want, pre, log)
+    if pre and all(d in pre for d in want):                 # 缺的天都已拿到：流式插入，不拆分片、不整月进内存（2026-12-11）
+        return splice_month(api, rel, want, pre, log)
     root = WORK / 'extra'
     job = T.job_at(ep, sym, a, b, dict(params), root)       # 不经 plan_series：它按订阅档起点裁月份
     if job.out.name != name:
@@ -145,7 +245,11 @@ def repair_one(api, client, t: dict, log, pre: dict | None = None) -> dict:
         if dup:
             return dict(rel=rel, status='目标日原文件已有，跳过', days=[str(d) for d in dup])
         for d, df in (pre or {}).items():
-            T._atomic_parquet(df, job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet', T.PART)
+            part = job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet'
+            if isinstance(df, (str, Path)):
+                shutil.copy(df, part)
+            else:
+                T._atomic_parquet(df, part, T.PART)
         t0 = time.time()
         T.Downloader(client, log=log).run_job(job)
         import polars as pl
@@ -267,6 +371,46 @@ def save_state(api, left: list[dict]) -> None:
     api.batch_bucket_files(BUCKET, add=[(str(p), STATE)])
 
 
+CRASH_STATE = '_meta/repair/inflight.json'    # {"inflight": 正在修的 "文件 日" 或 null, "crashes": {"文件 日": 次数}}
+MAX_CRASH = 3                                 # 同一个目标修到一半整轮中断（runner 被杀、内存闸退出）满这么多次就跳过，等人处理
+
+
+def _crash_key(t: dict) -> str:
+    return f"{t['rel']} {t['days'][0]}"
+
+
+def load_crashes(api, log=print) -> dict:
+    """上一轮修到一半就断了（inflight 还在）：给那个目标记一次中断。读不到（第一次跑 / bucket 出错）就当没有。
+    2026-12-11 起：以前每轮都按同样顺序先修到同一个大月文件、同一处把 runner 撑死，清单永远停在第 9 个。"""
+    p = WORK / 'inflight.json'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        api.download_bucket_files(BUCKET, [(CRASH_STATE, p)], raise_on_missing_files=True)
+        st = json.loads(p.read_text(encoding='utf-8'))
+    except Exception:  # noqa: BLE001
+        return {'inflight': None, 'crashes': {}}
+    st.setdefault('crashes', {})
+    if st.get('inflight'):
+        k = st['inflight']
+        st['crashes'][k] = st['crashes'].get(k, 0) + 1
+        log(f"REPAIR 上一轮修 {k.rsplit('/', 1)[1]} 时整轮中断（第 {st['crashes'][k]} 次），这轮把它排到最后"
+            + (f'；已满 {MAX_CRASH} 次，跳过' if st['crashes'][k] >= MAX_CRASH else ''))
+        st['inflight'] = None
+    return st
+
+
+def save_crashes(api, st: dict, log=print) -> bool:
+    """写不上不挡修复：最坏是下一轮认不出中断、照旧再试一次。"""
+    p = WORK / 'inflight.json'
+    try:
+        p.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding='utf-8')
+        api.batch_bucket_files(BUCKET, add=[(str(p), CRASH_STATE)])
+        return True
+    except Exception as e:  # noqa: BLE001
+        log(f'REPAIR 中断标记写不上 bucket（{type(e).__name__}: {str(e)[:120]}），继续修')
+        return False
+
+
 def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
     """队列每轮开跑前插空补整天缺失，清单是 bucket 上的动态 STATE：
       1. 先读每个目标远端月文件的文件尾（一次 Range 请求），目标日已在 → 已补好，移出清单（不探测、不下整月）；
@@ -316,8 +460,16 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
             if T._kind(e) == 'nodata':
                 return t, d, '无数据'
             return t, d, f'出错 {T._kind(e)} {type(e).__name__}: {str(e)[:120]}'
-        return t, d, (df if df is not None and not df.is_empty() else '无数据')
+        if df is None or df.is_empty():
+            return t, d, '无数据'
+        # 拿到的当天响应落盘（zstd 1），只留路径：以前几十天的 1 秒报价响应全攥在内存里，再叠上重建月文件就把 runner 撑爆
+        f = hits_dir / f'{len(rel)}_{abs(hash((rel, d))):x}.parquet'
+        T._atomic_parquet(df, f, T.PART)
+        return t, d, f
 
+    hits_dir = WORK / 'hits'
+    shutil.rmtree(hits_dir, ignore_errors=True)
+    hits_dir.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(4) as ex:
         probed = list(ex.map(probe, targets))
     hits = [x for x in probed if not isinstance(x[2], str)]
@@ -326,26 +478,39 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
     probe_err = [f'{name(t)}：{r[3:]}' for t, _, r in probed if isinstance(r, str) and r.startswith('出错')]
     for s in probe_err:
         log(f'REPAIR 探测出错 {s}')
-    out, fixed, fix_err = [], set(), []
+    out, fixed, fix_err, crashed = [], set(), [], []
+    crash = load_crashes(api, log) if hits else {'inflight': None, 'crashes': {}}
+    seen = crash['crashes']
+    hits.sort(key=lambda x: seen.get(_crash_key(x[0]), 0))     # 以前中断过的排到最后：先把能修的修掉
     _prog(step='有数据的重建上传', total=len(hits), done=0, hits=len(hits))
     for t, d, df in hits:
         _prog({'done': 1}, current=name(t))
+        if seen.get(_crash_key(t), 0) >= MAX_CRASH:
+            crashed.append(f'{name(t)}：已有 {seen[_crash_key(t)]} 次修到一半整轮中断，跳过，需单独处理')
+            continue
         if time.time() - t0 > budget_s:
             skipped += 1                   # 有数据但没时间修：留在清单里，下一轮再探
             continue
+        save_crashes(api, {**crash, 'inflight': _crash_key(t)}, log)   # 修之前先记下：这次要是整轮断了，下一轮知道是谁
         try:
             res = repair_one(api, client, t, log=lambda _: None, pre={d: df})
         except Exception as e:  # noqa: BLE001
             res = dict(rel=t['rel'], status=f'出错 {type(e).__name__}: {str(e)[:150]}')
+        finally:
+            Path(df).unlink(missing_ok=True)
         st = res.get('status', '')
         if st == '已补并上传' or st.startswith('目标日原文件已有'):
             _prog({'fixed': 1})
             fixed.add((t['rel'], t['days'][0]))   # 按（文件, 日）记：同一月文件可有多条（一天一条），补上一天不能连带移出别的天
-        if st.startswith('出错') or st in ('原有日子与原文件不一致，不上传', '上传后远端大小不符'):
+        if st.startswith('出错') or st == '上传后远端大小不符' or ('不上传' in st and st != '仍缺，不上传'):
             fix_err.append(f'{name(t)}：{st}')
         if not st.startswith('目标日原文件已有'):
             out.append(res)
             log(f"REPAIR {t['rel'].rsplit('/', 1)[1]} {t['days']}：{st}")
+    shutil.rmtree(hits_dir, ignore_errors=True)
+    if hits:                               # 本轮正常走完：清掉 inflight（含上一轮遗留的），补好的不再记中断
+        fixed_keys = {f'{r} {d}' for r, d in fixed}
+        save_crashes(api, {'inflight': None, 'crashes': {k: n for k, n in seen.items() if k not in fixed_keys}}, log)
     left = [t for t in targets if (t['rel'], t['days'][0]) not in fixed]
     save_err = None
     if len(left) != len(state):
@@ -358,10 +523,12 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
             log(f'REPAIR 清单写回 bucket 失败：{save_err}')
     log(f'REPAIR 插空：清单 {len(state)} 个，远端已补好 {len(done)} 个移出，探测 {len(targets)} 个：有数据 {len(hits)}、'
         f'无数据 {nodata}、探测出错 {len(probe_err)}、超时没探测或没修 {skipped}；文件尾读不出 {len(tail_err)}；'
-        f"新补 {sum(1 for r in out if r.get('status') == '已补并上传')} 个，修复出错 {len(fix_err)}，还剩 {len(left)}，"
-        f'用时 {time.time() - t0:.0f}s')
+        f"新补 {sum(1 for r in out if r.get('status') == '已补并上传')} 个，修复出错 {len(fix_err)}，"
+        f'多次中断跳过 {len(crashed)}，还剩 {len(left)}，用时 {time.time() - t0:.0f}s')
+    for s_ in crashed:
+        log(f'REPAIR {s_}')
     return dict(out=out, done=len(done), left=len(left), nodata=nodata, probe_err=probe_err, tail_err=tail_err,
-                fix_err=fix_err, skipped=skipped, save_err=save_err)
+                fix_err=fix_err, skipped=skipped, save_err=save_err, crashed=crashed)
 
 
 # ------------------------------------------------------------------ 部分缺失：.gaps.json 里的单个合约·日（2026-12-10）
@@ -616,7 +783,8 @@ def sweep(api, client, log=print, budget_s: float = 300) -> dict:
     res = sweep_days(api, client, log=say, budget_s=budget_s * DAY_SHARE)
     _prog(days_res=dict(left=res['left'], done=res['done'], nodata=res['nodata'], skipped=res['skipped'],
                         new=sum(1 for x in res['out'] if x.get('status') == '已补并上传'),
-                        err=len(res['probe_err']) + len(res['tail_err']) + len(res['fix_err'])))
+                        err=len(res['probe_err']) + len(res['tail_err']) + len(res['fix_err']),
+                        crashed=len(res.get('crashed') or [])))
     g = gap_sweep(api, client, log=say, budget_s=max(0.0, budget_s - (time.time() - t0)))
     _prog(phase='完成', step='', current='')
     res.update(gaps=g, days_left=res['left'], left=res['left'] + (1 if g['left'] is None else g['left']))

@@ -71,7 +71,10 @@ class _Api:
 
     def batch_bucket_files(self, bucket, add):
         import json
-        self.saved = json.loads(Path(add[0][0]).read_text(encoding='utf-8'))
+        if add[0][1] == repair.STATE:                       # 中断标记（CRASH_STATE）另记
+            self.saved = json.loads(Path(add[0][0]).read_text(encoding='utf-8'))
+        else:
+            self.marks = [*getattr(self, 'marks', []), json.loads(Path(add[0][0]).read_text(encoding='utf-8'))]
 
 
 def test_sweep_probes_then_repairs_only_hits(tmp_path, monkeypatch):
@@ -108,6 +111,7 @@ def test_sweep_probes_then_repairs_only_hits(tmp_path, monkeypatch):
     assert 'GLD' not in probed                                  # 远端已补好：不探测
     assert set(called) == {'SPY', 'IWM'}                        # QQQ 无数据：不修
     assert all(list(p) == [date(2022, 10, 21)] for p in called.values())
+    assert all(isinstance(v, Path) for p in called.values() for v in p.values())   # 探测响应落盘传路径，不留在内存里
     assert [r['rel'].split('/')[1] for r in res['out']] == ['underlying=SPY']
     assert res['done'] == 1 and res['left'] == 1
     assert [t['rel'].split('/')[1] for t in api.saved] == ['underlying=QQQ']   # 写回 bucket 的只剩 QQQ
@@ -182,6 +186,118 @@ def test_sweep_keeps_other_days_of_same_file(tmp_path, monkeypatch):
     res = repair.sweep_days(api, object(), log=lambda _: None)
     assert res['left'] == 1
     assert api.saved == [{'rel': rel, 'days': ['2022-08-03']}]
+
+
+def test_sweep_puts_previously_crashed_target_last_and_skips_after_max(tmp_path, monkeypatch):
+    """上一轮修到一半整轮中断（bucket 上 inflight 还在）：记一次中断，这轮排到最后；满 MAX_CRASH 次跳过、留在清单里；
+    每次修之前写 inflight，正常走完清掉，补好的不再记中断。"""
+    import json
+    syms = ('QQQ', 'SPY', 'IWM')
+    targets = [{'rel': f'option_quote_1m/underlying={s}/year=2022/month=10/{s}_quote_1m_0930-1615_dte45_202210.parquet',
+                'days': ['2022-10-21']} for s in syms]
+    key = lambda s: f"{targets[syms.index(s)]['rel']} 2022-10-21"   # noqa: E731
+    f = tmp_path / 't.json'
+    f.write_text(json.dumps(targets), encoding='utf-8')
+    monkeypatch.setattr(repair, 'TARGETS', f)
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+    monkeypatch.setattr(repair, 'remote_days', lambda rel, size: {date(2022, 10, 20)})
+    monkeypatch.setitem(T.ENDPOINTS, 'option-quote', lambda client, sym, a, b, p: pl.DataFrame({'date': [20221021]}))
+    order = []
+    monkeypatch.setattr(repair, 'repair_one', lambda api, client, t, log, pre=None:
+                        order.append(t['rel'].split('/')[1]) or {'rel': t['rel'], 'status': '已补并上传'})
+
+    class Api(_Api):
+        def __init__(self, crash):
+            super().__init__(targets)
+            self.crash = crash
+
+        def download_bucket_files(self, bucket, pairs, raise_on_missing_files=True):
+            if pairs[0][0] != repair.CRASH_STATE:
+                raise FileNotFoundError
+            Path(pairs[0][1]).write_text(json.dumps(self.crash), encoding='utf-8')
+    api = Api({'inflight': key('QQQ'), 'crashes': {key('IWM'): repair.MAX_CRASH}})
+    res = repair.sweep_days(api, object(), log=lambda _: None)
+    assert order == ['underlying=SPY', 'underlying=QQQ']        # QQQ 上轮中断：排最后；IWM 已满次数：跳过
+    assert len(res['crashed']) == 1 and 'IWM' in res['crashed'][0]
+    assert [t['rel'].split('/')[1] for t in api.saved] == ['underlying=IWM']
+    assert [m['inflight'] for m in api.marks] == [key('SPY'), key('QQQ'), None]
+    assert api.marks[0]['crashes'] == {key('QQQ'): 1, key('IWM'): repair.MAX_CRASH}
+    assert api.marks[-1]['crashes'] == {key('IWM'): repair.MAX_CRASH}   # 补好的 QQQ 不再记中断
+
+
+def _splice_api(tmp_path, src):
+    import shutil
+    from types import SimpleNamespace
+    up = {}
+
+    class Api:
+        def get_bucket_paths_info(self, b, ps):
+            return [SimpleNamespace(path=p, size=Path(up.get(p, src)).stat().st_size) for p in ps]
+
+        def download_bucket_files(self, b, pairs, raise_on_missing_files=True):
+            for _, q in pairs:
+                Path(q).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(src, q)
+
+        def batch_bucket_files(self, b, add):
+            for a, p in add:
+                keep = tmp_path / 'up' / p.replace('/', '__')
+                keep.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(a, keep)
+                up[p] = keep
+    return Api(), up
+
+
+def test_month_with_probed_day_is_spliced_streaming(tmp_path, monkeypatch):
+    """盘中月文件、缺的天已在 pre（探测响应落盘的路径）：不拆分片、不 run_job，按日期插回原位，与完整月逐值逐行序相同。"""
+    days = [date(2024, 6, d) for d in (3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 17, 18, 20, 21, 24, 25, 26, 27, 28)]
+    full = _month(days)
+    rel = 'option_quote_1m/underlying=IWM/year=2024/month=06/IWM_quote_1m_0930-1615_dte45_202406.parquet'
+    src = tmp_path / 'src.parquet'
+    full.filter(pl.col('date') != 20240621).write_parquet(src, row_group_size=4)
+    hit = tmp_path / 'hit.parquet'
+    full.filter(pl.col('date') == 20240621).write_parquet(hit)
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+    monkeypatch.setattr(repair.R, 'ROOT', tmp_path / 'noroot')
+    monkeypatch.setattr(T.Downloader, 'run_job', lambda *a, **k: (_ for _ in ()).throw(AssertionError('不该重建')))
+    api, up = _splice_api(tmp_path, src)
+    t = {'rel': rel, 'days': ['2024-06-21']}
+    res = repair.repair_one(api, None, t, print, pre={date(2024, 6, 21): hit})
+    assert res['status'] == '已补并上传' and res['added'] == 3
+    assert pl.read_parquet(up[f'{repair.R.REMOTE}/{rel}']).equals(full)
+    assert not (tmp_path / 'work' / 'new' / rel).exists()        # 上传后本地新文件删掉，不占盘
+    res = repair.repair_one(api, None, {'rel': rel, 'days': ['2024-06-20']}, print,
+                            pre={date(2024, 6, 20): full.filter(pl.col('date') == 20240620)})
+    assert res['status'].startswith('目标日原文件已有')
+    wrong = full.filter(pl.col('date') == 20240620)            # 响应日期与目标日不符：不上传
+    res = repair.repair_one(api, None, {'rel': rel, 'days': ['2024-06-19']}, print, pre={date(2024, 6, 19): wrong})
+    assert res['status'].startswith('响应里的日期')
+
+
+def test_month_splice_refuses_unsorted_month(tmp_path, monkeypatch):
+    days = [date(2024, 6, 3), date(2024, 6, 5), date(2024, 6, 4)]
+    rel = 'option_quote_1m/underlying=IWM/year=2024/month=06/IWM_quote_1m_0930-1615_dte45_202406.parquet'
+    src = tmp_path / 'src.parquet'
+    _month(days).write_parquet(src)
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+    monkeypatch.setattr(repair.R, 'ROOT', tmp_path / 'noroot')
+    api, up = _splice_api(tmp_path, src)
+    day = _month([date(2024, 6, 6)])
+    res = repair.repair_one(api, None, {'rel': rel, 'days': ['2024-06-06']}, print, pre={date(2024, 6, 6): day})
+    assert res['status'].startswith('原月文件日期不是升序') and not up
+
+
+def test_month_splice_refuses_schema_change(tmp_path, monkeypatch):
+    days = [date(2024, 6, 3), date(2024, 6, 5)]
+    rel = 'option_quote_1m/underlying=IWM/year=2024/month=06/IWM_quote_1m_0930-1615_dte45_202406.parquet'
+    src = tmp_path / 'src.parquet'
+    _month(days).write_parquet(src)
+    monkeypatch.setattr(repair, 'WORK', tmp_path / 'work')
+    monkeypatch.setattr(repair.R, 'ROOT', tmp_path / 'noroot')
+    api, up = _splice_api(tmp_path, src)
+    day = _month([date(2024, 6, 4)]).with_columns(pl.col('bid').cast(pl.Float32))
+    res = repair.repair_one(api, None, {'rel': rel, 'days': ['2024-06-04']}, print, pre={date(2024, 6, 4): day})
+    assert res['status'].startswith('列名或类型') and not up
 
 
 def test_splice_year_file_inserts_day_in_place(tmp_path, monkeypatch):

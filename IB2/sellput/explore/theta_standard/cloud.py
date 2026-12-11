@@ -893,7 +893,8 @@ def repair_md(p: dict, res: dict | None = None) -> str:
     done, total = p.get('done', 0), p.get('total', 0)
     d = p.get('days_res')
     days = (f"整天缺失：新补 {d['new']}，远端已补好移出 {d['done']}，服务端仍无数据 {d['nodata']}，超时没探 {d['skipped']}，"
-            f"出错 {d['err']}，清单还剩 **{d['left']}**" if d else '整天缺失：进行中')
+            f"出错 {d['err']}" + (f"，多次中断跳过 {d['crashed']}" if d.get('crashed') else '')
+            + f"，清单还剩 **{d['left']}**" if d else '整天缺失：进行中')
     g = (res or {}).get('gaps')
     gaps = (f"部分缺失：处理 {g['files']} 个文件，补上 {g['fixed']} 个合约·日，出错 {len(g['err'])}，清单还剩 **{g['left']}**"
             if g else ('部分缺失：进行中，已补 ' + str(p.get('fixed', 0)) + ' 个合约·日' if p.get('phase') == '部分缺失'
@@ -903,9 +904,23 @@ def repair_md(p: dict, res: dict | None = None) -> str:
            else f'**{phase}**')
     recent = '\n'.join(f'    {s}' for s in p.get('recent', [])) or '    —'
     return (f'{REPAIR_MARK}\n### theta-repair 补缺 · 实时状态（每 {TICK}s 更新；每轮完成立即接力）\n'
-            f'更新 {datetime.now(BJ):%Y-%m-%d %H:%M}（北京） · {who} · 本轮已跑 {hms(now - t0)} / 预算 {hms(budget)}\n\n'
+            f'更新 {datetime.now(BJ):%Y-%m-%d %H:%M}（北京） · {who} · 本轮已跑 {hms(now - t0)} / 预算 {hms(budget)} · {mem()}\n\n'
             f'{cur}' + (f" · 正在：{p['current']}" if p.get('current') else '') + '\n\n'
             f'- {days}\n- {gaps}\n\n最近日志：\n\n{recent}\n')
+
+
+REPAIR_MEM_FLOOR_GB = 1.0   # theta-repair 可用内存低于它就自己退出：进程先死比整台 runner 被饿死好（后者整轮挂着占锁约半小时）
+
+
+def repair_mem_guard(stop: threading.Event, on_low, floor: float = REPAIR_MEM_FLOOR_GB, every: float = 1.0, probe=None):
+    """每秒看一次可用内存，低于 floor 调 on_low(可用 GB) 一次后返回。2026-12-11：theta-repair 连着十几轮都在修同一个
+    1 秒报价大月文件时 runner 收到 shutdown signal，job 收不了尾，接力链每轮白等约 30 分钟。"""
+    probe = probe or mem_gb
+    while not stop.wait(every):
+        m = probe()
+        if m and m[0] < floor:
+            on_low(m[0])
+            return
 
 
 def repair_round(report: bool, budget_s: float) -> int:
@@ -929,6 +944,16 @@ def repair_round(report: bool, budget_s: float) -> int:
             push(md)
     th = threading.Thread(target=tick, name='repair-status', daemon=True)
     th.start()
+
+    def low(gb):
+        # 中断标记（bucket _meta/repair/inflight.json）已在修之前写好：下一轮会把这个目标排到最后，满 MAX_CRASH 次跳过
+        print(f'ERROR 可用内存只剩 {gb:.1f} GB，主动退出本轮，免得整台 runner 被饿死', flush=True)
+        try:
+            push(repair_md(repair.progress()) + f'\n**本轮因内存不足主动退出**（可用 {gb:.1f} GB）；下一轮把正在修的目标排到最后。\n')
+        except Exception:  # noqa: BLE001
+            pass
+        os._exit(137)
+    threading.Thread(target=repair_mem_guard, args=(stop, low), name='repair-mem', daemon=True).start()
     push(repair_md(repair.progress()))
     stamp = f'[{datetime.now(BJ):%m-%d %H:%M}]'
     title = 'theta-repair 补缺 · 每轮记录（每轮一行；实时进度见状态评论）'
@@ -947,7 +972,8 @@ def repair_round(report: bool, budget_s: float) -> int:
     push(md)
     g = res['gaps']
     new = [x for x in res['out'] if x.get('status') == '已补并上传']
-    errs = [*res['probe_err'], *res['tail_err'], *res['fix_err'], *g['err'], *([res['save_err']] if res['save_err'] else [])]
+    errs = [*res.get('crashed', []), *res['probe_err'], *res['tail_err'], *res['fix_err'], *g['err'],
+            *([res['save_err']] if res['save_err'] else [])]
     line = (f"{stamp} 整天：新补 {len(new)}"
             + ('（' + '，'.join(f"{x['rel'].rsplit('/', 1)[1]} {'、'.join(x.get('fixed', []))}" for x in new[:5]) + '）' if new else '')
             + f"，移出 {res['done']}，仍无数据 {res['nodata']}，超时 {res['skipped']}，还剩 {res['days_left']} · "
