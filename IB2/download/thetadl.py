@@ -9,10 +9,13 @@
   2. 按需过滤：max_dte / right 可减少数据；strike_range 可能反而变慢，不自动启用。
   3. 自适应切块：先按大块请求（减少请求数）；服务端报"请求太大"就自动二分重试。
   4. 只下整块（整月；events 一事件一块），直接写进 hive 分区；盘中端点逐日分片做检查点，中断后续传。
-  5. 有界流水线：网络并发 = 订阅档的请求槽数（FREE 1、VALUE 2）；--workers 只控制在途结果数，请求可与写盘重叠。
+  5. 有界流水线：网络并发 = 订阅档的请求槽数（FREE 1、VALUE 2）；--workers 只控制在途结果数，请求可与写盘重叠；
+     写盘线程数 --writers 默认 = 槽数（zstd 19 压缩是 CPU 活，单线程写在 2–4 核机器上会成瓶颈，2026-12-01 实测）。
 
 订阅档由 --tier 或环境变量 THETADATA_TIER 决定（默认 free），它决定历史起点 FIRST 与请求槽数 SLOTS；
 认证后核对 SDK 返回的 options_subscription，账户档位低于声明档位时直接退出。
+联网只经 tdxclient.Client（第三方 Rust 客户端 thetadatadx，原生格式原样落盘；2026-11-30 起，取代官方 SDK + thetadecode）。
+同一账户只能有一个会话：下载期间不要开官方 SDK、thetadatadx-mcp-server 或别的客户端。
 以官方 Concurrent Requests 专页为准：不限每分钟次数，只限在途请求数。本机只开一个下载进程（SingleSession 文件锁），
 进程内全部线程共用 N 个请求槽（信号量）；跨机器或其它程序仍需避免同时请求同一账户。
 
@@ -23,6 +26,10 @@
   python download/thetadl.py option-eod SPXW QQQ --max-dte 60 [--tier value] [--strike-range 40] [--plan]
   python download/thetadl.py option-eod SPXW:60 VIX:120 IWM:50    （每个标的单独的 max_dte）
   python download/thetadl.py put-eod SOXL QQQ --max-dte 45        （sellput 的 put 缓存：<SYM>_put_eod_dte<N>_<YYYYMM>）
+  python download/thetadl.py option-trade-quote QQQ:10 --window 0930-1615 --tier standard   （逐笔成交 + NBBO → option_trade_quote）
+  python download/thetadl.py option-greeks1 QQQ:10 --tier standard   （Greeks 一阶 + IV + 标的价，1 分钟 → option_greeks1_1m）
+  python download/thetadl.py option-quote-band QQQ:10 --interval 1s --window 0930-1615 --band 3 --nexp 2 --tier standard
+    （1 秒 / tick 逐行权价：最近 2 个到期、ATM ±3%；去掉 --band --nexp 是 dte10 全链 → option_quoteb_1s）
   python download/thetadl.py events sellput/explore/earn/_events.parquet --max-dte 21
     （events 文件列：sym, entry, exit；每行一次请求，文件名 {sym}_{entry:%Y%m%d}.parquet；财报事件由 download/earn.py 按固定事件表调用）
 """
@@ -30,6 +37,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import heapq
+import itertools
 import json
 import os
 import re
@@ -37,7 +46,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -105,40 +114,9 @@ def _locked_file(path: Path, blocking=True):   # 只给 SingleSession 用：保�
                 fcntl.flock(f, fcntl.LOCK_UN)
 
 
-_SEMAPHORES: dict[int, threading.BoundedSemaphore] = {}
-
-
-@contextmanager
-def request_slot(slots: int | None = None):
-    # 进程内全部线程共用 N 个槽（信号量，无轮询），直到 SDK 完整消费响应流才释放；跨进程由 SingleSession 保证只有一个下载进程。
-    # 禁止为掩盖首包延迟向服务端预投多余请求：在途请求数不超过账户并发；官方并发页的排队说明针对 Terminal REST。
-    slots = slots or SLOTS
-    if slots < 1:
-        raise ValueError('slots 必须至少为 1')
-    with _CLIENT_MUTEX:
-        sem = _SEMAPHORES.setdefault(slots, threading.BoundedSemaphore(slots))
-    sem.acquire()
-    released = []
-
-    def release():
-        if not released:
-            released.append(True)
-            sem.release()
-    try:
-        _LOCAL.release_slot = release
-        yield
-    finally:
-        _LOCAL.release_slot = None
-        release()
-
-
-def _stream_received():
-    """thetadecode 收完整条响应流后调用：本线程的请求已不在途，提前放槽，解码与下一个请求重叠。
-    _isolate 一个槽里要连发多次请求，进去时先摘掉钩子，槽留到全部发完。"""
-    release = getattr(_LOCAL, 'release_slot', None)
-    if release is not None:
-        _LOCAL.release_slot = None
-        release()
+# 在途请求数不另设槽：全部请求经 tdxclient → thetadatadx，它的请求信号量按账户档位封顶（Standard 4，
+# Config.max_concurrent_requests），超额的由它收 ResourceExhausted 退避重试。thetadl 曾在外面再套一层同样大小的信号量，
+# 两层叠着只让线程多排一次队、统计出误导的“等待”（2026-12-01 去掉）。跨进程仍由 SingleSession 保证只有一个下载进程。
 
 
 class SingleSession:
@@ -171,7 +149,10 @@ def _kind(e: Exception) -> str:
         return "nodata"
     if "Invalid session ID" in s:   # 同一账户在别处新登录会踢掉本会话；也偶见于刚登录时，先按瞬时错误重试
         return "session"
-    if status in (401, 403) or any(k in s for k in ('PERMISSION_DENIED', 'UNAUTHENTICATED')) or 'subscription' in s.lower():
+    # thetadatadx 的异常：类型名（NoDataFoundError、RateLimitError …）加 "gRPC status <驼峰码>: <信息>"
+    if status in (401, 403) or any(k in s for k in ('PERMISSION_DENIED', 'UNAUTHENTICATED', 'PermissionDenied',
+                                                    'Unauthenticated', 'AuthenticationError', 'InvalidCredentials',
+                                                    'SubscriptionError')) or 'subscription' in s.lower():
         return "denied"
     if "LARGE_REQUEST" in s or "too much data" in s.lower() or "too large" in s.lower():
         return "large"
@@ -182,106 +163,61 @@ def _kind(e: Exception) -> str:
     if "Stream removed" in s or "End of TCP stream" in s:
         return "dropped"
     if any(k in s for k in ("UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "OS_LIMIT", "429",
-                            "DISCONNECTED", "INTERNAL", "Connection", "timed out", "Timeout")):
+                            "DISCONNECTED", "INTERNAL", "Connection", "timed out", "Timeout",
+                            "Unavailable", "DeadlineExceeded", "ResourceExhausted", "Too many concurrent", "Internal",
+                            "RateLimitError", "NetworkError", "ServerError")):
         return "transient"
     return "fatal"
 
 
 # ------------------------------------------------------------------ 端点
 
-# 读原始列时逐行最贵的两步（#114，IWM 1 分钟报价一年 8000 万行，polars 2.0.0）：
-# - expiration 文本转日期：不给格式时每块先推断格式，0.89 s；写明 %Y-%m-%d 0.13 s。2026-10-22 查遍 47,648 个带 expiration 的
-#   原始文件，每个行组的 min / max 都是 YYYY-MM-DD；格式不符时 strict 报错，不会静默变值。
-# - 美东钟点：tz 列的 .dt.date() / .dt.time() 各自逐行换算一遍时区（各 0.33 s）。先 replace_time_zone(None) 换成美东墙钟、
-#   不带时区，同一个 select 里只算一次（CSE），之后取日期、钟点是整数运算。
-# 两处与原写法逐值相同（2024-01..06 IWM 3770 万行含夏令时切换，DataFrame.equals）。
-def _exp() -> pl.Expr:
-    return pl.col("expiration").str.to_date("%Y-%m-%d")
+# ---- 原始格式：thetadatadx 原生格式（DOWNLOAD.md 二；2026-12-01 起本机与 bucket 只有这一种，旧的官方 SDK 格式不再认）。
+# date（YYYYMMDD 整数）+ ms_of_day / created_ms_of_day（美东毫秒）、expiration YYYYMMDD 整数、right 'C' / 'P'、
+# 价格是最近的双精度（没有官方解码的浮点尾差）。"没有价格"原样是 0：报价里买卖两侧同时为 0（QQQ 2024-03 4.5 万行，
+# 只有一侧的 0 行一行也没有），只出现在合约当天第一笔有效报价之前。**有效报价 = ask > 0**；真实的 0 买价（深度虚值）ask > 0。
+# 视图只做整数运算与改名，不经文本、不经时区：交易日 = date 列，钟点 = ms_of_day 换成 Time；strike、bid、ask 是原始列，
+# 调用方在视图上按它们过滤能下推到读文件（按行组 min / max 跳过）。
+def _ymd_date(c: str) -> pl.Expr:
+    """YYYYMMDD 整数 → Date（整数运算，不经文本）。"""
+    v = pl.col(c).cast(pl.Int32)
+    return pl.date(v // 10000, v // 100 % 100, v % 100)
 
 
-def _ny(name: str = "timestamp", span: tuple | None = None) -> pl.Expr:
-    """美东墙钟（不带时区）：盘中端点的交易日与钟点从这里取。
-    span = (起, 止, 时间单位)，起止是 UTC 的该单位整数：列带时区、行都落在 [起, 止) 内时（_clock），改成 UTC 整数加上
-    区间内的偏移（区间里至多一两次夏令时切换，写成 when 链），不再逐行查时区表。2026-10-22 SPY 2026-03 一个月 2366 万行
-    取日期 + 钟点 0.125 → 0.030 s；与不给 span 的写法逐值相同（1990–2040 每一分钟、真实文件）。
-    不要换成全段切换表上的 search_sorted / gather：流式引擎里反而慢 1.5–8 倍。"""
-    if span is None:
-        return pl.col(name).dt.convert_time_zone("America/New_York").dt.replace_time_zone(None)
-    a, b, unit = span
-    k = {"ms": 1, "us": 1000, "ns": 1_000_000}[unit]
-    first, switches = _tz_switches("America/New_York", a // k, -(-b // k))
-    t = pl.col(name).dt.epoch(unit)                     # 带时区列的物理值就是 UTC
-    off = pl.lit(first * k, pl.Int64)
-    for at, o in switches:                               # 后面的切换包在外层
-        off = pl.when(t >= at * k).then(pl.lit(o * k, pl.Int64)).otherwise(off)
-    return (t + off).cast(pl.Datetime(unit))
+def _ymd_int(d: date) -> int:
+    return d.year * 10000 + d.month * 100 + d.day
 
 
-@lru_cache(maxsize=4096)
-def _tz_switches(tz: str, a_ms: int, b_ms: int) -> tuple[int, tuple]:
-    """tz 在 UTC 毫秒 [a, b) 内的 (起点偏移毫秒, ((切换时刻毫秒, 切换后偏移毫秒), …))。
-    逐小时取样，偏移变了再二分到毫秒（同一小时里切换两次的时区不支持；美东都在整点切换）。"""
-    z = ZoneInfo(tz)
-    off = lambda ms: round(datetime.fromtimestamp(ms / 1000, z).utcoffset().total_seconds() * 1000)
-    pts = [*range(a_ms, b_ms, 3_600_000), b_ms - 1]
-    first = cur = off(pts[0])
-    out = []
-    for p, q in zip(pts, pts[1:]):
-        o = off(q)
-        if o != cur:
-            lo, hi = p, q                                # off(lo) == cur，off(hi) == o
-            while hi - lo > 1:
-                mid = (lo + hi) // 2
-                lo, hi = (mid, hi) if off(mid) == cur else (lo, mid)
-            out.append((hi, o))
-            cur = o
-    return first, tuple(out)
+def _clock_of(ms: str = 'ms_of_day') -> pl.Expr:
+    """美东毫秒 → Time（Time 的物理值是当天纳秒）。"""
+    return (pl.col(ms).cast(pl.Int64) * 1_000_000).cast(pl.Time)
 
 
-def _clock(schema: dict, lo: date, hi: date) -> pl.Expr | None:
-    """_subset 一段（交易日 lo..hi，已按 _day_between 过滤）的美东墙钟：timestamp 带时区时用 _ny 的整数写法，
-    区间前后各放宽一天；没有带时区的 timestamp 列（EOD、单测手写的表）为 None，视图逐行换算。"""
-    dt = schema.get('timestamp')
-    if not isinstance(dt, pl.Datetime) or dt.time_zone is None:
-        return None
-    k = {"ms": 1, "us": 1000, "ns": 1_000_000}[dt.time_unit]
-    a, b = (datetime.combine(d, datetime.min.time(), ZoneInfo('UTC')) for d in (lo - timedelta(days=1), hi + timedelta(days=2)))
-    return _ny(span=(round(a.timestamp() * 1000) * k, round(b.timestamp() * 1000) * k, dt.time_unit))
+_DAY, _EXP = _ymd_date('date').alias('date'), _ymd_date('expiration').alias('expiration')
 
 
 # 视图函数的 sort=False 给惰性读用：排序挡住调用方过滤的下推，整段数据都得先排一遍，由调用方在过滤后自己排。
-# where：作用在视图列上的条件（_scope），在排序之前过滤；与先在原始列上过滤再投影的行与行序相同，但交易日、到期日、钟点只算一遍。
+# where：作用在视图列上的条件（_scope），在排序之前过滤；交易日、到期日、钟点只算一遍。
 def _view(v, keys: tuple, sort: bool, where):
     if where:
         v = v.filter(pl.all_horizontal(where))
     return v.sort(*keys) if sort else v
 
 
-# ny：美东墙钟表达式（_clock 给的整数写法），None 用 _ny()；EOD 视图的时间列是 created，不用它。
-def _slim_option(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
-    v = raw.select(
-        pl.col("created").dt.date().alias("date"), _exp(), "strike",
-        pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "close", "volume", "bid_size", "ask_size",
-    )
+def _slim_option(raw, sort: bool = True, where=None):
+    v = raw.select(_DAY, _EXP, "strike", "right", "bid", "ask", "close", "volume", "bid_size", "ask_size")
     return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
-def _slim_quote(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
-    """盘中报价视图：timestamp 已是 America/New_York，minute 为该行的美东钟点（每行 = 该时刻最后一笔 NBBO）。"""
-    ts = _ny() if ny is None else ny
-    v = raw.select(
-        ts.dt.date().alias("date"), ts.dt.time().alias("minute"), _exp(), "strike",
-        pl.col("right").str.slice(0, 1).alias("right"), "bid", "ask", "bid_size", "ask_size",
-    )
+def _slim_quote(raw, sort: bool = True, where=None):
+    """盘中报价视图：minute 为该行的美东钟点（每行 = 该时刻最后一笔 NBBO）；有效报价 = ask > 0。"""
+    v = raw.select(_DAY, _clock_of().alias("minute"), _EXP, "strike", "right", "bid", "ask", "bid_size", "ask_size")
     return _view(v, ("date", "minute", "expiration", "right", "strike"), sort, where)
 
 
-def _slim_oi(raw: pl.DataFrame, sort: bool = True, where=None, ny=None) -> pl.DataFrame:
+def _slim_oi(raw, sort: bool = True, where=None):
     """持仓量视图：每天 06:30 ET 前后发布，反映前一交易日收盘的持仓；date 取发布日。"""
-    v = raw.select(
-        (_ny() if ny is None else ny).dt.date().alias("date"),
-        _exp(), "strike", pl.col("right").str.slice(0, 1).alias("right"), "open_interest",
-    )
+    v = raw.select(_DAY, _EXP, "strike", "right", "open_interest")
     return _view(v, ("date", "expiration", "right", "strike"), sort, where)
 
 
@@ -337,7 +273,6 @@ def _attempt(call):
 def _isolate(client, sym, d, p, fetch):
     """单日全链报"太大"或服务端数据损坏时逐级缩小：到期日 → 单边 → 单个行权价，原样串接各响应。
     只取 d..d+max_dte 内的到期日；单个行权价仍损坏就跳过，记进 take_gaps()，由 Downloader 写到 .gaps.json。"""
-    _LOCAL.release_slot = None
     exps = client.option_list_expirations(symbol=sym)
     last = d + timedelta(days=p['max_dte']) if p.get('max_dte') else date.max
     rights = ['put', 'call'] if p.get('right', 'both') == 'both' else [p['right']]
@@ -380,6 +315,7 @@ def _single_day(fetch):
             return df
         return _isolate(client, sym, a, p, fetch)
     run.__name__ = fetch.__name__
+    run.fetch = fetch          # 逐合约补缺（repair.gapfix_file）按 _isolate 同样的参数单独请求一个（到期日，单边，行权价）
     return run
 
 
@@ -403,28 +339,163 @@ def fetch_option_quote(client, sym, d, p, expiration, right=None, strike=None):
                                        **_narrow(p, expiration, right, strike))
 
 
+@_single_day
+def fetch_option_trade_quote(client, sym, d, p, expiration, right=None, strike=None):
+    """逐笔成交 + 成交那一刻的 NBBO（一天一请求，2026-11-30 实测 QQQ dte2 一天 30 万行 3–7 s）。"""
+    return client.option_history_trade_quote(symbol=sym, expiration=expiration, date=d, start_time=_hms(p['start']),
+                                             end_time=_hms(p['end']), **_narrow(p, expiration, right, strike))
+
+
+_EXPIRATIONS: dict[str, list[date]] = {}
+
+
+def _expirations(client, sym: str) -> list[date]:
+    """标的的全部到期日（进程内 memo，一个下载进程只列一次）。"""
+    if sym not in _EXPIRATIONS:
+        _EXPIRATIONS[sym] = client.option_list_expirations(symbol=sym)['expiration'].cast(pl.String).str.to_date().to_list()
+    return _EXPIRATIONS[sym]
+
+
+@_single_day
+def fetch_option_greeks1(client, sym, d, p, expiration, right=None, strike=None):
+    """Greeks 一阶 + IV（带 underlying_price）。服务端这个端点没有 max_dte 参数：expiration='*' 时按到期日逐个请求
+    d..d+max_dte 内的到期日，原样串接（同 _isolate 的拼法）；都没有数据时报无数据。"""
+    kw = dict(symbol=sym, date=d, interval=p['interval'], start_time=_hms(p['start']), end_time=_hms(p['end']),
+              right=right or p.get('right', 'both'), strike='*' if strike is None else f'{strike:.3f}')
+    if expiration != '*':
+        return client.option_history_greeks_first_order(expiration=expiration, **kw)
+    last = d + timedelta(days=p['max_dte']) if p.get('max_dte') is not None else date.max
+    frames = []
+    for e in _expirations(client, sym):
+        if d <= e <= last:
+            df, error = _attempt(lambda: client.option_history_greeks_first_order(expiration=e, **kw))
+            if error is not None:
+                raise error
+            if df is not None and not df.is_empty():
+                frames.append(df)
+    if not frames:
+        raise LookupError(f'No data found for {sym} {d} greeks1')
+    return pl.concat(frames)
+
+
+def _band_contracts(client, sym: str, d: date, p: dict) -> list[tuple[date, float]]:
+    """这一天要逐行权价请求的 (到期日, 行权价)：一次当天 EOD（expiration='*' + max_dte）定到期日与行权价；
+    nexp 只取最近 N 个到期日；band 只取 |行权价 / ATM − 1| ≤ band%，ATM 是最近到期日收盘时 call、put 中间价最接近的行权价
+    （平价）；不给 band 就是这些到期日的全部行权价（全链）。"""
+    eod = client.option_history_eod(symbol=sym, expiration='*', start_date=d, end_date=d, max_dte=p['max_dte'])
+    if eod.is_empty():
+        return []
+    eod = eod.select(_EXP, pl.col('strike').cast(pl.Float64).round(3), 'right',
+                     ((pl.col('bid') + pl.col('ask')) / 2).alias('mid')).filter(pl.col('expiration') >= d)
+    exps = sorted(eod['expiration'].unique().to_list())[:p.get('nexp') or None]
+    eod = eod.filter(pl.col('expiration').is_in(exps))
+    if p.get('band'):
+        near = eod.filter(pl.col('expiration') == exps[0])
+        par = (near.pivot('right', index='strike', values='mid', aggregate_function='first')
+               .filter((pl.col('C') > 0) & (pl.col('P') > 0)) if {'C', 'P'} <= set(near['right']) else pl.DataFrame())
+        atm = (par.sort((pl.col('C') - pl.col('P')).abs())['strike'][0] if par.height
+               else near['strike'].sort()[near.height // 2])
+        eod = eod.filter((pl.col('strike') / atm - 1).abs() <= p['band'] / 100)
+    return sorted(set(eod.select('expiration', 'strike').iter_rows()))
+
+
+BAND_RETRIES, BAND_PAUSE = 5, 1.0   # 逐行权价请求的就地重试（断流、瞬时错误），用完才让整天重来
+
+
+def fetch_option_quote_band(client, sym, a, b, p):
+    """1 秒 / tick 报价：服务端对这两种间隔的行权价通配慢 10–100 倍且常断流、多日请求被拒（2026-11-30 实测），
+    只能逐个"行权价·日"请求，call+put 一个请求（right='both'，比分开请求快 50%）。一天的请求在同一个请求槽里依次发；
+    并发靠 Downloader 同时跑多天。单个行权价无数据就跳过；太大或服务端数据损坏的记进 take_gaps()。"""
+    if a != b:
+        raise ValueError(f'option-quote-band 只接受单日请求：{a}..{b}')
+    frames = []
+    for e, k in _band_contracts(client, sym, a, p):
+        call = lambda: client.option_history_quote(symbol=sym, expiration=e, strike=f'{k:.3f}', right='both', date=a,
+                                                   interval=p['interval'], start_time=_hms(p['start']),
+                                                   end_time=_hms(p['end']))
+        for attempt in range(BAND_RETRIES + 1):
+            try:
+                df, error = _attempt(call)
+                break
+            except Exception as err:  # noqa: BLE001
+                if _kind(err) not in ('dropped', 'transient', 'session') or attempt == BAND_RETRIES:
+                    raise
+                time.sleep(BAND_PAUSE * (attempt + 1))
+        if error is not None:
+            _LOCAL.gaps = getattr(_LOCAL, 'gaps', []) + [
+                {'sym': sym, 'date': a.isoformat(), 'expiration': e.isoformat(), 'right': 'both', 'strike': k,
+                 'error': str(error).replace('\n', ' ')[:300]}]
+        elif df is not None and not df.is_empty():
+            frames.append(df)
+    if not frames:
+        raise LookupError(f'No data found for {sym} {a} quote band')
+    return pl.concat(frames)
+
+
 ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod,
              "events": fetch_option_eod, "option-oi": fetch_option_oi, "option-at-time": fetch_option_at_time,
-             "option-quote": fetch_option_quote}
+             "option-quote": fetch_option_quote, "option-trade-quote": fetch_option_trade_quote,
+             "option-greeks1": fetch_option_greeks1, "option-quote-band": fetch_option_quote_band}
+WINDOWED = {"option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}   # 带 --window 时间窗（params start / end）的端点
 DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快速重发次数与间隔，用完再按瞬时错误退避
 # 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
 # 占了两个槽约 27% 的时间：短暂失效隔几秒就好，真失效等多久都没用，早点失败让 run.py 重新登录更省。
 SESSION_PAUSE = 3
-# 执行者（网络线程 / 盘中逐日线程）数 = 请求槽数 × OVERSUB。收完响应流就放槽（_stream_received），解码、拼接、写分片
-# 都在槽外做；执行者只有槽数那么多时，它解码的这段时间槽是空的。2026-10-16 实测 RUTW 1m dte45 一天：收流 22.6s、
-# 解码 9.5s，槽空着约 30%。多一倍执行者，槽外的工作由另一个执行者顶上，在途请求数仍由 request_slot 的 N 个槽封顶。
+# 执行者（网络线程 / 盘中逐日线程）数 = 请求槽数 × OVERSUB。请求返回就空出 thetadatadx 的一个槽，拼接、写分片都在槽外做；
+# 执行者只有槽数那么多时，它做这些的这段时间槽是空的。多一倍执行者，槽外的工作由另一个执行者顶上，
+# 在途请求数由 thetadatadx 的请求信号量（= 槽数）封顶。
 OVERSUB = 2
+# 盘中块分片落盘后网络就去领下一块，月文件的 zstd 19 压缩在写盘池里排队；每个写盘线程最多积压这么多块，
+# 超过才让网络等（只防压缩长期跟不上时 zstd 1 分片把盘撑满，正常不触发）。
+BACKLOG = 8
+# 每隔这么多秒打一行「诊断」（tdxclient.Meter：SDK 调用数、槽占用、每次耗时、行/秒），run 收尾再打一行全程的。
+# 槽占用≈100% 而行/秒低 = 服务端出数慢；槽占用低 = 本地没喂满（见 tdxclient.Meter 文件头）。
+DIAG_EVERY = 300
+# 逐日任务的内存闸（MemGate）：thetadatadx 把一天的响应整个读进内存再转 polars，峰值约每行 MEM_PER_ROW 字节（MEM_PER_ROW_BY 按端点覆盖）。
+# 2026-12-02 NDXP 2022 起每天约 430 万行，8 天在途时下载进程 13–15 GB，16 GB runner 被饿死（之前 run 46689643733
+# 「runner lost communication」同因）。在途天的预估合计不超过总内存的 MEM_SHARE，可用内存低于 MEM_FLOOR_GB 也不放新的；
+# 至少放行一天，不会卡死。预估按该标的已落盘日分片的行数（续下时读分片元数据），普通标的每天几十 MB，照旧并行。
+MEM_PER_ROW = 450
+# 按端点覆盖：option-quote-band 一天是逐个「行权价·日」请求（每个约 4.8 万行，SDK 峰值只有几十 MB），一天的内存就是累积的
+# polars 小表。2026-12-03 用 QQQ 2025-08-29（719 万行、148 个合约）实测 60 B/行，pl.concat（rechunk=False 不复制）
+# 加写分片只多约 3 B/行；云端 2 天在途时 thetadl RSS 1.2 GB 也对得上。按 450 估时 QQQ 一天 3.4 GB、只放 2 天、4 槽空一半。
+# 取 150（实测的 2.5 倍）：QQQ 一天 ~1.1 GB，16 GB runner 放 7 天，槽占满；估小了还有 MEM_FLOOR_GB 和 cloud guard 兜底。
+MEM_PER_ROW_BY = {'option-quote-band': 150}
+MEM_SHARE = 0.55
+MEM_FLOOR_GB = 3.0
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
-DAILY = {"option-at-time", "option-quote"}
+DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}
+# 允许 SYM:all（不限到期日）的盘中端点：trade_quote 只记成交，不限 dte 只比 dte10 多 1.3–1.5 倍（2024 EOD 成交笔数，
+# 2026-12-02）；报价类单日全链过大，仍须写 SYM:N。文件名里是 dteNone，_superset 视为任意 dte 的超集。
+UNLIMITED_DTE = {"option-trade-quote"}
 INTRADAY = DAILY | {"option-oi"}   # 时间列是 timestamp，不是 EOD 的 created
 
 
 # ------------------------------------------------------------------ 任务
 
 # 研究视图只在读取时投影，绝不用于写入原始缓存。
-TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True, where=None, ny=None: _slim_option(raw, sort, where).drop('right'),
+def _slim_trade_quote(raw, sort: bool = True, where=None):
+    """逐笔视图：time 是成交的美东钟点（毫秒），quote_time 是配对 NBBO 的钟点。"""
+    v = raw.select(
+        _DAY, _clock_of().alias("time"), _clock_of('quote_ms_of_day').alias("quote_time"), _EXP, "strike", "right",
+        "sequence", "condition", "size", "exchange", "price", "bid", "ask", "bid_size", "ask_size",
+    )
+    return _view(v, ("date", "time", "sequence"), sort, where)
+
+
+def _slim_greeks1(raw, sort: bool = True, where=None):
+    """Greeks 一阶视图：bid、ask 两侧同 0 为"没有价格"（有效报价 = ask > 0）；underlying_price 是该分钟的标的价。"""
+    v = raw.select(
+        _DAY, _clock_of().alias("minute"), _EXP, "strike", "right", "bid", "ask",
+        "delta", "theta", "vega", "rho", pl.col("implied_volatility").alias("implied_vol"), "iv_error", "underlying_price",
+    )
+    return _view(v, ("date", "minute", "expiration", "right", "strike"), sort, where)
+
+
+TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True, where=None: _slim_option(raw, sort, where).drop('right'),
               'events': _slim_option, 'option-oi': _slim_oi,
-              'option-at-time': _slim_quote, 'option-quote': _slim_quote}
+              'option-at-time': _slim_quote, 'option-quote': _slim_quote,
+              'option-trade-quote': _slim_trade_quote, 'option-greeks1': _slim_greeks1, 'option-quote-band': _slim_quote}
 _OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
                   'ask': pl.Float64, 'close': pl.Float64, 'volume': pl.Int64, 'bid_size': pl.Int64, 'ask_size': pl.Int64}
 _QUOTE_SCHEMA = {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String,
@@ -432,35 +503,27 @@ _QUOTE_SCHEMA = {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'str
 SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SCHEMA.items() if k != 'right'},
            'option-oi': {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String,
                          'open_interest': pl.Int64},
-           'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA}
+           'option-at-time': _QUOTE_SCHEMA, 'option-quote': _QUOTE_SCHEMA, 'option-quote-band': _QUOTE_SCHEMA,
+           'option-trade-quote': {'date': pl.Date, 'time': pl.Time, 'quote_time': pl.Time, 'expiration': pl.Date,
+                                  'strike': pl.Float64, 'right': pl.String, 'sequence': pl.Int64, 'condition': pl.Int64,
+                                  'size': pl.Int64, 'exchange': pl.Int64, 'price': pl.Float64, 'bid': pl.Float64,
+                                  'ask': pl.Float64, 'bid_size': pl.Int64, 'ask_size': pl.Int64},
+           'option-greeks1': {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'strike': pl.Float64,
+                              'right': pl.String, 'bid': pl.Float64, 'ask': pl.Float64, 'delta': pl.Float64,
+                              'theta': pl.Float64, 'vega': pl.Float64, 'rho': pl.Float64, 'implied_vol': pl.Float64,
+                              'iv_error': pl.Float64, 'underlying_price': pl.Float64}}
 
 
-def research_view(raw, endpoint='option-eod', sort: bool = True, where=None, ny=None):
+def research_view(raw, endpoint='option-eod', sort: bool = True, where=None):
     """按需生成研究列；支持 DataFrame/LazyFrame，不修改文件或输入。sort=False 不排序（惰性读，调用方过滤后自己排）。
-    where：视图列上的条件列表（排序前过滤）。ny：盘中端点的美东墙钟表达式（_clock），None 逐行换算时区。"""
-    view = TRANSFORMS[endpoint](raw, sort, where, ny)
+    where：视图列上的条件列表（排序前过滤）。"""
+    view = TRANSFORMS[endpoint](raw, sort, where)
     return view.cast(SCHEMAS['option-eod' if endpoint == 'events' else endpoint])
 
 
-def _day(endpoint: str) -> pl.Expr:
-    """原始响应的交易日：EOD 用 created，盘中端点用 timestamp（美东）。"""
-    if endpoint in INTRADAY:
-        return _ny().dt.date()
-    return pl.col('created').dt.date()
-
-
-def _day_between(endpoint: str, lo: date, hi: date, schema) -> pl.Expr:
-    """与 _day(endpoint).is_between(lo, hi) 逐行等价，但写成时间列对零点的上下界：先取 .dt.date() 再比较时读文件用不上
-    行组的 min / max 统计（SPY 1 分钟报价一个月 149 个行组，单日全列扫描 0.015 s → 0.008 s，2026-10-09 polars 1.44.2）。
-    零点按 _day 的口径取（盘中端点美东，EOD 用列自己的时区），再换成列的时区，比较不会因时区不同报错；
-    原始文件都是 Datetime(ms, America/New_York)（2026-10-09 查遍 2,065 个），不带时区的列（单测构造的）退回 _day。"""
-    name = 'timestamp' if endpoint in INTRADAY else 'created'
-    tz = getattr(schema.get(name), 'time_zone', None)
-    if tz is None:
-        return _day(endpoint).is_between(lo, hi)
-    ref, own = ZoneInfo('America/New_York' if endpoint in INTRADAY else tz), ZoneInfo(tz)
-    a, b = (datetime.combine(d, datetime.min.time(), ref).astimezone(own) for d in (lo, hi + timedelta(days=1)))
-    return (pl.col(name) >= a) & (pl.col(name) < b)
+def _day_between(lo: date, hi: date) -> pl.Expr:
+    """原始 date 整数列上的交易日区间：直接比整数，读文件时用得上行组的 min / max（原始文件按日期排好，一天一到几个行组）。"""
+    return pl.col('date').is_between(_ymd_int(lo), _ymd_int(hi))
 
 
 def read_eod(path: Path, endpoint='option-eod') -> pl.DataFrame:
@@ -513,10 +576,11 @@ def fingerprint(path: Path) -> str:
 
 
 def _is_raw(path: Path) -> bool:
-    """SDK 原始响应：EOD 带 created，盘中端点带 timestamp；两者都没有（或读不出 parquet 头）的文件不算原始数据，如损坏文件。"""
+    """原始响应带 date 与 ms_of_day（盘中、OI）或 created_ms_of_day（EOD）。都没有的文件不算原始数据：读不出 parquet 头的
+    损坏文件，或旧的官方 SDK 格式（created / timestamp，2026-12-01 起不再认，见上面「原始格式」）。"""
     try:
         schema = _schema(path)
-        return 'created' in schema or 'timestamp' in schema
+        return 'date' in schema and ('ms_of_day' in schema or 'created_ms_of_day' in schema)
     except (OSError, pl.exceptions.PolarsError):
         return False
 
@@ -525,6 +589,9 @@ def _is_raw(path: Path) -> bool:
 PARQUET = dict(compression='zstd', compression_level=19)
 # 续传分片是临时文件，月文件写成后删除：用 zstd 1，少占下载线程的 CPU。
 PART = dict(compression='zstd', compression_level=1)
+# 盘中月文件的压缩级别（--zstd-level）：默认 19。云端队列在 4 核 runner 上用 3——zstd 19 比 3 慢约 24 倍、只小约 13%，
+# 会把 CPU 吃满拖住下载；再由并行作业把 bucket 里这些文件重压成 19（2026-12-01 用户定）。EOD / OI 会反复并成年文件，始终 19。
+DAILY_ZSTD = 19
 
 
 def _atomic_parquet(df: pl.DataFrame | pl.LazyFrame, path: Path, compression: dict = PARQUET):
@@ -616,6 +683,42 @@ def _months(start: date, end: date):
         m = last + timedelta(days=1)
 
 
+# 代码在 ThetaData 里的有效区间（含两端；None = 不限）。ThetaData 按当时的代码存数据：2022-06-09 以前用 META 查不到
+# Facebook，而 2021-07 → 2022-01 的「META」是元宇宙 ETF（Roundhill，行权价 7–27，2022-02 改名 METV）。整月落在区间外
+# 的块不规划、不请求（上市前的月份原来每月白跑 3–20 s 记一个 .nodata）。只记有把握的日子：上市当月照常请求。
+TICKER_SPANS: dict[str, tuple[date | None, date | None]] = {
+    'FB': (None, date(2022, 6, 8)), 'META': (date(2022, 6, 9), None),
+    'SNAP': (date(2017, 3, 2), None), 'NIO': (date(2018, 9, 12), None), 'MRNA': (date(2018, 12, 7), None),
+    'DELL': (date(2018, 12, 28), None), 'CRWD': (date(2019, 6, 12), None), 'PLTR': (date(2020, 9, 30), None),
+    'COIN': (date(2021, 4, 14), None), 'APP': (date(2021, 4, 15), None), 'SOFI': (date(2021, 6, 1), None),
+    'HOOD': (date(2021, 7, 29), None), 'TSLL': (date(2022, 8, 9), None), 'ARM': (date(2023, 9, 14), None),
+    'IBIT': (date(2024, 1, 11), None),
+}
+# 改名接续：新代码 → (旧代码, 新代码启用日)。存储按当时的代码（FB 段在 underlying=FB 下），读新代码时视图把旧代码那段接在前面。
+RENAMES: dict[str, tuple[str, date]] = {'META': ('FB', date(2022, 6, 9))}
+
+
+def in_span(sym: str, a: date, b: date) -> bool:
+    """[a, b] 与 sym 的有效区间相交（TICKER_SPANS 没记的标的不限）。"""
+    lo, hi = TICKER_SPANS.get(sym, (None, None))
+    return (lo is None or b >= lo) and (hi is None or a <= hi)
+
+
+def splice(sym: str, start: date, end: date, read, empty):
+    """改名接续：sym 有旧代码且 start 早于启用日时，按 [start, 启用日前一天] 读旧代码、[启用日, end] 读新代码，按日期接起来。
+    read(代码, 起, 止) 返回数据框 / LazyFrame / None（没有缓存）；两段都没有时返回 empty()。
+    没有改名或不跨启用日时返回 None，调用方照常读 sym（不会读到新代码启用前、可能属于别的标的的数据）。"""
+    ren = RENAMES.get(sym)
+    if not ren or start >= ren[1]:
+        return None
+    old, d = ren
+    parts = [read(old, start, min(end, d - timedelta(days=1)))]
+    if end >= d:
+        parts.append(read(sym, d, end))
+    parts = [p for p in parts if p is not None and not (isinstance(p, pl.DataFrame) and p.width == 0)]
+    return pl.concat(parts, how='vertical_relaxed') if parts else empty()
+
+
 def _month_end(a: date) -> date:
     """a 所在自然月的最后一天。"""
     return date(a.year + a.month // 12, a.month % 12 + 1, 1) - timedelta(days=1)
@@ -627,6 +730,14 @@ def _intraday_kind(endpoint: str, params: dict) -> str:
         kind = 'oi'
     elif endpoint == 'option-at-time':
         kind = f"at{params['time']}"
+    elif endpoint == 'option-trade-quote':
+        kind = f"tq_{params['start']}-{params['end']}"
+    elif endpoint == 'option-greeks1':
+        kind = f"greeks1_{params['interval']}_{params['start']}-{params['end']}"
+    elif endpoint == 'option-quote-band':
+        band = f"_b{params['band']}" if params.get('band') else ''
+        nexp = f"_n{params['nexp']}" if params.get('nexp') else ''
+        kind = f"quoteb_{params['interval']}_{params['start']}-{params['end']}{band}{nexp}"
     else:
         kind = f"quote_{params['interval']}_{params['start']}-{params['end']}"
     sr = f"_sr{params['strike_range']}" if params.get('strike_range') else ''
@@ -675,7 +786,7 @@ def plan_series(endpoint, syms, start, end, params, cache: Path | None = None, f
     jobs = []
     for sym in syms:
         for a, b in _months(max(start, first or FIRST), end):
-            if b == _month_end(a):
+            if b == _month_end(a) and in_span(sym, a, b):      # 代码有效区间外的整月不请求（TICKER_SPANS）
                 jobs.append(job_at(endpoint, sym, a, b, params, cache))
     return jobs
 
@@ -701,7 +812,10 @@ _RIGHTS = {'both': frozenset('CP'), 'put': frozenset('P'), 'call': frozenset('C'
 _SORT = {'option-eod': ['date', 'expiration', 'right', 'strike'], 'put-eod': ['date', 'expiration', 'strike'],
          'option-oi': ['date', 'expiration', 'right', 'strike'],
          'option-at-time': ['date', 'minute', 'expiration', 'right', 'strike'],
-         'option-quote': ['date', 'minute', 'expiration', 'right', 'strike']}
+         'option-quote': ['date', 'minute', 'expiration', 'right', 'strike'],
+         'option-trade-quote': ['date', 'time', 'sequence'],
+         'option-greeks1': ['date', 'minute', 'expiration', 'right', 'strike'],
+         'option-quote-band': ['date', 'minute', 'expiration', 'right', 'strike']}
 
 
 def _tag_span(tag: str) -> tuple[date, date]:
@@ -722,6 +836,10 @@ def _parse_name(sym: str, stem: str):
                               ('option-eod', rf'{s}_eod{tail}'),
                               ('option-oi', rf'{s}_oi{tail}'),
                               ('option-at-time', rf'{s}_at(?P<time>\d{{4}}){tail}'),
+                              ('option-trade-quote', rf'{s}_tq_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}'),
+                              ('option-greeks1', rf'{s}_greeks1_(?P<interval>\w+?)_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}'),
+                              ('option-quote-band', rf'{s}_quoteb_(?P<interval>[a-z0-9]+?)_(?P<start>\d{{4}})-(?P<end>\d{{4}})'
+                                                    rf'(?:_b(?P<band>\d+))?(?:_n(?P<nexp>\d+))?{tail}'),
                               ('option-quote', rf'{s}_quote_(?P<interval>\w+?)_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}')):
         m = re.fullmatch(pattern, stem)
         if m:
@@ -733,6 +851,7 @@ def _parse_name(sym: str, stem: str):
     if endpoint != 'put-eod':
         params.update(right=g['right'] or 'both', strike_range=int(g['sr']) if g['sr'] else None)
     params.update({k: g[k] for k in ('time', 'interval', 'start', 'end') if g.get(k)})
+    params.update({k: int(g[k]) for k in ('band', 'nexp') if g.get(k)})
     return endpoint, params, _tag_span(g['tag'])
 
 
@@ -747,9 +866,9 @@ def _superset(endpoint: str, params: dict, job: Job) -> bool:
         # 盘中：同端点、同 interval / 时点、同行权价段；max_dte 大的 ⊇ 小的，call+put ⊇ 单边，长时间窗 ⊇ 短时间窗。
         if endpoint != job.endpoint or params.get('strike_range') != job.params.get('strike_range'):
             return False
-        if any(params.get(k) != job.params.get(k) for k in ('time', 'interval')):
+        if any(params.get(k) != job.params.get(k) for k in ('time', 'interval', 'band', 'nexp')):
             return False
-        if endpoint == 'option-quote' and not (params['start'] <= job.params['start'] and job.params['end'] <= params['end']):
+        if endpoint in WINDOWED and not (params['start'] <= job.params['start'] and job.params['end'] <= params['end']):
             return False
         want, have = job.params.get('max_dte'), params.get('max_dte')
         return _rights(job.endpoint, job.params) <= _rights(endpoint, params) and (
@@ -821,7 +940,7 @@ def _scope(job: Job, day: pl.Expr, exp: pl.Expr, right: pl.Expr, clock: pl.Expr)
     if job.params.get('max_dte') is not None:
         cond.append((exp - day).dt.total_days() <= job.params['max_dte'])
     cond.append(right.is_in(sorted(_rights(job.endpoint, job.params))))
-    if job.endpoint == 'option-quote':
+    if job.endpoint in WINDOWED:
         cond.append(clock.is_between(datetime.strptime(job.params['start'], '%H%M').time(),
                                      datetime.strptime(job.params['end'], '%H%M').time()))
     return cond
@@ -835,15 +954,15 @@ def _subset(job: Job, used, raw: bool = False, lazy: bool = False):
     for lo, hi, path in used:
         if path is None:
             continue
-        schema = _schema(path)
-        df = pl.scan_parquet(path).filter(_day_between(job.endpoint, lo, hi, schema))
+        df = pl.scan_parquet(path).filter(_day_between(lo, hi))
         if raw:
-            cond = _scope(job, _day(job.endpoint), _exp(), pl.col('right').str.slice(0, 1), _ny().dt.time())
-            frames.append(df.filter(pl.all_horizontal(cond)) if cond else df)
+            cond = _scope(job, _ymd_date('date'), _ymd_date('expiration'), pl.col('right'), _clock_of())
+            frames.append(df.filter(pl.all_horizontal(cond)))
         else:
             # 口径条件接在视图之后、用视图的列：交易日、到期日、钟点只算一遍（在原始列上过滤再投影要各算两遍，#114）
-            cond = _scope(job, pl.col('date'), pl.col('expiration'), pl.col('right'), pl.col('minute'))
-            frames.append(research_view(df, job.endpoint, sort=not lazy, where=cond, ny=_clock(schema, lo, hi)))
+            clock = pl.col('time' if job.endpoint == 'option-trade-quote' else 'minute')
+            cond = _scope(job, pl.col('date'), pl.col('expiration'), pl.col('right'), clock)
+            frames.append(research_view(df, job.endpoint, sort=not lazy, where=cond))
     if not frames:
         return None
     if lazy:
@@ -862,12 +981,36 @@ def covered_through(job: Job) -> date | None:
     return through if through is not None and through >= job.a else None
 
 
+def index_dirs(paths) -> dict[str, list[str]]:
+    """远端清单（相对数据根的路径）按目录分组：目录 → 文件名，给 remote_covered 用（每轮建一次）。"""
+    out: dict[str, list[str]] = {}
+    for p in paths:
+        d, _, name = p.rpartition('/')
+        out.setdefault(d, []).append(name)
+    return out
+
+
+def remote_covered(job: Job, rel: str, by_dir: dict[str, list[str]]) -> bool:
+    """远端已能推出整块：同分区有本块的月文件 / .nodata，或有区间盖住本块的超集文件（_superset：dte 更大、时间窗更宽、
+    call+put；或同规格的年区间文件）。rel 是 job.path 相对数据根的路径。只看文件名，不联网。
+    超集的 .nodata 也算：超集整块无数据，子集必然也无。2026-12-03 删 bucket 里被超集覆盖的子集后，队列靠它不重下子集。"""
+    d = rel.rpartition('/')[0]
+    for name in by_dir.get(d, ()):
+        for ext in ('.parquet', '.nodata'):
+            if name.endswith(ext):
+                parsed = _parse_name(job.sym, name[:-len(ext)])
+                if parsed and parsed[2][0] <= job.a and job.b <= parsed[2][1] and _superset(parsed[0], parsed[1], job):
+                    return True
+                break
+    return False
+
+
 def _store(job: Job, df: pl.DataFrame | pl.LazyFrame | None):
     """整块写 parquet，没有数据写 .nodata。"""
     job.path.parent.mkdir(parents=True, exist_ok=True)
     rows = _rows(df)
     if rows:
-        _atomic_parquet(df, job.out)
+        _atomic_parquet(df, job.out, {**PARQUET, 'compression_level': DAILY_ZSTD} if job.endpoint in DAILY else PARQUET)
         job.nodata.unlink(missing_ok=True)
     else:
         job.nodata.touch()
@@ -887,10 +1030,114 @@ def _store_gaps(job: Job):
 
 # ------------------------------------------------------------------ 执行
 
+def mem_available() -> tuple[float, float] | None:
+    """(可用, 总) 字节：Linux 读 /proc/meminfo；别处用 psutil（没有就 None，内存闸只按预估合计判）。"""
+    try:
+        kv = {k: int(v.split()[0]) for k, v in (ln.split(':', 1) for ln in Path('/proc/meminfo').read_text().splitlines())}
+        return kv['MemAvailable'] * 1024.0, kv['MemTotal'] * 1024.0
+    except (OSError, ValueError, KeyError, IndexError):
+        try:
+            import psutil
+        except ImportError:
+            return None
+        v = psutil.virtual_memory()
+        return float(v.available), float(v.total)
+
+
+def _trim():
+    """把空闲堆还给系统（glibc malloc_trim）：一天的响应释放后 RSS 不回落，MemAvailable 会一直偏低。非 glibc 什么都不做。"""
+    try:
+        import ctypes
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
+class MemGate:
+    """逐日任务的内存闸（见 MEM_PER_ROW 处的说明）：acquire(预估字节) 在「已放行合计 + 本次 > 预算」或「可用内存 < 下限」
+    时等待，但已放行为 0 时总是放行（至少一天在跑，不会卡死）。budget / floor 为 None 时按 mem_available 推。"""
+
+    def __init__(self, budget: float | None = None, floor: float | None = None, probe=mem_available):
+        m = probe()
+        self.budget = budget if budget is not None else (m[1] * MEM_SHARE if m else float('inf'))
+        self.floor = floor if floor is not None else MEM_FLOOR_GB * 1e9
+        self.probe, self.used, self.running, self.waits = probe, 0.0, 0, 0
+        self._cv = threading.Condition()
+
+    def _blocked(self, n: float) -> bool:
+        if self.running == 0:
+            return False
+        if self.used + n > self.budget:
+            return True
+        m = self.probe()
+        return bool(m and m[0] < self.floor)
+
+    def acquire(self, n: float):
+        with self._cv:
+            if self._blocked(n):
+                self.waits += 1
+                while self._blocked(n):
+                    self._cv.wait(1.0)          # 可用内存是外部量，定时重查
+            self.used += n
+            self.running += 1
+
+    def release(self, n: float):
+        with self._cv:
+            self.used -= n
+            self.running -= 1
+            self._cv.notify_all()
+
+
+class DayPool:
+    """盘中逐日任务的线程池，按 (块序号, 提交序) 领取：先领到的月块先下完（深度优先）。
+    原来用 ThreadPoolExecutor（先进先出）：8 个网络线程同时领块、同时提交日子，提交时争锁让出 GIL，各月的日子交错进队，
+    几个月一起慢慢推进。2026-12-01 B2-1 连续三轮都是开跑 25–50 分钟「在下 6–8 块、完成 0 块」（本机替身剖析没复现，
+    生产复现），月文件迟迟写不出来，上传与进度都不动，中断时作废的也是这几个月的日分片。按块序号领取后同一时刻
+    只有一两块在下，月文件均匀产出。总吞吐不变（仍是服务端 4 个槽）。
+    shutdown 与 ThreadPoolExecutor.shutdown() 相同：等已提交的任务跑完；cancel 只取消还没开始的。"""
+
+    def __init__(self, n: int, name: str = 'theta-day'):
+        self._heap, self._cv, self._seq, self._closed = [], threading.Condition(), itertools.count(), False
+        self._threads = [threading.Thread(target=self._work, name=f'{name}-{i}', daemon=True) for i in range(n)]
+        for t in self._threads:
+            t.start()
+
+    def submit(self, rank: int, fn, *args) -> Future:
+        future = Future()
+        with self._cv:
+            if self._closed:
+                raise RuntimeError('DayPool 已关闭')
+            heapq.heappush(self._heap, (rank, next(self._seq), future, fn, args))
+            self._cv.notify()
+        return future
+
+    def _work(self):
+        while True:
+            with self._cv:
+                while not self._heap and not self._closed:
+                    self._cv.wait()
+                if not self._heap:
+                    return
+                _, _, future, fn, args = heapq.heappop(self._heap)
+            if not future.set_running_or_notify_cancel():
+                continue
+            try:
+                future.set_result(fn(*args))
+            except BaseException as e:  # noqa: BLE001  交给 future.result() 的调用方
+                future.set_exception(e)
+
+    def shutdown(self):
+        with self._cv:
+            self._closed = True
+            self._cv.notify_all()
+        for t in self._threads:
+            t.join()
+
+
 class Downloader:
     """单进程：全部线程共用一个 SDK client（gRPC channel 线程安全）；计数、limits、timings 都在锁内修改。
     解码是 numba nogil、zstd / parquet 写出也放 GIL，所以不用子进程：盘中逐日端点由 slots × OVERSUB 个线程按天并行，
-    在途请求数由 request_slot 的信号量封顶。"""
+    在途请求数由 thetadatadx 的请求信号量封顶（max_concurrent_requests = 槽数）。"""
 
     def __init__(self, client, retries: int = 4, log=print, slots: int | None = None):
         if retries < 0:
@@ -900,9 +1147,11 @@ class Downloader:
             raise ValueError('slots 必须至少为 1')
         self.client, self.retries, self.log, self.slots = client, retries, log, slots
         self._days = None                  # run() 期间的逐日线程池
+        self._gate = MemGate()             # 逐日任务的内存闸
+        self._day_rows: dict[tuple, float] = {}   # (端点, 标的, 参数) → 最近一天的行数（内存闸的预估）
         self.limits = {}
         self.requests = self.retried = self.resumed_parts = self.skipped = 0
-        self.timings = dict(wait_seconds=0.0, request_seconds=0.0, transform_seconds=0.0, write_seconds=0.0)
+        self.timings = dict(request_seconds=0.0, transform_seconds=0.0, write_seconds=0.0)
         self._lock = threading.Lock()
 
     def _add(self, name, n=1):
@@ -952,14 +1201,11 @@ class Downloader:
         attempt = drops = 0
         while attempt < attempts:
             try:
-                queued = time.monotonic()
-                with request_slot(self.slots):
-                    with self._lock:
-                        self.timings['wait_seconds'] += time.monotonic() - queued
-                        self.requests += 1
-                    take_gaps()
-                    with self._measure('request_seconds'):
-                        raw = ENDPOINTS[job.endpoint](self.client, job.sym, a, b, job.params)
+                with self._lock:
+                    self.requests += 1
+                take_gaps()
+                with self._measure('request_seconds'):     # 含在 thetadatadx 内排队等槽的时间
+                    raw = ENDPOINTS[job.endpoint](self.client, job.sym, a, b, job.params)
                 # 原始 SDK 响应：不选列、不改类型、不排序、不去重。
                 df = raw if not raw.is_empty() else None
                 break
@@ -1016,17 +1262,52 @@ class Downloader:
             raise RuntimeError(f'{job.endpoint} 不分片时不能跳过损坏片段：{gaps[:1]}')
         return df
 
+    def _rows_key(self, job) -> tuple:
+        return job.endpoint, job.sym, json.dumps(job.params, sort_keys=True)
+
+    def _day_est(self, job) -> float:
+        """一天的内存预估（字节）：本进程最近下过的同类一天的行数；没有就读本块已落盘日分片的元数据取最大行数；
+        都没有（一轮里头一回下这个标的）按「预算 ÷ 槽数」，即最多槽数那么多天并行，槽照样占满。"""
+        key = self._rows_key(job)
+        with self._lock:
+            rows = self._day_rows.get(key)
+        if rows is None and job.partdir.exists():
+            import pyarrow.parquet as pq
+            got = []
+            for f in job.partdir.glob('*.parquet'):
+                try:
+                    got.append(pq.read_metadata(f).num_rows)
+                except (OSError, ValueError):
+                    pass
+            if got:
+                rows = float(max(got))
+                with self._lock:
+                    self._day_rows[key] = rows
+        if rows is None:
+            return self._gate.budget / self.slots if self._gate.budget != float('inf') else 0.0
+        return rows * MEM_PER_ROW_BY.get(job.endpoint, MEM_PER_ROW)
+
     def _fetch_day(self, job, d):
-        """盘中端点的一天：落一个 .parts 分片（已有的分片跳过）。"""
+        """盘中端点的一天：落一个 .parts 分片（已有的分片跳过）。过内存闸，下完记下行数作为同类下一天的预估。"""
         part = job.partdir / f'{d:%Y%m%d}_{d:%Y%m%d}.parquet'
         if (part.exists() and _is_raw(part)) or part.with_suffix('.nodata').exists():
             self._add('resumed_parts')
-        else:
-            self._call(job, d, d, checkpoint=True)
+            return
+        est = self._day_est(job)
+        self._gate.acquire(est)
+        try:
+            df = self._call(job, d, d, checkpoint=True)
+            if df is not None:
+                with self._lock:
+                    self._day_rows[self._rows_key(job)] = float(df.height)
+            del df
+        finally:
+            self._gate.release(est)
+            _trim()
 
-    def _daily(self, job, start) -> list[pl.LazyFrame]:
+    def _daily(self, job, start, rank: int = 0) -> list[pl.LazyFrame]:
         """下载缺的日分片，返回按日期排好的分片扫描，不把整月装进内存。
-        每天一个线程任务：线程池按提交顺序领取，最后一个月块的日子也分到全部线程，批尾不空槽。"""
+        每天一个线程任务：DayPool 按块序号 rank 领取，先领到的块先下完；最后一个月块的日子也分到全部线程，批尾不空槽。"""
         days = [start + timedelta(days=i) for i in range((job.b - start).days + 1)]
         if self._days is None:
             for d in days:
@@ -1042,7 +1323,7 @@ class Downloader:
                 except BaseException:
                     failed.set()
                     raise
-            futures = [self._days.submit(task, d) for d in days]
+            futures = [self._days.submit(rank, task, d) for d in days]
             error = None
             for future in futures:
                 try:
@@ -1061,9 +1342,9 @@ class Downloader:
             d += timedelta(days=1)
         return days
 
-    def _prepare(self, job):
+    def _prepare(self, job, rank: int = 0):
         if job.endpoint in DAILY:
-            frames = self._daily(job, job.a)
+            frames = self._daily(job, job.a, rank)
             return pl.concat(frames) if frames else None    # 类型改变必须报错，不能静默重写供应商类型
         df = self._call(job, job.a, job.b)
         return None if df is None or df.is_empty() else df
@@ -1091,9 +1372,13 @@ class Downloader:
         t0 = time.monotonic()
         return self._finish(job, self._prepare(job), t0)
 
-    def run(self, jobs: list[Job], workers: int = 2) -> dict:
+    def run(self, jobs: list[Job], workers: int = 2, writers: int | None = None) -> dict:
         if not isinstance(workers, int) or workers < 1:
             raise ValueError('workers 必须至少为 1；它只控制本地写盘流水线')
+        # 写盘（zstd 19）并行：默认与网络槽数相同；在途结果只有 workers 个，多于它的写盘线程用不上
+        writers = min(workers, self.slots if writers is None else writers)
+        if writers < 1:
+            raise ValueError('writers 必须至少为 1')
         unique = {}
         for job in jobs:
             key = job.out.resolve()
@@ -1102,22 +1387,40 @@ class Downloader:
             unique[key] = job
         todo = [j for j in unique.values() if not j.done()]
         stats = {'ok': 0, 'rows': 0, 'fail': [], 'cached': len(unique) - len(todo), 'stopped': 0}
-        self.log(f'{len(unique)} 块，已缓存 {stats["cached"]}，待下 {len(todo)}（网络并发={self.slots}，流水线={workers}）')
+        self.log(f'{len(unique)} 块，已缓存 {stats["cached"]}，待下 {len(todo)}'
+                 f'（网络并发={self.slots}，流水线={workers}，写盘线程={writers}）')
         t0 = time.monotonic()
+        from tdxclient import Meter, diagnose
+        meter = getattr(self.client, 'meter', None)
+        meter = meter if isinstance(meter, Meter) else None      # 测试里的替身客户端没有计量
+        first = meter.snapshot() if meter else None
+        quiet = threading.Event()
+
+        def report():
+            prev = first
+            while not quiet.wait(DIAG_EVERY):
+                cur = meter.snapshot()
+                self.log(diagnose(prev, cur))
+                prev = cur
+        if meter:
+            threading.Thread(target=report, name='theta-diag', daemon=True).start()
         before = self.requests, self.retried, self.resumed_parts, self.skipped
         timing_before = self.timings.copy()
         mutex = threading.Lock()
         queue = iter(todo)
         taken = [0]
         stop = threading.Event()
-        inflight = threading.BoundedSemaphore(workers)   # 已下载、待写盘的结果数上限，控制内存
+        inflight = threading.BoundedSemaphore(workers)   # 内存里待写盘的结果数上限（EOD / OI 等整块 DataFrame），控制内存
+        # 盘中端点的结果是盘上日分片（zstd 1）的惰性拼接，不占内存：拿到就放开 inflight 去领下一块，
+        # zstd 19 压成月文件交给写盘池在后台做，网络不等压缩（解耦，2026-12-01）。积压上限只防分片把盘撑满。
+        backlog = threading.BoundedSemaphore(writers * BACKLOG)
         touched = set()                                  # 写过月文件的 COMPACT 年目录，全部写完后并成区间文件
         def failure(job, error):
             with mutex:
                 stats['fail'].append((job.sym, job.a, job.b, f'{type(error).__name__} {str(error)[:200]}'))
             self.log(f'FAIL {job.sym} {job.a}..{job.b} {_kind(error)}: {str(error)[:160]}')
-        def written(job, future):
-            inflight.release()
+        def written(job, future, held):
+            (inflight if held else backlog).release()
             try:
                 _, rows, seconds = future.result()
             except Exception as error:
@@ -1131,28 +1434,34 @@ class Downloader:
                     touched.add(job.path.parent)
             self.log(f'[{count}/{len(todo)}] {job.sym} {job.a}..{job.b} rows={rows} {seconds:.1f}s')
         def fetcher(pool):
-            # 每个网络线程依次领取任务；同一时刻在途请求数由 request_slot 的 N 个槽兜底。
+            # 每个网络线程依次领取任务；同一时刻在途请求数由 thetadatadx 的请求信号量兜底。
             while not stop.is_set():
                 with mutex:
                     job = next(queue, None)
                     if job is None:
                         return
                     taken[0] += 1
-                inflight.acquire()      # 先占结果名额再请求：workers=1 时下载与写盘严格串行
+                    rank = taken[0]
+                inflight.acquire()      # 先占结果名额再请求：内存结果 workers=1 时下载与写盘严格串行
                 try:
                     started = time.monotonic()
-                    df = self._prepare(job)
+                    df = self._prepare(job, rank)
                 except Exception as error:
                     inflight.release()
                     failure(job, error)
                     if _kind(error) in ('denied', 'session'):
                         stop.set()
                     continue
-                pool.submit(self._finish, job, df, started).add_done_callback(lambda f, job=job: written(job, f))
+                held = not (job.endpoint in DAILY and (df is None or isinstance(df, pl.LazyFrame)))
+                if not held:
+                    backlog.acquire()   # 只有压缩积压到上限才会等这里；正常时立刻领下一块
+                    inflight.release()
+                pool.submit(self._finish, job, df, started).add_done_callback(
+                    lambda f, job=job, held=held: written(job, f, held))
         if any(j.endpoint in DAILY for j in todo):
-            self._days = ThreadPoolExecutor(self.slots * OVERSUB, thread_name_prefix='theta-day')
+            self._days = DayPool(self.slots * OVERSUB)
         try:
-            with ThreadPoolExecutor(max_workers=1, thread_name_prefix='theta-write') as pool:
+            with ThreadPoolExecutor(max_workers=writers, thread_name_prefix='theta-write') as pool:
                 fetchers = [threading.Thread(target=fetcher, args=(pool,), name=f'theta-net-{i}')
                             for i in range(min(self.slots * OVERSUB, len(todo)))]
                 for thread in fetchers:
@@ -1160,6 +1469,7 @@ class Downloader:
                 for thread in fetchers:
                     thread.join()
         finally:
+            quiet.set()
             if self._days is not None:
                 self._days.shutdown()
                 self._days = None
@@ -1177,8 +1487,10 @@ class Downloader:
         self.log(f'完成 {stats["ok"]} 块 {stats["rows"]} 行，失败 {len(stats["fail"])}，请求 {stats["requests"]} 次，'
                  f'免请求周末段 {stats["skipped"]} 个，{stats["seconds"]:.1f}s')
         if stats['requests']:
-            self.log(f'阶段耗时：等待 {stats["wait_seconds"]:.2f}s，SDK 请求 {stats["request_seconds"]:.2f}s，'
+            self.log(f'阶段耗时：SDK 请求 {stats["request_seconds"]:.2f}s，'
                      f'本地整理 {stats["transform_seconds"]:.2f}s，写盘 {stats["write_seconds"]:.2f}s（阶段可能重叠）')
+        if meter:
+            self.log('全程' + diagnose(first, meter.snapshot()))
         return stats
 
 
@@ -1192,13 +1504,12 @@ def check_tier(client, tier: str = TIER):
 
 
 def make_client(tier: str = TIER):
-    """SDK 的逐值解码换成 thetadecode（输出逐值相同）：SPY 1 分钟报价一天 92 万行，解码 22.2s → 1.15s。"""
+    """一个进程一个 client，全部线程共用：tdxclient.Client（thetadatadx，Rust 解码，输出还原成官方 SDK 原始格式）。"""
     global _CLIENT
     with _CLIENT_MUTEX:
         if _CLIENT is None:
-            from thetadata import ThetaClient
-            import thetadecode
-            _CLIENT = thetadecode.install(ThetaClient(dotenv_path=ENV, dataframe_type='polars'), _stream_received)
+            import tdxclient
+            _CLIENT = tdxclient.Client(ENV, slots=TIERS[tier][2])
         return check_tier(_CLIENT, tier)
 
 
@@ -1212,6 +1523,10 @@ def load_range(endpoint: str, sym: str, start: date, end: date, params: dict | N
     empty = lambda: pl.DataFrame() if raw else pl.DataFrame(schema=SCHEMAS[endpoint])
     if start > end:
         return empty()
+    spliced = splice(sym, start, end, lambda s, a, b: load_range(endpoint, s, a, b, params, cache, client, log,
+                                                                 download, raw), empty)
+    if spliced is not None:                     # 改名接续：META 启用日前读 FB（RENAMES）
+        return spliced
     jobs = plan_series(endpoint, [sym], start, _month_end(end), params, cache)
     frames = []
     for job in jobs:
@@ -1238,6 +1553,16 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
     lazy=True 返回研究视图的 LazyFrame（不排序，行序同原始文件），调用方接过滤 / 投影、按自己的键排序后再 collect / sink。"""
     params = params or {}
     a = start or FIRST
+
+    def one(s, lo, hi):
+        try:
+            return load_cached(endpoint, s, params, lo, hi, cache, lazy)
+        except FileNotFoundError:
+            return None
+    blank = lambda: pl.DataFrame(schema=SCHEMAS[endpoint]).lazy() if lazy else pl.DataFrame(schema=SCHEMAS[endpoint])
+    spliced = splice(sym, a, end or last_complete_day(), one, blank)
+    if spliced is not None:                     # 改名接续：META 启用日前读 FB（RENAMES）
+        return spliced
     job = Job(endpoint, sym, a, end or last_complete_day(),
               hive.path(hive.dataset_of(endpoint, params), sym, '_read.parquet', a.year, a.month,
                         root_of(cache)), params)
@@ -1262,7 +1587,8 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
 # --plan 估算：每天的合约数（到期 ≤ 10 天，call+put，取 2026-08 的上沿）与 Parquet 每行字节
 # （2026-10-08 实测，zstd level 19：SPY 1 分钟报价 4.94 B/行；IWM 期权 EOD 16.9 B/行，按 19 留余量）。只用于排期，不影响下载。
 CONTRACTS_PER_DAY = {'IWM': 1461, 'SPY': 2986, 'QQQ': 3132, 'RUTW': 2434, 'SPXW': 4548}
-BYTES_PER_ROW = {'option-quote': 4.94, 'option-at-time': 5.3}
+BYTES_PER_ROW = {'option-quote': 4.94, 'option-at-time': 5.3, 'option-trade-quote': 13.0, 'option-greeks1': 12.0,
+                 'option-quote-band': 5.9}       # 1 秒实测 314 MB / 5361 万行
 DEFAULT_BYTES_PER_ROW = 19.0
 
 
@@ -1277,10 +1603,18 @@ def estimate(job: Job) -> tuple[int, int, int]:
     contracts = CONTRACTS_PER_DAY.get(job.sym, 1500) * (job.params.get('max_dte') or 10) / 10   # 粗按到期天数线性放大
     if job.params.get('right', 'both') != 'both' or job.endpoint == 'put-eod':
         contracts /= 2
-    if job.endpoint == 'option-quote':
+    if job.endpoint in ('option-quote', 'option-greeks1'):
         start, end = (datetime.strptime(job.params[k], '%H%M') for k in ('start', 'end'))
         step = {'1m': 1, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60}.get(job.params['interval'], 1)
         per_day = int((end - start).total_seconds() // 60 // step) + 1
+    elif job.endpoint == 'option-quote-band':
+        start, end = (datetime.strptime(job.params[k], '%H%M') for k in ('start', 'end'))
+        secs = int((end - start).total_seconds()) + 1
+        # 2026-11-30 实测 QQQ ±3% 最近 2 到期：每天 108–128 个合约；tick 每合约每天的行数约是 1 秒的 6 倍（中位 13.9 万）
+        contracts = 60 * (job.params.get('nexp') or 2) if job.params.get('band') else contracts
+        per_day = secs * (6 if job.params['interval'] == 'tick' else 1)
+    elif job.endpoint == 'option-trade-quote':
+        per_day = 30                     # 2024 年 QQQ dte2 一天 30 万行、约 1 万个合约量级，粗按每合约每天 30 笔
     else:
         per_day = 1
     rows = int(days * contracts * per_day)
@@ -1296,7 +1630,7 @@ def _hhmm(text: str) -> str:
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("endpoint", choices=sorted(ENDPOINTS))
-    ap.add_argument("targets", nargs="+", help="标的列表，期权可写 SYM:DTE 单独指定 max_dte；events 模式为事件文件路径")
+    ap.add_argument("targets", nargs="+", help="标的列表，期权可写 SYM:DTE 单独指定 max_dte（trade_quote 可写 SYM:all 不限）；events 模式为事件文件路径")
     ap.add_argument('--tier', default=TIER, choices=list(TIERS),
                     help=f'订阅档，决定历史起点与请求槽数；默认取 THETADATA_TIER（当前 {TIER}）')
     ap.add_argument('--slots', type=int, default=None, help='网络并发，默认等于订阅档的账户并发，不能超过它')
@@ -1305,24 +1639,38 @@ def main(argv=None):
     ap.add_argument("--max-dte", type=int, default=None)
     ap.add_argument("--strike-range", type=int, default=None, help="只要 ATM 附近 N 个行权价（服务端过滤）")
     ap.add_argument("--right", default="both", choices=["both", "call", "put"])
-    ap.add_argument('--interval', default='1m', help='option-quote 的间隔（Value 最细 1m）')
-    ap.add_argument('--window', default='0930-1600', help='option-quote 的美东时间窗 HHMM-HHMM，含两端')
+    ap.add_argument('--interval', default='1m', help='option-quote / option-greeks1 的间隔：1m、1s、tick（Standard 起才有 1m 以下）')
+    ap.add_argument('--window', default='0930-1600', help='option-quote / option-trade-quote / option-greeks1 的美东时间窗 HHMM-HHMM，含两端')
+    ap.add_argument('--band', type=int, default=None, help='option-quote-band：只取 ATM ±band%% 的行权价（不给就是全链）')
+    ap.add_argument('--nexp', type=int, default=None, help='option-quote-band：只取最近 N 个到期日（不给就是 max_dte 内全部）')
     ap.add_argument('--times', type=_hhmm, nargs='+', default=None, help='option-at-time 的美东时点 HHMM，每个时点一套文件')
     ap.add_argument('--newest-first', action='store_true', help='从近往远下载（时间不够时先保住最近几年）')
     ap.add_argument('--workers', type=int, default=None,
                     help='已下载待写盘的结果上限，默认 槽数 × OVERSUB（让解码与下一个请求重叠）；网络并发见 --slots')
+    ap.add_argument('--writers', type=int, default=None,
+                    help='并行写盘（zstd 19 压缩）的线程数，默认 = 网络并发槽数，不超过 --workers')
     ap.add_argument('--retries', type=int, default=4, help='每个分片的瞬时错误重试次数')
     ap.add_argument("--cache", type=Path, default=None, help='hive 数据根，默认 data/extra（单测用临时目录）')
     ap.add_argument("--plan", action="store_true", help="只列出要下的块与估算，不联网")
+    ap.add_argument('--skip-remote', type=Path, default=None,
+                    help='文本文件，每行一个相对数据根的路径（远端已有的文件）：月文件、.nodata 或同分区盖住它的超集在列的块当已完成，不下载。'
+                         '给云端队列用（本地已释放、远端有）；EOD / OI 这类会并成年区间文件的数据集要先把远端文件拉回本地')
+    ap.add_argument('--zstd-level', type=int, default=None,
+                    help='盘中月文件的 zstd 级别（默认 19；云端队列用 3 再并行重压成 19）；EOD / OI 始终 19')
     a = ap.parse_args(argv)
+    if a.zstd_level is not None:
+        if not 1 <= a.zstd_level <= 22:
+            ap.error('zstd-level 必须在 1..22')
+        global DAILY_ZSTD
+        DAILY_ZSTD = a.zstd_level
     first, tier_slots = TIERS[a.tier][1:]
     slots = tier_slots if a.slots is None else a.slots
     if not 1 <= slots <= tier_slots:
         ap.error(f'slots 必须在 1..{tier_slots}（{a.tier} 档账户并发）')
     a.start = a.start or first
     a.workers = slots * OVERSUB if a.workers is None else a.workers
-    if a.workers < 1 or a.retries < 0:
-        ap.error('workers >= 1、retries >= 0')
+    if a.workers < 1 or a.retries < 0 or (a.writers is not None and a.writers < 1):
+        ap.error('workers >= 1、writers >= 1、retries >= 0')
     if a.max_dte is not None and a.max_dte <= 0:
         ap.error('max-dte 必须大于 0（SDK 将 0 解释为不限制）')
     if a.strike_range is not None and a.strike_range <= 0:
@@ -1338,19 +1686,23 @@ def main(argv=None):
     if a.endpoint == 'option-at-time' and not a.times:
         ap.error('option-at-time 必须给 --times HHMM ...')
     window = re.fullmatch(r'(\d{4})-(\d{4})', a.window)
-    if a.endpoint == 'option-quote':
+    if a.endpoint in WINDOWED:
         if not window or window[1] > window[2]:
             ap.error('--window 必须是 HHMM-HHMM 且起点不晚于终点')
         _hhmm(window[1]), _hhmm(window[2])
-        if not re.fullmatch(r'\d+[smh]', a.interval):
-            ap.error('--interval 形如 1m / 5m / 1h')
+        if not re.fullmatch(r'\d+(?:ms|[smh])|tick', a.interval):
+            ap.error('--interval 形如 1m / 5m / 1h / 1s / 100ms / tick')
     params = {"max_dte": a.max_dte, "strike_range": a.strike_range, "right": a.right}
     if a.endpoint == 'put-eod':
         params = {"max_dte": a.max_dte}     # put-eod 的任务身份只有 max_dte，与 sellput/options.py 一致
     elif a.endpoint == 'option-oi':
         params = {"max_dte": a.max_dte, "right": a.right}
-    elif a.endpoint == 'option-quote':
+    elif a.endpoint in ('option-quote', 'option-greeks1'):
         params.update(interval=a.interval, start=window[1], end=window[2])
+    elif a.endpoint == 'option-trade-quote':
+        params.update(start=window[1], end=window[2])
+    elif a.endpoint == 'option-quote-band':
+        params.update(interval=a.interval, start=window[1], end=window[2], band=a.band, nexp=a.nexp)
     variants = [{**params, 'time': t} for t in a.times] if a.endpoint == 'option-at-time' else [params]
     if a.endpoint == "events":
         jobs = plan_events(Path(a.targets[0]), params, root_of(a.cache))
@@ -1362,17 +1714,30 @@ def main(argv=None):
                 ap.error(f'{target!r}：缺标的代码（空代码会写到缓存根目录）')
             for variant in variants:
                 p = dict(variant)
-                if dte:
+                if dte == 'all':
+                    if a.endpoint not in UNLIMITED_DTE:
+                        ap.error(f'{target}：SYM:all（不限到期日）只给 {sorted(UNLIMITED_DTE)}，报价类单日全链过大')
+                    p['max_dte'] = None
+                elif dte:
                     if not dte.isdigit() or int(dte) <= 0:
-                        ap.error(f'{target}：SYM:DTE 的 DTE 必须是正整数')
+                        ap.error(f'{target}：SYM:DTE 的 DTE 必须是正整数，或 all')
                     p['max_dte'] = int(dte)
                 if a.endpoint == 'put-eod' and p['max_dte'] is None:
                     ap.error(f'{target}：put-eod 必须给 --max-dte 或写成 SYM:DTE')
-                if a.endpoint in INTRADAY and p['max_dte'] is None:
+                if a.endpoint in INTRADAY and p['max_dte'] is None and dte != 'all':
                     ap.error(f'{target}：{a.endpoint} 必须给 --max-dte 或写成 SYM:DTE（不限到期日的单日全链过大）')
                 jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), p, a.cache, first)
     if a.newest_first:
         jobs.sort(key=lambda j: j.a, reverse=True)
+    if a.skip_remote is not None:
+        by_dir = index_dirs(a.skip_remote.read_text(encoding='utf-8').split())
+        root = root_of(a.cache)
+        remote = [j for j in jobs if j.path.is_relative_to(root)
+                  and remote_covered(j, j.path.relative_to(root).as_posix(), by_dir)]
+        if remote:
+            print(f'{len(remote)} 块远端已有（--skip-remote），不下载')
+        gone = {id(j) for j in remote}
+        jobs = [j for j in jobs if id(j) not in gone]
     todo = [j for j in jobs if not j.done()]
     # hive 分区只放超集：本地已有能推出整块的超集（如有 dte120 时要 dte50），不再下载子集写进分区
     covered = [j for j in todo if covered_through(j) == j.b]
@@ -1398,7 +1763,7 @@ def main(argv=None):
     log = lambda s: print(s, flush=True)
     with SingleSession():
         client = make_client(a.tier)
-        stats = Downloader(client, retries=a.retries, log=log, slots=slots).run(jobs, a.workers)
+        stats = Downloader(client, retries=a.retries, log=log, slots=slots).run(jobs, a.workers, a.writers)
     return 1 if stats["fail"] else 0
 
 

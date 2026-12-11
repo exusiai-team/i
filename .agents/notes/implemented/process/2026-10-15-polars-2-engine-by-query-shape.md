@@ -102,7 +102,7 @@ polars 2.0.0（2026-10-06 发布）把 `LazyFrame.collect()` 的默认引擎改�
 - **还没做（todo）**：
   1. 上表 1–5 是下一轮的主要矛盾，需要单开 issue。
   2. 分钟快照剩下的 SPY_1030-1330-1550、SPY_1330-1550 两组没有核对，下次重建这两组时顺手比一次。
-  3. 2.0 下 `download/`（`thetadl` 下载写盘、`thetadecode`、ThetaData SDK 的 `dataframe_type='polars'`）只跑了单测，没有做真实下载核对；下次下载时用 PERFORMANCE.md 四的方法比一次。
+  3. 2.0 下 `download/` 的真实下载核对已在 2026-11-30 做过（polars 2.2.0，换成 thetadatadx 时八个整月与旧文件逐值相同，见[换成 thetadatadx](2026-11-30-thetadata-client-thetadatadx.md)）。
   4. 根目录 `requirements.txt` 的 `polars[pyarrow]` 没有锁版本；`polars_talib` 与 2.0 的兼容性没有验证。
   5. `test/test_thetadl.py` 的 `tmp` fixture 缺失，与本次无关；已另修（改成 `TestCase`）。
 - 规则来由与早期实测见[高负载代码规范](2026-10-09-high-performance-code-rules.md)。

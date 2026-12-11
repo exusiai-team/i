@@ -1,0 +1,163 @@
+"""Standard 订阅月下载批次清单（issue #10，B 线）：一行一批 = 一次 thetadl.main 调用，run.py 按这里的顺序续传执行。
+python -B IB2/sellput/explore/theta_standard/manifest.py      打印批次清单（不联网）
+
+B0–B4 的下载命令以本文件为正本（IB2/DOWNLOAD.md 二「下载优先级」只写每档的内容与估时，引用这里）：
+- 用 `;` 连在一行的两条命令拆成两批；`<个股 / ETF 各 :10，SOXL:30>`、`<61 只各 :120>` 这类占位展开成真实标的。
+- 61 只 = DOWNLOAD.md 一「全部 79 只」里的原 66 只去掉 QQQ、SPY、IWM、SPXW、VIX；其中指数 SPX、RUT、RUTW 的 1 分钟是
+  :45 加 --window 0930-1615（单独一批），SOXL :30，其余 57 只个股 / ETF :10；EOD / OI 一律 :120。
+- B5（已有 2020–26 数据改存原生格式）不在本清单：从 bucket 拉旧文件、`python download/convert.py` 就地转原生格式、
+  再按文件夹同步。转换脚本由别人写，到时另加入口；这里只留占位 B5 = []。
+"""
+from __future__ import annotations
+
+TS = ['--tier', 'standard']                              # $T
+A = ['--start', '2016-01-01', '--end', '2019-12-31']     # $A：2016–19 第二留出段
+W = ['--window', '0930-1615']                            # $W
+END = ['--end', '2026-10-31']                          # B0–B6、B8 止于 2026-10；不写 --end 会跟着日历多下新月份
+NOV = ['--start', '2026-11-01', '--end', '2026-11-30']   # B7：全部规格补 2026-11 一个月（2026-12-08 用户定）
+S16 = ['--start', '2016-01-01', *END]
+S2211 = ['--start', '2022-11-01', *END]
+
+
+def year(y: int) -> list[str]:
+    return ['--start', f'{y}-01-01', '--end', f'{y}-12-31']
+NEW = ['--newest-first']
+
+# DOWNLOAD.md 一「全部 79 只」
+INDEX = ['RUT', 'RUTW', 'SPX', 'SPXW', 'VIX']
+NDX = ['NDX', 'NDXP', 'XND']
+ETF = ['ARKK', 'EEM', 'EWZ', 'FXI', 'GDX', 'GLD', 'HYG', 'IBIT', 'IWM', 'KRE', 'QQQ', 'SLV', 'SMH', 'SOXL', 'SOXX',
+       'SPY', 'SQQQ', 'TLT', 'TQQQ', 'TSLL', 'USO', 'UVXY', 'XBI', 'XLE', 'XLF']
+STOCK = ['AAPL', 'AMD', 'AMZN', 'AVGO', 'BA', 'BABA', 'BAC', 'COIN', 'FB', 'GME', 'GOOGL', 'HOOD', 'INTC', 'JPM', 'LLY',
+         'MARA', 'META', 'MRNA', 'MSFT', 'MSTR', 'MU', 'NFLX', 'NIO', 'NKE', 'NVDA', 'ORCL', 'PFE', 'PLTR', 'PYPL', 'SMCI',
+         'SNAP', 'SOFI', 'TSLA', 'UNH', 'WMT', 'XOM']
+ADDED = ['DELL', 'AMAT', 'TSM', 'ARM', 'ASML', 'LRCX', 'CRWD', 'COST', 'APP', 'PANW']   # 本月新增 10 只（DOWNLOAD.md 的顺序）
+ORIG66 = INDEX + ETF + STOCK
+CORE = ['QQQ', 'SPY', 'IWM', 'SPXW', 'VIX']                 # B0 已下 2016–19 的 5 只
+REST61 = [s for s in ORIG66 if s not in CORE]
+REST_INDEX = [s for s in REST61 if s in INDEX]              # SPX、RUT、RUTW：1 分钟 dte45、0930-1615
+REST_EQ = [s for s in REST61 if s not in INDEX]             # 58 只个股 / ETF：1 分钟 dte10（SOXL dte30）
+A_LIST = ['NVDA', 'MSFT', 'META', 'AVGO', 'AAPL', 'AMZN', 'GOOGL', 'TSLA', 'AMD', 'SMH', 'TQQQ']   # A 档（不含 NDXP / SPY / IWM）
+# 2026-12-02 用户定的分组（见 .agents/notes/implemented/process/2026-12-02-theta-groups-dte45-tq-all.md）：
+# G3 / G4 = 交易所 2026-10-19 起延长时段的官方名单（日均期权 15 万张、市值 500 亿、日均成交 1000 万股）与 79 只的交集。
+# G3 官方高频 ETF 交易到 16:15；G4 官方高频个股 16:00 收（盘后段 10-19 才有，只两周，不下）。FB 是 META 改名前的段。
+G3 = ['SPY', 'IWM', 'GLD', 'XLF']
+G4 = ['AAPL', 'AMD', 'AMZN', 'AVGO', 'BABA', 'BAC', 'GOOGL', 'HOOD', 'INTC', 'META', 'MSFT', 'MU', 'NFLX', 'NVDA',
+      'ORCL', 'PFE', 'PLTR', 'TSLA', 'TSM']
+ALL79 = ORIG66 + NDX + ADDED                                 # 含 FB（2022-06 以后的月份由 TICKER_SPANS 跳过）
+Q45 = INDEX + NDX + ['QQQ'] + G3                             # 1 分钟 dte45、0930-1615（G1、G2、G3、G5）
+REST46 = [s for s in ALL79 if s not in Q45 + G4 + ['FB']]    # G6、G7：1 分钟 dte10、0930-1600（2020 起 SOXL 也是 dte10）
+TQ_UP = ['SPXW', 'NDXP', 'SMH', 'TQQQ']                      # trade_quote 原 dte10，B8 改不限到期日整段重下
+TQ_IDX = ['SPX', 'VIX', 'RUT', 'RUTW', 'NDX', 'XND']         # 指数 trade_quote：B8 新下
+TQ_REST = [s for s in REST46 if s not in TQ_UP]              # G6 其余 18 只 + G7 26 只：B8 新下
+
+
+def dte(syms, n):
+    return [f'{s}:{n}' for s in syms]
+
+
+def eq_1m(syms):
+    """个股 / ETF 的 1 分钟 NBBO：SOXL 沿用 #113 的 dte30，其余 dte10。"""
+    return [f'{s}:30' if s == 'SOXL' else f'{s}:10' for s in syms]
+
+
+BAND1S = ['--interval', '1s', *W, '--band', '3', '--nexp', '2']
+# QQQ 是交易载体：IB3 选腿的虚值档最远 3%（IB3/research/legs.py 的 XG），现价带按当天收盘平值划，留盘中 ±2% 的余量 → ±5%；
+# 到期日取最近 3 个（0DTE、次日、再一个）。不下 1 秒全链（2026-11-30 用户定：IB3 不交易深虚值与远月，全链 ~105 h / 190–450 GB）
+QQQ1S = ['--interval', '1s', *W, '--band', '5', '--nexp', '3']
+SPXW1S = ['--interval', '1s', *W, '--band', '5', '--nexp', '2']
+# B6 的组（名, 标的, 现价带）：QQQ 参数与 2025-10 → 2026-10 已下的相同（文件名带 band / nexp，相同才会跳过）
+B6_GROUPS = [('QQQ', ['QQQ'], QQQ1S), ('SPXW', ['SPXW'], SPXW1S), ('SPY', ['SPY'], BAND1S),
+             ('A', ['IWM', *A_LIST, 'FB'], BAND1S), ('B', ['TLT', 'GLD', 'IBIT'], BAND1S), ('NDXP', ['NDXP'], BAND1S)]
+B6_YEARS = list(range(2026, 2015, -1))
+
+
+def year1s(y: int) -> list[str]:
+    """B6 的年批：2026 截到总目标止期 2026-10-31。"""
+    return ['--start', f'{y}-01-01', '--end', '2026-10-31' if y == 2026 else f'{y}-12-31']
+
+# (批名, 档, thetadl.main 的参数)；顺序即下载顺序
+BATCHES: list[tuple[str, str, list[str]]] = [
+    # B0：2016–19 第二留出段核心 → QQQ、SPY 1 分钟 dte45 0930-1615 全段
+    ('B0-1', 'B0', ['option-quote', 'IWM:10', *TS, *A]),
+    ('B0-2', 'B0', ['option-quote', 'SPXW:45', 'VIX:45', *W, *TS, *A]),
+    ('B0-3', 'B0', ['option-eod', *dte(CORE, 120), *TS, *A]),
+    ('B0-4', 'B0', ['option-oi', *dte(CORE, 120), *TS, *A]),
+    ('B0-5', 'B0', ['option-quote', 'QQQ:45', 'SPY:45', *W, *TS, *S16, *NEW]),
+    # B1：trade_quote 4 只 dte10（先 2022-11 起、再 2016 → 2022-10）；Greeks 一阶 1 分钟 2016–19
+    ('B1-1', 'B1', ['option-trade-quote', *dte(['QQQ', 'SPY', 'IWM', 'SPXW'], 10), *W, *TS, *S2211, *NEW]),
+    ('B1-2', 'B1', ['option-trade-quote', *dte(['QQQ', 'SPY', 'IWM', 'SPXW'], 10), *W, *TS,
+                    '--start', '2016-01-01', '--end', '2022-10-31']),
+    ('B1-3', 'B1', ['option-greeks1', 'QQQ:45', 'SPY:45', *W, *TS, *A]),
+    ('B1-4', 'B1', ['option-greeks1', 'IWM:10', *TS, *A]),
+    ('B1-5', 'B1', ['option-greeks1', 'SPXW:45', *W, *TS, *A]),
+    ('B1-6', 'B1', ['option-greeks1', 'IWM:45', *W, *TS, *A]),        # IWM 交易到 16:15：对齐 QQQ / SPY（原 B1-4 是 dte10 到 16:00）
+    # B2：原 1 秒 QQQ、SPXW 2022-11 起与 tick 2024-06 一月，2026-12-03 由 B6 全段取代、tick 不下
+    # B3：其余 61 只 2016–19；NDX 类 3 只、新增 10 只全段
+    # 58 只 × 4 年太大，按年拆批：下完一年就同步一次（EOD / OI 同理）
+    *[(f'B3-1-{y}', 'B3', ['option-quote', *eq_1m(REST_EQ), *TS, *year(y)]) for y in (2019, 2018, 2017, 2016)],
+    ('B3-2', 'B3', ['option-quote', *dte(REST_INDEX, 45), *W, *TS, *A]),
+    *[(f'B3-3-{y}', 'B3', ['option-eod', *dte(REST61, 120), *TS, *year(y)]) for y in (2019, 2018, 2017, 2016)],
+    *[(f'B3-4-{y}', 'B3', ['option-oi', *dte(REST61, 120), *TS, *year(y)]) for y in (2019, 2018, 2017, 2016)],
+    ('B3-5', 'B3', ['option-quote', *dte(NDX, 45), *W, *TS, *S16]),
+    ('B3-6', 'B3', ['option-eod', *dte(NDX, 120), *TS, *S16]),
+    ('B3-7', 'B3', ['option-oi', *dte(NDX, 120), *TS, *S16]),
+    ('B3-8', 'B3', ['option-quote', *dte([s for s in ADDED if s not in G4], 10), *TS, *S16]),   # TSM 属 G4，由 B3-13 按 dte45 下
+    ('B3-9', 'B3', ['option-eod', *dte(ADDED, 120), *TS, *S16]),
+    ('B3-10', 'B3', ['option-oi', *dte(ADDED, 120), *TS, *S16]),
+    # G3 的 IWM、GLD、XLF 1 分钟改 dte45、09:30–16:15（原 dte10 到 16:00，缺收盘后 15 分钟）；SPY 已是这个规格
+    ('B3-12', 'B3', ['option-quote', *dte(['IWM', 'GLD', 'XLF'], 45), *W, *TS, *S16]),
+    # G4 官方高频个股 1 分钟改 dte45（原 dte10）；FB 段一并按 dte45 下（取代原 B3-11 只补 2021-07 → 2022-06 的 dte10）
+    ('B3-13', 'B3', ['option-quote', *dte([*G4, 'FB'], 45), *TS, *S16]),
+    # B4：trade_quote（B4-2）；原 1 秒批次（B4-1、B4-3–7）2026-12-03 由 B6 取代
+    # trade_quote：QQQ + G3 + G4 + FB 不限到期日（SYM:all；QQQ / SPY / IWM 原 dte10 由此重下）；SPXW 已有 dte10 不动；
+    # NDXP、SMH、TQQQ 不在官方名单，保持 dte10
+    ('B4-2', 'B4', ['option-trade-quote', *[f'{s}:all' for s in ['QQQ', *G3, *G4, 'FB']], *dte(['NDXP', 'SMH', 'TQQQ'], 10),
+                    *W, *TS, *S16, *NEW]),
+    # B7（2026-12-08 用户定，排在 B6 剩下的 NDXP 之前）：全部现有规格补 2026-11 一个月（当前制度干净样本外的起点，IB3 U5）。
+    # G4 的 1 分钟这个月收到 16:15（交易所 2026-10-19 起延长时段）。trade_quote 一律不限到期日（含 B8 要升级的 4 只）。
+    # EOD / OI 放最后：并进 2026 年文件后远端会留下旧的 202601-202610 年文件（同步只增不删），要另行核对后删。
+    ('B7-1', 'B7', ['option-trade-quote', *[f'{s}:all' for s in ALL79], *W, *TS, *NOV]),
+    *[(f'B7-1S-{g}', 'B7', ['option-quote-band', *dte(syms, 10), *band, *TS, *NOV]) for g, syms, band in B6_GROUPS],
+    ('B7-2', 'B7', ['option-quote', *dte(Q45 + G4, 45), *W, *TS, *NOV]),
+    ('B7-3', 'B7', ['option-quote', *dte(REST46, 10), *TS, *NOV]),
+    ('B7-4', 'B7', ['option-eod', *dte(ALL79, 120), *TS, *NOV]),
+    ('B7-5', 'B7', ['option-oi', *dte(ALL79, 120), *TS, *NOV]),
+    # B6：1 秒现价带全段 2016-01 → 2026-10（2026-12-03 用户定，不下 tick）；按年拆批、年份从新到旧，按组排优先级：
+    # 交易载体 QQQ → SPXW → 信号源 SPY → A 档（IWM + 11 只，META 前段在 FB）→ B 档 → NDXP。上市前的月份由 TICKER_SPANS 跳过。
+    *[(f'B6-{g}-{y}', 'B6', ['option-quote-band', *dte(syms, 10), *band, *TS, *year1s(y), *NEW])
+      for g, syms, band in B6_GROUPS for y in B6_YEARS],
+    # B8（2026-12-08 用户定）：trade_quote 全部 79 只统一成不限到期日，2016-01 → 2026-10（2026-11 在 B7-1）。
+    # B8-1 = 原 dte10 的 SPXW、NDXP、SMH、TQQQ 整段重下 + 6 只指数新下；B8-2 = G6 其余 18 只 + G7 26 只新下。
+    # 重下完 4 只的 dte10 旧文件成了子集，抽样核对、用户确认后再删。
+    ('B8-1', 'B8', ['option-trade-quote', *[f'{s}:all' for s in TQ_UP + TQ_IDX], *W, *TS, *S16, *NEW]),
+    ('B8-2', 'B8', ['option-trade-quote', *[f'{s}:all' for s in TQ_REST], *W, *TS, *S16, *NEW]),
+]
+
+# B5：从 bucket 拉 2020–26 旧文件 → `python download/convert.py` 就地转原生格式 → 按文件夹同步。转换脚本由别人写，此处占位。
+B5: list[tuple[str, str, list[str]]] = []
+
+# 暂停的批：队列默认跳过（run.select），--only 点名照样能跑。2026-12-03 用户定：1 秒现价带全段下（B6），不下 tick，
+# 暂停名单清空（原 2026-12-01 暂停的 B2-1/2/3、B4-1/3–7 已由 B6 取代或删掉，见
+# .agents/notes/implemented/process/2026-12-03-theta-1s-full-span-b6.md）。
+PAUSED: set[str] = set()
+
+TIERS = sorted({t for _, t, _ in BATCHES})
+
+assert len(ORIG66) == 66 and len(REST61) == 61 and len(REST_INDEX) == 3 and len(REST_EQ) == 58
+assert set(G3 + G4) <= set(ETF + STOCK + ADDED) and len(G3) == 4 and len(G4) == 19
+assert len(ALL79) == len(set(ALL79)) == 79 and len(Q45) == 13 and len(REST46) == 46
+assert len(TQ_REST) == 44 and set(TQ_UP + TQ_IDX + TQ_REST) | {'QQQ', 'FB', *G3, *G4} == set(ALL79)
+assert len({b for b, _, _ in BATCHES}) == len(BATCHES), '批名重复'
+assert PAUSED <= {b for b, _, _ in BATCHES}, '暂停名单里有不存在的批'
+
+
+def main():
+    for name, tier, args in BATCHES:
+        print(f'{name:6} {tier}  thetadl {" ".join(args)}')
+    counts = {t: sum(1 for _, x, _ in BATCHES if x == t) for t in TIERS}
+    print(f'共 {len(BATCHES)} 批：' + '，'.join(f'{t} {n}' for t, n in counts.items()))
+
+
+if __name__ == '__main__':
+    main()

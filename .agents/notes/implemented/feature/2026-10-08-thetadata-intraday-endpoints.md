@@ -72,7 +72,7 @@ SPY dte10 全天请求没有触发 570，按"太大"拆分只有离线测试覆�
 ### 首日实测的数据形态（SPY 2024-03-05，1 分钟，09:30–16:00，dte ≤ 10）
 
 - 13 列：symbol、expiration、strike、right、timestamp、bid_size、bid_exchange、bid、bid_condition、ask_size、ask_exchange、ask、ask_condition；timestamp 为 `Datetime(ms, America/New_York)`。
-- 每个合约每天正好 391 行，首行 09:30:00、末行 16:00:00；没有新报价的分钟也给行。09:30:00 那行每个合约的 bid / ask 都是 NaN、size 为 0（开盘前没有可用 NBBO），可用报价从 09:31:00 起。
+- 每个合约每天正好 391 行，首行 09:30:00、末行 16:00:00；没有新报价的分钟也给行。09:30:00 那行每个合约的 bid / ask 都没有价格、size 为 0（开盘前没有可用 NBBO；原生格式里是 0，旧官方格式是 NaN，见[视图只认原生格式](../architecture/2026-12-01-thetadata-native-only-views.md)），可用报价从 09:31:00 起。
 - Parquet 按 zstd level 19 是 4.94 B/行（polars 默认压缩 5.68 B/行；EOD 约 17 B/行），一天 2,322 个合约约 4.5 MB；单请求 27–28 秒，约 3.2 万行/秒。
 
 ## Alternatives considered

@@ -18,6 +18,8 @@ pyinstrument 剖析一次真实的 SPY 全天请求（dte10）：27 s 里 15 s �
 
 ## Decision
 
+> 2026-11-30 起，下面「解码」与「请求槽：收完流就放」两节已被[换成 thetadatadx](2026-11-30-thetadata-client-thetadatadx.md) 取代：`thetadecode.py` 与 `_stream_received` 已删除，解码在 thetadatadx（Rust）里做。「断流：立即重连」与「下载规范」仍有效。本篇保留，作为"为什么当时自写解码"和那次剖析的记录。
+
 ### 解码：`download/thetadecode.py`
 
 `thetadecode.install(client, received)` 只替换这个 client 实例的 `_convert_response_stream`，SDK 类本身不动。`thetadl.make_client` 建 client 时自动装上（原来的子进程入口 `SharedSession` 已删除，见[单进程线程池](../architecture/2026-10-31-thetadl-single-process-thread-pool.md)）。
@@ -47,7 +49,7 @@ pyinstrument 剖析一次真实的 SPY 全天请求（dte10）：27 s 里 15 s �
 
 - **沿用官方 SDK 解码，只靠多进程摊 CPU**：不碰 SDK 私有函数，升级零风险；[两个槽用两个子进程](../feature/2026-10-08-thetadata-intraday-endpoints.md) 已经把两个核用上。否掉：每个子进程仍是约 4 万行/秒（实测边收边解最快约 5.8 万行/秒），单日 SPY 至少约 18 s，网络好时客户端就是瓶颈。Value 只有 2 个槽，加进程不能加并发。
 - **复用 2026-09-30 的 [fast_decode.py](../../../../IB2/sellput/explore/theta_benchmark/20260930/fast_decode.py) 原型**：已有逐值等价测试。否掉：它虽然一次 C 级解析全部消息，但每个单元格仍要用 Python 列表推导取属性，只快 1.6–2.3 倍，内存反而是 SDK 的 3.4 倍。盘中报价需要通用、按列、无 Python 逐值循环的解码。
-- **换第三方 SDK（如 ThetaDataDx，Rust 内核）**：解码在原生代码里。否掉：非官方，登录、会话、错误码与现有 `SharedSession`、`_kind` 契约都要重验；解码问题已解决后，剩下的是网络，换 SDK 不改变网络。
+- **换第三方 SDK（如 ThetaDataDx，Rust 内核）**：解码在原生代码里。否掉：非官方，登录、会话、错误码与现有 `SharedSession`、`_kind` 契约都要重验；解码问题已解决后，剩下的是网络，换 SDK 不改变网络。（2026-11-30 因 thetadecode 维护成本翻转，见[换成 thetadatadx](2026-11-30-thetadata-client-thetadatadx.md)。）
 - **断流后按到期日续传（保留已收的合约，只补剩下的到期日）**：长流断在后段时只丢一小部分。否掉：实测服务端的到期日顺序不是升序（如 10-09、10-14、10-15、10-13…），同一天两次请求的原始行序也不同；补出来的行序与一次完整请求不对应，还要多一次列到期日的请求。断流多发生在请求早期，快速整天重发更简单。
 - **Value 档改用 flat file 或 Bulk Quote**：flat file 一天一个整市场文件，最省请求。否掉：flat file 只开放给 Pro，且只有最近 7 个日历日（[Flat Files](https://thetadata.net/docs/Flat-Files/Getting-Started)）；Bulk Quote 要 Standard 及以上（[Subscriptions](https://http-docs.thetadata.us/Articles/Getting-Started/Subscriptions.html)）。
 

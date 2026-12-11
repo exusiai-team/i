@@ -1,7 +1,7 @@
 """IB2 全部本地数据的唯一布局与读写入口（data/extra，HF bucket silverwolf-x/i 的 extra/ 镜像）。
 
   <数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>      分区深度按数据集固定（LAYOUT）
-    month  option_quote_<iv> option_at
+    month  option_quote_<iv> option_quoteb_<iv> option_greeks1_<iv> option_trade_quote option_at
     year   option_eod option_oi ohlc_1m（COMPACT：一个标的一年一个区间文件 <规格>_YYYYMM-YYYYMM，当年每月重写）
            option_events（财报事件期权 EOD，年取 entry）
     sym    yf_daily ib_<bar>（一个标的一两个文件）
@@ -34,20 +34,20 @@ from paths import EXTRA
 
 PARQUET = dict(compression='zstd', compression_level=19)
 LAYOUT = {'option_eod': 'year', 'option_oi': 'year', 'option_at': 'month', 'ohlc_1m': 'year', 'option_events': 'year',
-          'yf_daily': 'sym'}
+          'yf_daily': 'sym', 'option_trade_quote': 'month'}
 COMPACT = frozenset({'option_eod', 'option_oi', 'ohlc_1m'})   # 一个标的一年一个区间文件，当年每月重写（用户 2026-10-31）
 _SPAN = re.compile(r'(?P<spec>.+)_(?P<a>\d{6})(?:-(?P<b>\d{6}))?\.(?P<ext>parquet|nodata)')
 _KEYS = {'month': {'underlying': pl.String, 'year': pl.Int16, 'month': pl.Int8},
          'year': {'underlying': pl.String, 'year': pl.Int16}, 'sym': {'underlying': pl.String}}
 _ENDPOINT = {'option-eod': 'option_eod', 'put-eod': 'option_eod', 'option-oi': 'option_oi', 'option-at-time': 'option_at',
-             'events': 'option_events'}
+             'events': 'option_events', 'option-trade-quote': 'option_trade_quote'}
 
 
 def depth(dataset: str) -> str:
-    """数据集的分区深度：LAYOUT，另有 option_quote_<iv>（按月）、ib_<bar>（按标的）两族。"""
+    """数据集的分区深度：LAYOUT，另有 option_quote_<iv>、option_greeks1_<iv>（按月）、ib_<bar>（按标的）三族。"""
     if dataset in LAYOUT:
         return LAYOUT[dataset]
-    if dataset.startswith('option_quote_'):
+    if dataset.startswith(('option_quote_', 'option_greeks1_', 'option_quoteb_')):
         return 'month'
     if dataset.startswith('ib_'):
         return 'sym'
@@ -58,6 +58,10 @@ def dataset_of(endpoint: str, params: dict | None = None) -> str:
     """thetadl 端点 → 数据集。1 分钟报价是 option_quote_1m，其它间隔各一个 option_quote_<iv>。"""
     if endpoint == 'option-quote':
         return f"option_quote_{(params or {}).get('interval', '1m')}"
+    if endpoint == 'option-greeks1':
+        return f"option_greeks1_{(params or {}).get('interval', '1m')}"
+    if endpoint == 'option-quote-band':
+        return f"option_quoteb_{(params or {}).get('interval', '1s')}"
     return _ENDPOINT[endpoint]
 
 
@@ -168,7 +172,7 @@ def compact(folder: Path, log=None) -> list[Path]:
     """把一个分区目录里同一规格的连续月份按月份顺序原样拼成一个区间文件 <规格>_<起月>-<止月>.parquet（列、类型、值、行序不变），
     逐个输入按行段切片核对与原文件逐值相同，才换上新文件、删掉输入；整段都没数据写 <规格>_<起月>-<止月>.nodata。
     被同目录更长区间完全覆盖的文件（上次换上新文件后没删完）直接删。月份不连续时各段分开拼（区间名不能盖住没下的月）。
-    列类型前后不一致（供应商改过类型）时报 ValueError，不拼。返回新写的文件。"""
+    各月列类型前后不一致（供应商改过类型）时报 ValueError，不拼。返回新写的文件。"""
     say = log or (lambda _: None)
     groups: dict[str, list] = {}
     for e in os.scandir(folder):

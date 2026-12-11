@@ -1,0 +1,5825 @@
+[
+ {
+  "rel": "option_quoteb_1s/underlying=AMD/year=2016/month=04/AMD_quoteb_1s_0930-1615_b3_n2_dte10_201604.parquet",
+  "days": [
+   "2016-04-29"
+  ],
+  "size": 4881169,
+  "gaps": true,
+  "why": ".gaps.json 当天记 2 条服务端报错；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-09-20"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-09-21"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-09-22"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-09-23"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-09-26"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-09-27"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-09-28"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-09-29"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-09-30"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-03"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-04"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-05"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-06"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-07"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-10"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-11"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-12"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-13"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-14"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-17"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-18"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-19"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-20"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-21"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-24"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-25"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-26"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-27"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote；有 eod、tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-28"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-10-31"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-01"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-02"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-03"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-04"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-07"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 quote、tq；有 eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-08"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-09"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-10"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-11"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-14"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-15"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet",
+  "days": [
+   "2016-11-16"
+  ],
+  "size": 4649,
+  "gaps": false,
+  "why": "同日也缺 tq；有 quote、eod"
+ },
+ {
+  "rel": "option_oi/underlying=IWM/year=2019/IWM_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-02-06"
+  ],
+  "size": 807334,
+  "gaps": false,
+  "why": "只缺这一类，同日quote、eod、tq、1s、greeks都有"
+ },
+ {
+  "rel": "option_oi/underlying=JPM/year=2019/JPM_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-02-06"
+  ],
+  "size": 260346,
+  "gaps": false,
+  "why": "只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_oi/underlying=KRE/year=2019/KRE_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-02-06"
+  ],
+  "size": 227719,
+  "gaps": false,
+  "why": "只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2019/LLY_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 1668659,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2019/LRCX_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 2467255,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2019/MARA_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 33359,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2019/LLY_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 174799,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2019/LRCX_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 237390,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2019/MARA_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 5976,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2019/month=08/LLY_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 3208355,
+  "gaps": false,
+  "why": "同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2019/month=08/LRCX_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 3873853,
+  "gaps": false,
+  "why": "同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=LLY/year=2019/month=08/LLY_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 490201,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=LRCX/year=2019/month=08/LRCX_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 810284,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2019/month=08/MARA_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-26"
+  ],
+  "size": 11060,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SQQQ/year=2019/SQQQ_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 564077,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=TLT/year=2019/TLT_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 3288739,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=TQQQ/year=2019/TQQQ_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 2945732,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=TSLA/year=2019/TSLA_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 6660027,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=TSM/year=2019/TSM_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 388719,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=UNH/year=2019/UNH_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 2226042,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=USO/year=2019/USO_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1395672,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=UVXY/year=2019/UVXY_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 3982121,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=VIX/year=2019/VIX_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1272071,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=WMT/year=2019/WMT_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 2102405,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=XBI/year=2019/XBI_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 2773199,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=XLE/year=2019/XLE_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 2501143,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=XLF/year=2019/XLF_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1474217,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=XOM/year=2019/XOM_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 2098731,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SQQQ/year=2019/SQQQ_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 44945,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=TLT/year=2019/TLT_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 423668,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=TQQQ/year=2019/TQQQ_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 305315,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=TSLA/year=2019/TSLA_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 806655,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=TSM/year=2019/TSM_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 34195,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=UNH/year=2019/UNH_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 198093,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=USO/year=2019/USO_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 199156,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=UVXY/year=2019/UVXY_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 402740,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=VIX/year=2019/VIX_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 196739,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=WMT/year=2019/WMT_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 267837,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=XBI/year=2019/XBI_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 333267,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=XLE/year=2019/XLE_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 343169,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=XLF/year=2019/XLF_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 206792,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=XOM/year=2019/XOM_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 267340,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=TLT/year=2019/month=08/TLT_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 6225481,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=TQQQ/year=2019/month=08/TQQQ_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 7239287,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=TSLA/year=2019/month=08/TSLA_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 27082061,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=TSM/year=2019/month=08/TSM_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1123005,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=UNH/year=2019/month=08/UNH_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 3005307,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=USO/year=2019/month=08/USO_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 2292560,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=UVXY/year=2019/month=08/UVXY_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 8317659,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=VIX/year=2019/month=08/VIX_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 5929725,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=WMT/year=2019/month=08/WMT_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 4915214,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=XBI/year=2019/month=08/XBI_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 4147404,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=XLE/year=2019/month=08/XLE_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 4158279,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=XLF/year=2019/month=08/XLF_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 11913013,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=XOM/year=2019/month=08/XOM_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 4182230,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TLT/year=2019/month=08/TLT_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 113747210,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TQQQ/year=2019/month=08/TQQQ_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 59594829,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TSLA/year=2019/month=08/TSLA_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 37421321,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SQQQ/year=2019/month=08/SQQQ_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 554666,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=TLT/year=2019/month=08/TLT_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 5050267,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=TQQQ/year=2019/month=08/TQQQ_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 2497265,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=TSLA/year=2019/month=08/TSLA_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 12194876,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=TSM/year=2019/month=08/TSM_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 86229,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=UNH/year=2019/month=08/UNH_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1526632,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=USO/year=2019/month=08/USO_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1104278,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=UVXY/year=2019/month=08/UVXY_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 5520632,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=VIX/year=2019/month=08/VIX_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1774963,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=WMT/year=2019/month=08/WMT_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 2797129,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=XBI/year=2019/month=08/XBI_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1048411,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=XLE/year=2019/month=08/XLE_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1022244,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=XLF/year=2019/month=08/XLF_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1180272,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=XOM/year=2019/month=08/XOM_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-27"
+  ],
+  "size": 1260962,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=MRNA/year=2019/MRNA_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 149832,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=MSFT/year=2019/MSFT_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 3008760,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=MSTR/year=2019/MSTR_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 189663,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=MU/year=2019/MU_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 2887283,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=NDX/year=2019/NDX_eod_dte120_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 386230,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=NDXP/year=2019/NDXP_eod_dte120_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 716812,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=NFLX/year=2019/NFLX_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 5484930,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=NIO/year=2019/NIO_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 764412,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=NKE/year=2019/NKE_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 2233942,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=NVDA/year=2019/NVDA_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 3616547,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=ORCL/year=2019/ORCL_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1543254,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=PANW/year=2019/PANW_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1966515,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=PFE/year=2019/PFE_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1593500,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=PYPL/year=2019/PYPL_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 2314810,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=QQQ/year=2019/QQQ_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 7965610,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=RUT/year=2019/RUT_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 4102647,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=RUTW/year=2019/RUTW_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 8507868,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SLV/year=2019/SLV_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1487591,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SMH/year=2019/SMH_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 3510342,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SNAP/year=2019/SNAP_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1495326,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SOXL/year=2019/SOXL_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1420559,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SOXX/year=2019/SOXX_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 569191,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SPX/year=2019/SPX_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 7439340,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SPXW/year=2019/SPXW_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 30339621,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SPY/year=2019/SPY_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 16598844,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SQQQ/year=2019/SQQQ_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 564077,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=TLT/year=2019/TLT_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 3288739,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_greeks1_1m/underlying=QQQ/year=2019/month=08/QQQ_greeks1_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 187091747,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天greeks、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_greeks1_1m/underlying=SPXW/year=2019/month=08/SPXW_greeks1_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 968218869,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天greeks、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_greeks1_1m/underlying=SPY/year=2019/month=08/SPY_greeks1_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 384223655,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天greeks、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=MRNA/year=2019/MRNA_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 17391,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=MSFT/year=2019/MSFT_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 396041,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=MSTR/year=2019/MSTR_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 11514,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=MU/year=2019/MU_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 336095,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=NDX/year=2019/NDX_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 317290,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=NDXP/year=2019/NDXP_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 925672,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=NFLX/year=2019/NFLX_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 604342,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=NIO/year=2019/NIO_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 115888,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=NKE/year=2019/NKE_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 223570,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=NVDA/year=2019/NVDA_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 426400,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=ORCL/year=2019/ORCL_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 195007,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=PANW/year=2019/PANW_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 202854,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=PFE/year=2019/PFE_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 201697,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=PYPL/year=2019/PYPL_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 269393,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=QQQ/year=2019/QQQ_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1002174,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=RUT/year=2019/RUT_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 280718,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=RUTW/year=2019/RUTW_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 726816,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SLV/year=2019/SLV_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 215460,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SMH/year=2019/SMH_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 410784,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SNAP/year=2019/SNAP_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 196909,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SOXL/year=2019/SOXL_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 104208,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SOXX/year=2019/SOXX_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 47182,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SPX/year=2019/SPX_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 886704,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SPXW/year=2019/SPXW_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 4345914,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SPY/year=2019/SPY_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 2108462,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SQQQ/year=2019/SQQQ_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 44945,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=TLT/year=2019/TLT_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 423668,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=MSFT/year=2019/month=08/MSFT_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 19386399,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=MU/year=2019/month=08/MU_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 19486097,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=NDX/year=2019/month=08/NDX_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 26026854,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=NDXP/year=2019/month=08/NDXP_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 103775835,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=NFLX/year=2019/month=08/NFLX_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 28132181,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=NIO/year=2019/month=08/NIO_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 752678,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=NKE/year=2019/month=08/NKE_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 5038437,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=NVDA/year=2019/month=08/NVDA_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 20343655,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=ORCL/year=2019/month=08/ORCL_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 12284941,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=PANW/year=2019/month=08/PANW_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 2949793,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=PFE/year=2019/month=08/PFE_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 11761451,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=PYPL/year=2019/month=08/PYPL_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 3728280,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=QQQ/year=2019/month=08/QQQ_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 60131012,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=RUT/year=2019/month=08/RUT_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 15323076,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=RUTW/year=2019/month=08/RUTW_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 58068854,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=SLV/year=2019/month=08/SLV_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1960907,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=SMH/year=2019/month=08/SMH_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 7978300,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=SNAP/year=2019/month=08/SNAP_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 2800951,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=SOXL/year=2019/month=08/SOXL_quote_1m_0930-1600_dte30_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 5301687,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=SPX/year=2019/month=08/SPX_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 29696064,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=SPXW/year=2019/month=08/SPXW_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 194158864,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=SPY/year=2019/month=08/SPY_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 113872721,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=TLT/year=2019/month=08/TLT_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 6225481,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=MSFT/year=2019/month=08/MSFT_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 81983968,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=NDXP/year=2019/month=08/NDXP_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 458898375,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=NVDA/year=2019/month=08/NVDA_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 34638287,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=QQQ/year=2019/month=08/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 361794514,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天1s、quote、eod、tq、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=SMH/year=2019/month=08/SMH_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 94844958,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=SPXW/year=2019/month=08/SPXW_quoteb_1s_0930-1615_b5_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 486915935,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天1s、quote、eod、tq、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=SPY/year=2019/month=08/SPY_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 289034791,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天1s、quote、eod、tq、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TLT/year=2019/month=08/TLT_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 113747210,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MRNA/year=2019/month=08/MRNA_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 41765,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MSFT/year=2019/month=08/MSFT_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 9966246,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MSTR/year=2019/month=08/MSTR_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 11548,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MU/year=2019/month=08/MU_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 4295241,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=NDX/year=2019/month=08/NDX_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 617308,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=NDXP/year=2019/month=08/NDXP_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1002433,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=NFLX/year=2019/month=08/NFLX_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 14055368,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=NIO/year=2019/month=08/NIO_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 763442,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=NKE/year=2019/month=08/NKE_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 926937,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=NVDA/year=2019/month=08/NVDA_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 9894251,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=ORCL/year=2019/month=08/ORCL_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 568419,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=PANW/year=2019/month=08/PANW_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 803742,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=PFE/year=2019/month=08/PFE_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1368290,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=PYPL/year=2019/month=08/PYPL_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 2010536,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=QQQ/year=2019/month=08/QQQ_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 19090015,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=RUT/year=2019/month=08/RUT_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1486192,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=RUTW/year=2019/month=08/RUTW_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 1252299,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SLV/year=2019/month=08/SLV_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 3081995,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SMH/year=2019/month=08/SMH_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 2246922,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SNAP/year=2019/month=08/SNAP_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 2533452,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SOXL/year=2019/month=08/SOXL_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 199434,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SOXX/year=2019/month=08/SOXX_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 55284,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SPX/year=2019/month=08/SPX_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 5674974,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SPXW/year=2019/month=08/SPXW_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 20781572,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SPY/year=2019/month=08/SPY_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 82739763,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod、1s、greeks全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SQQQ/year=2019/month=08/SQQQ_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 554666,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=TLT/year=2019/month=08/TLT_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-28"
+  ],
+  "size": 5050267,
+  "gaps": false,
+  "why": "同日 27 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=SQQQ/year=2019/SQQQ_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 564077,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=TLT/year=2019/TLT_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 3288739,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=TQQQ/year=2019/TQQQ_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 2945732,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=TSLA/year=2019/TSLA_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 6660027,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=TSM/year=2019/TSM_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 388719,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=UNH/year=2019/UNH_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 2226042,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=USO/year=2019/USO_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1395672,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=UVXY/year=2019/UVXY_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 3982121,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=VIX/year=2019/VIX_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1272071,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=WMT/year=2019/WMT_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 2102405,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=XBI/year=2019/XBI_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 2773199,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=XLE/year=2019/XLE_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 2501143,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=XLF/year=2019/XLF_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1474217,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=XOM/year=2019/XOM_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 2098731,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=SQQQ/year=2019/SQQQ_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 44945,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=TLT/year=2019/TLT_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 423668,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=TQQQ/year=2019/TQQQ_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 305315,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=TSLA/year=2019/TSLA_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 806655,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=TSM/year=2019/TSM_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 34195,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=UNH/year=2019/UNH_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 198093,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=USO/year=2019/USO_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 199156,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=UVXY/year=2019/UVXY_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 402740,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=VIX/year=2019/VIX_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 196739,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=WMT/year=2019/WMT_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 267837,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=XBI/year=2019/XBI_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 333267,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=XLE/year=2019/XLE_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 343169,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=XLF/year=2019/XLF_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 206792,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=XOM/year=2019/XOM_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 267340,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=TLT/year=2019/month=08/TLT_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 6225481,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=TQQQ/year=2019/month=08/TQQQ_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 7239287,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=TSLA/year=2019/month=08/TSLA_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 27082061,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=TSM/year=2019/month=08/TSM_quote_1m_0930-1600_dte45_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1123005,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=UNH/year=2019/month=08/UNH_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 3005307,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=USO/year=2019/month=08/USO_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 2292560,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=UVXY/year=2019/month=08/UVXY_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 8317659,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=VIX/year=2019/month=08/VIX_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 5929725,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=WMT/year=2019/month=08/WMT_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 4915214,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=XBI/year=2019/month=08/XBI_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 4147404,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=XLE/year=2019/month=08/XLE_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 4158279,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=XLF/year=2019/month=08/XLF_quote_1m_0930-1615_dte45_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 11913013,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=XOM/year=2019/month=08/XOM_quote_1m_0930-1600_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 4182230,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TLT/year=2019/month=08/TLT_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 113747210,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TQQQ/year=2019/month=08/TQQQ_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 59594829,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TSLA/year=2019/month=08/TSLA_quoteb_1s_0930-1615_b3_n2_dte10_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 37421321,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=SQQQ/year=2019/month=08/SQQQ_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 554666,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=TLT/year=2019/month=08/TLT_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 5050267,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=TQQQ/year=2019/month=08/TQQQ_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 2497265,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=TSLA/year=2019/month=08/TSLA_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 12194876,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=TSM/year=2019/month=08/TSM_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 86229,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=UNH/year=2019/month=08/UNH_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1526632,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=USO/year=2019/month=08/USO_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1104278,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=UVXY/year=2019/month=08/UVXY_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 5520632,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=VIX/year=2019/month=08/VIX_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1774963,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=WMT/year=2019/month=08/WMT_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 2797129,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=XBI/year=2019/month=08/XBI_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1048411,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=XLE/year=2019/month=08/XLE_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1022244,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=XLF/year=2019/month=08/XLF_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1180272,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=XOM/year=2019/month=08/XOM_tq_0930-1615_dteNone_201908.parquet",
+  "days": [
+   "2019-08-30"
+  ],
+  "size": 1260962,
+  "gaps": false,
+  "why": "同日 14 只标的都有真缺；同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=AAPL/year=2019/AAPL_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-10-24"
+  ],
+  "size": 3890874,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=AAPL/year=2019/AAPL_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-10-24"
+  ],
+  "size": 516722,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=AAPL/year=2019/month=10/AAPL_quote_1m_0930-1600_dte45_201910.parquet",
+  "days": [
+   "2019-10-24"
+  ],
+  "size": 21819802,
+  "gaps": false,
+  "why": "同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=AAPL/year=2019/month=10/AAPL_quoteb_1s_0930-1615_b3_n2_dte10_201910.parquet",
+  "days": [
+   "2019-10-24"
+  ],
+  "size": 49443880,
+  "gaps": false,
+  "why": "同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=AAPL/year=2019/month=10/AAPL_tq_0930-1615_dteNone_201910.parquet",
+  "days": [
+   "2019-10-24"
+  ],
+  "size": 29951593,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=AAPL/year=2019/AAPL_eod_dte120_201901-201912.parquet",
+  "days": [
+   "2019-10-25"
+  ],
+  "size": 3890874,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=AAPL/year=2019/AAPL_oi_dte120_201901-201912.parquet",
+  "days": [
+   "2019-10-25"
+  ],
+  "size": 516722,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=AAPL/year=2019/month=10/AAPL_quote_1m_0930-1600_dte45_201910.parquet",
+  "days": [
+   "2019-10-25"
+  ],
+  "size": 21819802,
+  "gaps": false,
+  "why": "同标的当天quote、eod、tq、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=AAPL/year=2019/month=10/AAPL_quoteb_1s_0930-1615_b3_n2_dte10_201910.parquet",
+  "days": [
+   "2019-10-25"
+  ],
+  "size": 49443880,
+  "gaps": false,
+  "why": "同标的当天1s、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=AAPL/year=2019/month=10/AAPL_tq_0930-1615_dteNone_201910.parquet",
+  "days": [
+   "2019-10-25"
+  ],
+  "size": 29951593,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod、1s全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-02"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-02"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-02"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-02"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-03"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-03"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-03"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-03"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-06"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-06"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-06"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-06"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-07"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-07"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-07"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-07"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-08"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-08"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-08"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-08"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-09"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-09"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-09"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-09"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=01/MARA_tq_0930-1615_dteNone_202001.parquet",
+  "days": [
+   "2020-01-09"
+  ],
+  "size": 9668,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-10"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-10"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-10"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-10"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=01/MARA_tq_0930-1615_dteNone_202001.parquet",
+  "days": [
+   "2020-01-10"
+  ],
+  "size": 9668,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-13"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-13"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-13"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-13"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=01/MARA_tq_0930-1615_dteNone_202001.parquet",
+  "days": [
+   "2020-01-13"
+  ],
+  "size": 9668,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-14"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-14"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-14"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-14"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-15"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-15"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-15"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-15"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-16"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-16"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-16"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-16"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-17"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-17"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-17"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-17"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=01/MARA_tq_0930-1615_dteNone_202001.parquet",
+  "days": [
+   "2020-01-17"
+  ],
+  "size": 9668,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-21"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-21"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-21"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-21"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-22"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-22"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-22"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-22"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-23"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-23"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-23"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-23"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=01/MARA_tq_0930-1615_dteNone_202001.parquet",
+  "days": [
+   "2020-01-23"
+  ],
+  "size": 9668,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-24"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-24"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-24"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-24"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=01/MARA_tq_0930-1615_dteNone_202001.parquet",
+  "days": [
+   "2020-01-24"
+  ],
+  "size": 9668,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-27"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-27"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-27"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-27"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-28"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-28"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-28"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-28"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-29"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-29"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-29"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-29"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=01/MARA_tq_0930-1615_dteNone_202001.parquet",
+  "days": [
+   "2020-01-29"
+  ],
+  "size": 9668,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-30"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-30"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-30"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-30"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=01/MARA_tq_0930-1615_dteNone_202001.parquet",
+  "days": [
+   "2020-01-30"
+  ],
+  "size": 9668,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-31"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-31"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-31"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-01-31"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-03"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-03"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-03"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-03"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-04"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-04"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-04"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-04"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-05"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-05"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-05"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-05"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-06"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-06"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-06"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-06"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-07"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-07"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-07"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-07"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-10"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-10"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-10"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-10"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-11"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-11"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-11"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-11"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-12"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-12"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-12"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-12"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-13"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-13"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-13"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-13"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-14"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-14"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-14"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-14"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-18"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-18"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-18"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-18"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-19"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-19"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-19"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-19"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-20"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-20"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-20"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-20"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-21"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-21"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-21"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-21"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-24"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-24"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-24"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-24"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-25"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-25"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-25"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-25"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-26"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-26"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-26"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-26"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=02/MARA_tq_0930-1615_dteNone_202002.parquet",
+  "days": [
+   "2020-02-26"
+  ],
+  "size": 10243,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-27"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-27"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-27"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-27"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-28"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-28"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-28"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-02-28"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-02"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-02"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-02"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-02"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=03/MARA_tq_0930-1615_dteNone_202003.parquet",
+  "days": [
+   "2020-03-02"
+  ],
+  "size": 8914,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-03"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-03"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-03"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-03"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2020/month=03/LLY_quote_1m_0930-1600_dte10_202003.parquet",
+  "days": [
+   "2020-03-03"
+  ],
+  "size": 4115416,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=03/MARA_tq_0930-1615_dteNone_202003.parquet",
+  "days": [
+   "2020-03-03"
+  ],
+  "size": 8914,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-04"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-04"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-04"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-04"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2020/month=03/LLY_quote_1m_0930-1600_dte10_202003.parquet",
+  "days": [
+   "2020-03-04"
+  ],
+  "size": 4115416,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=03/MARA_tq_0930-1615_dteNone_202003.parquet",
+  "days": [
+   "2020-03-04"
+  ],
+  "size": 8914,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-05"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-05"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同标的当天eod、quote、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-05"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-05"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同标的当天oi、quote、eod、tq全缺（整天没数据）"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2020/month=03/LLY_quote_1m_0930-1600_dte10_202003.parquet",
+  "days": [
+   "2020-03-05"
+  ],
+  "size": 4115416,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_trade_quote/underlying=MARA/year=2020/month=03/MARA_tq_0930-1615_dteNone_202003.parquet",
+  "days": [
+   "2020-03-05"
+  ],
+  "size": 8914,
+  "gaps": false,
+  "why": "同标的当天tq、quote、eod全缺（整天没数据）"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2020/LLY_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-06"
+  ],
+  "size": 1784307,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-06"
+  ],
+  "size": 109603,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2020/LLY_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-06"
+  ],
+  "size": 172072,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=MARA/year=2020/MARA_oi_dte120_202001-202012.parquet",
+  "days": [
+   "2020-03-06"
+  ],
+  "size": 14440,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2020/month=03/LLY_quote_1m_0930-1600_dte10_202003.parquet",
+  "days": [
+   "2020-03-06"
+  ],
+  "size": 4115416,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-16"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-16"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-16"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-16"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=06/LLY_quote_1m_0930-1600_dte10_202206.parquet",
+  "days": [
+   "2022-06-16"
+  ],
+  "size": 4611148,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=06/LRCX_quote_1m_0930-1600_dte10_202206.parquet",
+  "days": [
+   "2022-06-16"
+  ],
+  "size": 9346439,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-24"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-24"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-24"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-24"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=06/LLY_quote_1m_0930-1600_dte10_202206.parquet",
+  "days": [
+   "2022-06-24"
+  ],
+  "size": 4611148,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=06/LRCX_quote_1m_0930-1600_dte10_202206.parquet",
+  "days": [
+   "2022-06-24"
+  ],
+  "size": 9346439,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-28"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-28"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-28"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-06-28"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=06/LLY_quote_1m_0930-1600_dte10_202206.parquet",
+  "days": [
+   "2022-06-28"
+  ],
+  "size": 4611148,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=06/LRCX_quote_1m_0930-1600_dte10_202206.parquet",
+  "days": [
+   "2022-06-28"
+  ],
+  "size": 9346439,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-08"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-08"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-08"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-08"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=07/LLY_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-08"
+  ],
+  "size": 3152047,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=07/LRCX_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-08"
+  ],
+  "size": 6270485,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-12"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-12"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-12"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-12"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=07/LLY_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-12"
+  ],
+  "size": 3152047,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=07/LRCX_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-12"
+  ],
+  "size": 6270485,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-20"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-20"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-20"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-20"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=07/LLY_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-20"
+  ],
+  "size": 3152047,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=07/LRCX_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-20"
+  ],
+  "size": 6270485,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-21"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-21"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-21"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-21"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=07/LLY_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-21"
+  ],
+  "size": 3152047,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=07/LRCX_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-21"
+  ],
+  "size": 6270485,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-25"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-25"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-25"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-25"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=07/LLY_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-25"
+  ],
+  "size": 3152047,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=07/LRCX_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-25"
+  ],
+  "size": 6270485,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-28"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-28"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-28"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-28"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=07/LLY_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-28"
+  ],
+  "size": 3152047,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=07/LRCX_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-28"
+  ],
+  "size": 6270485,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-29"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-29"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-29"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-07-29"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=07/LLY_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-29"
+  ],
+  "size": 3152047,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=07/LRCX_quote_1m_0930-1600_dte10_202207.parquet",
+  "days": [
+   "2022-07-29"
+  ],
+  "size": 6270485,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-01"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-01"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-01"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-01"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-01"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-01"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=QQQ/year=2022/month=08/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_202208.parquet",
+  "days": [
+   "2022-08-01"
+  ],
+  "size": 520105297,
+  "gaps": true,
+  "why": ".gaps.json 当天记 96 条服务端报错；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-03"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-03"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-03"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-03"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-03"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-03"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=QQQ/year=2022/month=08/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_202208.parquet",
+  "days": [
+   "2022-08-03"
+  ],
+  "size": 520105297,
+  "gaps": true,
+  "why": ".gaps.json 当天记 101 条服务端报错；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-04"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-04"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-04"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-04"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-04"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-04"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=QQQ/year=2022/month=08/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_202208.parquet",
+  "days": [
+   "2022-08-04"
+  ],
+  "size": 520105297,
+  "gaps": true,
+  "why": ".gaps.json 当天记 100 条服务端报错；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-05"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-05"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-05"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-05"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-05"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-05"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=QQQ/year=2022/month=08/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_202208.parquet",
+  "days": [
+   "2022-08-05"
+  ],
+  "size": 520105297,
+  "gaps": true,
+  "why": ".gaps.json 当天记 101 条服务端报错；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-08"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-08"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-08"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-08"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-08"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-08"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=QQQ/year=2022/month=08/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_202208.parquet",
+  "days": [
+   "2022-08-08"
+  ],
+  "size": 520105297,
+  "gaps": true,
+  "why": ".gaps.json 当天记 101 条服务端报错；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-09"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-09"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-09"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-09"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-09"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-09"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-12"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-12"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-12"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-12"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-12"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-12"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-15"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-15"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-15"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-15"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-15"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-15"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-16"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-16"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-16"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-16"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-16"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-16"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LLY/year=2022/LLY_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-17"
+  ],
+  "size": 2350471,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-17"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日也缺 quote；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LLY/year=2022/LLY_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-17"
+  ],
+  "size": 415367,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-08-17"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日也缺 quote、eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LLY/year=2022/month=08/LLY_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-17"
+  ],
+  "size": 3156027,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_quote_1m/underlying=LRCX/year=2022/month=08/LRCX_quote_1m_0930-1600_dte10_202208.parquet",
+  "days": [
+   "2022-08-17"
+  ],
+  "size": 6409196,
+  "gaps": false,
+  "why": "同日也缺 eod；有 tq"
+ },
+ {
+  "rel": "option_eod/underlying=DELL/year=2022/DELL_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 414841,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=LRCX/year=2022/LRCX_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 4679495,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=NDX/year=2022/NDX_eod_dte120_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 634303,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=NDXP/year=2022/NDXP_eod_dte120_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 2126600,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、tq、1s都有"
+ },
+ {
+  "rel": "option_eod/underlying=PANW/year=2022/PANW_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 3732382,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=TSM/year=2022/TSM_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 2855534,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、tq都有"
+ },
+ {
+  "rel": "option_eod/underlying=XND/year=2022/XND_eod_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 2664367,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、tq都有"
+ },
+ {
+  "rel": "option_oi/underlying=DELL/year=2022/DELL_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 58243,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；同日也缺 eod；有 quote、tq"
+ },
+ {
+  "rel": "option_oi/underlying=LRCX/year=2022/LRCX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 800912,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；同日也缺 eod；有 quote、tq"
+ },
+ {
+  "rel": "option_oi/underlying=NDX/year=2022/NDX_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 1111466,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；同日也缺 eod；有 quote、tq"
+ },
+ {
+  "rel": "option_oi/underlying=NDXP/year=2022/NDXP_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 4496629,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；同日也缺 eod；有 quote、tq、1s"
+ },
+ {
+  "rel": "option_oi/underlying=PANW/year=2022/PANW_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 730576,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；同日也缺 eod；有 quote、tq"
+ },
+ {
+  "rel": "option_oi/underlying=TSM/year=2022/TSM_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 758085,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；同日也缺 eod；有 quote、tq"
+ },
+ {
+  "rel": "option_oi/underlying=XND/year=2022/XND_oi_dte120_202201-202212.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 1744017,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；同日也缺 eod；有 quote、tq"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=GLD/year=2022/month=10/GLD_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 149972308,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=GOOGL/year=2022/month=10/GOOGL_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 58092023,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=IWM/year=2022/month=10/IWM_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 137348796,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=META/year=2022/month=10/META_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 75209845,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=MSFT/year=2022/month=10/MSFT_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 52354204,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=NVDA/year=2022/month=10/NVDA_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 73820229,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=QQQ/year=2022/month=10/QQQ_quoteb_1s_0930-1615_b5_n3_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 513693067,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=SMH/year=2022/month=10/SMH_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 101568894,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=SPXW/year=2022/month=10/SPXW_quoteb_1s_0930-1615_b5_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 674743172,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=SPY/year=2022/month=10/SPY_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 300538422,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TLT/year=2022/month=10/TLT_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 50151019,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TQQQ/year=2022/month=10/TQQQ_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 30174410,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ },
+ {
+  "rel": "option_quoteb_1s/underlying=TSLA/year=2022/month=10/TSLA_quoteb_1s_0930-1615_b3_n2_dte10_202210.parquet",
+  "days": [
+   "2022-10-21"
+  ],
+  "size": 62446874,
+  "gaps": false,
+  "why": "同日 20 只标的都有真缺；只缺这一类，同日quote、eod、tq都有"
+ }
+]
