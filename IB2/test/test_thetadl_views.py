@@ -131,7 +131,9 @@ class TestNewEndpoints(unittest.TestCase):
     def test_names_round_trip(self):
         tq = {'max_dte': 10, 'right': 'both', 'strike_range': None, 'start': '0930', 'end': '1615'}
         g1 = {**tq, 'interval': '1m', 'end': '1600'}
-        for ep, p, ds in (('option-trade-quote', tq, 'option_trade_quote'), ('option-greeks1', g1, 'option_greeks1_1m')):
+        ge = {'max_dte': 3650, 'right': 'both', 'strike_range': None}
+        for ep, p, ds in (('option-trade-quote', tq, 'option_trade_quote'), ('option-greeks1', g1, 'option_greeks1_1m'),
+                          ('option-greeks-eod', ge, 'option_greeks_eod')):
             name = T._name(ep, 'QQQ', p, date(2024, 6, 1), date(2024, 6, 30))
             endpoint, params, span = T._parse_name('QQQ', name[:-8])
             self.assertEqual(endpoint, ep)

@@ -702,3 +702,56 @@ def test_repair_round_reports_like_queue(tmp_path, monkeypatch):
     assert '整天：新补 1（QQQ_m.parquet 2022-08-01）' in logged[0][0] and '补上 10 个合约·日' in logged[0][0]
     assert 'x.parquet：出错 OSError' in logged[0][0]
     assert out.read_text(encoding='utf-8') == 'left=3010\nfixed=11\n'
+
+
+def test_pool_step_runs_pool_then_ends_round(root, monkeypatch):
+    """B11 占位批：起 pool.py（不是 thetadl），排好就本轮收尾，后面的批不跑（下一轮按名单重排）、不写 ALL_DONE。"""
+    rows = [('B11-0', 'B11', [cloud.M.POOL_STEP]), ('Q-1', 'X', QUOTE)]
+    jobs, _, _ = R.plan(QUOTE)
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {})
+    st = cloud.State(60)
+    st.batches = {'B11-0': [0, 1, '待排名单', 0.0], 'Q-1': [0, len(jobs), '待下', 1.0]}
+    cmds, logged = [], []
+    monkeypatch.setattr(cloud, 'run_thetadl', lambda name, args, skip, base, est, st, cmd=None: cmds.append((name, cmd)) or 0)
+    monkeypatch.setattr(cloud, 'log_append', logged.append)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.downloader(rows, {'B11-0': ([], None), 'Q-1': (jobs, None)}, st, report=True)
+    assert cmds == [('B11-0', [sys.executable, '-B', str(cloud.POOL)])]
+    assert st.batches['B11-0'][2] == '完成' and st.batches['Q-1'][2] == '待下' and not st.complete
+    assert len(logged) == 1 and 'B11 名单已排好' in logged[0]
+    monkeypatch.setattr(cloud, 'run_thetadl', lambda *a, **k: 1)
+    st = cloud.State(60)
+    st.batches = {'B11-0': [0, 1, '待排名单', 0.0], 'Q-1': [0, len(jobs), '待下', 1.0]}
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.downloader(rows, {'B11-0': ([], None), 'Q-1': (jobs, None)}, st, report=False)
+    assert st.batches['B11-0'][2] == '失败' and st.batches['Q-1'][2] == '待下'
+
+
+def test_overview_marks_pool_step_without_planning(root, monkeypatch):
+    rows = [('B11-0', 'B11', [cloud.M.POOL_STEP])]
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {})
+    monkeypatch.setattr(cloud, 'restore_parts', lambda remote, st: 0)
+    st = cloud.State(60)
+    plans = cloud.overview(rows, st)
+    assert plans == {'B11-0': ([], None)} and st.batches['B11-0'][2] == '待排名单'
+
+
+def test_resume_repair_reenables_and_dispatches(monkeypatch):
+    calls = []
+    monkeypatch.setenv('GITHUB_REPOSITORY', 'o/r')
+    monkeypatch.setattr(cloud, 'gh', lambda *a, **k: calls.append(a) or '')
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.resume_repair()
+    assert calls[0] == ('-X', 'PUT', 'repos/o/r/actions/workflows/theta-repair.yml/enable')
+    assert calls[1][:3] == ('-X', 'POST', 'repos/o/r/actions/workflows/theta-repair.yml/dispatches')
+    assert 'inputs[chain]=1' in calls[1] and 'ref=main' in calls[1]
+
+
+def test_pull_pool_without_remote_keeps_placeholder(root, monkeypatch, tmp_path):
+    monkeypatch.setattr(cloud.M, 'POOL_FILE', tmp_path / 'pool.json')
+    def missing(args):
+        raise RuntimeError('404 not found')
+    monkeypatch.setattr(R, 'hf', missing)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.pull_pool()
+    assert not (tmp_path / 'pool.json').exists()

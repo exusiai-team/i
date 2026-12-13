@@ -24,6 +24,8 @@ EOD / OI（hive.COMPACT）会被 hive.compact 并成年区间文件、当年每�
 时间预算：到 --budget-min 停下载（SIGTERM；没写成月文件的日分片留在 .parts，不上传，下一轮重下那个月），
 做最后一次同步、核对、释放后退出。全部批次都完成写 ALL_DONE（workflow 据此停掉自己）。
 同一 ThetaData 账户只能一个会话：workflow 用 concurrency 串行，下载机不能同时跑下载。
+补漏插空（2026-12-13 用户定）：正式下载期间 theta-repair 链停用，每轮开头 repair_sweep 补一会儿；全部批次完成后
+resume_repair 重新打开 theta-repair 并派一轮。B11 名单：每轮开跑 pull_pool 拉回，没有名单时占位批 B11-0 起 pool.py 排。
 """
 from __future__ import annotations
 
@@ -48,6 +50,7 @@ import hive  # noqa: E402
 
 T, M = R.T, R.M
 THETADL = R.IB2 / 'download' / 'thetadl.py'
+POOL = HERE / 'pool.py'
 SYNC_EVERY = 60          # 上传线程两次同步的间隔（秒）
 PARTS_EVERY = 180        # 上传线程把没写完月份的日分片增量推到 bucket _parts 的间隔（秒）：任何中断最多丢这么久
 TICK = 60                # 监控一行进度、更新一次状态评论的间隔（秒）
@@ -169,7 +172,7 @@ def overview(rows, st: State):
     """开跑先把每批的块数与远端已完成数排出来（不联网解析 + 每个数据集列一次远端），给总进度和 ETA 用。"""
     plans = {}
     for name, _, args in rows:
-        jobs, _, err = R.plan(args)
+        jobs, _, err = R.plan(args) if args[:1] != [M.POOL_STEP] else ([], [], None)
         plans[name] = (jobs, err)
     datasets = {rel(j.path).split('/', 1)[0] for jobs, _ in plans.values() for j in jobs}
     remote = remote_index(datasets)
@@ -178,6 +181,9 @@ def overview(rows, st: State):
         clear_remote_parts(st)
     by_dir = T.index_dirs(remote)
     for name, (jobs, err) in plans.items():
+        if dict((n, a) for n, _, a in rows)[name][:1] == [M.POOL_STEP]:
+            st.batches[name] = [0, 1, '待排名单', 0.0]
+            continue
         left = [j for j in jobs if not _remote_done(j, by_dir) and not j.done()]
         est = sum(T.estimate(j)[2] for j in jobs) / max(1, len(jobs))
         st.batches[name] = [len(jobs) - len(left), len(jobs), '参数错误' if err else ('完成' if not left else '待下'), est]
@@ -318,8 +324,8 @@ def hydrate(dirs, remote, st: State) -> bool:
     return True
 
 
-def run_thetadl(name, args, skip: Path, base: int, est: float, st: State) -> int:
-    cmd = [sys.executable, '-B', str(THETADL), *R.argv(args), '--skip-remote', str(skip), '--zstd-level', str(ZSTD)]
+def run_thetadl(name, args, skip: Path, base: int, est: float, st: State, cmd: list[str] | None = None) -> int:
+    cmd = cmd or [sys.executable, '-B', str(THETADL), *R.argv(args), '--skip-remote', str(skip), '--zstd-level', str(ZSTD)]
     p = subprocess.Popen(cmd, cwd=R.IB2, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          encoding='utf-8', errors='replace', bufsize=1, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
     t0 = time.time()
@@ -367,6 +373,26 @@ def downloader(rows, plans, st: State, report: bool):
                 continue
             if st.batches[name][2] == '完成':
                 continue
+            if args[:1] == [M.POOL_STEP]:
+                # B11 名单：起 pool.py 排（占会话）；排完本轮不再往下（后面的批按旧计划排的），下一轮按名单展开 B11
+                with st.lock:
+                    st.current = name
+                    st.batches[name][2] = '排名单中'
+                t0 = time.time()
+                rc = run_thetadl(name, args, skip, 0, 0.0, st, cmd=[sys.executable, '-B', str(POOL)])
+                st.complete = False
+                if st.stop.is_set():
+                    st.batches[name][2] = '待续（本轮时间到）'
+                elif rc == 0:
+                    st.batches[name][0:3] = [1, 1, '完成']
+                    msg = f'{name} B11 名单已排好，本轮收尾，下一轮按名单下载：用时 {hms(time.time() - t0)}'
+                    print(msg, flush=True)
+                    if report:
+                        log_append(f'- {datetime.now(BJ):%Y-%m-%d %H:%M} [{src()}] {msg}')
+                else:
+                    st.batches[name][2] = '失败'
+                    st.error(f'{name} 排名单失败（返回码 {rc}），下一轮接着排')
+                break
             dirs = {'/'.join(rel(j.path).split('/')[:2]) for j in jobs}
             datasets = {d.split('/', 1)[0] for d in dirs}
             with st.lock:
@@ -1020,6 +1046,36 @@ def probe(report: bool):
             print(f'WARN 测速评论失败：{str(e)[:200]}', flush=True)
 
 
+def pull_pool():
+    """B11 名单的正本在 bucket（_meta/pool/pool.json）：拉回本目录后重读 manifest，B11 按名单展开；还没有名单就是占位批。"""
+    if M.POOL_FILE.exists():
+        return
+    tmp = R.IB2 / 'temp' / 'pool_pull'
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        R.hf(['uvx', 'hf', 'buckets', 'cp', f'hf://buckets/{R.BUCKET}/_meta/pool/pool.json', str(tmp / 'pool.json')])
+    except RuntimeError as e:
+        print(f'B11 名单还没有（或拉取失败，按没有处理）：{str(e)[-160:]}', flush=True)
+        return
+    if (tmp / 'pool.json').is_file():
+        shutil.copyfile(tmp / 'pool.json', M.POOL_FILE)
+        import importlib
+        importlib.reload(M)
+        print(f'B11 名单：{len(M.load_pool() or [])} 只', flush=True)
+
+
+def resume_repair():
+    """正式下载期间补漏只在每轮开头插空（repair_sweep），单独的 theta-repair 链停着（两条链抢同一个会话、互相顶掉排队的轮）。
+    全部批次完成后把它重新打开并派一轮，补漏接着自己跑。"""
+    repo = os.environ.get('GITHUB_REPOSITORY')
+    if not repo:
+        return
+    gh('-X', 'PUT', f'repos/{repo}/actions/workflows/theta-repair.yml/enable')
+    gh('-X', 'POST', f'repos/{repo}/actions/workflows/theta-repair.yml/dispatches', '-f', 'ref=main',
+       '-f', 'inputs[chain]=1')
+    print('已重新打开 theta-repair 并派一轮', flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--tier', nargs='+', default=None, help='只跑这些档（默认全部 B0–B4；B0 下载机经代理传不动，2026-12-01 起也由云端补齐，远端已有的块自动跳过）')
@@ -1041,6 +1097,7 @@ def main(argv=None) -> int:
         return repair.main([])
     if not a.only and not LOCAL:
         repair_sweep(a.report)
+    pull_pool()
     rows = R.select(a.tier, a.only)
     st = State(a.budget_min * 60)
     print(f'下载队列（{src()}）：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)
@@ -1067,6 +1124,8 @@ def main(argv=None) -> int:
         print('全部批次完成：写 ALL_DONE', flush=True)
         if a.report:
             comment_new(f'[{src()}] 下载队列：全部批次已下载并同步核对完成')
+            if not a.only:
+                resume_repair()
     return 0
 
 

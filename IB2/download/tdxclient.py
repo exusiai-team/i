@@ -252,6 +252,15 @@ class Client:
                                                        **self._narrow(strike, right, None, strike_range))
         return self._out(r)
 
+    def option_history_greeks_eod(self, symbol, expiration, start_date, end_date, strike='*', right='both',
+                                  max_dte=None, strike_range=None):
+        r = self._md.option_history_greeks_eod(symbol, _ymd(expiration), _ymd(start_date), _ymd(end_date),
+                                               **self._narrow(strike, right, max_dte, strike_range))
+        return self._out(r)
+
+    def option_list_symbols(self):
+        return self._df(self._md.option_list_symbols())
+
     def option_list_expirations(self, symbol):
         df = self._df(self._md.option_list_expirations(symbol))
         return df.select(pl.lit(symbol).alias('symbol'), pl.col(df.columns[0]).cast(pl.String).alias('expiration'))

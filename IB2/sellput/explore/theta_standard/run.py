@@ -8,7 +8,7 @@ python -B IB2/sellput/explore/theta_standard/run.py [--tier B0 B1 ...] [--only �
   *.parts/*、*.tmp），再列远端逐个核对本批文件的大小，不一致记进 state.json 并报错；下载不等同步（同步按批排队、同时只跑一个）；
   磁盘低于 MIN_FREE_GB 时才先等最早的未完成同步。
   HF_TOKEN 从环境变量读（hf CLI 自己读；没有就用 `hf auth login` 存的凭据）。
-- --free：远端核对通过后删除本批写出的盘中文件（option_quote_*、option_quoteb_*、option_trade_quote、option_greeks1_*），
+- --free：远端核对通过后删除本批写出的盘中文件（option_quote_*、option_quoteb_*、option_trade_quote、option_greeks1_*、option_greeks_eod），
   删前逐个再确认远端有、大小一致；EOD / OI 留在本地。须与 --sync 同用。
 - --plan：不联网，列每批状态（未开 / 已下 / 已同步 / 已释放 / 失败）与 thetadl --plan 的块数和估算。
 - --dry-run-sync：同步只跑 `hf buckets sync --dry-run` 打印计划，不核对、不释放、不改 state。
@@ -45,7 +45,7 @@ LOG = HERE / 'progress.log'
 ROOT = EXTRA                            # hive 数据根；单测改成临时目录
 BUCKET, REMOTE = 'silverwolf-x/i', 'extra'
 EXCLUDE = ['.thetadl.lock', '*.parts/*', '*.tmp']   # 2026-11-30 用小临时目录 --dry-run 核对过：三类都不上传
-INTRADAY = ('option_quote_', 'option_quoteb_', 'option_trade_quote', 'option_greeks1_')   # --free 可删的数据集（前缀）
+INTRADAY = ('option_quote_', 'option_quoteb_', 'option_trade_quote', 'option_greeks1_', 'option_greeks_eod')   # --free 可删的数据集（前缀）
 ISSUE = '10'
 STALLS, PAUSE = 3, 10
 MIN_FREE_GB = 40                        # 磁盘低于此值才先等最早的未完成同步（--free 时同步完会释放本地文件）
@@ -111,7 +111,10 @@ def argv(args: list[str]) -> list[str]:
 
 def plan(args: list[str]) -> tuple[list, list[str], str | None]:
     """复用 thetadl.main 的参数解析与 --plan：只解析、不联网。
-    返回 (该批全部月块 Job, thetadl 打印的汇总行（不含逐块明细）, 参数错误；没有就是 None)。"""
+    返回 (该批全部月块 Job, thetadl 打印的汇总行（不含逐块明细）, 参数错误；没有就是 None)。
+    B11 的排名占位批（manifest.POOL_STEP）不是 thetadl 调用：只有云端队列（cloud.py）跑它，这里按参数错误返回。"""
+    if args[:1] == [M.POOL_STEP]:
+        return [], [], 'B11 名单未排（云端队列 cloud.py 走到 B11-0 时排）'
     jobs, real = [], T.plan_series
 
     def capture(*a, **kw):

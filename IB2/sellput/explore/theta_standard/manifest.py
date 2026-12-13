@@ -10,6 +10,9 @@ B0–B4 的下载命令以本文件为正本（IB2/DOWNLOAD.md 二「下载优�
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 TS = ['--tier', 'standard']                              # $T
 A = ['--start', '2016-01-01', '--end', '2019-12-31']     # $A：2016–19 第二留出段
 W = ['--window', '0930-1615']                            # $W
@@ -86,6 +89,29 @@ def year_nov(y: int) -> list[str]:
 NEW_YEARS = list(range(2026, 2015, -1))
 FULL = 3650   # 全链 EOD / OI 的到期上限：10 年，盖住全部长期期权；OI 端点必须写 SYM:N
 
+# B11（2026-12-13 用户定）：扩大标的池。名单由 pool.py 在云端排出（每年 6 月第二个周三，dte ≤ 45 期权成交额前 300 的并集，
+# 去掉 79 只），存本目录 pool.json（不入库；bucket _meta/pool/pool.json 是正本，cloud.py 每轮开跑先拉回）。
+# 名单出来之前只有一个占位批 B11-0（参数 POOL_STEP）：cloud.py 走到它时起 pool.py 排名单，排完本轮收尾，下一轮按名单展开。
+POOL_FILE = Path(__file__).resolve().with_name('pool.json')
+POOL_STEP = '@pool'
+
+
+def load_pool(path: Path = POOL_FILE) -> list[str] | None:
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))['pool']
+    except FileNotFoundError:
+        return None
+
+
+def b11(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
+    """B11 的批：没有名单时是排名单的占位批；有名单时 EOD、OI 各按年一批（dte120，与 79 只原有的 EOD / OI 同规格）。"""
+    if pool is None:
+        return [('B11-0', 'B11', [POOL_STEP])]
+    syms = [s for s in pool if s not in ALL79]
+    return [*[(f'B11-1-{y}', 'B11', ['option-eod', *dte(syms, 120), *TS, *year_nov(y)]) for y in NEW_YEARS],
+            *[(f'B11-2-{y}', 'B11', ['option-oi', *dte(syms, 120), *TS, *year_nov(y)]) for y in NEW_YEARS]]
+
+
 # (批名, 档, thetadl.main 的参数)；顺序即下载顺序
 BATCHES: list[tuple[str, str, list[str]]] = [
     # B0：2016–19 第二留出段核心 → QQQ、SPY 1 分钟 dte45 0930-1615 全段
@@ -146,7 +172,10 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     # 规格不同（dte3650 与 dte120），prune_superseded 不会动旧的 dte120 文件；新文件核对后旧文件成子集，删前另问用户。
     *[(f'B9-1-{y}', 'B9', ['option-eod', *dte(ALL79, FULL), *TS, *year_nov(y)]) for y in NEW_YEARS],
     *[(f'B9-2-{y}', 'B9', ['option-oi', *dte(ALL79, FULL), *TS, *year_nov(y)]) for y in NEW_YEARS],
-    # B10（Greeks EOD 79 只全部到期日）、B11（扩大标的池的 EOD / OI）要新代码，写好测完再加到这里（排在 B12 之前）。
+    # B10（2026-12-13 用户定）：79 只 Greeks EOD（一到三阶全部 Greeks、IV、标的价、当天 OHLC 与收盘 NBBO），全部到期日，
+    # 2016-01 → 2026-11，按年一批。服务端全链只收单日请求：逐日下、按月成文件（option_greeks_eod，按月分区）。
+    *[(f'B10-{y}', 'B10', ['option-greeks-eod', *dte(ALL79, FULL), *TS, *year_nov(y)]) for y in NEW_YEARS],
+    *b11(load_pool()),
     # B12（2026-12-13 用户定）：其余 46 只 1 分钟 NBBO dte10 → dte45（09:30–16:00），2016-01 → 2026-11，按年一批。
     # 是现有 dte10（SOXL 2016–19 的 dte30）的超集；时间不够先砍它。
     *[(f'B12-{y}', 'B12', ['option-quote', *dte(REST46, 45), *TS, *year_nov(y), *NEW]) for y in NEW_YEARS],

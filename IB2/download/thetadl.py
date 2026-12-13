@@ -28,6 +28,7 @@
   python download/thetadl.py put-eod SOXL QQQ --max-dte 45        （sellput 的 put 缓存：<SYM>_put_eod_dte<N>_<YYYYMM>）
   python download/thetadl.py option-trade-quote QQQ:10 --window 0930-1615 --tier standard   （逐笔成交 + NBBO → option_trade_quote）
   python download/thetadl.py option-greeks1 QQQ:10 --tier standard   （Greeks 一阶 + IV + 标的价，1 分钟 → option_greeks1_1m）
+  python download/thetadl.py option-greeks-eod QQQ:3650 --tier standard   （Greeks EOD 全部阶数 + IV + OHLC，逐日 → option_greeks_eod）
   python download/thetadl.py option-quote-band QQQ:10 --interval 1s --window 0930-1615 --band 3 --nexp 2 --tier standard
     （1 秒 / tick 逐行权价：最近 2 个到期、ATM ±3%；去掉 --band --nexp 是 dte10 全链 → option_quoteb_1s）
   python download/thetadl.py events sellput/explore/earn/_events.parquet --max-dte 21
@@ -378,6 +379,14 @@ def fetch_option_greeks1(client, sym, d, p, expiration, right=None, strike=None)
     return pl.concat(frames)
 
 
+@_single_day
+def fetch_option_greeks_eod(client, sym, d, p, expiration, right=None, strike=None):
+    """Greeks EOD：每个合约每天一行，带一到三阶全部 Greeks、IV、标的价，以及当天 OHLC、成交量、收盘 NBBO（用户 2026-12-13，B10）。
+    服务端 expiration='*' 只接受单日，按日请求；带 max_dte。利率用服务端默认（SOFR）、股息 0，与官方 EOD Greeks 口径一致。"""
+    return client.option_history_greeks_eod(symbol=sym, expiration=expiration, start_date=d, end_date=d,
+                                            **_narrow(p, expiration, right, strike))
+
+
 def _band_contracts(client, sym: str, d: date, p: dict) -> list[tuple[date, float]]:
     """这一天要逐行权价请求的 (到期日, 行权价)：一次当天 EOD（expiration='*' + max_dte）定到期日与行权价；
     nexp 只取最近 N 个到期日；band 只取 |行权价 / ATM − 1| ≤ band%，ATM 是最近到期日收盘时 call、put 中间价最接近的行权价
@@ -435,7 +444,8 @@ def fetch_option_quote_band(client, sym, a, b, p):
 ENDPOINTS = {"option-eod": fetch_option_eod, "put-eod": fetch_put_eod,
              "events": fetch_option_eod, "option-oi": fetch_option_oi, "option-at-time": fetch_option_at_time,
              "option-quote": fetch_option_quote, "option-trade-quote": fetch_option_trade_quote,
-             "option-greeks1": fetch_option_greeks1, "option-quote-band": fetch_option_quote_band}
+             "option-greeks1": fetch_option_greeks1, "option-quote-band": fetch_option_quote_band,
+             "option-greeks-eod": fetch_option_greeks_eod}
 WINDOWED = {"option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}   # 带 --window 时间窗（params start / end）的端点
 DROP_RETRIES, DROP_PAUSE = 10, 1.0   # 断流（_kind 'dropped'）另给的快速重发次数与间隔，用完再按瞬时错误退避
 # 会话失效（_kind 'session'）的重试间隔，不走指数退避。2026-10-11 实测会话失效后 5+10+20+40 秒的退避
@@ -464,7 +474,7 @@ MEM_PER_ROW_BY = {'option-quote-band': 150}
 MEM_SHARE = 0.55
 MEM_FLOOR_GB = 3.0
 # 逐日请求、按月成文件的盘中端点：每天一个 .parts 分片，月末流式拼接，内存只装一天。
-DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1", "option-quote-band"}
+DAILY = {"option-at-time", "option-quote", "option-trade-quote", "option-greeks1", "option-quote-band", "option-greeks-eod"}
 # 允许 SYM:all（不限到期日）的盘中端点：trade_quote 只记成交，不限 dte 只比 dte10 多 1.3–1.5 倍（2024 EOD 成交笔数，
 # 2026-12-02）；报价类单日全链过大，仍须写 SYM:N。文件名里是 dteNone，_superset 视为任意 dte 的超集。
 UNLIMITED_DTE = {"option-trade-quote"}
@@ -492,10 +502,23 @@ def _slim_greeks1(raw, sort: bool = True, where=None):
     return _view(v, ("date", "minute", "expiration", "right", "strike"), sort, where)
 
 
+_GREEKS_EOD = ('delta', 'gamma', 'theta', 'vega', 'rho', 'vanna', 'charm', 'vomma', 'veta', 'speed', 'zomma', 'color',
+               'ultima')
+
+
+def _slim_greeks_eod(raw, sort: bool = True, where=None):
+    """Greeks EOD 视图：每个合约每天一行；close / volume 是当天成交（没成交时为 0），bid / ask 是收盘 NBBO，
+    Greeks 与 IV 按收盘报价和 underlying_price 算。原始文件另有 open / high / low / count / epsilon / lambda / d1 / d2 等列。"""
+    v = raw.select(_DAY, _EXP, "strike", "right", "bid", "ask", "close", "volume", "bid_size", "ask_size", *_GREEKS_EOD,
+                   pl.col("implied_volatility").alias("implied_vol"), "iv_error", "underlying_price")
+    return _view(v, ("date", "expiration", "right", "strike"), sort, where)
+
+
 TRANSFORMS = {'option-eod': _slim_option, 'put-eod': lambda raw, sort=True, where=None: _slim_option(raw, sort, where).drop('right'),
               'events': _slim_option, 'option-oi': _slim_oi,
               'option-at-time': _slim_quote, 'option-quote': _slim_quote,
-              'option-trade-quote': _slim_trade_quote, 'option-greeks1': _slim_greeks1, 'option-quote-band': _slim_quote}
+              'option-trade-quote': _slim_trade_quote, 'option-greeks1': _slim_greeks1, 'option-quote-band': _slim_quote,
+              'option-greeks-eod': _slim_greeks_eod}
 _OPTION_SCHEMA = {'date': pl.Date, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String, 'bid': pl.Float64,
                   'ask': pl.Float64, 'close': pl.Float64, 'volume': pl.Int64, 'bid_size': pl.Int64, 'ask_size': pl.Int64}
 _QUOTE_SCHEMA = {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'strike': pl.Float64, 'right': pl.String,
@@ -511,7 +534,9 @@ SCHEMAS = {'option-eod': _OPTION_SCHEMA, 'put-eod': {k: v for k, v in _OPTION_SC
            'option-greeks1': {'date': pl.Date, 'minute': pl.Time, 'expiration': pl.Date, 'strike': pl.Float64,
                               'right': pl.String, 'bid': pl.Float64, 'ask': pl.Float64, 'delta': pl.Float64,
                               'theta': pl.Float64, 'vega': pl.Float64, 'rho': pl.Float64, 'implied_vol': pl.Float64,
-                              'iv_error': pl.Float64, 'underlying_price': pl.Float64}}
+                              'iv_error': pl.Float64, 'underlying_price': pl.Float64},
+           'option-greeks-eod': {**_OPTION_SCHEMA, **{g: pl.Float64 for g in _GREEKS_EOD},
+                                 'implied_vol': pl.Float64, 'iv_error': pl.Float64, 'underlying_price': pl.Float64}}
 
 
 def research_view(raw, endpoint='option-eod', sort: bool = True, where=None):
@@ -732,6 +757,8 @@ def _intraday_kind(endpoint: str, params: dict) -> str:
         kind = f"at{params['time']}"
     elif endpoint == 'option-trade-quote':
         kind = f"tq_{params['start']}-{params['end']}"
+    elif endpoint == 'option-greeks-eod':
+        kind = 'greekseod'
     elif endpoint == 'option-greeks1':
         kind = f"greeks1_{params['interval']}_{params['start']}-{params['end']}"
     elif endpoint == 'option-quote-band':
@@ -815,7 +842,8 @@ _SORT = {'option-eod': ['date', 'expiration', 'right', 'strike'], 'put-eod': ['d
          'option-quote': ['date', 'minute', 'expiration', 'right', 'strike'],
          'option-trade-quote': ['date', 'time', 'sequence'],
          'option-greeks1': ['date', 'minute', 'expiration', 'right', 'strike'],
-         'option-quote-band': ['date', 'minute', 'expiration', 'right', 'strike']}
+         'option-quote-band': ['date', 'minute', 'expiration', 'right', 'strike'],
+         'option-greeks-eod': ['date', 'expiration', 'right', 'strike']}
 
 
 def _tag_span(tag: str) -> tuple[date, date]:
@@ -835,6 +863,7 @@ def _parse_name(sym: str, stem: str):
     for endpoint, pattern in (('put-eod', rf'{s}_put_eod_dte(?P<dte>\d+|None)_{tag}'),
                               ('option-eod', rf'{s}_eod{tail}'),
                               ('option-oi', rf'{s}_oi{tail}'),
+                              ('option-greeks-eod', rf'{s}_greekseod{tail}'),
                               ('option-at-time', rf'{s}_at(?P<time>\d{{4}}){tail}'),
                               ('option-trade-quote', rf'{s}_tq_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}'),
                               ('option-greeks1', rf'{s}_greeks1_(?P<interval>\w+?)_(?P<start>\d{{4}})-(?P<end>\d{{4}}){tail}'),
@@ -1588,7 +1617,7 @@ def load_cached(endpoint: str, sym: str, params=None, start=None, end=None, cach
 # （2026-10-08 实测，zstd level 19：SPY 1 分钟报价 4.94 B/行；IWM 期权 EOD 16.9 B/行，按 19 留余量）。只用于排期，不影响下载。
 CONTRACTS_PER_DAY = {'IWM': 1461, 'SPY': 2986, 'QQQ': 3132, 'RUTW': 2434, 'SPXW': 4548}
 BYTES_PER_ROW = {'option-quote': 4.94, 'option-at-time': 5.3, 'option-trade-quote': 13.0, 'option-greeks1': 12.0,
-                 'option-quote-band': 5.9}       # 1 秒实测 314 MB / 5361 万行
+                 'option-quote-band': 5.9, 'option-greeks-eod': 60.0}   # Greeks EOD 约 40 列，粗估       # 1 秒实测 314 MB / 5361 万行
 DEFAULT_BYTES_PER_ROW = 19.0
 
 

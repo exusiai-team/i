@@ -1,7 +1,7 @@
 """IB2 全部本地数据的唯一布局与读写入口（data/extra，HF bucket silverwolf-x/i 的 extra/ 镜像）。
 
   <数据集>/underlying=<SYM>/[year=YYYY/[month=MM/]]<原文件名>      分区深度按数据集固定（LAYOUT）
-    month  option_quote_<iv> option_quoteb_<iv> option_greeks1_<iv> option_trade_quote option_at
+    month  option_quote_<iv> option_quoteb_<iv> option_greeks1_<iv> option_trade_quote option_at option_greeks_eod
     year   option_eod option_oi ohlc_1m（COMPACT：一个标的一年一个区间文件 <规格>_YYYYMM-YYYYMM，当年每月重写）
            option_events（财报事件期权 EOD，年取 entry）
     sym    yf_daily ib_<bar>（一个标的一两个文件）
@@ -34,13 +34,13 @@ from paths import EXTRA
 
 PARQUET = dict(compression='zstd', compression_level=19)
 LAYOUT = {'option_eod': 'year', 'option_oi': 'year', 'option_at': 'month', 'ohlc_1m': 'year', 'option_events': 'year',
-          'yf_daily': 'sym', 'option_trade_quote': 'month'}
+          'yf_daily': 'sym', 'option_trade_quote': 'month', 'option_greeks_eod': 'month'}
 COMPACT = frozenset({'option_eod', 'option_oi', 'ohlc_1m'})   # 一个标的一年一个区间文件，当年每月重写（用户 2026-10-31）
 _SPAN = re.compile(r'(?P<spec>.+)_(?P<a>\d{6})(?:-(?P<b>\d{6}))?\.(?P<ext>parquet|nodata)')
 _KEYS = {'month': {'underlying': pl.String, 'year': pl.Int16, 'month': pl.Int8},
          'year': {'underlying': pl.String, 'year': pl.Int16}, 'sym': {'underlying': pl.String}}
 _ENDPOINT = {'option-eod': 'option_eod', 'put-eod': 'option_eod', 'option-oi': 'option_oi', 'option-at-time': 'option_at',
-             'events': 'option_events', 'option-trade-quote': 'option_trade_quote'}
+             'events': 'option_events', 'option-trade-quote': 'option_trade_quote', 'option-greeks-eod': 'option_greeks_eod'}
 
 
 def depth(dataset: str) -> str:

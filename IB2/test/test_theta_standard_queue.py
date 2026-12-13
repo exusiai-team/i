@@ -4,6 +4,7 @@ uv run python -B -m pytest IB2/test/test_theta_standard_queue.py -q
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -172,9 +173,10 @@ def test_free_requires_sync(q):
 
 def test_real_manifest():
     names = [n for n, _, _ in M.BATCHES]
-    assert names[0] == 'B0-1' and len(names) == 145 and 'B3-11' not in names
+    assert M.load_pool() is None, '本目录有 pool.json（云端拉回的 B11 名单），本测试按没有名单写'
+    assert names[0] == 'B0-1' and len(names) == 157 and 'B3-11' not in names
     assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == \
-        {'B0': 5, 'B1': 6, 'B3': 21, 'B4': 1, 'B6': 66, 'B7': 11, 'B8': 2, 'B9': 22, 'B12': 11}
+        {'B0': 5, 'B1': 6, 'B3': 21, 'B4': 1, 'B6': 66, 'B7': 11, 'B8': 2, 'B9': 22, 'B10': 11, 'B11': 1, 'B12': 11}
     # B7（2026-12-08）：排在 B6 前，只下 2026-11；trade_quote 全 79 只不限到期日；G4 收到 16:15；EOD / OI 最后
     b7 = [n for n in names if n.startswith('B7-')]
     assert names.index(b7[-1]) < names.index('B6-QQQ-2026') and b7[0] == 'B7-1' and b7[-2:] == ['B7-4', 'B7-5']
@@ -190,10 +192,19 @@ def test_real_manifest():
     assert len([s for s in b8['B8-2'] if s.endswith(':all')]) == 44 and 'UVXY:all' in b8['B8-2'] and 'SMH:all' not in b8['B8-2']
     assert all(a[a.index('--end') + 1] == '2026-10-31' for a in b8.values())
     # B9（2026-12-13）：79 只 EOD、OI 全链（dte3650），2016-01 → 2026-11，按年、从新到旧；B12：其余 46 只 1 分钟 dte45，排最后
+    by_name = {n: a for n, _, a in M.BATCHES}
     b9 = {n: a for n, _, a in M.BATCHES if n.startswith('B9-')}
     assert len(b9) == 22 and all(len([s for s in a if s.endswith(':3650')]) == 79 for a in b9.values())
     assert b9['B9-1-2026'][0] == 'option-eod' and b9['B9-2-2016'][0] == 'option-oi'
     assert b9['B9-1-2026'][b9['B9-1-2026'].index('--end') + 1] == '2026-11-30'
+    # B10：79 只 Greeks EOD 全部到期日，按年从新到旧，排在 B9 后；B11 没名单时是一个排名单的占位批，排在 B12 前
+    b10 = [(n, a) for n, _, a in M.BATCHES if n.startswith('B10-')]
+    assert [n for n, _ in b10] == [f'B10-{y}' for y in range(2026, 2015, -1)]
+    assert names.index('B9-2-2016') + 1 == names.index('B10-2026')
+    assert all(a[0] == 'option-greeks-eod' and len([s for s in a if s.endswith(':3650')]) == 79 for _, a in b10)
+    assert b10[0][1][b10[0][1].index('--end') + 1] == '2026-11-30'
+    assert names[names.index('B10-2016') + 1] == 'B11-0' and by_name['B11-0'] == [M.POOL_STEP]
+    assert names.index('B11-0') + 1 == names.index('B12-2026')
     b12 = [(n, a) for n, _, a in M.BATCHES if n.startswith('B12-')]
     assert names[-11:] == [n for n, _ in b12] and b12[0][0] == 'B12-2026' and b12[-1][0] == 'B12-2016'
     a12 = b12[0][1]
@@ -201,8 +212,9 @@ def test_real_manifest():
         and 'FB:45' not in a12 and '--window' not in a12
     b31 = {n: a for n, _, a in M.BATCHES}['B3-1-2019']
     assert 'SOXL:30' in b31 and 'AAPL:10' in b31 and 'QQQ:10' not in b31 and 'SPX:10' not in b31
-    assert all('--tier' in a and 'standard' in a for _, _, a in M.BATCHES)
-    assert all('--end' in a for _, _, a in M.BATCHES)          # 都截到总目标的止期，不跟着日历多下
+    real = [a for _, _, a in M.BATCHES if a != [M.POOL_STEP]]
+    assert all('--tier' in a and 'standard' in a for a in real)
+    assert all('--end' in a for a in real)          # 都截到总目标的止期，不跟着日历多下
     by = {n: a for n, _, a in M.BATCHES}
     assert 'IWM:45' in by['B3-12'] and '0930-1615' in by['B3-12'] and 'TSM:45' in by['B3-13'] and 'FB:45' in by['B3-13']
     assert 'TSM:10' not in by['B3-8'] and 'IWM:45' in by['B1-6']
@@ -218,10 +230,24 @@ def test_real_manifest():
 
 def test_real_manifest_parses_in_thetadl(tmp_path, monkeypatch):
     """每批的参数都能过 thetadl 的解析（只 --plan，指到空临时目录）。"""
-    KNOWN_BAD = set()
+    KNOWN_BAD = {'B11-0'}      # B11 排名单的占位批不是 thetadl 调用，只有云端队列跑它
     monkeypatch.setattr(run, 'ROOT', tmp_path)
     bad = {n for n, _, a in M.BATCHES if run.plan(a)[2]}
     assert bad == KNOWN_BAD
+
+
+def test_b11_expands_from_pool(tmp_path, monkeypatch):
+    """有名单时 B11 = EOD、OI 各按年一批（dte120，去掉 79 只），参数都过得了 thetadl 解析；没有名单时 run.plan 报参数错误。"""
+    f = tmp_path / 'pool.json'
+    f.write_text(json.dumps({'pool': ['XSP', 'AAPL', 'RIVN', 'BRKB']}), encoding='utf-8')
+    rows = M.b11(M.load_pool(f))
+    assert [n for n, _, _ in rows] == [*[f'B11-1-{y}' for y in range(2026, 2015, -1)],
+                                       *[f'B11-2-{y}' for y in range(2026, 2015, -1)]]
+    assert rows[0][2][:4] == ['option-eod', 'XSP:120', 'RIVN:120', 'BRKB:120'] and rows[11][2][0] == 'option-oi'
+    monkeypatch.setattr(run, 'ROOT', tmp_path)
+    assert not any(run.plan(a)[2] for _, _, a in rows)
+    assert M.load_pool(tmp_path / 'none.json') is None and M.b11(None) == [('B11-0', 'B11', [M.POOL_STEP])]
+    assert run.plan([M.POOL_STEP])[2]
 
 
 def test_download_not_blocked_by_slow_sync(q, monkeypatch):

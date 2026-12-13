@@ -105,6 +105,27 @@ class Client:
         self.responses.append(df)
         return df
 
+    def option_history_greeks_eod(self, symbol, expiration, start_date, end_date, right, strike, max_dte,
+                                  strike_range):
+        assert start_date == end_date
+        d = start_date
+        self._check(d, expiration, right, strike)
+        rows = [{'symbol': 'SPY', 'ms_of_day': 61_200_000, 'open': 1.0, 'high': 1.2, 'low': 0.9, 'close': 1.1,
+                 'volume': 7, 'count': 3, 'bid_size': 3, 'bid_exchange': 42, 'bid': 1.05, 'bid_condition': 50,
+                 'ask_size': 4, 'ask_exchange': 5, 'ask': 1.15, 'ask_condition': 50, 'delta': -0.4, 'theta': -0.1,
+                 'vega': 0.2, 'rho': -0.05, 'epsilon': 0.0, 'lambda': -9.0, 'gamma': 0.03, 'vanna': 0.0, 'charm': 0.0,
+                 'vomma': 0.0, 'veta': 0.0, 'vera': 0.0, 'speed': 0.0, 'zomma': 0.0, 'color': 0.0, 'ultima': 0.0,
+                 'd1': 0.2, 'd2': 0.1, 'dual_delta': 0.0, 'dual_gamma': 0.0, 'implied_volatility': 0.18,
+                 'iv_error': 0.0, 'underlying_ms_of_day': 57_600_000, 'underlying_price': 501.0, 'date': ymd(d),
+                 'underlying_date': ymd(d), 'implied_vol_source': 'mid', 'expiration': ymd(e), 'strike': 500.0,
+                 'right': r}
+                for e in (d + timedelta(days=2), d + timedelta(days=30)) for r in ('P', 'C')
+                if (max_dte is None or (e - d).days <= max_dte) and (expiration == '*' or ymd(str(expiration)) == ymd(e))
+                and right in ('both', {'P': 'put', 'C': 'call'}[r])]
+        df = pl.DataFrame(rows, schema_overrides={c: pl.Int32 for c in ('ms_of_day', 'date', 'expiration')})
+        self.responses.append(df)
+        return df
+
     def option_list_expirations(self, symbol):
         start = date(2024, 1, 1)
         return pl.DataFrame({'symbol': 'SPY', 'expiration': [str(start + timedelta(days=i)) for i in range(60)]})
@@ -185,6 +206,30 @@ class IntradayTests(unittest.TestCase):
         n = len(client.calls)
         self.assertEqual(self.dl(client).run([job])['cached'], 1)
         self.assertEqual(len(client.calls), n)
+
+    def test_greeks_eod_month_is_daily_full_chain_responses(self):
+        """B10：Greeks EOD 每天一个 expiration='*' 请求（带 max_dte），月文件是逐日响应原样串接；大到被拒的那天按到期日拆。"""
+        client = Client(holidays={date(2024, 1, 15)}, large_days={date(2024, 1, 10)})
+        job = self.plan('option-greeks-eod', {'max_dte': 3650})[0]
+        self.assertEqual(job.path.name, 'SPY_greekseod_dte3650_202401.parquet')
+        self.assertEqual(job.path.parent.relative_to(self.root).as_posix(),
+                         'option_greeks_eod/underlying=SPY/year=2024/month=01')
+        stats = self.dl(client).run([job])
+        self.assertEqual(stats['fail'], [])
+        got = pl.read_parquet(job.out)
+        self.assertEqual(got.columns, client.responses[0].columns)          # 供应商列原样保留
+        assert_frame_equal(got.filter(pl.col('date') != 20240110),
+                           pl.concat([r for r in client.responses if r.height and r['date'][0] != 20240110]), check_exact=True)
+        self.assertEqual(got.filter(pl.col('date') == 20240110).height, 4)  # 拆成逐到期日后两个到期日都在
+        self.assertEqual(sorted(days_of(got).unique().to_list())[:2], [date(2024, 1, 1), date(2024, 1, 2)])
+        self.assertNotIn(date(2024, 1, 15), days_of(got).to_list())
+        self.assertTrue(job.done())
+        v = T.research_view(got, 'option-greeks-eod').row(0, named=True)
+        self.assertEqual((v['date'], v['right'], v['gamma'], v['implied_vol'], v['underlying_price']),
+                         (date(2024, 1, 1), 'C', 0.03, 0.18, 501.0))
+        # 小 dte 的子集由它推出，不另下
+        self.assertTrue(T._superset('option-greeks-eod', {'max_dte': 3650}, self.plan('option-greeks-eod', {'max_dte': 45})[0]))
+        self.assertFalse(T._superset('option-greeks-eod', {'max_dte': 3650}, self.plan('option-eod', {'max_dte': 45})[0]))
 
     def test_failed_day_keeps_parts_and_resume_requests_only_missing_days(self):
         client = Client(fail_once={date(2024, 1, 10)})
