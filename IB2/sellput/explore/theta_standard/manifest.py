@@ -76,6 +76,16 @@ def year1s(y: int) -> list[str]:
     """B6 的年批：2026 截到总目标止期 2026-10-31。"""
     return ['--start', f'{y}-01-01', '--end', '2026-10-31' if y == 2026 else f'{y}-12-31']
 
+
+def year_nov(y: int) -> list[str]:
+    """B9、B12 的年批：2026 截到 2026-11-30（B7 已把总目标延到 2026-11）。"""
+    return ['--start', f'{y}-01-01', '--end', '2026-11-30' if y == 2026 else f'{y}-12-31']
+
+
+# B9、B12（2026-12-13 用户定，用足 Standard 订阅剩下的时间）：年份从新到旧
+NEW_YEARS = list(range(2026, 2015, -1))
+FULL = 3650   # 全链 EOD / OI 的到期上限：10 年，盖住全部长期期权；OI 端点必须写 SYM:N
+
 # (批名, 档, thetadl.main 的参数)；顺序即下载顺序
 BATCHES: list[tuple[str, str, list[str]]] = [
     # B0：2016–19 第二留出段核心 → QQQ、SPY 1 分钟 dte45 0930-1615 全段
@@ -132,6 +142,14 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     # 重下完 4 只的 dte10 旧文件成了子集，抽样核对、用户确认后再删。
     ('B8-1', 'B8', ['option-trade-quote', *[f'{s}:all' for s in TQ_UP + TQ_IDX], *W, *TS, *S16, *NEW]),
     ('B8-2', 'B8', ['option-trade-quote', *[f'{s}:all' for s in TQ_REST], *W, *TS, *S16, *NEW]),
+    # B9（2026-12-13 用户定）：79 只 EOD、OI 全链（到期上限 120 天 → 3650 天，含全部长期期权），2016-01 → 2026-11，按年一批。
+    # 规格不同（dte3650 与 dte120），prune_superseded 不会动旧的 dte120 文件；新文件核对后旧文件成子集，删前另问用户。
+    *[(f'B9-1-{y}', 'B9', ['option-eod', *dte(ALL79, FULL), *TS, *year_nov(y)]) for y in NEW_YEARS],
+    *[(f'B9-2-{y}', 'B9', ['option-oi', *dte(ALL79, FULL), *TS, *year_nov(y)]) for y in NEW_YEARS],
+    # B10（Greeks EOD 79 只全部到期日）、B11（扩大标的池的 EOD / OI）要新代码，写好测完再加到这里（排在 B12 之前）。
+    # B12（2026-12-13 用户定）：其余 46 只 1 分钟 NBBO dte10 → dte45（09:30–16:00），2016-01 → 2026-11，按年一批。
+    # 是现有 dte10（SOXL 2016–19 的 dte30）的超集；时间不够先砍它。
+    *[(f'B12-{y}', 'B12', ['option-quote', *dte(REST46, 45), *TS, *year_nov(y), *NEW]) for y in NEW_YEARS],
 ]
 
 # B5：从 bucket 拉 2020–26 旧文件 → `python download/convert.py` 就地转原生格式 → 按文件夹同步。转换脚本由别人写，此处占位。
@@ -149,6 +167,7 @@ assert set(G3 + G4) <= set(ETF + STOCK + ADDED) and len(G3) == 4 and len(G4) == 
 assert len(ALL79) == len(set(ALL79)) == 79 and len(Q45) == 13 and len(REST46) == 46
 assert len(TQ_REST) == 44 and set(TQ_UP + TQ_IDX + TQ_REST) | {'QQQ', 'FB', *G3, *G4} == set(ALL79)
 assert len({b for b, _, _ in BATCHES}) == len(BATCHES), '批名重复'
+assert len(REST46) == 46 and 'FB' not in REST46
 assert PAUSED <= {b for b, _, _ in BATCHES}, '暂停名单里有不存在的批'
 
 

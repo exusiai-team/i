@@ -172,9 +172,9 @@ def test_free_requires_sync(q):
 
 def test_real_manifest():
     names = [n for n, _, _ in M.BATCHES]
-    assert names[0] == 'B0-1' and len(names) == 112 and 'B3-11' not in names
+    assert names[0] == 'B0-1' and len(names) == 145 and 'B3-11' not in names
     assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == \
-        {'B0': 5, 'B1': 6, 'B3': 21, 'B4': 1, 'B6': 66, 'B7': 11, 'B8': 2}
+        {'B0': 5, 'B1': 6, 'B3': 21, 'B4': 1, 'B6': 66, 'B7': 11, 'B8': 2, 'B9': 22, 'B12': 11}
     # B7（2026-12-08）：排在 B6 前，只下 2026-11；trade_quote 全 79 只不限到期日；G4 收到 16:15；EOD / OI 最后
     b7 = [n for n in names if n.startswith('B7-')]
     assert names.index(b7[-1]) < names.index('B6-QQQ-2026') and b7[0] == 'B7-1' and b7[-2:] == ['B7-4', 'B7-5']
@@ -183,12 +183,22 @@ def test_real_manifest():
     assert len([s for s in by7['B7-1'] if s.endswith(':all')]) == 79 and 'SPXW:all' in by7['B7-1']
     assert {'TSM:45', 'QQQ:45', 'NDXP:45'} <= set(by7['B7-2']) and '0930-1615' in by7['B7-2']
     assert 'SOXL:10' in by7['B7-3'] and 'TSM:10' not in by7['B7-3'] and '--window' not in by7['B7-3']
-    # B8：trade_quote 其余 54 只不限到期日，2016-01 → 2026-10，排在最后
-    assert names[-2:] == ['B8-1', 'B8-2']
+    # B8：trade_quote 其余 54 只不限到期日，2016-01 → 2026-10；之后是 2026-12-13 加的 B9、B12
+    assert names.index('B8-2') == names.index('B8-1') + 1 < names.index('B9-1-2026')
     b8 = {n: a for n, _, a in M.BATCHES if n.startswith('B8-')}
     assert {'SPXW:all', 'NDXP:all', 'SPX:all', 'XND:all'} <= set(b8['B8-1'])
     assert len([s for s in b8['B8-2'] if s.endswith(':all')]) == 44 and 'UVXY:all' in b8['B8-2'] and 'SMH:all' not in b8['B8-2']
     assert all(a[a.index('--end') + 1] == '2026-10-31' for a in b8.values())
+    # B9（2026-12-13）：79 只 EOD、OI 全链（dte3650），2016-01 → 2026-11，按年、从新到旧；B12：其余 46 只 1 分钟 dte45，排最后
+    b9 = {n: a for n, _, a in M.BATCHES if n.startswith('B9-')}
+    assert len(b9) == 22 and all(len([s for s in a if s.endswith(':3650')]) == 79 for a in b9.values())
+    assert b9['B9-1-2026'][0] == 'option-eod' and b9['B9-2-2016'][0] == 'option-oi'
+    assert b9['B9-1-2026'][b9['B9-1-2026'].index('--end') + 1] == '2026-11-30'
+    b12 = [(n, a) for n, _, a in M.BATCHES if n.startswith('B12-')]
+    assert names[-11:] == [n for n, _ in b12] and b12[0][0] == 'B12-2026' and b12[-1][0] == 'B12-2016'
+    a12 = b12[0][1]
+    assert len([s for s in a12 if s.endswith(':45')]) == 46 and 'SOXL:45' in a12 and 'AAPL:45' not in a12 \
+        and 'FB:45' not in a12 and '--window' not in a12
     b31 = {n: a for n, _, a in M.BATCHES}['B3-1-2019']
     assert 'SOXL:30' in b31 and 'AAPL:10' in b31 and 'QQQ:10' not in b31 and 'SPX:10' not in b31
     assert all('--tier' in a and 'standard' in a for _, _, a in M.BATCHES)
