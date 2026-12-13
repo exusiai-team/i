@@ -51,6 +51,10 @@ import hive  # noqa: E402
 T, M = R.T, R.M
 THETADL = R.IB2 / 'download' / 'thetadl.py'
 POOL = HERE / 'pool.py'
+# thetadatadx 用最新版（用户 2026-12-01 定、2026-12-13 重申；下载机已是 0.11.0）。workflow（main 上）装的是 0.10.0，
+# main 不动：Actions 上每轮开头先把 runner 的 venv 换成这一版，再碰 ThetaData。0.11.0 只改了当天数据的两个默认参数、
+# 加了分红 / 拆股接口，历史数据的请求与返回列不变。
+TDX_VERSION = '0.11.0'
 SYNC_EVERY = 60          # 上传线程两次同步的间隔（秒）
 PARTS_EVERY = 180        # 上传线程把没写完月份的日分片增量推到 bucket _parts 的间隔（秒）：任何中断最多丢这么久
 TICK = 60                # 监控一行进度、更新一次状态评论的间隔（秒）
@@ -1076,6 +1080,22 @@ def resume_repair():
     print('已重新打开 theta-repair 并派一轮', flush=True)
 
 
+def ensure_tdx(version: str = TDX_VERSION) -> bool:
+    """Actions 上把当前解释器的 thetadatadx-py 换成 version（还没 import 它之前调）；已是这一版、不在 Actions 或没有 uv 时不动。
+    装失败抛出：宁可这一轮不跑，也不用旧版混着下。返回是否换过。"""
+    from importlib.metadata import PackageNotFoundError, version as installed
+    try:
+        have = installed('thetadatadx-py')
+    except PackageNotFoundError:
+        have = None
+    if have == version or not os.environ.get('GITHUB_ACTIONS') or not shutil.which('uv'):
+        return False
+    subprocess.run(['uv', 'pip', 'install', '-q', '-p', sys.executable, f'thetadatadx-py=={version}'], check=True,
+                   timeout=600)
+    print(f'thetadatadx-py {have} → {version}', flush=True)
+    return True
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--tier', nargs='+', default=None, help='只跑这些档（默认全部 B0–B4；B0 下载机经代理传不动，2026-12-01 起也由云端补齐，远端已有的块自动跳过）')
@@ -1087,6 +1107,7 @@ def main(argv=None) -> int:
     ap.add_argument('--repair-round', type=float, default=None, metavar='BUDGET_S',
                     help='theta-repair 的一轮：补整天与部分缺失，预算 BUDGET_S 秒；配 --report 每分钟更新 issue 状态评论')
     a = ap.parse_args(argv)
+    ensure_tdx()
     if a.repair_round is not None:
         return repair_round(a.report, a.repair_round)
     global ZSTD, LOCAL, REPORT

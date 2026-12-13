@@ -755,3 +755,17 @@ def test_pull_pool_without_remote_keeps_placeholder(root, monkeypatch, tmp_path)
     with contextlib.redirect_stdout(io.StringIO()):
         cloud.pull_pool()
     assert not (tmp_path / 'pool.json').exists()
+
+
+def test_ensure_tdx_only_upgrades_on_actions(monkeypatch):
+    ran = []
+    monkeypatch.setattr(cloud.subprocess, 'run', lambda cmd, **k: ran.append(cmd))
+    monkeypatch.setattr(cloud.shutil, 'which', lambda name: '/usr/bin/uv')
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
+    assert not cloud.ensure_tdx('99.0.0') and ran == []
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    from importlib.metadata import version
+    assert not cloud.ensure_tdx(version('thetadatadx-py')) and ran == []          # 已是这一版
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert cloud.ensure_tdx('99.0.0')
+    assert ran == [['uv', 'pip', 'install', '-q', '-p', sys.executable, 'thetadatadx-py==99.0.0']]
