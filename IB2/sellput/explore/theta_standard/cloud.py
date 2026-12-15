@@ -26,6 +26,7 @@ EOD / OI（hive.COMPACT）会被 hive.compact 并成年区间文件、当年每�
 同一 ThetaData 账户只能一个会话：workflow 用 concurrency 串行，下载机不能同时跑下载。
 补漏插空（2026-12-13 用户定）：正式下载期间 theta-repair 链停用，每轮开头 repair_sweep 补一会儿；全部批次完成后
 resume_repair 重新打开 theta-repair 并派一轮。B11 名单：每轮开跑 pull_pool 拉回，没有名单时占位批 B11-0 起 pool.py 排。
+B13 参考数据（利率 2016 起、分红与拆股）：每轮开跑 pull_ref 拉回汇总，没有时占位批 B13 起 refdata.py 一次下完。
 """
 from __future__ import annotations
 
@@ -51,6 +52,7 @@ import hive  # noqa: E402
 T, M = R.T, R.M
 THETADL = R.IB2 / 'download' / 'thetadl.py'
 POOL = HERE / 'pool.py'
+REF = HERE / 'refdata.py'
 # thetadatadx 用最新版（用户 2026-12-01 定、2026-12-13 重申；下载机已是 0.11.0）。workflow（main 上）装的是 0.10.0，
 # main 不动：Actions 上每轮开头先把 runner 的 venv 换成这一版，再碰 ThetaData。0.11.0 只改了当天数据的两个默认参数、
 # 加了分红 / 拆股接口，历史数据的请求与返回列不变。
@@ -176,7 +178,7 @@ def overview(rows, st: State):
     """开跑先把每批的块数与远端已完成数排出来（不联网解析 + 每个数据集列一次远端），给总进度和 ETA 用。"""
     plans = {}
     for name, _, args in rows:
-        jobs, _, err = R.plan(args) if args[:1] != [M.POOL_STEP] else ([], [], None)
+        jobs, _, err = R.plan(args) if not M.is_script(args) else ([], [], None)
         plans[name] = (jobs, err)
     datasets = {rel(j.path).split('/', 1)[0] for jobs, _ in plans.values() for j in jobs}
     remote = remote_index(datasets)
@@ -185,8 +187,12 @@ def overview(rows, st: State):
         clear_remote_parts(st)
     by_dir = T.index_dirs(remote)
     for name, (jobs, err) in plans.items():
-        if dict((n, a) for n, _, a in rows)[name][:1] == [M.POOL_STEP]:
+        step = dict((n, a) for n, _, a in rows)[name][:1]
+        if step == [M.POOL_STEP]:
             st.batches[name] = [0, 1, '待排名单', 0.0]
+            continue
+        if step == [M.REF_STEP]:
+            st.batches[name] = [0, 1, '待下', 0.0]
             continue
         left = [j for j in jobs if not _remote_done(j, by_dir) and not j.done()]
         est = sum(T.estimate(j)[2] for j in jobs) / max(1, len(jobs))
@@ -376,6 +382,28 @@ def downloader(rows, plans, st: State, report: bool):
                 st.complete = False
                 continue
             if st.batches[name][2] == '完成':
+                continue
+            if args[:1] == [M.REF_STEP]:
+                # B13 参考数据：起 refdata.py 一次下完（占会话，约 150 个小请求）；完不完都接着下后面的批
+                with st.lock:
+                    st.current = name
+                    st.batches[name][2] = '下载中'
+                t0 = time.time()
+                rc = run_thetadl(name, args, skip, 0, 0.0, st, cmd=[sys.executable, '-B', str(REF)])
+                if st.stop.is_set():
+                    st.batches[name][2] = '待续（本轮时间到）'
+                    st.complete = False
+                    break
+                if rc == 0:
+                    st.batches[name][0:3] = [1, 1, '完成']
+                    msg = f'{name} 参考数据：{ref_summary()}，用时 {hms(time.time() - t0)}'
+                    print(msg, flush=True)
+                    if report:
+                        log_append(f'- {datetime.now(BJ):%Y-%m-%d %H:%M} [{src()}] {msg}')
+                else:
+                    st.batches[name][2] = '失败'
+                    st.complete = False
+                    st.error(f'{name} 参考数据失败（返回码 {rc}），下一轮重下')
                 continue
             if args[:1] == [M.POOL_STEP]:
                 # B11 名单：起 pool.py 排（占会话）；排完本轮不再往下（后面的批按旧计划排的），下一轮按名单展开 B11
@@ -1068,6 +1096,33 @@ def pull_pool():
         print(f'B11 名单：{len(M.load_pool() or [])} 只', flush=True)
 
 
+def ref_summary() -> str:
+    """B13 跑完后本目录 ref.json 的一句话汇总（refdata.summary_line）；读不到就说读不到。"""
+    try:
+        import refdata
+        return refdata.summary_line(json.loads(M.REF_FILE.read_text(encoding='utf-8')))
+    except Exception as e:  # noqa: BLE001
+        return f'汇总读不到（{type(e).__name__}）'
+
+
+def pull_ref():
+    """B13 的汇总正本在 bucket（_meta/ref/ref.json）：拉回本目录后重读 manifest，已有就不再排 B13。"""
+    if M.REF_FILE.exists():
+        return
+    tmp = R.IB2 / 'temp' / 'ref_pull'
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        R.hf(['uvx', 'hf', 'buckets', 'cp', f'hf://buckets/{R.BUCKET}/_meta/ref/ref.json', str(tmp / 'ref.json')])
+    except RuntimeError as e:
+        print(f'B13 参考数据还没下（或拉取失败，按没下处理）：{str(e)[-160:]}', flush=True)
+        return
+    if (tmp / 'ref.json').is_file():
+        shutil.copyfile(tmp / 'ref.json', M.REF_FILE)
+        import importlib
+        importlib.reload(M)
+        print(f'B13 参考数据已下：{ref_summary()}', flush=True)
+
+
 def resume_repair():
     """正式下载期间补漏只在每轮开头插空（repair_sweep），单独的 theta-repair 链停着（两条链抢同一个会话、互相顶掉排队的轮）。
     全部批次完成后把它重新打开并派一轮，补漏接着自己跑。"""
@@ -1119,6 +1174,7 @@ def main(argv=None) -> int:
     if not a.only and not LOCAL:
         repair_sweep(a.report)
     pull_pool()
+    pull_ref()
     rows = R.select(a.tier, a.only)
     st = State(a.budget_min * 60)
     print(f'下载队列（{src()}）：{len(rows)} 批，时间预算 {a.budget_min:.0f} 分钟', flush=True)

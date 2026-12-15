@@ -281,6 +281,14 @@ class Client:
         return df.select(_iso_date('date').alias('created'),
                          ((pl.col('rate').cast(pl.Float64) / 0.0001).round(0) * 0.0001).alias('rate'))
 
+    def corporate_action_dividend(self, symbol, start_date, end_date):
+        """thetadatadx 0.11.0 起：除息日在区间内的分红，原生列原样（一行一笔派发，见 SDK 文档）。"""
+        return self._df(self._md.corporate_action_dividend(symbol, _ymd(start_date), _ymd(end_date)))
+
+    def corporate_action_split(self, symbol, start_date, end_date):
+        """thetadatadx 0.11.0 起：生效日在区间内的拆股 / 合股，原生列原样。"""
+        return self._df(self._md.corporate_action_split(symbol, _ymd(start_date), _ymd(end_date)))
+
     def option_list_strikes(self, symbol, expiration):
         df = self._df(self._md.option_list_strikes(symbol, _ymd(expiration)))
         return df.select(pl.lit(symbol).alias('symbol'), pl.col(df.columns[0]).cast(pl.Float64).alias('strike'))

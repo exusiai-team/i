@@ -103,6 +103,23 @@ def load_pool(path: Path = POOL_FILE) -> list[str] | None:
         return None
 
 
+# B13（2026-12-15 用户定）：利率补到 2016 年起、79 只里股票与 ETF 的分红与拆股（thetadatadx 0.11.0 新接口）。
+# 不是 thetadl 调用，是一个占位批：cloud.py 走到它时起 refdata.py 一次下完（约 150 个小请求），结果汇总存本目录 ref.json
+# （不入库；bucket _meta/ref/ref.json 是正本，cloud.py 每轮开跑先拉回）；有汇总就不再排这一批。
+REF_FILE = Path(__file__).resolve().with_name('ref.json')
+REF_STEP = '@ref'
+SCRIPT_STEPS = (POOL_STEP, REF_STEP)
+
+
+def b13(path: Path = REF_FILE) -> list[tuple[str, str, list[str]]]:
+    return [] if path.exists() else [('B13', 'B13', [REF_STEP])]
+
+
+def is_script(args: list[str]) -> bool:
+    """占位批（B11-0 排名单、B13 参考数据）：由 cloud.py 起脚本，不是 thetadl 调用。"""
+    return bool(args) and args[0] in SCRIPT_STEPS
+
+
 def b11(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
     """B11 的批：没有名单时是排名单的占位批；有名单时 EOD、OI 各按年一批（dte120，与 79 只原有的 EOD / OI 同规格）。"""
     if pool is None:
@@ -175,7 +192,10 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     # B10（2026-12-13 用户定）：79 只 Greeks EOD（一到三阶全部 Greeks、IV、标的价、当天 OHLC 与收盘 NBBO），全部到期日，
     # 2016-01 → 2026-11，按年一批。服务端全链只收单日请求：逐日下、按月成文件（option_greeks_eod，按月分区）。
     *[(f'B10-{y}', 'B10', ['option-greeks-eod', *dte(ALL79, FULL), *TS, *year_nov(y)]) for y in NEW_YEARS],
-    *b11(load_pool()),
+    *[b for b in b11(load_pool()) if not b[0].startswith('B11-2-')],
+    # B13 排在 B11 的 EOD 之后、OI 之前：不打断正在下的 B11 EOD，小请求先做完好看能不能拿到
+    *b13(),
+    *[b for b in b11(load_pool()) if b[0].startswith('B11-2-')],
     # B12（2026-12-13 用户定）：其余 46 只 1 分钟 NBBO dte10 → dte45（09:30–16:00），2016-01 → 2026-11，按年一批。
     # 是现有 dte10（SOXL 2016–19 的 dte30）的超集；时间不够先砍它。
     *[(f'B12-{y}', 'B12', ['option-quote', *dte(REST46, 45), *TS, *year_nov(y), *NEW]) for y in NEW_YEARS],

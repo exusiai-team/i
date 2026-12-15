@@ -112,9 +112,11 @@ def argv(args: list[str]) -> list[str]:
 def plan(args: list[str]) -> tuple[list, list[str], str | None]:
     """复用 thetadl.main 的参数解析与 --plan：只解析、不联网。
     返回 (该批全部月块 Job, thetadl 打印的汇总行（不含逐块明细）, 参数错误；没有就是 None)。
-    B11 的排名占位批（manifest.POOL_STEP）不是 thetadl 调用：只有云端队列（cloud.py）跑它，这里按参数错误返回。"""
+    B11 的排名占位批（manifest.POOL_STEP）、B13 参考数据（manifest.REF_STEP）不是 thetadl 调用：只有云端队列（cloud.py）跑，这里按参数错误返回。"""
     if args[:1] == [M.POOL_STEP]:
         return [], [], 'B11 名单未排（云端队列 cloud.py 走到 B11-0 时排）'
+    if args[:1] == [M.REF_STEP]:
+        return [], [], 'B13 参考数据不是 thetadl 调用（云端队列 cloud.py 走到 B13 时起 refdata.py）'
     jobs, real = [], T.plan_series
 
     def capture(*a, **kw):

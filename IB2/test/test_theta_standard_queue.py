@@ -174,9 +174,10 @@ def test_free_requires_sync(q):
 def test_real_manifest():
     names = [n for n, _, _ in M.BATCHES]
     assert M.load_pool() is None, '本目录有 pool.json（云端拉回的 B11 名单），本测试按没有名单写'
-    assert names[0] == 'B0-1' and len(names) == 157 and 'B3-11' not in names
+    assert not M.REF_FILE.exists(), '本目录有 ref.json（云端拉回的 B13 汇总），本测试按没有汇总写'
+    assert names[0] == 'B0-1' and len(names) == 158 and 'B3-11' not in names
     assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == \
-        {'B0': 5, 'B1': 6, 'B3': 21, 'B4': 1, 'B6': 66, 'B7': 11, 'B8': 2, 'B9': 22, 'B10': 11, 'B11': 1, 'B12': 11}
+        {'B0': 5, 'B1': 6, 'B3': 21, 'B4': 1, 'B6': 66, 'B7': 11, 'B8': 2, 'B9': 22, 'B10': 11, 'B11': 1, 'B12': 11, 'B13': 1}
     # B7（2026-12-08）：排在 B6 前，只下 2026-11；trade_quote 全 79 只不限到期日；G4 收到 16:15；EOD / OI 最后
     b7 = [n for n in names if n.startswith('B7-')]
     assert names.index(b7[-1]) < names.index('B6-QQQ-2026') and b7[0] == 'B7-1' and b7[-2:] == ['B7-4', 'B7-5']
@@ -204,7 +205,9 @@ def test_real_manifest():
     assert all(a[0] == 'option-greeks-eod' and len([s for s in a if s.endswith(':3650')]) == 79 for _, a in b10)
     assert b10[0][1][b10[0][1].index('--end') + 1] == '2026-11-30'
     assert names[names.index('B10-2016') + 1] == 'B11-0' and by_name['B11-0'] == [M.POOL_STEP]
-    assert names.index('B11-0') + 1 == names.index('B12-2026')
+    # B13（2026-12-15）：利率 2016 起、分红与拆股，一个占位批，排在 B11 EOD 后、B11 OI 前；没有名单时紧跟 B11-0
+    assert names.index('B11-0') + 1 == names.index('B13') and by_name['B13'] == [M.REF_STEP]
+    assert names.index('B13') + 1 == names.index('B12-2026')
     b12 = [(n, a) for n, _, a in M.BATCHES if n.startswith('B12-')]
     assert names[-11:] == [n for n, _ in b12] and b12[0][0] == 'B12-2026' and b12[-1][0] == 'B12-2016'
     a12 = b12[0][1]
@@ -212,7 +215,7 @@ def test_real_manifest():
         and 'FB:45' not in a12 and '--window' not in a12
     b31 = {n: a for n, _, a in M.BATCHES}['B3-1-2019']
     assert 'SOXL:30' in b31 and 'AAPL:10' in b31 and 'QQQ:10' not in b31 and 'SPX:10' not in b31
-    real = [a for _, _, a in M.BATCHES if a != [M.POOL_STEP]]
+    real = [a for _, _, a in M.BATCHES if not M.is_script(a)]
     assert all('--tier' in a and 'standard' in a for a in real)
     assert all('--end' in a for a in real)          # 都截到总目标的止期，不跟着日历多下
     by = {n: a for n, _, a in M.BATCHES}
@@ -230,7 +233,7 @@ def test_real_manifest():
 
 def test_real_manifest_parses_in_thetadl(tmp_path, monkeypatch):
     """每批的参数都能过 thetadl 的解析（只 --plan，指到空临时目录）。"""
-    KNOWN_BAD = {'B11-0'}      # B11 排名单的占位批不是 thetadl 调用，只有云端队列跑它
+    KNOWN_BAD = {'B11-0', 'B13'}      # B11 排名单、B13 参考数据的占位批不是 thetadl 调用，只有云端队列跑它
     monkeypatch.setattr(run, 'ROOT', tmp_path)
     bad = {n for n, _, a in M.BATCHES if run.plan(a)[2]}
     assert bad == KNOWN_BAD
@@ -297,3 +300,19 @@ def test_select_skips_paused_unless_named(monkeypatch):
     assert not set(names) & M.PAUSED and len(names) == len(M.BATCHES) - 2
     assert [n for n, _, _ in R.select(None, ['B6-QQQ-2026'])] == ['B6-QQQ-2026']
     assert [n for n, _, _ in R.select(['B4'], None)] == []
+
+
+def test_b13_sits_between_b11_eod_and_oi(tmp_path, monkeypatch):
+    """有名单时 B13 排在 B11-1-2016 后、B11-2-2026 前；ref.json 已有就不再排。"""
+    f = tmp_path / 'pool.json'
+    f.write_text(json.dumps({'pool': ['XSP', 'RIVN']}), encoding='utf-8')
+    monkeypatch.setattr(M, 'POOL_FILE', f, raising=False)
+    rows = M.b11(M.load_pool(f))
+    eod = [r for r in rows if not r[0].startswith('B11-2-')]
+    oi = [r for r in rows if r[0].startswith('B11-2-')]
+    names = [n for n, _, _ in [*eod, *M.b13(tmp_path / 'ref.json'), *oi]]
+    assert names[names.index('B11-1-2016') + 1] == 'B13' and names[names.index('B13') + 1] == 'B11-2-2026'
+    (tmp_path / 'ref.json').write_text('{}', encoding='utf-8')
+    assert M.b13(tmp_path / 'ref.json') == []
+    assert M.is_script([M.REF_STEP]) and M.is_script([M.POOL_STEP]) and not M.is_script(['option-eod'])
+    assert run.plan([M.REF_STEP])[2]

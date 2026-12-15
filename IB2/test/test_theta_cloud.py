@@ -769,3 +769,47 @@ def test_ensure_tdx_only_upgrades_on_actions(monkeypatch):
     with contextlib.redirect_stdout(io.StringIO()):
         assert cloud.ensure_tdx('99.0.0')
     assert ran == [['uv', 'pip', 'install', '-q', '-p', sys.executable, 'thetadatadx-py==99.0.0']]
+
+
+def test_ref_step_runs_refdata_then_continues(root, monkeypatch, tmp_path):
+    """B13 占位批：起 refdata.py（不是 thetadl），完了把汇总写进日志，接着下后面的批；失败标失败、照样往下。"""
+    rows = [('B13', 'B13', [cloud.M.REF_STEP]), ('Q-1', 'X', QUOTE)]
+    jobs, _, _ = R.plan(QUOTE)
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {})
+    monkeypatch.setattr(cloud, 'ref_summary', lambda: '利率没有权限（订阅不够）；分红 60 只有记录、1500 行；拆股服务端无数据')
+    st = cloud.State(60)
+    st.batches = {'B13': [0, 1, '待下', 0.0], 'Q-1': [0, len(jobs), '完成', 1.0]}
+    cmds, logged = [], []
+    monkeypatch.setattr(cloud, 'run_thetadl', lambda name, args, skip, base, est, st, cmd=None: cmds.append((name, cmd)) or 0)
+    monkeypatch.setattr(cloud, 'log_append', logged.append)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.downloader(rows, {'B13': ([], None), 'Q-1': (jobs, None)}, st, report=True)
+    assert cmds == [('B13', [sys.executable, '-B', str(cloud.REF)])]
+    assert st.batches['B13'][2] == '完成' and len(logged) == 1 and 'B13 参考数据：利率没有权限' in logged[0]
+    monkeypatch.setattr(cloud, 'run_thetadl', lambda name, args, skip, base, est, st, cmd=None: cmds.append((name, cmd)) or 1)
+    st = cloud.State(60)
+    st.batches = {'B13': [0, 1, '待下', 0.0], 'Q-1': [0, len(jobs), '待下', 1.0]}
+    cmds.clear()
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.downloader(rows, {'B13': ([], None), 'Q-1': (jobs, None)}, st, report=False)
+    assert st.batches['B13'][2] == '失败' and not st.complete
+    assert cmds[0][0] == 'B13' and 'Q-1' in [n for n, _ in cmds]        # 失败不挡后面的批
+
+
+def test_overview_marks_ref_step_without_planning(root, monkeypatch):
+    rows = [('B13', 'B13', [cloud.M.REF_STEP])]
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {})
+    monkeypatch.setattr(cloud, 'restore_parts', lambda remote, st: 0)
+    st = cloud.State(60)
+    assert cloud.overview(rows, st) == {'B13': ([], None)} and st.batches['B13'][2] == '待下'
+
+
+def test_pull_ref_copies_remote_and_drops_b13(root, monkeypatch, tmp_path):
+    monkeypatch.setattr(cloud.M, 'REF_FILE', tmp_path / 'ref.json')
+    def missing(args):
+        raise RuntimeError('404 not found')
+    monkeypatch.setattr(R, 'hf', missing)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.pull_ref()
+    assert not (tmp_path / 'ref.json').exists()
+    assert cloud.M.b13(tmp_path / 'ref.json') == [('B13', 'B13', [cloud.M.REF_STEP])]
