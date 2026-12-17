@@ -602,3 +602,65 @@ def test_sweep_runs_days_then_gaps_and_sums_left(tmp_path, monkeypatch):
     res = repair.sweep(object(), object(), log=lambda _: None, budget_s=100)
     assert calls[0] == ('d', 60) and calls[1][0] == 'g' and 99 < calls[1][1] <= 100     # 整天那段没用完的也归部分缺失
     assert res['left'] == 1 and res['days_left'] == 0
+
+
+def _verify_mod(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'repair', repair)
+    spec = importlib.util.spec_from_file_location('theta_verify_gaps', HERE / 'verify_gaps.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class _NoData(Exception):
+    pass
+
+
+class _VerifyClient:
+    """假 ThetaData：2016-04-29 交易日、04-30 周末；MARA 股票 09-20 有 EOD；到期日清单只有 0429（不含 0920）。"""
+    def __init__(self):
+        outer = self
+
+        class MD:
+            def stock_history_eod(self, sym, a, b):
+                return {'close': [1.0]} if (sym, a) in {('MARA', '20160920'), ('AMD', '20160429')} else {'close': []}
+
+            def index_history_eod(self, sym, a, b):
+                raise _NoData('No data found')
+
+            def option_list_dates(self, rt, sym, exp, strike=None, right=None):
+                outer.asked.append((rt, sym, exp, strike, right))
+                if rt == 'open_interest':
+                    raise ValueError('bad request type')
+                return {'date': ['20160428', '20160429'] if sym == 'AMD' else ['20160919']}
+        self.asked = []
+        self._md = MD()
+
+    def _df(self, r):
+        return pl.DataFrame(r)
+
+    def calendar_year(self, y):
+        return pl.DataFrame({'date': ['2016-04-29', '2016-04-30', '2016-09-20'], 'type': ['open', 'weekend', 'open']})
+
+    def option_list_expirations(self, sym):
+        return pl.DataFrame({'symbol': [sym, sym], 'expiration': ['20160429', '20160923']})
+
+
+def test_verify_classifies_remaining_gaps(monkeypatch):
+    v = _verify_mod(monkeypatch)
+    monkeypatch.setattr(T, '_kind', lambda e: 'nodata' if isinstance(e, _NoData) else 'other')
+    c = _VerifyClient()
+    ask = v.Asker(c)
+    far = 1e18
+    amd = {'rel': 'option_quoteb_1s/underlying=AMD/year=2016/month=04/AMD_quoteb_1s_0930-1615_b3_n2_dte10_201604.parquet',
+           'days': ['2016-04-29']}
+    mara = {'rel': 'option_oi/underlying=MARA/year=2016/MARA_oi_dte120_201601-201612.parquet', 'days': ['2016-09-20']}
+    weekend = {**amd, 'days': ['2016-04-30']}
+    assert v.whole_day(ask, amd, far)['verdict'] == '服务端清单里有这天，但请求拿不到'
+    r = v.whole_day(ask, mara, far)
+    assert r['verdict'] == '服务端日期清单里没有这天' and r['listed'].startswith('eod')   # open_interest 不认就退到 eod
+    assert v.whole_day(ask, weekend, far)['verdict'] == '不是交易日'
+    assert v.whole_day(ask, amd, 0)['verdict'] == '没问到（到时）'
+    g = {'rel': amd['rel'], 'date': '2016-04-29', 'expiration': '2016-04-29', 'right': 'C', 'strike': 7.5}
+    assert v.partial(ask, g, far)['verdict'] == '服务端清单里有这天，但请求拿不到'
+    assert ('quote', 'AMD', '20160429', '7.500', 'call') in c.asked

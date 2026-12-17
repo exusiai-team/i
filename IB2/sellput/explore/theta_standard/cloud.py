@@ -1020,6 +1020,16 @@ def repair_round(report: bool, budget_s: float) -> int:
     push(repair_md(repair.progress()))
     stamp = f'[{datetime.now(BJ):%m-%d %H:%M}]'
     title = 'theta-repair 补缺 · 最近一轮记录（每轮覆盖这一条；实时进度见状态评论）'
+    if os.environ.get('REPAIR_VERIFY') == '1':
+        # 一次性核实（2026-12-17）：先问 ThetaData 剩下的缺口为什么拿不到，只读；用掉的时间从本轮预算里扣
+        import verify_gaps
+        t_v = time.time()
+        try:
+            verify_gaps.run(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True),
+                            deadline_s=min(420, budget_s * 0.6))
+        except Exception as e:  # noqa: BLE001  核实失败不影响本轮补缺
+            print(f'VERIFY 出错 {type(e).__name__}: {str(e)[:200]}', flush=True)
+        budget_s = max(60, budget_s - (time.time() - t_v))
     try:
         res = repair.sweep(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
     except Exception as e:  # noqa: BLE001  整轮出错：状态评论与记录都写明，再抛给工作流（本步失败可见）

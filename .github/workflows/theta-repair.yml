@@ -22,6 +22,10 @@ on:
         description: 接力标记（'1' 表示由上一轮派出）
         required: false
         default: ''
+      verify:
+        description: 本轮先只读核实剩余缺口为什么补不上（'1' 开启，结果在日志与本轮 Summary）
+        required: false
+        default: ''
 permissions:
   contents: read
   issues: write
@@ -86,6 +90,7 @@ jobs:
           HF_XET_HIGH_PERFORMANCE: '1'
           PYTHONUNBUFFERED: '1'
           BUDGET: ${{ steps.budget.outputs.seconds }}
+          REPAIR_VERIFY: ${{ inputs.verify }}
         run: |
           trap 'rm -f "$GITHUB_WORKSPACE/IB2/.env"' EXIT
           umask 077; printf 'THETADATA_API_KEY=%s\n' "$THETADATA_API_KEY" > IB2/.env
