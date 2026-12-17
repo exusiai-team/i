@@ -42,7 +42,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -55,6 +55,7 @@ THETADL = R.IB2 / 'download' / 'thetadl.py'
 POOL = HERE / 'pool.py'
 REF = HERE / 'refdata.py'
 DEC = HERE / 'dec.py'
+DEC_LAST_DAY = date.fromisoformat(M.DEC_LAST)
 # thetadatadx 用最新版（用户 2026-12-01 定、2026-12-13 重申；下载机已是 0.11.0）。workflow（main 上）装的是 0.10.0，
 # main 不动：Actions 上每轮开头先把 runner 的 venv 换成这一版，再碰 ThetaData。0.11.0 只改了当天数据的两个默认参数、
 # 加了分红 / 拆股接口，历史数据的请求与返回列不变。
@@ -478,10 +479,57 @@ def downloader(rows, plans, st: State, report: bool):
                     print(msg, flush=True)
                     if report:
                         log_append(f'- {datetime.now(BJ):%Y-%m-%d %H:%M} [{src()}] {msg}')
+        else:
+            dec_wait(rows, st, skip, report)
     finally:
         with st.lock:
             st.current = None
         st.dl_done.set()
+
+
+DEC_EVERY, DEC_RETRY = 600, 1800      # 等新的一天时每 10 分钟看一次；补失败了隔 30 分钟再补
+
+
+def dec_wait(rows, st: State, skip: Path, report: bool, every: float = DEC_EVERY, retry: float = DEC_RETRY,
+             clock=time.time, newest=None):
+    """其它批都完成、只差 B15 时不收工（不写 ALL_DONE）：订阅 12 月底停、哪天停不知道，所以每过完一天就补一天，
+    直到 12-31 下进来，或 dec.py 探到 ThetaData 明确拒绝访问记了 ended（manifest.b15 变空）。
+    等的时候不起子进程、不占 ThetaData 会话；本轮时间到就留给下一轮（下一轮开头先跑一次 B15，再接着等）。"""
+    newest = newest or T.last_complete_day
+    names = [n for n, _, a in rows if a[:1] == [M.DEC_STEP]]
+    if not names or any(v[2] != '完成' for n, v in st.batches.items() if n not in names):
+        return
+    name, last = names[0], DEC_LAST_DAY
+    next_try = 0.0
+    while True:
+        if not M.b15():
+            st.batches[name][0:3] = [1, 1, '完成']
+            return
+        through = M.dec_through()
+        due = through is None or date.fromisoformat(through) < min(newest(), last)
+        if due and clock() >= next_try:
+            with st.lock:
+                st.current = name
+                st.batches[name][2] = '下载中'
+            rc = run_thetadl(name, [M.DEC_STEP], skip, 0, 0.0, st, cmd=[sys.executable, '-B', str(DEC)])
+            with st.lock:
+                st.current = None
+            if st.stop.is_set():
+                break
+            if rc == 0:
+                msg = f'{name} 补 12 月：{dec_summary()}'
+                print(msg, flush=True)
+                if report:
+                    log_append(f'- {datetime.now(BJ):%Y-%m-%d %H:%M} [{src()}] {msg}')
+            else:
+                next_try = clock() + retry
+                st.error(f'{name} 补 12 月失败（返回码 {rc}），{retry / 60:.0f} 分钟后再补')
+            continue
+        st.batches[name][2] = '等 12 月下一天' if not due else '补失败，稍后再补'
+        if st.stop.wait(every):
+            break
+    st.complete = False
+    st.batches[name][2] = '待续（本轮时间到）'
 
 
 # ------------------------------------------------------------------ 上传线程
@@ -1252,8 +1300,8 @@ def main(argv=None) -> int:
         print('全部批次完成：写 ALL_DONE', flush=True)
         if a.report:
             comment_new(f'[{src()}] 下载队列：全部批次已下载并同步核对完成')
-            if not a.only:
-                resume_repair()
+            if not a.only and not M.dec_state().get('ended'):
+                resume_repair()             # 订阅已停（B15 探到拒绝访问）就不再开补漏链：开了也只会一直被拒
     return 0
 
 

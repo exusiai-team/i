@@ -824,7 +824,85 @@ def test_dec_step_runs_dec_script(root, monkeypatch):
     cmds, logged = [], []
     monkeypatch.setattr(cloud, 'run_thetadl', lambda name, args, skip, base, est, st, cmd=None: cmds.append((name, cmd)) or 0)
     monkeypatch.setattr(cloud, 'log_append', logged.append)
+    waited = []
+    monkeypatch.setattr(cloud, 'dec_wait', lambda rows, st, skip, report: waited.append(rows))
     with contextlib.redirect_stdout(io.StringIO()):
         cloud.downloader(rows, {'B15': ([], None)}, st, report=True)
-    assert cmds == [('B15', [sys.executable, '-B', str(cloud.DEC)])]
+    assert cmds == [('B15', [sys.executable, '-B', str(cloud.DEC)])] and waited == [rows]
     assert st.batches['B15'][2] == '完成' and 'B15 补 12 月：12 月已下到 2026-12-16' in logged[0]
+
+
+def _dec_env(monkeypatch, tmp_path, state):
+    import json
+    from datetime import date
+    f = tmp_path / 'dec.json'
+    if state is not None:
+        f.write_text(json.dumps(state), encoding='utf-8')
+    monkeypatch.setattr(cloud.M, 'DEC_FILE', f)
+    monkeypatch.setattr(cloud.M.b15, '__defaults__', (f,))
+    monkeypatch.setattr(cloud.M.dec_through, '__defaults__', (f,))
+    monkeypatch.setattr(cloud.M.dec_state, '__defaults__', (f,))
+    monkeypatch.setattr(cloud, 'dec_summary', lambda: 'ok')
+    return f, date
+
+
+def test_dec_wait_skips_until_other_batches_done(monkeypatch, tmp_path):
+    _dec_env(monkeypatch, tmp_path, {'through': '2026-12-10'})
+    st = cloud.State(60)
+    st.batches = {'B14-2016': [0, 9, '待续（本轮时间到）', 0.0], 'B15': [1, 1, '完成', 0.0]}
+    monkeypatch.setattr(cloud, 'run_thetadl', lambda *a, **k: pytest.fail('别的批没完不该守'))
+    cloud.dec_wait([('B15', 'B15', [cloud.M.DEC_STEP])], st, tmp_path / 's', False, every=0.01)
+    assert st.batches['B15'][2] == '完成'
+
+
+def test_dec_wait_tops_up_new_day_then_waits_until_time_up(monkeypatch, tmp_path):
+    import json
+    f, date = _dec_env(monkeypatch, tmp_path, {'through': '2026-12-16'})
+    st = cloud.State(60)
+    st.batches = {'B14-2016': [9, 9, '完成', 0.0], 'B15': [1, 1, '完成', 0.0]}
+    days = iter([date(2026, 12, 17)] * 2 + [date(2026, 12, 17)] * 3)
+    def newest():
+        try:
+            return next(days)
+        except StopIteration:
+            st.stop.set()
+            return date(2026, 12, 17)
+    runs = []
+    def run(name, args, skip, base, est, st, cmd=None):
+        runs.append(cmd)
+        f.write_text(json.dumps({'through': '2026-12-17'}), encoding='utf-8')
+        return 0
+    monkeypatch.setattr(cloud, 'run_thetadl', run)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.dec_wait([('B15', 'B15', [cloud.M.DEC_STEP])], st, tmp_path / 's', False, every=0.01, newest=newest)
+    assert runs == [[sys.executable, '-B', str(cloud.DEC)]]
+    assert st.complete is False and st.batches['B15'][2] == '待续（本轮时间到）'   # 不写 ALL_DONE，下一轮接着守
+
+
+def test_dec_wait_finishes_when_ended(monkeypatch, tmp_path):
+    _dec_env(monkeypatch, tmp_path, {'through': '2026-12-29', 'ended': {'at': '2026-12-30T05:00:00+00:00', 'detail': 'x'}})
+    st = cloud.State(60)
+    st.batches = {'B15': [1, 1, '完成', 0.0]}
+    monkeypatch.setattr(cloud, 'run_thetadl', lambda *a, **k: pytest.fail('订阅停了不该再下'))
+    cloud.dec_wait([('B15', 'B15', [cloud.M.DEC_STEP])], st, tmp_path / 's', False, every=0.01)
+    assert st.complete is True and st.batches['B15'][2] == '完成'
+
+
+def test_dec_wait_failure_backs_off(monkeypatch, tmp_path):
+    f, date = _dec_env(monkeypatch, tmp_path, {'through': '2026-12-10'})
+    st = cloud.State(60)
+    st.batches = {'B15': [1, 1, '完成', 0.0]}
+    n = {'wait': 0}
+    real = st.stop.wait
+    def wait(t):
+        n['wait'] += 1
+        if n['wait'] >= 3:
+            st.stop.set()
+        return real(0)
+    monkeypatch.setattr(st.stop, 'wait', wait)
+    runs = []
+    monkeypatch.setattr(cloud, 'run_thetadl', lambda *a, **k: runs.append(1) or 1)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.dec_wait([('B15', 'B15', [cloud.M.DEC_STEP])], st, tmp_path / 's', False, every=0.01,
+                       clock=lambda: 1000.0, newest=lambda: date(2026, 12, 17))
+    assert runs == [1] and st.batches['B15'][2] == '待续（本轮时间到）'

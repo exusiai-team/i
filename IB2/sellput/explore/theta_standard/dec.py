@@ -8,6 +8,9 @@ python -B IB2/sellput/explore/theta_standard/dec.py [--plan]      --plan 只列�
 - 进度：本目录 dec.json（不入库；bucket _meta/partial/dec.json 是正本，cloud.py 每轮开跑先拉回）记每项规格下到哪天，
   through = 各项里最早的那个。12-31 下进来以后 manifest 不再排 B15。
 - 某项失败（返回非 0）：这一项这一次的文件不传、进度不动，接着下后面的项，最后返回 1，下一轮从这一项重下。
+- 订阅哪天停不知道（2026-12-17 用户说不清）：每次有新日子要下时先探一下——登录看期权档位，再请求一天 SPY EOD。
+  只有服务端明确说没权限 / 未认证 / 档位低于 Standard（连试两次都这样）才记 ended、返回 0，manifest 从此不排 B15；
+  断线、超时之类照常算这次失败，下次再探。cloud.py 在其它批都完成后守着 B15，每过完一天补一天，直到 12-31 或 ended。
 """
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ import argparse
 import json
 import shutil
 import sys
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -62,6 +66,40 @@ def overall(state: dict, specs) -> str | None:
     return None if not got or None in got else min(got)
 
 
+PROBE_TRIES, PROBE_PAUSE = 2, 60
+
+
+def _denied(e: BaseException) -> str | None:
+    """服务端明确拒绝（check_tier 的档位不够，或 _kind 判成 denied）→ 原文；其它错误 → None。"""
+    if isinstance(e, SystemExit):
+        return str(e)
+    return f'{type(e).__name__}: {str(e)[:200]}' if T._kind(e) == 'denied' else None
+
+
+def probe(log, day: date = FIRST, sleep=time.sleep) -> str | None:
+    """订阅还在不在：返回 None = 还在；返回原因 = 连续 PROBE_TRIES 次被明确拒绝。断线、超时等照抛（这次算失败，下次再探）。"""
+    reason = None
+    for attempt in range(PROBE_TRIES):
+        try:
+            c = T.make_client('standard')
+            try:
+                log(f'B15 订阅档位：{dict(c._client.subscription_info())}')
+            except Exception:  # noqa: BLE001  （只为留个记录）
+                pass
+            c.option_history_eod(symbol='SPY', expiration='*', start_date=day, end_date=day, max_dte=7)
+            return None
+        except BaseException as e:  # noqa: BLE001  （SystemExit 来自 check_tier）
+            if isinstance(e, Exception) and T._kind(e) == 'nodata':
+                return None
+            reason = _denied(e)
+            if reason is None:
+                raise
+            log(f'B15 探订阅被拒（第 {attempt + 1} 次）：{reason}')
+            if attempt < PROBE_TRIES - 1:
+                sleep(PROBE_PAUSE)
+    return reason
+
+
 def save(state: dict) -> None:
     M.DEC_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
     R.hf(['uvx', 'hf', 'buckets', 'cp', str(M.DEC_FILE), f'hf://buckets/{R.BUCKET}/{META}'])
@@ -69,7 +107,9 @@ def save(state: dict) -> None:
 
 def summary_line(state: dict) -> str:
     t = state.get('through')
-    return f'12 月已下到 {t}' if t else '12 月还没下完一轮'
+    line = f'12 月已下到 {t}' if t else '12 月还没下完一轮'
+    end = state.get('ended')
+    return f'{line}；{end["at"][:10]} 起 ThetaData 拒绝访问（订阅已停），不再补' if end else line
 
 
 def main(argv=None) -> int:
@@ -84,6 +124,17 @@ def main(argv=None) -> int:
     log(f'B15 补 12 月：{len(specs)} 项规格，最近完整交易日 {through}，这次要下 {len(jobs)} 项'
         + ''.join(f'\n  {n}：{s} → {through}' for n, _, s in jobs))
     if a.plan or not jobs:
+        return 0
+    try:
+        with T.SingleSession():          # 与 thetadl.main 同一把锁，探完就放，T.main 再自己拿
+            reason = probe(log)
+    except BaseException as e:  # noqa: BLE001
+        log(f'B15 探订阅失败（{type(e).__name__}: {str(e)[:200]}），这次不下，下次再探')
+        return 1
+    if reason:
+        state['ended'] = {'at': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'detail': reason}
+        save(state)
+        log(f'B15 结果：{summary_line(state)}')
         return 0
     failed = []
     for name, args, start in jobs:

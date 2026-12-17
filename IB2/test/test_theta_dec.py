@@ -3,6 +3,7 @@ uv run python -B -m pytest IB2/test/test_theta_dec.py -q
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import sys
@@ -28,6 +29,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(dec.M, 'dec_specs', lambda pool: SPECS)
     monkeypatch.setattr(dec.M, 'load_pool', lambda: None)
     monkeypatch.setattr(dec.T, 'last_complete_day', lambda: date(2026, 12, 16))
+    monkeypatch.setattr(dec, 'probe', lambda log: None)
+    monkeypatch.setattr(dec.T, 'SingleSession', lambda *a: contextlib.nullcontext())
     hf, calls = [], []
     monkeypatch.setattr(dec.R, 'hf', lambda args: hf.append(args) or '')
     return tmp_path, hf, calls
@@ -76,3 +79,56 @@ def test_failed_spec_keeps_progress_and_returns_1(env, monkeypatch):
 def test_plan_is_offline(env, monkeypatch, capsys):
     monkeypatch.setattr(dec.T, 'main', lambda argv: pytest.fail('不该联网'))
     assert dec.main(['--plan']) == 0 and 'eod：2026-12-01 → 2026-12-16' in capsys.readouterr().out
+
+
+class FakeClient:
+    def __init__(self, errors):
+        self.errors, self.calls = list(errors), 0
+        self._client = self
+
+    def subscription_info(self):
+        return [('options', 'STANDARD')]
+
+    def option_history_eod(self, **kw):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+
+
+def test_probe_needs_two_denials_to_call_it_ended(monkeypatch):
+    c = FakeClient([RuntimeError('gRPC status PermissionDenied: no access'), RuntimeError('gRPC status PermissionDenied: no')])
+    monkeypatch.setattr(dec.T, 'make_client', lambda tier: c)
+    slept = []
+    assert 'PermissionDenied' in dec.probe(lambda s: None, sleep=slept.append) and c.calls == 2 and slept == [dec.PROBE_PAUSE]
+    c = FakeClient([RuntimeError('gRPC status PermissionDenied: x')])            # 第二次过了：订阅还在
+    monkeypatch.setattr(dec.T, 'make_client', lambda tier: c)
+    assert dec.probe(lambda s: None, sleep=lambda s: None) is None
+
+
+def test_probe_tier_drop_is_ended_but_network_error_raises(monkeypatch):
+    def low(tier):
+        raise SystemExit('账户期权订阅为 free，低于声明的 standard')
+    monkeypatch.setattr(dec.T, 'make_client', low)
+    assert '低于' in dec.probe(lambda s: None, sleep=lambda s: None)
+    monkeypatch.setattr(dec.T, 'make_client', lambda tier: FakeClient([RuntimeError('gRPC status Unavailable: timed out')]))
+    with pytest.raises(RuntimeError):
+        dec.probe(lambda s: None, sleep=lambda s: None)
+
+
+def test_ended_is_recorded_and_b15_stops(env, monkeypatch):
+    tmp, hf, calls = env
+    monkeypatch.setattr(dec, 'probe', lambda log: 'PermissionDenied: subscription expired')
+    monkeypatch.setattr(dec.T, 'main', lambda argv: pytest.fail('订阅停了不该再下'))
+    assert dec.main([]) == 0
+    st = json.loads((tmp / 'dec.json').read_text(encoding='utf-8'))
+    assert st['ended']['detail'].startswith('PermissionDenied') and hf[-1][-1].endswith('_meta/partial/dec.json')
+    assert dec.M.b15(tmp / 'dec.json') == [] and '拒绝访问' in dec.summary_line(st)
+
+
+def test_probe_error_means_try_later(env, monkeypatch):
+    tmp, hf, calls = env
+    def boom(log):
+        raise RuntimeError('Unavailable')
+    monkeypatch.setattr(dec, 'probe', boom)
+    monkeypatch.setattr(dec.T, 'main', lambda argv: pytest.fail('探失败这次不下'))
+    assert dec.main([]) == 1 and not (tmp / 'dec.json').exists()

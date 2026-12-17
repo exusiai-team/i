@@ -159,16 +159,21 @@ DEC_STEP = '@dec'
 DEC_LAST = '2026-12-31'
 
 
-def dec_through(path: Path = DEC_FILE) -> str | None:
+def dec_state(path: Path = DEC_FILE) -> dict:
     try:
-        return json.loads(path.read_text(encoding='utf-8'))['through']
+        return json.loads(path.read_text(encoding='utf-8'))
     except FileNotFoundError:
-        return None
+        return {}
+
+
+def dec_through(path: Path = DEC_FILE) -> str | None:
+    return dec_state(path).get('through')
 
 
 def b15(path: Path = DEC_FILE) -> list[tuple[str, str, list[str]]]:
-    t = dec_through(path)
-    return [] if t is not None and t >= DEC_LAST else [('B15', 'B15', [DEC_STEP])]
+    """12-31 下进来，或 dec.py 记了 ended（ThetaData 明确拒绝访问 = 订阅已停）就不再排 B15。"""
+    s = dec_state(path)
+    return [] if s.get('ended') or (s.get('through') or '') >= DEC_LAST else [('B15', 'B15', [DEC_STEP])]
 
 
 def b11(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
