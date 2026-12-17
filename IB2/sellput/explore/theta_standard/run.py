@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import inspect
 import io
 import json
 import os
@@ -191,8 +192,39 @@ def download(name: str, args: list[str], jobs) -> int:
 
 # ------------------------------------------------------------------ HF
 
-def hf(args: list[str]) -> str:
-    """跑一条 uvx hf 命令；失败或超过 THETA_HF_TIMEOUT 秒（默认 3600，下载机经代理时同步卡死过近 2 小时）抛 RuntimeError。"""
+# ------------------------------------------------------------------ Hugging Face 调用（2026-12-18 根治 429）
+# HF 按账户计「5 分钟固定窗口」的 API 次数（免费账户 1000 次 / 5 分钟，列目录、paths-info、xet 读写令牌、/batch 都算），
+# 同一账户的下载队列、重压、补漏共用这一份额。2026-12-17 实测超额的元凶：上传线程每分钟整库 `hf buckets sync`（每次先把
+# extra/ 十几万个文件分页列一遍）、再整数据集列一遍核对；重压每个 1 MB 小文件单独起 hf 进程下载、列两次目录、上传（各取一次
+# 令牌）。Python 侧的 HTTP 调用遇 429 会自己按 RateLimit 等，hf_xet 取 xet 写令牌遇 429 直接报错，所以表现为「登记失败」。
+# 改法：按需上传（只传要传的文件、只查这些路径，不列整库），重压按组批量下载 / 上传；所有 HF 调用遇限流等过一个窗口再试。
+RATE_WINDOW = 300                 # HF 限流是 5 分钟固定窗口：等满一个窗口（加抖动）必然进入新窗口
+HF_TRIES = 5                      # 连续限流最多等 4 个窗口（约 20+ 分钟）才放弃，交给调用方下一轮
+
+
+def rate_limited(text: str) -> bool:
+    t = str(text)
+    return '429' in t or 'Too Many Requests' in t or 'Rate limited' in t or 'rate limit' in t.lower()
+
+
+def hf_retry(call, what: str = 'HF 调用', tries: int | None = None, sleep=None, log=None):
+    """跑 call()；遇限流（429）等一个窗口加 5–60 秒抖动再试，最多 tries 次；其它错误照抛。"""
+    import random
+    tries = tries or HF_TRIES
+    sleep = sleep or time.sleep
+    log = log or (lambda m: print(m, flush=True))
+    for attempt in range(1, tries + 1):
+        try:
+            return call()
+        except Exception as e:  # noqa: BLE001
+            if attempt == tries or not rate_limited(f'{type(e).__name__} {e}'):
+                raise
+            wait = RATE_WINDOW + random.uniform(5, 60)
+            log(f'HF 限流（{what}，第 {attempt} 次）：等 {wait:.0f}s 进入下一个窗口再试')
+            sleep(wait)
+
+
+def _hf_once(args: list[str]) -> str:
     env = {**os.environ, 'UV_SYSTEM_CERTS': '1'}
     env.pop('UV_NATIVE_TLS', None)
     limit = float(os.environ.get('THETA_HF_TIMEOUT', '3600'))
@@ -203,6 +235,75 @@ def hf(args: list[str]) -> str:
     if done.returncode:
         raise RuntimeError(f'{" ".join(args)} 失败：{done.stderr[-500:]}')
     return done.stdout
+
+
+def hf(args: list[str]) -> str:
+    """跑一条 uvx hf 命令；遇限流按窗口退避重试（hf_retry）；其它失败或超过 THETA_HF_TIMEOUT 秒（默认 3600，下载机经代理时
+    同步卡死过近 2 小时）抛 RuntimeError。"""
+    return hf_retry(lambda: _hf_once(args), what=' '.join(args[2:4]))
+
+
+class RetryApi:
+    """HfApi 的替身：每个方法都套 hf_retry（遇限流等一个窗口再试）；返回生成器的（paths-info、列目录）在重试里先展开成列表，
+    免得翻页翻到一半撞上 429 漏掉后半。repair / verify_gaps / 删旧文件这些进程内调用都经它。"""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def __getattr__(self, name):
+        target = getattr(self._inner, name)
+        if not callable(target):
+            return target
+
+        def call(*a, **kw):
+            def once():
+                out = target(*a, **kw)
+                return list(out) if inspect.isgenerator(out) else out
+            return hf_retry(once, what=name)
+        return call
+
+
+_API = None
+
+
+def api() -> RetryApi:
+    """进程内共用一个 HfApi（套 RetryApi）；runner 的 venv 平时只装下载依赖，缺 huggingface_hub 就装。"""
+    global _API
+    if _API is None:
+        try:
+            import huggingface_hub  # noqa: F401
+        except ImportError:
+            subprocess.run(['uv', 'pip', 'install', '-q', '-p', sys.executable, 'huggingface_hub'], check=True)
+        from huggingface_hub import HfApi
+        _API = RetryApi(HfApi())
+    return _API
+
+
+def paths_info(paths) -> dict[str, tuple[int, str, float]]:
+    """只查给定的 bucket 路径（每 1000 个一次请求，不存在的不返回）：路径 → (字节, xet_hash, mtime 秒)。"""
+    paths = sorted(set(paths))
+    if not paths:
+        return {}
+    items = api().get_bucket_paths_info(BUCKET, paths)
+    return {it.path: (it.size, getattr(it, 'xet_hash', '') or '', it.mtime.timestamp() if getattr(it, 'mtime', None) else 0.0)
+            for it in items if getattr(it, 'type', 'file') == 'file'}
+
+
+def upload(pairs) -> int:
+    """(本地文件或 bytes, bucket 路径) 一次批量上传：每 1000 个文件取一次 xet 写令牌、一次 /batch。返回上传个数。"""
+    pairs = [(str(a) if isinstance(a, Path) else a, b) for a, b in pairs]
+    if pairs:
+        api().batch_bucket_files(BUCKET, add=pairs)
+    return len(pairs)
+
+
+def fetch(pairs) -> None:
+    """(bucket 路径, 本地文件) 一次批量下载：一次 paths-info、一次元数据、一个 xet 读令牌。远端没有的跳过。"""
+    pairs = [(a, str(b)) for a, b in pairs]
+    for _, b in pairs:
+        Path(b).parent.mkdir(parents=True, exist_ok=True)
+    if pairs:
+        api().download_bucket_files(BUCKET, pairs)
 
 
 def sync_cmd(dry_run: bool = False) -> list[str]:

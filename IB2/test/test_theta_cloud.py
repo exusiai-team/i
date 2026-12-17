@@ -136,6 +136,11 @@ def test_remote_year_file_covers_month_eod(root):
     assert all(cloud._remote_done(j, by_dir) for j in jobs)
 
 
+def _bucket(root, monkeypatch):
+    """上传测试用的假 bucket：远端放在 root 旁边的 bucket/ 目录，路径带 extra/ 前缀。"""
+    return FakeBucket(root.parent / 'bucket').install(monkeypatch)
+
+
 def test_upload_pass_frees_verified_intraday_only(root, monkeypatch):
     quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
     eod = 'option_eod/underlying=QQQ/year=2016/QQQ_eod.parquet'
@@ -144,20 +149,59 @@ def test_upload_pass_frees_verified_intraday_only(root, monkeypatch):
         _write(root, rel, n)
     _write(root, 'option_quote_1m/underlying=QQQ/year=2016/month=3/QQQ_c.parts/20160301.parquet', 5)
     _write(root, 'option_quote_1m/underlying=QQQ/year=2016/month=3/QQQ_c.tmp', 5)
-    calls, regs = [], []
-    monkeypatch.setattr(R, 'sync', lambda: calls.append('sync'))
-    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {quote: 10, eod: 20, bad: 29})
+    bucket = _bucket(root, monkeypatch)
+    real = bucket.upload
+
+    def upload(pairs):                      # bad 传上去后远端少 1 字节（核对不上）
+        n = real(pairs)
+        (bucket.base / R.REMOTE / bad).write_bytes(b'x' * 29)
+        return n
+    monkeypatch.setattr(R, 'upload', upload)
+    regs = []
     monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: regs.append((intent, sorted(rels))) or True)
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {})
     st = cloud.State(60)
     known = {}
     assert cloud.upload_pass(known, st) is True          # bad 大小不符，还没核对上
-    assert calls == ['sync']
+    # 只传待传的文件（.parts、.tmp 不传），整库不列；一次上传、上传前后各查一次这些路径
+    assert sorted(p.relative_to(bucket.base / R.REMOTE).as_posix() for p in (bucket.base / R.REMOTE).rglob('*') if p.is_file()) \
+        == sorted([quote, eod, bad])
+    assert [c[0] for c in bucket.calls] == ['paths_info', 'upload', 'paths_info']
     # 同步前先登记意向（全部待传的盘中 parquet），核对后只登记核对上的；EOD 两步都不登记
     assert regs == [(True, sorted([quote, bad])), (False, [quote])]
     assert not (root / quote).exists()                   # 核对一致的盘中 parquet 删掉
     assert (root / eod).exists() and (root / bad).exists()
     assert (st.up_files, st.freed, st.freed_bytes) == (2, 1, 10)
     assert set(known) == {quote, eod}
+
+
+def test_push_skips_files_already_up_to_date(root, monkeypatch):
+    """远端已有、大小相同、不比本地旧的文件不再传（与 hf sync 同一判据）；本地改过的才传。"""
+    import os
+    eod = 'option_eod/underlying=QQQ/year=2016/QQQ_eod.parquet'
+    p = _write(root, eod, 20)
+    bucket = _bucket(root, monkeypatch)
+    assert cloud.push({eod: 20}) == {eod: 20} and bucket.calls[1] == ('upload', 1)
+    bucket.calls.clear()
+    assert cloud.push({eod: 20}) == {eod: 20} and [c[0] for c in bucket.calls] == ['paths_info']   # 不再传
+    p.write_bytes(b'y' * 20)
+    os.utime(p, (p.stat().st_atime + 60, p.stat().st_mtime + 60))
+    bucket.calls.clear()
+    cloud.push({eod: 20})
+    assert ('upload', 1) in bucket.calls and (bucket.base / R.REMOTE / eod).read_bytes() == b'y' * 20
+
+
+def test_upload_failure_counts_and_keeps_files(root, monkeypatch):
+    quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
+    _write(root, quote, 10)
+    _bucket(root, monkeypatch)
+
+    def boom(pairs):
+        raise RuntimeError('Rate limited: 429 Too Many Requests')
+    monkeypatch.setattr(R, 'upload', boom)
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: True)
+    st, known = cloud.State(60), {}
+    assert cloud.upload_pass(known, st) is True and st.sync_fail == 1 and (root / quote).exists() and known == {}
 
 
 def test_hydrate_failure_skips_batch_without_download(root, monkeypatch):
@@ -192,30 +236,27 @@ def test_render_progress_line(root):
 def test_register_failure_keeps_local_files(root, monkeypatch):
     quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
     _write(root, quote, 10)
-    monkeypatch.setattr(R, 'sync', lambda: None)
-    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {quote: 10})
-    synced = []
-    monkeypatch.setattr(R, 'sync', lambda: synced.append(1))
+    bucket = _bucket(root, monkeypatch)
     monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: intent)   # 意向登记成功，哈希登记失败
     st, known = cloud.State(60), {}
     assert cloud.upload_pass(known, st) is True
-    assert synced and (root / quote).exists() and known == {} and st.freed == 0
+    assert ('upload', 1) in bucket.calls and (root / quote).exists() and known == {} and st.freed == 0
 
 
 def test_intent_registered_once_and_failure_blocks_sync(root, monkeypatch):
     """两阶段登记：意向没登记上就整轮不同步（上传过的 zstd 3 文件一定先有意向）；登记过的意向不重复登记。"""
     quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
     _write(root, quote, 10)
-    synced, regs = [], []
-    monkeypatch.setattr(R, 'sync', lambda: synced.append(1))
-    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {})                     # 远端还没有：核对不上
+    bucket = _bucket(root, monkeypatch)
+    regs = []
     monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: False)
     st = cloud.State(60)
-    assert cloud.upload_pass({}, st) is True and synced == [] and cloud.INTENTS == set()
-    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: regs.append((intent, sorted(rels))) or True)
+    assert cloud.upload_pass({}, st) is True and bucket.calls == [] and cloud.INTENTS == set()
+    monkeypatch.setattr(cloud, 'register', lambda rels, st, intent=False: regs.append((intent, sorted(rels))) or intent)
     cloud.upload_pass({}, st)
     cloud.upload_pass({}, st)
-    assert regs == [(True, [quote])] and synced == [1, 1]                         # 第二轮不再登记意向
+    assert regs == [(True, [quote]), (False, [quote]), (False, [quote])]           # 第二轮不再登记意向
+    assert [c for c in bucket.calls if c[0] == 'upload'] == [('upload', 1)]        # 远端已一致：第二轮不重传
 
 
 # ------------------------------------------------------------------ recompress.py
@@ -231,9 +272,44 @@ class FakeBucket:
 
     def __init__(self, base: Path):
         self.base = base
+        self.calls = []          # 进程内 API 调用（paths_info / upload / fetch）各记一次，用来数请求次数
 
     def path(self, uri: str) -> Path:
         return self.base / uri.split('hf://buckets/', 1)[1].split('/', 2)[2]
+
+    def paths_info(self, paths):
+        import hashlib
+        paths = sorted(set(paths))
+        self.calls.append(('paths_info', len(paths)))
+        return {k: ((p := self.base / k).stat().st_size, hashlib.md5(p.read_bytes()).hexdigest(), p.stat().st_mtime)
+                for k in paths if (self.base / k).is_file()}
+
+    def upload(self, pairs):
+        import shutil as sh
+        pairs = list(pairs)
+        if pairs:
+            self.calls.append(('upload', len(pairs)))
+        for a, b in pairs:
+            d = self.base / b
+            d.parent.mkdir(parents=True, exist_ok=True)
+            sh.copyfile(a, d)
+        return len(pairs)
+
+    def fetch(self, pairs):
+        import shutil as sh
+        pairs = list(pairs)
+        self.calls.append(('fetch', len(pairs)))
+        for a, b in pairs:
+            if (self.base / a).is_file():
+                Path(b).parent.mkdir(parents=True, exist_ok=True)
+                sh.copyfile(self.base / a, b)
+
+    def install(self, monkeypatch):
+        monkeypatch.setattr(R, 'hf', self)
+        monkeypatch.setattr(R, 'paths_info', self.paths_info)
+        monkeypatch.setattr(R, 'upload', self.upload)
+        monkeypatch.setattr(R, 'fetch', self.fetch)
+        return self
 
     def __call__(self, args):
         import hashlib
@@ -259,25 +335,38 @@ class FakeBucket:
 def test_recompress_rewrites_zstd3_to_19_and_drops_out(tmp_path, monkeypatch):
     import polars as pl
     import pyarrow.parquet as pq
-    bucket = FakeBucket(tmp_path / 'bucket')
-    monkeypatch.setattr(R, 'hf', bucket)
+    from concurrent.futures import ThreadPoolExecutor
+    bucket = FakeBucket(tmp_path / 'bucket').install(monkeypatch)
     monkeypatch.setattr(rc, 'WORK', tmp_path / 'work')
-    rel = 'option_trade_quote/underlying=SPY/year=2026/month=10/SPY_tq.parquet'
+    rels = [f'option_trade_quote/underlying=SPY/year=2026/month={m}/SPY_tq.parquet' for m in (10, 11)]
     df = pl.DataFrame({'a': list(range(5000)), 'b': [float('nan'), 1.5] * 2500, 'c': ['x', None] * 2500})
-    remote = bucket.base / 'extra' / rel
-    remote.parent.mkdir(parents=True)
-    df.write_parquet(remote, compression='zstd', compression_level=3)
-    cloud.HASHES.clear()
-    cloud.remote_index({'option_trade_quote'})
-    h3 = cloud.HASHES[rel]
-    reg = {rel: h3, 'option_trade_quote/underlying=SPY/gone.parquet': 'x'}
-    assert rc.pending(reg, 0, 1) == [(rel, h3)]
-    assert rc.one(rel, 'stale-hash').startswith('跳过')            # 远端哈希和登记不一致：不覆盖
-    assert rc.one(rel, h3).startswith('ok')
+    for rel in rels:
+        remote = bucket.base / 'extra' / rel
+        remote.parent.mkdir(parents=True)
+        df.write_parquet(remote, compression='zstd', compression_level=3)
+    h3 = bucket.paths_info([f'extra/{rels[0]}'])[f'extra/{rels[0]}'][1]
+    reg = {rels[0]: h3, rels[1]: 'stale-hash', 'option_trade_quote/underlying=SPY/gone.parquet': 'x'}
+    todo = rc.pending(reg, 0, 1)
+    assert [t[:2] for t in todo] == [(rels[0], h3)]                 # 哈希和登记不一致、远端没有的都不进待办
+    bucket.calls.clear()
+    with ThreadPoolExecutor(2) as ex, contextlib.redirect_stdout(io.StringIO()):
+        lines = rc.one_group([*todo, (rels[1], 'stale-hash', 1)], ex)
+    assert lines[0].startswith('跳过') and rels[1] in lines[0] and '不覆盖' in lines[0]
+    assert lines[1].startswith('ok') and rels[0] in lines[1]
+    # 一组两个文件：一次下载、一次查哈希、一次上传、一次核对
+    assert [c[0] for c in bucket.calls] == ['fetch', 'paths_info', 'upload', 'paths_info']
+    remote = bucket.base / 'extra' / rels[0]
     pl.testing.assert_frame_equal(pl.read_parquet(remote), df, check_exact=True)
     assert pq.ParquetFile(remote).metadata.row_group(0).column(0).compression == 'ZSTD'
+    assert pq.ParquetFile(bucket.base / 'extra' / rels[1]).metadata.num_rows == 5000   # 没覆盖
     assert rc.pending(reg, 0, 1) == []                               # 哈希变了，自然出列
-    assert sum(len(rc.pending({f'{rel}{i}': 'h' for i in range(40)}, s, 4)) for s in range(4)) == 0
+    assert sum(len(rc.pending({f'{rels[0]}{i}': 'h' for i in range(40)}, s, 4)) for s in range(4)) == 0
+    assert not list((tmp_path / 'work' / 'f').rglob('*.parquet'))    # 本地文件都清掉
+
+
+def test_recompress_groups_cap_count_and_bytes():
+    todo = [(f'f{i}', 'h', s) for i, s in enumerate([5, 5, 5, 20, 1, 1, 1])]
+    assert [[t[0] for t in g] for g in rc.groups(todo, 2, 12)] == [['f0', 'f1'], ['f2'], ['f3'], ['f4', 'f5'], ['f6']]
 
 
 def test_zstd_level_only_for_daily_month_files(root, monkeypatch):
@@ -497,8 +586,7 @@ def test_batch_already_complete_remote_is_not_logged(root, monkeypatch):
 def test_recompress_adopts_intent_only_files(tmp_path, monkeypatch):
     """只有意向、远端已有的文件（取消卡在上传与登记哈希之间）：补登记远端当前哈希进 META，进待办；远端没有的意向忽略。"""
     import polars as pl
-    bucket = FakeBucket(tmp_path / 'bucket')
-    monkeypatch.setattr(R, 'hf', bucket)
+    bucket = FakeBucket(tmp_path / 'bucket').install(monkeypatch)
     monkeypatch.setattr(rc, 'WORK', tmp_path / 'work')
     rel = 'option_quote_1m/underlying=BAC/year=2019/month=04/BAC_q.parquet'
     gone = 'option_quote_1m/underlying=BAC/year=2019/month=05/BAC_q.parquet'
@@ -507,7 +595,7 @@ def test_recompress_adopts_intent_only_files(tmp_path, monkeypatch):
     pl.DataFrame({'a': [1, 2, 3]}).write_parquet(remote, compression='zstd', compression_level=3)
     with contextlib.redirect_stdout(io.StringIO()):
         todo = rc.pending({}, 0, 1, {rel, gone})
-    assert [k for k, _ in todo] == [rel]
+    assert [k for k, _, _ in todo] == [rel]
     adopted = list((bucket.base / cloud.META).glob('recompress-adopt-*.tsv'))
     assert len(adopted) == 1 and adopted[0].read_text(encoding='utf-8') == f'{rel}\t{todo[0][1]}\n'
 

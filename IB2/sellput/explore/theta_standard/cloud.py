@@ -60,7 +60,7 @@ DEC_LAST_DAY = date.fromisoformat(M.DEC_LAST)
 # main 不动：Actions 上每轮开头先把 runner 的 venv 换成这一版，再碰 ThetaData。0.11.0 只改了当天数据的两个默认参数、
 # 加了分红 / 拆股接口，历史数据的请求与返回列不变。
 TDX_VERSION = '0.11.0'
-SYNC_EVERY = 60          # 上传线程两次同步的间隔（秒）
+SYNC_EVERY = 180         # 上传线程两次同步的间隔（秒）；2026-12-18 由 60 放宽：每次同步要取一次 xet 写令牌，见 run.py 的 429 说明
 PARTS_EVERY = 180        # 上传线程把没写完月份的日分片增量推到 bucket _parts 的间隔（秒）：任何中断最多丢这么久
 TICK = 60                # 监控一行进度、更新一次状态评论的间隔（秒）
 PAUSE_GB, RESUME_GB = 10, 20
@@ -549,19 +549,23 @@ def upload_pass(known: dict, st: State) -> bool:
                 return True
             INTENTS.update(new)
     try:
-        R.sync()
-        remote = remote_index({k.split('/', 1)[0] for k in pending})
-    except RuntimeError as e:
+        remote = push(pending)
+    except Exception as e:  # noqa: BLE001
         with st.lock:
             st.sync_fail += 1
-        st.error(f'同步失败：{str(e)[-200:]}')
+        st.error(f'同步失败：{type(e).__name__} {str(e)[-200:]}')
         return True
     ok = {}
     for k, v in pending.items():
         p = R.ROOT / k
         if remote.get(k) == v and p.exists() and p.stat().st_size == v:
             ok[k] = v
-    prune_superseded(ok, remote, st)
+    compact = {k.rsplit('/', 1)[0] for k in ok if k.split('/', 1)[0] in hive.COMPACT}
+    if compact:     # 删被盖住的旧区间文件要看同目录的远端：只列这几个目录（EOD / OI 的目录都很小）
+        try:
+            prune_superseded(ok, {**remote_index(compact), **remote}, st)
+        except RuntimeError as e:
+            st.error(f'列 EOD / OI 目录失败（被盖住的旧文件下次再删）：{str(e)[-160:]}')
     low = [k for k in ok if R.is_intraday(k) and k.endswith('.parquet')] if ZSTD != 19 else []
     if low and not register(low, st):
         ok = {k: v for k, v in ok.items() if k not in low}     # 没登记上就先不删、不算核对完，下一轮再登记
@@ -582,10 +586,35 @@ def upload_pass(known: dict, st: State) -> bool:
     return left > 0
 
 
+def push(pending: dict) -> dict[str, int]:
+    """按需上传（2026-12-18 起替代整库 hf buckets sync，见 run.py 的 429 说明）：只查 pending 这些路径的远端现状，
+    远端没有、大小不同或本地更新（与 hf sync 同一判据：mtime 晚 1 秒以上）的才传，一次批量上传，再只查这些路径核对。
+    整个过程 API 次数 ≈ 2 次 paths-info（每 1000 个路径一次）+ 1 个 xet 写令牌 + 1 次 /batch，与 bucket 有多少文件无关。
+    返回 pending 里远端现在有的：相对路径 → 字节（顺带把 xet_hash 记进 HASHES）。"""
+    head = f'{R.REMOTE}/'
+    keys = sorted(pending)
+    before = R.paths_info(head + k for k in keys)
+    send = []
+    for k in keys:
+        p = R.ROOT / k
+        try:
+            size, mtime = p.stat().st_size, p.stat().st_mtime
+        except OSError:
+            continue
+        r = before.get(head + k)
+        if r is None or r[0] != size or mtime - r[2] > 1:
+            send.append((p, head + k))
+    R.upload(send)
+    after = R.paths_info(head + k for k in keys) if send else before
+    out = {}
+    for path, (size, h, _) in after.items():
+        out[path[len(head):]] = size
+        HASHES[path[len(head):]] = h
+    return out
+
+
 def _bucket_api():
-    _hf_lib()
-    from huggingface_hub import HfApi
-    return HfApi()
+    return R.api()          # 套了限流重试的 HfApi（run.RetryApi）
 
 
 def prune_superseded(ok: dict, remote: dict, st: State) -> list[str]:
@@ -972,17 +1001,16 @@ def repair_sweep(report: bool, budget_s: float = 300):
     try:
         _hf_lib()
         import repair
-        from huggingface_hub import HfApi
         try:   # 一次性只读核实剩余缺口（2026-12-17，结果存 bucket，存过就跳过）；出错不挡本轮
             import verify_gaps
-            v = verify_gaps.once(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True))
+            v = verify_gaps.once(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True))
             if v and report:
                 log_append(f"[{datetime.now(BJ):%m-%d %H:%M}] 补漏剩余缺口核实：整天 "
                            + '，'.join(f'{k} {n}' for k, n in v['days'].items()) + '；部分 '
                            + '，'.join(f'{k} {n}' for k, n in v['parts'].items()))
         except Exception as e:  # noqa: BLE001
             print(f'VERIFY 出错（不影响本轮）{type(e).__name__}: {str(e)[:200]}', flush=True)
-        res = repair.sweep(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
+        res = repair.sweep(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
     except Exception as e:  # noqa: BLE001  不挡下载，但要让人看见
         msg = f'{type(e).__name__}: {str(e)[:200]}'
         print(f'WARN 插空补缺失出错（不影响本轮）：{msg}', flush=True)
@@ -1052,7 +1080,6 @@ def repair_round(report: bool, budget_s: float) -> int:
     结束时往 theta-repair 记录评论追加一行本轮小结；left / fixed 写进 GITHUB_OUTPUT（left=0 时工作流自停）。"""
     _hf_lib()
     import repair
-    from huggingface_hub import HfApi
     repo = os.environ.get('GITHUB_REPOSITORY')
     cid = status_comment(REPAIR_MARK) if report else ''
     stop = threading.Event()
@@ -1086,13 +1113,13 @@ def repair_round(report: bool, budget_s: float) -> int:
         import verify_gaps
         t_v = time.time()
         try:
-            verify_gaps.run(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True),
+            verify_gaps.run(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True),
                             deadline_s=min(420, budget_s * 0.6))
         except Exception as e:  # noqa: BLE001  核实失败不影响本轮补缺
             print(f'VERIFY 出错 {type(e).__name__}: {str(e)[:200]}', flush=True)
         budget_s = max(60, budget_s - (time.time() - t_v))
     try:
-        res = repair.sweep(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
+        res = repair.sweep(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
     except Exception as e:  # noqa: BLE001  整轮出错：状态评论与记录都写明，再抛给工作流（本步失败可见）
         stop.set()
         msg = f'{type(e).__name__}: {str(e)[:300]}'

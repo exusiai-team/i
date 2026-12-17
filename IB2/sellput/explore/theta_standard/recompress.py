@@ -6,8 +6,12 @@ python -B IB2/sellput/explore/theta_standard/recompress.py [--shard I --shards N
 - 待办 = 登记里「远端当前 xet_hash 仍等于登记值」的文件；重压覆盖后哈希变了，自然出列，不用另记完成清单。
 - 两阶段登记：云端同步前先登记意向（哈希留空），核对后再登记哈希。只有意向、远端已有的文件（取消卡在两步之间）
   由 adopt 补登记远端当前哈希，再照常重压。parquet 文件尾只记压缩算法、不记级别，不能靠读文件尾找漏登记的。
-- 按路径哈希分给 N 个分片（workflow 的 matrix 并行跑）；每个文件：下载 → 读 → 写 zstd 19 → 读回逐值比较 →
-  上传前再查一次远端哈希没变 → 覆盖上传 → 核对远端大小。任何一步不对就跳过这个文件（下一轮再试），不覆盖。
+- 按路径哈希分给 N 个分片（workflow 的 matrix 并行跑）；按组处理（每组至多 GROUP 个文件、GROUP_BYTES 字节）：
+  一次批量下载 → 每个文件读 → 写 zstd 19 → 读回逐值比较 → 上传前一次查这组远端哈希没变 → 一次批量覆盖上传 → 一次查远端
+  大小核对。任何一步不对就跳过那个文件（下一轮再试），不覆盖。
+- 2026-12-18 起按组批量（见 run.py 的 429 说明）：以前每个 1 MB 小文件单独起 hf 进程下载、列两次目录、上传，约 6 次 API、
+  两个 xet 令牌一个文件，8 个进程一起跑每 5 分钟近千次，和下载队列一起把账户的 HF 限流打满。现在一组约 7 次 API；
+  待办也只按本分片的路径查（paths-info），不再整库列目录。
 - 不占 ThetaData 会话，可与下载队列同时跑；只碰盘中月文件（写一次不再改），不碰 EOD / OI（会反复并成年文件）。
 """
 from __future__ import annotations
@@ -18,7 +22,7 @@ import os
 import shutil
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -29,6 +33,7 @@ from polars.testing import assert_frame_equal  # noqa: E402
 
 R = C.R
 WORK = R.IB2 / 'temp' / 'recompress'
+GROUP, GROUP_BYTES = 40, 3 * 1024 ** 3     # 一组至多 40 个文件、3 GB（runner 盘 14 GB，重写时源和结果各一份）
 
 
 def registered() -> tuple[dict[str, str], set[str]]:
@@ -76,19 +81,32 @@ def adopt(intents: set[str], reg: dict[str, str], shard: int, shards: int) -> di
     return found
 
 
-def pending(reg: dict[str, str], shard: int, shards: int, intents: set[str] = frozenset()) -> list[tuple[str, str]]:
-    """远端当前哈希仍等于登记值、且落在本分片的文件；只有意向、远端已有的文件先补登记（adopt）再算进来。"""
+def pending(reg: dict[str, str], shard: int, shards: int, intents: set[str] = frozenset()) -> list[tuple[str, str, int]]:
+    """远端当前哈希仍等于登记值、且落在本分片的文件（路径, 哈希, 字节）；只有意向、远端已有的先补登记（adopt）再算进来。
+    只按本分片的路径查远端（每 1000 个路径一次 paths-info），不整库列目录。"""
     C.HASHES.clear()
-    C.remote_index({k.split('/', 1)[0] for k in (*reg, *intents)})
+    head = f'{R.REMOTE}/'
+    mine = sorted(k for k in {*reg, *intents} if _mine(k, shard, shards))
+    sizes = {}
+    for path, (size, h, _) in R.paths_info(head + k for k in mine).items():
+        C.HASHES[path[len(head):]] = h
+        sizes[path[len(head):]] = size
     reg = {**reg, **adopt(set(intents), reg, shard, shards)}
-    return [(k, h) for k, h in sorted(reg.items()) if C.HASHES.get(k) == h and _mine(k, shard, shards)]
+    return [(k, h, sizes[k]) for k, h in sorted(reg.items()) if C.HASHES.get(k) == h and _mine(k, shard, shards)]
 
 
-def remote_entry(rel: str) -> tuple[int | None, str | None]:
-    folder = rel.rsplit('/', 1)[0]
-    C.HASHES.pop(rel, None)
-    sizes = C.remote_index({folder})          # remote_index 按前缀列，目录也是前缀
-    return sizes.get(rel), C.HASHES.get(rel)
+def groups(todo, n: int, cap: int):
+    """按顺序切组：每组至多 n 个文件、合计至多 cap 字节（单个超过 cap 的自成一组）。"""
+    out, cur, size = [], [], 0
+    for item in todo:
+        if cur and (len(cur) >= n or size + item[2] > cap):
+            out.append(cur)
+            cur, size = [], 0
+        cur.append(item)
+        size += item[2]
+    if cur:
+        out.append(cur)
+    return out
 
 
 def rewrite(src: Path, dst: Path) -> int:
@@ -111,29 +129,65 @@ def rewrite(src: Path, dst: Path) -> int:
     return rows
 
 
-def one(rel: str, expect: str) -> str:
-    """重压一个文件；返回一行结果。异常折成「跳过」，不覆盖远端。"""
+def _paths(rel: str) -> tuple[Path, Path]:
     src = WORK / 'f' / rel
-    dst = src.with_name(src.stem + '.z19.parquet')
-    src.parent.mkdir(parents=True, exist_ok=True)
-    t0 = time.time()
+    return src, src.with_name(src.stem + '.z19.parquet')
+
+
+def convert(rel: str) -> tuple[str, int | None, str]:
+    """子进程：把已下载的 src 重写成 dst 并读回比较。返回 (路径, 行数或 None, 出错原文)。"""
+    src, dst = _paths(rel)
     try:
-        R.hf(['uvx', 'hf', 'buckets', 'cp', f'hf://buckets/{R.BUCKET}/{R.REMOTE}/{rel}', str(src)])
-        rows = rewrite(src, dst)
-        size, h = remote_entry(rel)
-        if h != expect:
-            return f'跳过 {rel}：远端哈希已变（{expect[:8]} → {str(h)[:8]}），不覆盖'
-        R.hf(['uvx', 'hf', 'buckets', 'cp', str(dst), f'hf://buckets/{R.BUCKET}/{R.REMOTE}/{rel}'])
-        size, h = remote_entry(rel)
-        if size != dst.stat().st_size:
-            return f'跳过 {rel}：上传后远端大小 {size} ≠ 本地 {dst.stat().st_size}（下一轮再试）'
-        return (f'ok {rel} {rows / 1e6:.1f}M行 {src.stat().st_size / 1e6:.0f}→{dst.stat().st_size / 1e6:.0f} MB '
-                f'{time.time() - t0:.0f}s')
-    except Exception as e:  # noqa: BLE001  单个文件失败不停整轮
-        return f'跳过 {rel}：{type(e).__name__} {str(e)[-200:]}'
-    finally:
-        src.unlink(missing_ok=True)
+        return rel, rewrite(src, dst), ''
+    except Exception as e:  # noqa: BLE001
         dst.unlink(missing_ok=True)
+        return rel, None, f'{type(e).__name__} {str(e)[-200:]}'
+
+
+def one_group(group, ex) -> list[str]:
+    """一组文件：一次下载 → 并行重写 → 一次查哈希 → 一次上传 → 一次核对。返回每个文件一行结果（ok / 跳过）。"""
+    head = f'{R.REMOTE}/'
+    t0 = time.time()
+    lines, seen = [], set()
+    try:
+        R.fetch([(head + rel, _paths(rel)[0]) for rel, _, _ in group])
+        done = {}
+        for rel, rows, err in ex.map(convert, [rel for rel, _, _ in group]):
+            if rows is None:
+                lines.append(f'跳过 {rel}：{err or "没下载到"}')
+                seen.add(rel)
+            else:
+                done[rel] = rows
+        now = R.paths_info(head + rel for rel in done)
+        send = []
+        for rel, expect, _ in group:
+            if rel not in done:
+                continue
+            h = now.get(head + rel, (None, None, 0))[1]
+            if h != expect:
+                lines.append(f'跳过 {rel}：远端哈希已变（{expect[:8]} → {str(h)[:8]}），不覆盖')
+                seen.add(rel)
+                continue
+            send.append((_paths(rel)[1], head + rel))
+        R.upload(send)
+        after = R.paths_info(b for _, b in send)
+        for dst, path in send:
+            rel = path[len(head):]
+            size = after.get(path, (None,))[0]
+            seen.add(rel)
+            if size != dst.stat().st_size:
+                lines.append(f'跳过 {rel}：上传后远端大小 {size} ≠ 本地 {dst.stat().st_size}（下一轮再试）')
+            else:
+                src = _paths(rel)[0]
+                lines.append(f'ok {rel} {done[rel] / 1e6:.1f}M行 {src.stat().st_size / 1e6:.0f}→{dst.stat().st_size / 1e6:.0f} MB')
+    except Exception as e:  # noqa: BLE001  一组失败不停整轮，这组下一轮再试
+        lines += [f'跳过 {rel}：{type(e).__name__} {str(e)[-200:]}' for rel, _, _ in group if rel not in seen]
+    finally:
+        for rel, _, _ in group:
+            for f in _paths(rel):
+                f.unlink(missing_ok=True)
+    print(f'一组 {len(group)} 个文件用时 {time.time() - t0:.0f}s', flush=True)
+    return lines
 
 
 def main(argv=None) -> int:
@@ -149,20 +203,12 @@ def main(argv=None) -> int:
     print(f'登记 {len(reg)} 个（另有只登记意向 {len(intents)} 个），本分片 {a.shard}/{a.shards} 待重压 {len(todo)} 个', flush=True)
     done = skipped = 0
     with ProcessPoolExecutor(a.procs) as ex:
-        futs, it = set(), iter(todo)
-        while True:
-            while len(futs) < a.procs and time.time() - t0 < a.budget_min * 60:
-                nxt = next(it, None)
-                if nxt is None:
-                    break
-                futs.add(ex.submit(one, *nxt))
-            if not futs:
+        for group in groups(todo, GROUP, GROUP_BYTES):
+            if time.time() - t0 >= a.budget_min * 60:
                 break
-            fut = next(as_completed(futs))
-            futs.discard(fut)
-            line = fut.result()
-            done, skipped = done + line.startswith('ok'), skipped + (not line.startswith('ok'))
-            print(f'[{done + skipped}/{len(todo)}] {line}', flush=True)
+            for line in one_group(group, ex):
+                done, skipped = done + line.startswith('ok'), skipped + (not line.startswith('ok'))
+                print(f'[{done + skipped}/{len(todo)}] {line}', flush=True)
     shutil.rmtree(WORK / 'f', ignore_errors=True)
     msg = f'重压分片 {a.shard}/{a.shards}：完成 {done}，跳过 {skipped}，剩 {len(todo) - done - skipped}，用时 {C.hms(time.time() - t0)}'
     print(msg, flush=True)
