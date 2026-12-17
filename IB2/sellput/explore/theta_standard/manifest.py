@@ -120,6 +120,37 @@ def is_script(args: list[str]) -> bool:
     return bool(args) and args[0] in SCRIPT_STEPS
 
 
+DEC = ['--start', '2026-12-01', '--end', '2026-12-31']   # B15：全部规格补 2026-12 一个月（2026-12-17 用户定）
+
+
+def b14(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
+    """B14（2026-12-17 用户定）：B11 新增标的的 Greeks EOD（dte120，与它们的 EOD / OI 同规格），按年一批、从新到旧。
+    服务端全链只收单日请求，逐日下：约 990 只 × 11 年，请求数是 B10 的十几倍。没有名单时不排（B11-0 先排名单）。"""
+    if pool is None:
+        return []
+    syms = [s for s in pool if s not in ALL79]
+    return [(f'B14-{y}', 'B14', ['option-greeks-eod', *dte(syms, 120), *TS, *year_nov(y)]) for y in NEW_YEARS]
+
+
+def b15(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
+    """B15（2026-12-17 用户定）：现有全部规格补 2026-12 一个月，规格取各档升级后的（EOD / OI dte3650、其余 46 只 1 分钟 dte45、
+    Greeks EOD）。thetadl 只下整月：12 月走完（12-31 收盘）之前这些批一个块都不排，算完成；之后每轮重排，块就出来了。
+    排在 B14 前：12 月一能下就先下它（订阅停了就下不到）。"""
+    rows = [('B15-1', 'B15', ['option-trade-quote', *[f'{s}:all' for s in ALL79], *W, *TS, *DEC]),
+            *[(f'B15-1S-{g}', 'B15', ['option-quote-band', *dte(syms, 10), *band, *TS, *DEC]) for g, syms, band in B6_GROUPS],
+            ('B15-2', 'B15', ['option-quote', *dte(Q45 + G4, 45), *W, *TS, *DEC]),
+            ('B15-3', 'B15', ['option-quote', *dte(REST46, 45), *TS, *DEC]),
+            ('B15-4', 'B15', ['option-eod', *dte(ALL79, FULL), *TS, *DEC]),
+            ('B15-5', 'B15', ['option-oi', *dte(ALL79, FULL), *TS, *DEC]),
+            ('B15-6', 'B15', ['option-greeks-eod', *dte(ALL79, FULL), *TS, *DEC])]
+    if pool is not None:
+        syms = [s for s in pool if s not in ALL79]
+        rows += [('B15-7', 'B15', ['option-eod', *dte(syms, 120), *TS, *DEC]),
+                 ('B15-8', 'B15', ['option-oi', *dte(syms, 120), *TS, *DEC]),
+                 ('B15-9', 'B15', ['option-greeks-eod', *dte(syms, 120), *TS, *DEC])]
+    return rows
+
+
 def b11(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
     """B11 的批：没有名单时是排名单的占位批；有名单时 EOD、OI 各按年一批（dte120，与 79 只原有的 EOD / OI 同规格）。"""
     if pool is None:
@@ -199,6 +230,9 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     # B12（2026-12-13 用户定）：其余 46 只 1 分钟 NBBO dte10 → dte45（09:30–16:00），2016-01 → 2026-11，按年一批。
     # 是现有 dte10（SOXL 2016–19 的 dte30）的超集；时间不够先砍它。
     *[(f'B12-{y}', 'B12', ['option-quote', *dte(REST46, 45), *TS, *year_nov(y), *NEW]) for y in NEW_YEARS],
+    # B15、B14（2026-12-17 用户定，B12 下完以后）：12 月走完后先补 12 月全部规格；其间下 B11 新增标的的 Greeks EOD
+    *b15(load_pool()),
+    *b14(load_pool()),
 ]
 
 # B5：从 bucket 拉 2020–26 旧文件 → `python download/convert.py` 就地转原生格式 → 按文件夹同步。转换脚本由别人写，此处占位。
