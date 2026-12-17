@@ -664,3 +664,22 @@ def test_verify_classifies_remaining_gaps(monkeypatch):
     g = {'rel': amd['rel'], 'date': '2016-04-29', 'expiration': '2016-04-29', 'right': 'C', 'strike': 7.5}
     assert v.partial(ask, g, far)['verdict'] == '服务端清单里有这天，但请求拿不到'
     assert ('quote', 'AMD', '20160429', '7.500', 'call') in c.asked
+
+
+def test_verify_once_runs_only_without_marker(monkeypatch, tmp_path):
+    v = _verify_mod(monkeypatch)
+    monkeypatch.setattr(repair, 'WORK', tmp_path)
+    ran, uploaded = [], []
+    monkeypatch.setattr(v, 'run', lambda api, client, log, d: ran.append(1) or {'days': {}, 'parts': {}, 'md': '## x'})
+
+    class Api:
+        def __init__(self, have):
+            self.have = have
+
+        def get_bucket_paths_info(self, bucket, paths):
+            return [object()] if self.have else []
+
+        def batch_bucket_files(self, bucket, add):
+            uploaded.extend(dst for _, dst in add)
+    assert v.once(Api(True), None) is None and not ran
+    assert v.once(Api(False), None)['md'] == '## x' and uploaded == [v.ONCE_MARK]

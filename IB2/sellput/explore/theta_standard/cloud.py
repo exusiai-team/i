@@ -921,6 +921,15 @@ def repair_sweep(report: bool, budget_s: float = 300):
         _hf_lib()
         import repair
         from huggingface_hub import HfApi
+        try:   # 一次性只读核实剩余缺口（2026-12-17，结果存 bucket，存过就跳过）；出错不挡本轮
+            import verify_gaps
+            v = verify_gaps.once(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True))
+            if v and report:
+                log_append(f"[{datetime.now(BJ):%m-%d %H:%M}] 补漏剩余缺口核实：整天 "
+                           + '，'.join(f'{k} {n}' for k, n in v['days'].items()) + '；部分 '
+                           + '，'.join(f'{k} {n}' for k, n in v['parts'].items()))
+        except Exception as e:  # noqa: BLE001
+            print(f'VERIFY 出错（不影响本轮）{type(e).__name__}: {str(e)[:200]}', flush=True)
         res = repair.sweep(HfApi(), T.make_client('standard'), log=lambda s: print(s, flush=True), budget_s=budget_s)
     except Exception as e:  # noqa: BLE001  不挡下载，但要让人看见
         msg = f'{type(e).__name__}: {str(e)[:200]}'

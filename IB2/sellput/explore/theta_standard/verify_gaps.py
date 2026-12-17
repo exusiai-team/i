@@ -227,4 +227,19 @@ def run(api, client, log=print, deadline_s: float = 420) -> dict:
     if summary:
         with open(summary, 'a', encoding='utf-8') as f:
             f.write(text + '\n')
-    return dict(days=dict(dv), parts=dict(pv), elapsed=time.time() - t0)
+    return dict(days=dict(dv), parts=dict(pv), elapsed=time.time() - t0, md=text)
+
+
+ONCE_ID = '2026-12-17'                       # 改这个值就会在下一轮再核实一次
+ONCE_MARK = f'_meta/repair/verify_{ONCE_ID}.md'
+
+
+def once(api, client, log=print, deadline_s: float = 420) -> dict | None:
+    """下载队列每轮开头调：bucket 上还没有本次核实结果（ONCE_MARK）才跑一次，跑完把汇总存到 ONCE_MARK，以后各轮跳过。"""
+    if api.get_bucket_paths_info(repair.BUCKET, [ONCE_MARK]):
+        return None
+    res = run(api, client, log, deadline_s)
+    p = repair.WORK / 'verify_once.md'
+    p.write_text(res['md'], encoding='utf-8')
+    api.batch_bucket_files(repair.BUCKET, add=[(str(p), ONCE_MARK)])
+    return res
