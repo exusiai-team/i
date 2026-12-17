@@ -108,7 +108,7 @@ def load_pool(path: Path = POOL_FILE) -> list[str] | None:
 # （不入库；bucket _meta/ref/ref.json 是正本，cloud.py 每轮开跑先拉回）；有汇总就不再排这一批。
 REF_FILE = Path(__file__).resolve().with_name('ref.json')
 REF_STEP = '@ref'
-SCRIPT_STEPS = (POOL_STEP, REF_STEP)
+SCRIPT_STEPS = (POOL_STEP, REF_STEP, '@dec')
 
 
 def b13(path: Path = REF_FILE) -> list[tuple[str, str, list[str]]]:
@@ -116,11 +116,11 @@ def b13(path: Path = REF_FILE) -> list[tuple[str, str, list[str]]]:
 
 
 def is_script(args: list[str]) -> bool:
-    """占位批（B11-0 排名单、B13 参考数据）：由 cloud.py 起脚本，不是 thetadl 调用。"""
+    """占位批（B11-0 排名单、B13 参考数据、B15 补 12 月）：由 cloud.py 起脚本，不是 thetadl 调用。"""
     return bool(args) and args[0] in SCRIPT_STEPS
 
 
-DEC = ['--start', '2026-12-01', '--end', '2026-12-31']   # B15：全部规格补 2026-12 一个月（2026-12-17 用户定）
+DEC = ['--start', '2026-12-01', '--end', '2026-12-31']   # B15：全部规格补 2026-12（2026-12-17 用户定）
 
 
 def b14(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
@@ -132,23 +132,43 @@ def b14(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
     return [(f'B14-{y}', 'B14', ['option-greeks-eod', *dte(syms, 120), *TS, *year_nov(y)]) for y in NEW_YEARS]
 
 
-def b15(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
-    """B15（2026-12-17 用户定）：现有全部规格补 2026-12 一个月，规格取各档升级后的（EOD / OI dte3650、其余 46 只 1 分钟 dte45、
-    Greeks EOD）。thetadl 只下整月：12 月走完（12-31 收盘）之前这些批一个块都不排，算完成；之后每轮重排，块就出来了。
-    排在 B14 前：12 月一能下就先下它（订阅停了就下不到）。"""
-    rows = [('B15-1', 'B15', ['option-trade-quote', *[f'{s}:all' for s in ALL79], *W, *TS, *DEC]),
-            *[(f'B15-1S-{g}', 'B15', ['option-quote-band', *dte(syms, 10), *band, *TS, *DEC]) for g, syms, band in B6_GROUPS],
-            ('B15-2', 'B15', ['option-quote', *dte(Q45 + G4, 45), *W, *TS, *DEC]),
-            ('B15-3', 'B15', ['option-quote', *dte(REST46, 45), *TS, *DEC]),
-            ('B15-4', 'B15', ['option-eod', *dte(ALL79, FULL), *TS, *DEC]),
-            ('B15-5', 'B15', ['option-oi', *dte(ALL79, FULL), *TS, *DEC]),
-            ('B15-6', 'B15', ['option-greeks-eod', *dte(ALL79, FULL), *TS, *DEC])]
+def dec_specs(pool: list[str] | None) -> list[tuple[str, list[str]]]:
+    """B15 的各项规格（名, thetadl 参数），区间是整个 12 月：取各档升级后的规格（EOD / OI dte3650、其余 46 只 1 分钟 dte45、
+    Greeks EOD），有名单时加新增标的的 EOD、OI、Greeks EOD。dec.py 下载时把区间换成这一次要下的日子、加 --partial。"""
+    rows = [('trade-quote', ['option-trade-quote', *[f'{s}:all' for s in ALL79], *W, *TS, *DEC]),
+            *[(f'1s-{g}', ['option-quote-band', *dte(syms, 10), *band, *TS, *DEC]) for g, syms, band in B6_GROUPS],
+            ('1m-45w', ['option-quote', *dte(Q45 + G4, 45), *W, *TS, *DEC]),
+            ('1m-46', ['option-quote', *dte(REST46, 45), *TS, *DEC]),
+            ('eod', ['option-eod', *dte(ALL79, FULL), *TS, *DEC]),
+            ('oi', ['option-oi', *dte(ALL79, FULL), *TS, *DEC]),
+            ('greeks-eod', ['option-greeks-eod', *dte(ALL79, FULL), *TS, *DEC])]
     if pool is not None:
         syms = [s for s in pool if s not in ALL79]
-        rows += [('B15-7', 'B15', ['option-eod', *dte(syms, 120), *TS, *DEC]),
-                 ('B15-8', 'B15', ['option-oi', *dte(syms, 120), *TS, *DEC]),
-                 ('B15-9', 'B15', ['option-greeks-eod', *dte(syms, 120), *TS, *DEC])]
+        rows += [('pool-eod', ['option-eod', *dte(syms, 120), *TS, *DEC]),
+                 ('pool-oi', ['option-oi', *dte(syms, 120), *TS, *DEC]),
+                 ('pool-greeks-eod', ['option-greeks-eod', *dte(syms, 120), *TS, *DEC])]
     return rows
+
+
+# B15（2026-12-17 用户定：订阅 12 月底停，等不到 12 月走完）：一个占位批，cloud.py 走到时起 dec.py，把 12 月已经走完、
+# 还没下的日子按 dec_specs 全部规格下成月内短块（thetadl --partial），写 bucket partial/2026-12/<起止日>/，不进主数据。
+# 下到哪天记在本目录 dec.json（不入库；bucket _meta/partial/dec.json 是正本，cloud.py 每轮开跑先拉回）。每轮都排，
+# 没有新的完整交易日时 dec.py 什么都不下、直接算完成；12-31 下进来以后不再排。
+DEC_FILE = Path(__file__).resolve().with_name('dec.json')
+DEC_STEP = '@dec'
+DEC_LAST = '2026-12-31'
+
+
+def dec_through(path: Path = DEC_FILE) -> str | None:
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))['through']
+    except FileNotFoundError:
+        return None
+
+
+def b15(path: Path = DEC_FILE) -> list[tuple[str, str, list[str]]]:
+    t = dec_through(path)
+    return [] if t is not None and t >= DEC_LAST else [('B15', 'B15', [DEC_STEP])]
 
 
 def b11(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
@@ -230,8 +250,8 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     # B12（2026-12-13 用户定）：其余 46 只 1 分钟 NBBO dte10 → dte45（09:30–16:00），2016-01 → 2026-11，按年一批。
     # 是现有 dte10（SOXL 2016–19 的 dte30）的超集；时间不够先砍它。
     *[(f'B12-{y}', 'B12', ['option-quote', *dte(REST46, 45), *TS, *year_nov(y), *NEW]) for y in NEW_YEARS],
-    # B15、B14（2026-12-17 用户定，B12 下完以后）：12 月走完后先补 12 月全部规格；其间下 B11 新增标的的 Greeks EOD
-    *b15(load_pool()),
+    # B15、B14（2026-12-17 用户定，B12 下完以后）：每轮先把 12 月新走完的日子补进来，再下 B11 新增标的的 Greeks EOD
+    *b15(),
     *b14(load_pool()),
 ]
 

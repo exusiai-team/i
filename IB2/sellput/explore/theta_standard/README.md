@@ -1,6 +1,6 @@
 # theta_standard：Standard 订阅月下载机队列（#10，B 线）
 
-临时脚本，下载机用。`manifest.py` 是 B0–B15 下载命令的正本（170 批，B11 名单排好、B13 下过后 204 批；一批 = 一次 `thetadl.main`，占位批 B11-0 起 `pool.py`、B13 起 `refdata.py`；各档内容与优先级见 [DOWNLOAD.md](../../../DOWNLOAD.md) 二）；`run.py` 按顺序逐批下载，可选每批下完同步 HF bucket、核对远端大小、释放本地盘中文件。B5（旧数据转原生格式，不联网）用 `download/convert.py`，命令见 DOWNLOAD.md 二「下载机命令」。
+临时脚本，下载机用。`manifest.py` 是 B0–B15 下载命令的正本（159 批，B11 名单排好、B13 下过后 190 批；一批 = 一次 `thetadl.main`，占位批 B11-0 起 `pool.py`、B13 起 `refdata.py`、B15 起 `dec.py`；各档内容与优先级见 [DOWNLOAD.md](../../../DOWNLOAD.md) 二）；`run.py` 按顺序逐批下载，可选每批下完同步 HF bucket、核对远端大小、释放本地盘中文件。B5（旧数据转原生格式，不联网）用 `download/convert.py`，命令见 DOWNLOAD.md 二「下载机命令」。
 
 ## 下载机准备（一次）
 

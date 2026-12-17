@@ -813,3 +813,18 @@ def test_pull_ref_copies_remote_and_drops_b13(root, monkeypatch, tmp_path):
         cloud.pull_ref()
     assert not (tmp_path / 'ref.json').exists()
     assert cloud.M.b13(tmp_path / 'ref.json') == [('B13', 'B13', [cloud.M.REF_STEP])]
+
+
+def test_dec_step_runs_dec_script(root, monkeypatch):
+    rows = [('B15', 'B15', [cloud.M.DEC_STEP])]
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {})
+    monkeypatch.setattr(cloud, 'dec_summary', lambda: '12 月已下到 2026-12-16')
+    st = cloud.State(60)
+    st.batches = {'B15': [0, 1, '待下', 0.0]}
+    cmds, logged = [], []
+    monkeypatch.setattr(cloud, 'run_thetadl', lambda name, args, skip, base, est, st, cmd=None: cmds.append((name, cmd)) or 0)
+    monkeypatch.setattr(cloud, 'log_append', logged.append)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.downloader(rows, {'B15': ([], None)}, st, report=True)
+    assert cmds == [('B15', [sys.executable, '-B', str(cloud.DEC)])]
+    assert st.batches['B15'][2] == '完成' and 'B15 补 12 月：12 月已下到 2026-12-16' in logged[0]

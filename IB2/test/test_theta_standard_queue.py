@@ -175,9 +175,9 @@ def test_real_manifest():
     names = [n for n, _, _ in M.BATCHES]
     assert M.load_pool() is None, '本目录有 pool.json（云端拉回的 B11 名单），本测试按没有名单写'
     assert not M.REF_FILE.exists(), '本目录有 ref.json（云端拉回的 B13 汇总），本测试按没有汇总写'
-    assert names[0] == 'B0-1' and len(names) == 170 and 'B3-11' not in names
+    assert names[0] == 'B0-1' and len(names) == 159 and 'B3-11' not in names
     assert {t: sum(1 for _, x, _ in M.BATCHES if x == t) for t in M.TIERS} == \
-        {'B0': 5, 'B1': 6, 'B3': 21, 'B4': 1, 'B6': 66, 'B7': 11, 'B8': 2, 'B9': 22, 'B10': 11, 'B11': 1, 'B12': 11, 'B13': 1, 'B15': 12}
+        {'B0': 5, 'B1': 6, 'B3': 21, 'B4': 1, 'B6': 66, 'B7': 11, 'B8': 2, 'B9': 22, 'B10': 11, 'B11': 1, 'B12': 11, 'B13': 1, 'B15': 1}
     # B7（2026-12-08）：排在 B6 前，只下 2026-11；trade_quote 全 79 只不限到期日；G4 收到 16:15；EOD / OI 最后
     b7 = [n for n in names if n.startswith('B7-')]
     assert names.index(b7[-1]) < names.index('B6-QQQ-2026') and b7[0] == 'B7-1' and b7[-2:] == ['B7-4', 'B7-5']
@@ -209,9 +209,9 @@ def test_real_manifest():
     assert names.index('B11-0') + 1 == names.index('B13') and by_name['B13'] == [M.REF_STEP]
     assert names.index('B13') + 1 == names.index('B12-2026')
     b12 = [(n, a) for n, _, a in M.BATCHES if n.startswith('B12-')]
-    assert names[-23:-12] == [n for n, _ in b12] and b12[0][0] == 'B12-2026' and b12[-1][0] == 'B12-2016'
-    # B15（2026-12-17）：12 月全部规格排在 B12 后；没有名单时没有 B14、也没有新增标的那三批
-    assert names[-12:] == ['B15-1', *[f'B15-1S-{g}' for g, _, _ in M.B6_GROUPS], *[f'B15-{i}' for i in range(2, 7)]]
+    assert names[-12:-1] == [n for n, _ in b12] and b12[0][0] == 'B12-2026' and b12[-1][0] == 'B12-2016'
+    # B15（2026-12-17）：补 12 月是一个占位批，排在 B12 后、B14 前；没有名单时没有 B14
+    assert names[-1] == 'B15' and by_name['B15'] == [M.DEC_STEP]
     a12 = b12[0][1]
     assert len([s for s in a12 if s.endswith(':45')]) == 46 and 'SOXL:45' in a12 and 'AAPL:45' not in a12 \
         and 'FB:45' not in a12 and '--window' not in a12
@@ -235,7 +235,7 @@ def test_real_manifest():
 
 def test_real_manifest_parses_in_thetadl(tmp_path, monkeypatch):
     """每批的参数都能过 thetadl 的解析（只 --plan，指到空临时目录）。"""
-    KNOWN_BAD = {'B11-0', 'B13'}      # B11 排名单、B13 参考数据的占位批不是 thetadl 调用，只有云端队列跑它
+    KNOWN_BAD = {'B11-0', 'B13', 'B15'}      # B11 排名单、B13 参考数据、B15 补 12 月的占位批不是 thetadl 调用，只有云端队列跑它
     monkeypatch.setattr(run, 'ROOT', tmp_path)
     bad = {n for n, _, a in M.BATCHES if run.plan(a)[2]}
     assert bad == KNOWN_BAD
@@ -320,17 +320,26 @@ def test_b13_sits_between_b11_eod_and_oi(tmp_path, monkeypatch):
     assert run.plan([M.REF_STEP])[2]
 
 
-def test_b14_b15_with_pool(tmp_path, monkeypatch):
-    """有名单时：B15 加新增标的的 EOD、OI、Greeks EOD 三批；B14 = 新增标的 Greeks EOD dte120 按年从新到旧；都过得了 thetadl 解析。"""
+def test_b14_dec_specs_with_pool(tmp_path, monkeypatch):
+    """有名单时：12 月规格加新增标的的 EOD、OI、Greeks EOD；B14 = 新增标的 Greeks EOD dte120 按年从新到旧；都过得了 thetadl 解析。"""
     f = tmp_path / 'pool.json'
     f.write_text(json.dumps({'pool': ['XSP', 'AAPL', 'RIVN']}), encoding='utf-8')
     pool = M.load_pool(f)
-    b14, b15 = M.b14(pool), M.b15(pool)
+    b14, specs = M.b14(pool), M.dec_specs(pool)
     assert [n for n, _, _ in b14] == [f'B14-{y}' for y in range(2026, 2015, -1)]
     assert b14[0][2][:3] == ['option-greeks-eod', 'XSP:120', 'RIVN:120'] and b14[0][2][-1] == '2026-11-30'
-    assert [n for n, _, _ in b15][-3:] == ['B15-7', 'B15-8', 'B15-9'] and b15[-1][2][:3] == ['option-greeks-eod', 'XSP:120', 'RIVN:120']
-    assert all(a[a.index('--start') + 1] == '2026-12-01' and a[a.index('--end') + 1] == '2026-12-31' for _, _, a in b15)
-    assert M.b14(None) == [] and len(M.b15(None)) == 12
+    assert [n for n, _ in specs][-3:] == ['pool-eod', 'pool-oi', 'pool-greeks-eod'] and len(specs) == 15
+    assert len(M.dec_specs(None)) == 12 and len({n for n, _ in specs}) == 15 and M.b14(None) == []
+    assert all(a[a.index('--start') + 1] == '2026-12-01' and a[a.index('--end') + 1] == '2026-12-31' for _, a in specs)
     monkeypatch.setattr(run, 'ROOT', tmp_path)
-    assert not any(run.plan(a)[2] for _, _, a in b14 + b15)
-    assert run.plan(b14[1][2])[0] and not run.plan(b15[0][2])[0]     # 2025 有块；12 月没走完，一块都不排
+    assert not any(run.plan(a)[2] for _, _, a in b14) and not any(run.plan(a)[2] for _, a in specs)
+    assert run.plan(b14[1][2])[0] and not run.plan(specs[0][1])[0]     # 2025 有块；12 月没走完，整月一块都不排
+
+
+def test_b15_until_dec_31(tmp_path):
+    f = tmp_path / 'dec.json'
+    assert M.b15(f) == [('B15', 'B15', [M.DEC_STEP])]
+    f.write_text(json.dumps({'through': '2026-12-29'}), encoding='utf-8')
+    assert M.b15(f) == [('B15', 'B15', [M.DEC_STEP])]
+    f.write_text(json.dumps({'through': '2026-12-31'}), encoding='utf-8')
+    assert M.b15(f) == [] and M.is_script([M.DEC_STEP]) and run.plan([M.DEC_STEP])[2]

@@ -83,6 +83,17 @@ class BasicTests(unittest.TestCase):
         j5 = T.plan_series("option-eod", ["SPY"], date(2023, 6, 10), date(2023, 7, 31), {"max_dte": 5}, tmp)
         self.assertEqual([(j.a, j.b) for j in j5], [(date(2023, 6, 1), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 7, 31))])
 
+    def test_plan_series_partial_keeps_exact_window(self):
+        """--partial（2026-12-17）：起点不取整、末月不必走完；只许写单独的数据根。"""
+        tmp = self.tmp
+        jobs = T.plan_series("option-eod", ["SPY"], date(2023, 6, 10), date(2023, 7, 14), {"max_dte": 5}, tmp, partial=True)
+        self.assertEqual([(j.a, j.b) for j in jobs], [(date(2023, 6, 10), date(2023, 6, 30)), (date(2023, 7, 1), date(2023, 7, 14))])
+        self.assertEqual(jobs[1].path.name, "SPY_eod_dte5_202307.parquet")
+        with self.assertRaises(ValueError):
+            T.plan_series("option-eod", ["SPY"], date(2023, 6, 10), date(2023, 6, 14), {"max_dte": 5}, None, partial=True)
+        with self.assertRaises(SystemExit), patch('sys.stderr'):
+            T.main(["option-eod", "SPY:5", "--start", "2023-06-10", "--end", "2023-06-14", "--partial", "--plan"])
+
     def test_last_complete_day_weekend_counts_today(self):
         for today, want in ((date(2026, 10, 30), date(2026, 10, 29)),      # 周五：当天 EOD 可能没出
                             (date(2026, 10, 31), date(2026, 10, 31)),      # 周六：没有交易，当天走完

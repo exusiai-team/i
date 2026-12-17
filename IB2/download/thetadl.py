@@ -805,15 +805,25 @@ def job_at(endpoint: str, sym: str, a: date, b: date, params: dict, cache: Path 
                                               root_of(cache)), params)
 
 
-def plan_series(endpoint, syms, start, end, params, cache: Path | None = None, first: date | None = None) -> list[Job]:
+def plan_series(endpoint, syms, start, end, params, cache: Path | None = None, first: date | None = None,
+                partial: bool = False) -> list[Job]:
     """每个标的按自然月生成任务，直接写进 hive 月分区（hive.path；#113，用户 2026-10-23）。
     只下整月：起点取整到月初，未走完的当月与被 --end 截断的月不下，分区里只有整月文件。
-    first 是订阅档的历史起点，默认取当前档位 FIRST。"""
+    first 是订阅档的历史起点，默认取当前档位 FIRST。
+    partial=True（--partial，2026-12-17 订阅 12 月底停、补不到整月时用）：按 [start, end] 原样切块，起点不取整、末月不必走完。
+    块文件名仍是 YYYYMM，与整月文件同名，所以只许写进单独的数据根（--cache），不能混进主数据根。"""
+    if partial and cache is None:
+        raise ValueError('--partial 只能配 --cache 写单独的数据根（月内短块与整月文件同名，混进主数据根会被当成整月）')
     end = min(end, last_complete_day())
+    lo = max(start, first or FIRST)
     jobs = []
     for sym in syms:
-        for a, b in _months(max(start, first or FIRST), end):
-            if b == _month_end(a) and in_span(sym, a, b):      # 代码有效区间外的整月不请求（TICKER_SPANS）
+        for a, b in _months(lo, end):
+            if partial:
+                a = max(a, lo)
+                if in_span(sym, a, b):
+                    jobs.append(job_at(endpoint, sym, a, b, params, cache))
+            elif b == _month_end(a) and in_span(sym, a, b):      # 代码有效区间外的整月不请求（TICKER_SPANS）
                 jobs.append(job_at(endpoint, sym, a, b, params, cache))
     return jobs
 
@@ -1680,6 +1690,8 @@ def main(argv=None):
                     help='并行写盘（zstd 19 压缩）的线程数，默认 = 网络并发槽数，不超过 --workers')
     ap.add_argument('--retries', type=int, default=4, help='每个分片的瞬时错误重试次数')
     ap.add_argument("--cache", type=Path, default=None, help='hive 数据根，默认 data/extra（单测用临时目录）')
+    ap.add_argument('--partial', action='store_true',
+                    help='按 --start/--end 原样切块（月内短块，起点不取整、末月不必走完）；必须配 --cache 写单独的数据根')
     ap.add_argument("--plan", action="store_true", help="只列出要下的块与估算，不联网")
     ap.add_argument('--skip-remote', type=Path, default=None,
                     help='文本文件，每行一个相对数据根的路径（远端已有的文件）：月文件、.nodata 或同分区盖住它的超集在列的块当已完成，不下载。'
@@ -1706,6 +1718,8 @@ def main(argv=None):
         ap.error('strike-range 必须大于 0')
     if a.end is not None and a.start > a.end:
         ap.error('start 不能晚于 end')
+    if a.partial and a.cache is None:
+        ap.error('--partial 必须配 --cache（月内短块与整月文件同名，只能写进单独的数据根）')
     if a.endpoint == 'events' and len(a.targets) != 1:
         ap.error('events 只接受一个事件文件')
     if a.endpoint == 'put-eod' and (a.strike_range is not None or a.right != 'both'):
@@ -1755,7 +1769,8 @@ def main(argv=None):
                     ap.error(f'{target}：put-eod 必须给 --max-dte 或写成 SYM:DTE')
                 if a.endpoint in INTRADAY and p['max_dte'] is None and dte != 'all':
                     ap.error(f'{target}：{a.endpoint} 必须给 --max-dte 或写成 SYM:DTE（不限到期日的单日全链过大）')
-                jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), p, a.cache, first)
+                jobs += plan_series(a.endpoint, [sym], a.start, a.end or last_complete_day(), p, a.cache, first,
+                                    **({'partial': True} if a.partial else {}))
     if a.newest_first:
         jobs.sort(key=lambda j: j.a, reverse=True)
     if a.skip_remote is not None:
