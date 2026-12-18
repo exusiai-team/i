@@ -29,7 +29,6 @@ OK_EXT = ('.parquet', '.nodata', '.json', '.tsv', '.txt', '.md', '.jsonl', '.csv
 def listing() -> list[tuple[str, int, str]]:
     """整个 bucket 递归列一遍：[(路径, 字节, xet_hash)]。"""
     items = R.api().list_bucket_tree(R.BUCKET, recursive=True)
-    global MTIME
     out = []
     for it in items:
         if getattr(it, 'type', 'file') != 'file':
@@ -37,7 +36,7 @@ def listing() -> list[tuple[str, int, str]]:
         out.append((it.path, int(it.size or 0), getattr(it, 'xet_hash', '') or ''))
         m = getattr(it, 'mtime', None) or getattr(it, 'uploaded_at', None)
         if m is not None:
-            MTIME[it.path] = str(m)[:10]
+            MTIME[it.path] = str(m)[:16]
     return out
 
 
@@ -60,8 +59,12 @@ def superseded(files: dict[str, int]) -> list[str]:
                 if k2 != k and t[0] == s[0] and s[1] <= t[1] and t[2] <= s[2] and (t[1], t[2]) != (s[1], s[2]) \
                         and (t[3] or not s[3]):
                     out.append(k)
+                    COVER[k] = k2
                     break
     return sorted(out)
+
+
+COVER: dict[str, str] = {}
 
 
 def classify(rows, reg: dict[str, str], intents: set[str]) -> dict:
@@ -139,7 +142,14 @@ def render(c: dict) -> str:
         lines.append('superseded 按数据集·年：' + '；'.join(f'{d} {y} {n} 个' for (d, y), (n, _) in sorted(by.items())))
         days = defaultdict(int)
         for k, _ in c['superseded']:
-            days[MTIME.get(f'{R.REMOTE}/{k}', '?')] += 1
+            days[MTIME.get(f'{R.REMOTE}/{k}', '?')[:10]] += 1
+        cmp = defaultdict(int)
+        for k, _ in c['superseded']:
+            a, b = MTIME.get(f'{R.REMOTE}/{k}', ''), MTIME.get(f'{R.REMOTE}/{COVER.get(k, "")}', '')
+            cmp['比盖住它的文件晚传' if a > b else '同一分钟' if a == b else '比盖住它的文件早传'] += 1
+        lines.append('superseded 与盖住它的文件比上传时间：' + '；'.join(f'{x} {n} 个' for x, n in sorted(cmp.items())))
+        for k, _ in c['superseded'][:3] + c['superseded'][-3:]:
+            lines.append(f'  {k}（{MTIME.get(f"{R.REMOTE}/{k}", "?")}）← {COVER.get(k)}（{MTIME.get(f"{R.REMOTE}/{COVER.get(k, "")}", "?")}）')
         lines.append('superseded 按上传日期：' + '；'.join(f'{d} {n} 个' for d, n in sorted(days.items())))
     pd = defaultdict(lambda: [0, 0])
     for p, s in c.get('partial', []):
