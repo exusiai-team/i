@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 from collections import defaultdict
@@ -115,6 +116,20 @@ def check_months(rows) -> tuple[list[str], list[str], list[str]]:
     return [f'{R.REMOTE}/{k}' for k in ok], bad, note
 
 
+SUBSET: list[str] = []
+
+
+def _missing(part: pl.DataFrame, whole: pl.DataFrame) -> int:
+    """part 里有多少行在 whole 里找不到（按整行比，计重复次数）。列名要一样，类型按 whole 的转。"""
+    if set(part.columns) != set(whole.columns):
+        return part.height or 1
+    part = part.select(whole.columns).cast(dict(whole.schema))
+    have = whole.select(pl.struct(pl.all()).hash().alias('h'))['h'].value_counts()
+    need = part.select(pl.struct(pl.all()).hash().alias('h'))['h'].value_counts()
+    j = need.join(have, on='h', how='left', suffix='_w').fill_null(0)
+    return int((j['count'] - j['count_w']).clip(lower_bound=0).sum())
+
+
 def check_parts(rows) -> tuple[list[str], list[str]]:
     parts = [p for p, _, _ in rows if p.startswith('_parts/')]
     by_month = defaultdict(list)
@@ -125,21 +140,36 @@ def check_parts(rows) -> tuple[list[str], list[str]]:
     for rel, ps in by_month.items():
         shutil.rmtree(WORK, ignore_errors=True)
         WORK.mkdir(parents=True)
+        # 旧规格（如 dte10）没下完的月份，后来按不限到期日（dteNone）整月重下了：那个月文件是它的超集，按子集核对
+        wide = re.sub(r'_dte\d+_(\d{6})\.parquet$', r'_dteNone_\1.parquet', rel)
         try:
-            R.fetch([(f'{R.REMOTE}/{rel}', str(WORK / 'month.parquet'))] +
+            R.fetch([(f'{R.REMOTE}/{rel}', str(WORK / 'month.parquet')), (f'{R.REMOTE}/{wide}', str(WORK / 'wide.parquet'))] +
                     [(p, str(WORK / f'p{i}_{p.rsplit("/", 1)[1]}')) for i, p in enumerate(ps)])
-            month = pl.read_parquet(WORK / 'month.parquet')
+            subset = not (WORK / 'month.parquet').exists() and wide != rel and (WORK / 'wide.parquet').exists()
+            month = pl.read_parquet(WORK / ('wide.parquet' if subset else 'month.parquet'))
         except Exception as e:  # noqa: BLE001
-            bad += [f'{p}：对应月文件 {rel} 拉不下来或读不出（{str(e)[:120]}）' for p in ps]
+            bad += [f'{p}：对应月文件 {rel}（或 {wide}）拉不下来或读不出（{str(e)[:120]}）' for p in ps]
             continue
         for i, p in enumerate(ps):
             name = p.rsplit('/', 1)[1]
             sub = month.filter(_ymd(month) == int(name[:8]))
             if name.endswith('.nodata'):
-                (ok if sub.height == 0 else bad).append(p if sub.height == 0 else f'{p}：标为无数据，月文件该日有 {sub.height} 行')
+                (ok if subset or sub.height == 0 else bad).append(
+                    p if subset or sub.height == 0 else f'{p}：标为无数据，月文件该日有 {sub.height} 行')
                 continue
             d = pl.read_parquet(WORK / f'p{i}_{name}')
-            if _same(d, sub):
+            if subset:
+                try:
+                    miss = _missing(d, sub)
+                except Exception as e:  # noqa: BLE001
+                    bad.append(f'{p}：和 {wide} 比不了（{str(e)[:120]}）')
+                    continue
+                if miss == 0:
+                    ok.append(p)
+                    SUBSET.append(f'{p}：{d.height} 行全部在 {wide} 该日的 {sub.height} 行里')
+                else:
+                    bad.append(f'{p}：{miss} 行不在 {wide} 该日里（分片 {d.height} 行，月文件 {sub.height} 行）')
+            elif _same(d, sub):
                 ok.append(p)
             else:
                 bad.append(f'{p}：与月文件该日不一致（分片 {d.height} 行，月文件 {sub.height} 行）')
@@ -176,7 +206,7 @@ def run() -> None:
     print(f'CLEANUP 核对：月文件通过 {len(months_ok)}，不通过 {len(months_bad)}；日分片通过 {len(parts_ok)}，不通过 {len(parts_bad)}', flush=True)
     for line in months_bad + parts_bad:
         print(f'CLEANUP 不通过 {line}', flush=True)
-    for line in notes:
+    for line in notes + SUBSET:
         print(f'CLEANUP 备注 {line}', flush=True)
     uploads()
     if go:
