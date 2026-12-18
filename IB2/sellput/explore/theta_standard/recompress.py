@@ -190,6 +190,19 @@ def one_group(group, ex) -> list[str]:
     return lines
 
 
+def inventory(reg, intents) -> None:
+    """手动派发时分片 0 先只读清点一遍 bucket（audit/inventory.py），写进日志和 Step Summary；出错不挡重压。"""
+    try:
+        sys.path.insert(0, str(HERE / 'audit'))
+        import inventory as inv
+        text = inv.report(reg, intents)
+        if os.environ.get('GITHUB_STEP_SUMMARY'):
+            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+                f.write(text + '\n\n')
+    except Exception as e:  # noqa: BLE001
+        print(f'清点失败：{type(e).__name__}: {str(e)[:300]}', flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--shard', type=int, default=0)
@@ -199,6 +212,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     t0 = time.time()
     reg, intents = registered()
+    if a.shard == 0 and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
+        inventory(reg, intents)
     todo = pending(reg, a.shard, a.shards, intents)
     print(f'登记 {len(reg)} 个（另有只登记意向 {len(intents)} 个），本分片 {a.shard}/{a.shards} 待重压 {len(todo)} 个', flush=True)
     done = skipped = 0

@@ -1,0 +1,125 @@
+"""只读清点 bucket：列一遍全部文件，按顶层目录、数据集汇总，并找出残留（不删任何东西）。
+
+theta-recompress 手动派发（workflow_dispatch）时由分片 0 在开头跑一次，结果打进作业日志和 Step Summary。
+残留分五类：
+  superseded  EOD / OI / 1 分钟 OHLC 目录里，区间被同目录另一个文件完全盖住的旧文件（规则同 cloud.prune_superseded）；
+  zstd3       _meta/zstd3 登记过、远端哈希仍等于登记值，即还没重压成 zstd 19 的文件；
+  intent      只登记了意向、从没登记哈希的路径（上传与登记之间被取消）；
+  parts       _parts 下的日分片（没写完的月份，中断续下用）；
+  odd         不是 .parquet / .nodata / .json / .tsv / .txt 结尾，或带 .tmp / .z19 / .partial / .incomplete 的文件，以及 0 字节文件。
+"""
+from __future__ import annotations
+
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import run as R  # noqa: E402
+
+sys.path.insert(0, str(R.IB2 / 'download'))
+import hive  # noqa: E402
+
+GB = 1024 ** 3
+ODD_MARK = ('.tmp', '.z19', '.partial', '.incomplete')
+OK_EXT = ('.parquet', '.nodata', '.json', '.tsv', '.txt', '.md', '.jsonl', '.csv')
+
+
+def listing() -> list[tuple[str, int, str]]:
+    """整个 bucket 递归列一遍：[(路径, 字节, xet_hash)]。"""
+    items = R.api().list_bucket_tree(R.BUCKET, recursive=True)
+    return [(it.path, int(it.size or 0), getattr(it, 'xet_hash', '') or '')
+            for it in items if getattr(it, 'type', 'file') == 'file']
+
+
+def superseded(files: dict[str, int]) -> list[str]:
+    """extra/ 下 COMPACT 数据集里，被同目录另一个区间文件完全盖住的文件（相对 extra/ 的路径）。"""
+    by_dir = defaultdict(list)
+    for k in files:
+        if k.split('/', 1)[0] in hive.COMPACT and '/' in k:
+            d, n = k.rsplit('/', 1)
+            s = hive.span(n)
+            if s:
+                by_dir[d].append((k, s))
+    out = []
+    for d, xs in by_dir.items():
+        for k, t in xs:
+            for k2, s in xs:
+                if k2 != k and t[0] == s[0] and s[1] <= t[1] and t[2] <= s[2] and (t[1], t[2]) != (s[1], s[2]) \
+                        and (t[3] or not s[3]):
+                    out.append(k)
+                    break
+    return sorted(out)
+
+
+def classify(rows, reg: dict[str, str], intents: set[str]) -> dict:
+    pre = R.REMOTE + '/'
+    top = defaultdict(lambda: [0, 0])
+    ds = defaultdict(lambda: [0, 0])
+    extra, hashes = {}, {}
+    odd = []
+    for p, size, h in rows:
+        head = p.split('/', 1)[0] if '/' in p else '(根目录)'
+        top[head][0] += 1
+        top[head][1] += size
+        name = p.rsplit('/', 1)[-1]
+        if size == 0 and not name.endswith('.nodata') or any(m in name for m in ODD_MARK) \
+                or not name.endswith(OK_EXT):
+            odd.append((p, size))
+        if p.startswith(pre):
+            k = p[len(pre):]
+            extra[k], hashes[k] = size, h
+            d = k.split('/', 1)[0]
+            ds[d][0] += 1
+            ds[d][1] += size
+    sup = superseded(extra)
+    z3 = sorted(k for k, h in reg.items() if k in hashes and hashes[k] == h)
+    gone = sorted(k for k in reg if k not in hashes)
+    parts = [(p, s) for p, s, _ in rows if p.startswith('_parts/')]
+    return {'top': dict(top), 'ds': dict(ds), 'superseded': [(k, extra[k]) for k in sup],
+            'zstd3': [(k, extra[k]) for k in z3], 'intent': sorted(i for i in intents if i in extra),
+            'reg_gone': gone, 'parts': parts, 'odd': odd}
+
+
+def render(c: dict) -> str:
+    def gb(n):
+        return f'{n / GB:,.2f} GB'
+
+    def tot(xs):
+        return len(xs), sum(s for _, s in xs)
+
+    lines = ['## bucket 清点（只读）', '', '### 顶层目录', '| 目录 | 文件数 | 大小 |', '|---|---:|---:|']
+    for k, (n, s) in sorted(c['top'].items(), key=lambda kv: -kv[1][1]):
+        lines.append(f'| {k} | {n:,} | {gb(s)} |')
+    lines += ['', f'### {R.REMOTE}/ 各数据集', '| 数据集 | 文件数 | 大小 |', '|---|---:|---:|']
+    for k, (n, s) in sorted(c['ds'].items(), key=lambda kv: -kv[1][1]):
+        lines.append(f'| {k} | {n:,} | {gb(s)} |')
+    lines += ['', '### 残留', '| 类别 | 文件数 | 大小 |', '|---|---:|---:|']
+    for key, label in [('superseded', '被年文件盖住的旧区间文件'), ('zstd3', '还没重压成 zstd 19'),
+                       ('parts', '_parts 日分片'), ('odd', '临时 / 半截 / 0 字节')]:
+        n, s = tot(c[key])
+        lines.append(f'| {label} | {n:,} | {gb(s)} |')
+    lines.append(f'| 只登记意向、远端有文件 | {len(c["intent"]):,} | — |')
+    lines.append(f'| 登记过、远端已没有 | {len(c["reg_gone"]):,} | — |')
+    for key in ('superseded', 'zstd3', 'parts', 'odd'):
+        if c[key]:
+            lines += ['', f'{key} 举例：'] + [f'- {p} ({s:,} B)' for p, s in c[key][:8]]
+            if key in ('superseded', 'zstd3', 'parts'):
+                by = defaultdict(lambda: [0, 0])
+                for p, s in c[key]:
+                    d = p.split('/', 1)[0] if key != 'parts' else '/'.join(p.split('/')[:3])
+                    by[d][0] += 1
+                    by[d][1] += s
+                lines.append(f'{key} 按目录：' + '；'.join(f'{d} {n} 个 {gb(s)}' for d, (n, s) in
+                                                       sorted(by.items(), key=lambda kv: -kv[1][1])[:12]))
+    if c['intent']:
+        lines += ['', 'intent 举例：'] + [f'- {p}' for p in c['intent'][:8]]
+    return '\n'.join(lines)
+
+
+def report(reg: dict[str, str], intents: set[str]) -> str:
+    rows = listing()
+    text = render(classify(rows, reg, intents))
+    print(f'INVENTORY_BEGIN 共 {len(rows):,} 个文件\n{text}\nINVENTORY_END', flush=True)
+    return text
