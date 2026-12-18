@@ -29,8 +29,19 @@ OK_EXT = ('.parquet', '.nodata', '.json', '.tsv', '.txt', '.md', '.jsonl', '.csv
 def listing() -> list[tuple[str, int, str]]:
     """整个 bucket 递归列一遍：[(路径, 字节, xet_hash)]。"""
     items = R.api().list_bucket_tree(R.BUCKET, recursive=True)
-    return [(it.path, int(it.size or 0), getattr(it, 'xet_hash', '') or '')
-            for it in items if getattr(it, 'type', 'file') == 'file']
+    global MTIME
+    out = []
+    for it in items:
+        if getattr(it, 'type', 'file') != 'file':
+            continue
+        out.append((it.path, int(it.size or 0), getattr(it, 'xet_hash', '') or ''))
+        m = getattr(it, 'mtime', None) or getattr(it, 'uploaded_at', None)
+        if m is not None:
+            MTIME[it.path] = str(m)[:10]
+    return out
+
+
+MTIME: dict[str, str] = {}
 
 
 def superseded(files: dict[str, int]) -> list[str]:
@@ -79,7 +90,8 @@ def classify(rows, reg: dict[str, str], intents: set[str]) -> dict:
     parts = [(p, s) for p, s, _ in rows if p.startswith('_parts/')]
     return {'top': dict(top), 'ds': dict(ds), 'superseded': [(k, extra[k]) for k in sup],
             'zstd3': [(k, extra[k]) for k in z3], 'intent': sorted(i for i in intents if i in extra),
-            'reg_gone': gone, 'parts': parts, 'odd': odd}
+            'reg_gone': gone, 'parts': parts, 'odd': odd,
+            'partial': [(p, s) for p, s, _ in rows if p.startswith('partial/')]}
 
 
 def render(c: dict) -> str:
@@ -113,6 +125,30 @@ def render(c: dict) -> str:
                     by[d][1] += s
                 lines.append(f'{key} 按目录：' + '；'.join(f'{d} {n} 个 {gb(s)}' for d, (n, s) in
                                                        sorted(by.items(), key=lambda kv: -kv[1][1])[:12]))
+    sup = {k for k, _ in c['superseded']}
+    if c['odd']:
+        lines += ['', 'odd 全部（是否被同目录年文件盖住）：'] + [
+            f'- {p} ({s:,} B, 上传 {MTIME.get(p, "?")}, {"被盖住" if p[len(R.REMOTE) + 1:] in sup else "没被盖住"})'
+            for p, s in c['odd']]
+    if c['superseded']:
+        by = defaultdict(lambda: [0, 0])
+        for k, s in c['superseded']:
+            seg = k.split('/')
+            yr = next((x for x in seg if x.startswith('year=')), '?')
+            by[(seg[0], yr)][0] += 1
+        lines.append('superseded 按数据集·年：' + '；'.join(f'{d} {y} {n} 个' for (d, y), (n, _) in sorted(by.items())))
+        days = defaultdict(int)
+        for k, _ in c['superseded']:
+            days[MTIME.get(f'{R.REMOTE}/{k}', '?')] += 1
+        lines.append('superseded 按上传日期：' + '；'.join(f'{d} {n} 个' for d, n in sorted(days.items())))
+    pd = defaultdict(lambda: [0, 0])
+    for p, s in c.get('partial', []):
+        pd['/'.join(p.split('/')[:4])][0] += 1
+        pd['/'.join(p.split('/')[:4])][1] += s
+    if pd:
+        lines.append('partial 按段：' + '；'.join(f'{d} {n} 个 {gb(s)}' for d, (n, s) in sorted(pd.items())))
+    if c['parts']:
+        lines.append('parts 上传日期：' + '，'.join(sorted({MTIME.get(p, '?') for p, _ in c['parts']})))
     if c['intent']:
         lines += ['', 'intent 举例：'] + [f'- {p}' for p in c['intent'][:8]]
     return '\n'.join(lines)
