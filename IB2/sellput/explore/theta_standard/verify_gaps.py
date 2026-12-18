@@ -56,9 +56,11 @@ class Asker:
         cal = self.once(('cal', d.year), lambda: {str(r['date'])[:10]: r['type'] for r in self.c.calendar_year(d.year).to_dicts()})
         if isinstance(cal, tuple):
             return None, cal[1]
+        if d.weekday() >= 5:
+            return False, '周末'
         t = cal.get(d.isoformat())
-        if t is None:
-            return False, '日历上没有这天'
+        if t is None:      # calendar_year 只列休市、提前收盘等特殊日子（2026-12-18 实测：310 条全落在这里），没列的就是普通交易日
+            return True, '普通交易日'
         return str(t).lower() not in ('full_close', 'closed', 'weekend', 'holiday'), str(t)
 
     def underlying_eod(self, sym: str, d: date):
@@ -187,8 +189,20 @@ def missing_files(api, state: list[dict]) -> list[str]:
                           if getattr(x, 'size', None) is not None and x.path.rsplit('/', 1)[1].startswith(stem))
         except Exception as e:  # noqa: BLE001
             near = [f'列目录出错 {type(e).__name__}: {str(e)[:80]}']
-        lines.append(f"{t['rel']} {t['days'][0]}（清单原因：{t.get('why', '')}）：目录 {folder} 下同名开头的文件 "
-                     f"{len(near)} 个：{', '.join(near[:12]) or '无'}")
+        # 年文件里有没有那天（EOD / OI 的月文件会被并成年区间文件）
+        same = t['rel'].rsplit('/', 1)[1].rsplit('_', 1)[0] + '_'
+        has = []
+        for n in near:
+            if not n.startswith(same):
+                continue
+            try:
+                info = api.get_bucket_paths_info(repair.BUCKET, [f'{R.REMOTE}/{folder}/{n}'])
+                days = repair.remote_days(f'{folder}/{n}', info[0].size)
+                has.append(f"{n} {'有' if date.fromisoformat(t['days'][0]) in days else '没有'}这天")
+            except Exception as e:  # noqa: BLE001
+                has.append(f'{n} 读不出（{type(e).__name__}）')
+        lines.append(f"{t['rel']} {t['days'][0]}：目录 {folder} 下同名开头的文件 {len(near)} 个："
+                     f"{', '.join(near[:12]) or '无'}；{'；'.join(has) or '没有同规格的年文件'}")
     return lines
 
 
@@ -230,7 +244,7 @@ def run(api, client, log=print, deadline_s: float = 420) -> dict:
     return dict(days=dict(dv), parts=dict(pv), elapsed=time.time() - t0, md=text)
 
 
-ONCE_ID = '2026-12-17'                       # 改这个值就会在下一轮再核实一次
+ONCE_ID = '2026-12-18'   # 12-17 那次日历判断有误（全判成不是交易日），改后重跑                       # 改这个值就会在下一轮再核实一次
 ONCE_MARK = f'_meta/repair/verify_{ONCE_ID}.md'
 
 

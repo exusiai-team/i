@@ -640,7 +640,7 @@ class _VerifyClient:
         return pl.DataFrame(r)
 
     def calendar_year(self, y):
-        return pl.DataFrame({'date': ['2016-04-29', '2016-04-30', '2016-09-20'], 'type': ['open', 'weekend', 'open']})
+        return pl.DataFrame({'date': ['2016-11-24'], 'type': ['full_close']})   # 实测只列特殊日子
 
     def option_list_expirations(self, sym):
         return pl.DataFrame({'symbol': [sym, sym], 'expiration': ['20160429', '20160923']})
@@ -661,6 +661,7 @@ def test_verify_classifies_remaining_gaps(monkeypatch):
     assert r['verdict'] == '服务端日期清单里没有这天' and r['listed'].startswith('eod')   # open_interest 不认就退到 eod
     assert v.whole_day(ask, weekend, far)['verdict'] == '不是交易日'
     assert v.whole_day(ask, amd, 0)['verdict'] == '没问到（到时）'
+    assert v.whole_day(ask, {**amd, 'days': ['2016-11-24']}, far)['verdict'] == '不是交易日'
     g = {'rel': amd['rel'], 'date': '2016-04-29', 'expiration': '2016-04-29', 'right': 'C', 'strike': 7.5}
     assert v.partial(ask, g, far)['verdict'] == '服务端清单里有这天，但请求拿不到'
     assert ('quote', 'AMD', '20160429', '7.500', 'call') in c.asked
