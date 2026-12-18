@@ -34,6 +34,8 @@ def listing() -> list[tuple[str, int, str]]:
         if getattr(it, 'type', 'file') != 'file':
             continue
         out.append((it.path, int(it.size or 0), getattr(it, 'xet_hash', '') or ''))
+        if len(out) == 1:
+            print(f'列表项字段：{ {k: str(v)[:40] for k, v in vars(it).items()} }', flush=True)
         m = getattr(it, 'mtime', None) or getattr(it, 'uploaded_at', None)
         if m is not None:
             MTIME[it.path] = str(m)[:16]

@@ -214,6 +214,13 @@ def main(argv=None) -> int:
     reg, intents = registered()
     if a.shard == 0 and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
         inventory(reg, intents)
+        if (HERE / 'audit' / 'CLEANUP_GO').exists():
+            try:
+                sys.path.insert(0, str(HERE / 'audit'))
+                import cleanup
+                cleanup.run()
+            except Exception as e:  # noqa: BLE001
+                print(f'CLEANUP 出错：{type(e).__name__}: {str(e)[:300]}', flush=True)
     todo = pending(reg, a.shard, a.shards, intents)
     print(f'登记 {len(reg)} 个（另有只登记意向 {len(intents)} 个），本分片 {a.shard}/{a.shards} 待重压 {len(todo)} 个', flush=True)
     done = skipped = 0
