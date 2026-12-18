@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from collections import defaultdict
 import platform
 import re
 import shutil
@@ -334,6 +335,7 @@ def hydrate(dirs, remote, st: State) -> bool:
         except RuntimeError as e:
             st.error(f'拉回 {d} 失败：{str(e)[-200:]}')
             return False
+        drop_local_superseded(rel(p) for p in (R.ROOT / d).rglob('*') if p.is_file())   # 远端残留拉回来不留在本地
     return True
 
 
@@ -536,7 +538,9 @@ def dec_wait(rows, st: State, skip: Path, report: bool, every: float = DEC_EVERY
 
 def upload_pass(known: dict, st: State) -> bool:
     """一次同步 + 核对 + 释放。返回是否还有没核对上的文件。"""
-    pending = {k: v for k, v in scan().items() if known.get(k) != v}
+    files = scan()
+    stale = drop_local_superseded(files)
+    pending = {k: v for k, v in files.items() if known.get(k) != v and k not in stale}
     if not pending:
         return False
     # 两阶段登记：同步前先登记意向（路径、无哈希），核对后再登记哈希。取消正好卡在「已上传、未登记哈希」之间时，
@@ -617,6 +621,34 @@ def _bucket_api():
     return R.api()          # 套了限流重试的 HfApi（run.RetryApi）
 
 
+def _covers(s, t) -> bool:
+    """区间 s 是否完全盖住同目录的 t（hive.span 的结果）：同规格、s 的月份区间包含 t 且不相同；.nodata 不盖有数据的。"""
+    return t[0] == s[0] and s[1] <= t[1] and t[2] <= s[2] and (t[1], t[2]) != (s[1], s[2]) and (t[3] or not s[3])
+
+
+def drop_local_superseded(keys) -> set[str]:
+    """本地 EOD / OI 目录里被同目录另一个文件完全盖住的旧文件，直接在本地删掉，返回删掉的相对路径。
+
+    12-18 查明：远端旧月文件删了又回来，是因为拉回（hydrate）把远端的年文件和旧月文件一起拉到本地，
+    上传线程先核对上年文件、删了远端旧月文件，下一遍再扫到本地还留着的旧月文件，远端「没有」就又传了上去
+    （服务器上传时间全部晚于年文件，7,177 个无一例外）。本地先删掉被盖住的，它们就永远不会进待传。"""
+    by_dir = defaultdict(list)
+    for k in keys:
+        if k.split('/', 1)[0] in hive.COMPACT and '/' in k:
+            d, name = k.rsplit('/', 1)
+            sp = hive.span(name)
+            if sp:
+                by_dir[d].append((k, sp))
+    gone = set()
+    for items in by_dir.values():
+        for k, t in items:
+            if any(o != k and _covers(s, t) for o, s in items):
+                gone.add(k)
+    for k in gone:
+        (R.ROOT / k).unlink(missing_ok=True)
+    return gone
+
+
 def prune_superseded(ok: dict, remote: dict, st: State) -> list[str]:
     """EOD / OI（hive.COMPACT）：刚核对上远端的区间文件，把远端同目录、同规格、区间被它完全盖住的旧文件一次删掉。
     同步只增不删：B7 把 2026-11 并进 2026 年文件后，远端会同时有 _202601-202610 与 _202601-202611（还可能有合并前
@@ -633,8 +665,7 @@ def prune_superseded(ok: dict, remote: dict, st: State) -> list[str]:
         for r in remote:
             rd, rn = r.rsplit('/', 1)
             t = hive.span(rn) if rd == d and r != k else None
-            if t and t[0] == s[0] and s[1] <= t[1] and t[2] <= s[2] and (t[1], t[2]) != (s[1], s[2]) \
-                    and (t[3] or not s[3]):
+            if t and _covers(s, t):
                 gone.add(r)
     if not gone:
         return []

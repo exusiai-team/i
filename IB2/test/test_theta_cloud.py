@@ -741,6 +741,53 @@ def test_prune_superseded_deletes_only_covered_remote_files(monkeypatch):
     assert cloud.prune_superseded({q: 1}, remote, st) == [] and len(deleted) == 1   # 没有可删的不调 API
 
 
+def test_covered_months_deleted_remote_are_never_uploaded_back(root, monkeypatch):
+    """12-18 查明的残留来源：拉回 EOD 目录时年文件先到本地、旧月文件后到。上传线程先核对上年文件、删了远端旧月文件，
+    下一遍扫到本地后到的旧月文件，远端「没有」就又传了回去（7,177 个，上传时间全部晚于年文件）。
+    现在本地被盖住的文件直接删，永远不进待传。"""
+    d = 'option_eod/underlying=SPXW/year=2019'
+    year = f'{d}/SPXW_eod_dte3650_201901-201912.parquet'
+    months = [f'{d}/SPXW_eod_dte3650_2019{m:02d}.parquet' for m in (1, 2)]
+    bucket = _bucket(root, monkeypatch)
+    for k, n in ((year, 30), (months[0], 10), (months[1], 12)):
+        _write(bucket.base / R.REMOTE, k, n)
+    _write(root, year, 30)                                   # 拉回还没拉完：本地先只有年文件
+
+    class Api:
+        def batch_bucket_files(self, b, delete):
+            for x in delete:
+                (bucket.base / x).unlink()
+    monkeypatch.setattr(cloud, '_bucket_api', lambda: Api())
+    monkeypatch.setattr(cloud, 'remote_index', lambda ds: {k: 1 for k in (year, *months)
+                                                             if (bucket.base / R.REMOTE / k).exists()})
+    monkeypatch.setattr(cloud, 'REPORT', False)
+    st, known = cloud.State(60), {}
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.upload_pass(known, st)
+    assert not any((bucket.base / R.REMOTE / k).exists() for k in months)   # 远端旧月文件删了
+    for k, n in ((months[0], 10), (months[1], 12)):
+        _write(root, k, n)                                   # 拉回的旧月文件随后落到本地
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.upload_pass(known, st)
+    assert not any((bucket.base / R.REMOTE / k).exists() for k in months)   # 没被传回去
+    assert not any((root / k).exists() for k in months) and (root / year).exists()
+    assert ('upload', 2) not in bucket.calls
+
+
+def test_drop_local_superseded_keeps_uncovered_and_nodata_rules(root):
+    d = 'option_oi/underlying=QQQ/year=2026'
+    keep = [f'{d}/QQQ_oi_dte120_202601-202610.parquet', f'{d}/QQQ_oi_dte120_202612.parquet',
+            f'{d}/QQQ_put_oi_dte45_202603.parquet',
+            'option_quote_1m/underlying=QQQ/year=2026/month=3/QQQ_quote_1m_0930-1615_dte45_202603.parquet']
+    nodata = f'{d}/QQQ_oi_dte45_202601-202612.nodata'
+    data = f'{d}/QQQ_oi_dte45_202605.parquet'                # .nodata 不盖有数据的
+    gone = [f'{d}/QQQ_oi_dte120_202603.parquet', f'{d}/QQQ_oi_dte45_202606.nodata']
+    for k in (*keep, nodata, data, *gone):
+        _write(root, k, 3)
+    assert cloud.drop_local_superseded(cloud.scan()) == set(gone)
+    assert all((root / k).exists() for k in (*keep, nodata, data)) and not any((root / k).exists() for k in gone)
+
+
 def test_prune_superseded_failure_is_reported_not_raised(monkeypatch):
     d = 'option_oi/underlying=QQQ/year=2026'
     new, old = f'{d}/QQQ_oi_dte120_202601-202611.parquet', f'{d}/QQQ_oi_dte120_202601-202610.parquet'
