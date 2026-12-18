@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import os
 import shutil
+import subprocess
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -215,12 +216,11 @@ def main(argv=None) -> int:
     if a.shard == 0 and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
         inventory(reg, intents)
         if (HERE / 'audit' / 'CLEANUP_GO').exists():
+            # 单独进程：hf_xet 下载起的线程留在本进程里，后面 fork 出的重压子进程会卡死（12-18 分片 0 因此空等 1 小时 47 分）
             try:
-                sys.path.insert(0, str(HERE / 'audit'))
-                import cleanup
-                cleanup.run()
-            except Exception as e:  # noqa: BLE001
-                print(f'CLEANUP 出错：{type(e).__name__}: {str(e)[:300]}', flush=True)
+                subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'cleanup.py')], timeout=150 * 60, check=False)
+            except subprocess.TimeoutExpired:
+                print('CLEANUP 出错：核对删除超过 150 分钟，停下', flush=True)
     todo = pending(reg, a.shard, a.shards, intents)
     print(f'登记 {len(reg)} 个（另有只登记意向 {len(intents)} 个），本分片 {a.shard}/{a.shards} 待重压 {len(todo)} 个', flush=True)
     done = skipped = 0

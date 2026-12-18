@@ -35,9 +35,20 @@ def _same(a: pl.DataFrame, b: pl.DataFrame) -> bool:
     return a.sort(cols, nulls_last=True).equals(b.sort(cols, nulls_last=True), null_equal=True)
 
 
+def _ymd(df: pl.DataFrame) -> pl.Expr:
+    """date 列化成 YYYYMMDD 整数。有的是日期类型，有的是 YYYYMMDD 整数（option_eod/oi 的 i32），也可能是字符串。"""
+    t, d = df.schema['date'], pl.col('date')
+    if t.is_integer():
+        if df.height == 0 or df['date'].min() > 10_000_000:
+            return d.cast(pl.Int64)
+        d = d.cast(pl.Date)
+    elif t == pl.String:
+        return d.str.replace_all('-', '').str.slice(0, 8).cast(pl.Int64)
+    return d.dt.strftime('%Y%m%d').cast(pl.Int64)
+
+
 def _month(df: pl.DataFrame, ym: int) -> pl.DataFrame:
-    d = pl.col('date')
-    return df.filter((d.dt.year() * 100 + d.dt.month()) == ym)
+    return df.filter(_ymd(df) // 100 == ym)
 
 
 def check_months(rows) -> tuple[list[str], list[str], list[str]]:
@@ -48,18 +59,25 @@ def check_months(rows) -> tuple[list[str], list[str], list[str]]:
     for k in sup:
         by_cover[inv.COVER[k]].append(k)
     ok, bad, note = [], [], []
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True)
+    want = sorted({*by_cover, *sup})
+    got = set()
+    for i in range(0, len(want), 500):          # 一次拉 500 个，免得每组单独取令牌、撞限流
+        chunk = want[i:i + 500]
+        try:
+            R.fetch([(f'{R.REMOTE}/{k}', str(WORK / k)) for k in chunk])
+            got.update(k for k in chunk if (WORK / k).exists())
+        except Exception as e:  # noqa: BLE001
+            print(f'CLEANUP 拉取第 {i // 500 + 1} 批失败：{type(e).__name__}: {str(e)[:160]}', flush=True)
+        print(f'核对：已拉 {min(i + 500, len(want))}/{len(want)} 个文件', flush=True)
     n = 0
     for cover, ks in sorted(by_cover.items()):
         n += 1
-        shutil.rmtree(WORK, ignore_errors=True)
-        WORK.mkdir(parents=True)
-        pairs = [(f'{R.REMOTE}/{k}', str(WORK / k.rsplit('/', 1)[1])) for k in [cover, *ks]]
-        try:
-            R.fetch(pairs)
-        except Exception as e:  # noqa: BLE001
-            bad += [f'{k}：拉不下来（{type(e).__name__}: {str(e)[:120]}）' for k in ks]
+        if cover not in got or any(k not in got for k in ks):
+            bad += [f'{k}：拉不下来' for k in ks]
             continue
-        cp = WORK / cover.rsplit('/', 1)[1]
+        cp = WORK / cover
         try:
             big = None if cover.endswith('.nodata') else _read(cp)
         except Exception as e:  # noqa: BLE001
@@ -68,7 +86,7 @@ def check_months(rows) -> tuple[list[str], list[str], list[str]]:
         for k in ks:
             name = k.rsplit('/', 1)[1]
             sp = hive.span(name)
-            mp = WORK / name
+            mp = WORK / k
             months = [m for m in range(sp[1], sp[2] + 1) if 1 <= m % 100 <= 12]
             sub = None if big is None else pl.concat([_month(big, m) for m in months]) if months else big.clear()
             try:
@@ -116,8 +134,7 @@ def check_parts(rows) -> tuple[list[str], list[str]]:
             continue
         for i, p in enumerate(ps):
             name = p.rsplit('/', 1)[1]
-            day = pl.Series([name[:8]]).str.strptime(pl.Date, '%Y%m%d')[0]
-            sub = month.filter(pl.col('date') == day)
+            sub = month.filter(_ymd(month) == int(name[:8]))
             if name.endswith('.nodata'):
                 (ok if sub.height == 0 else bad).append(p if sub.height == 0 else f'{p}：标为无数据，月文件该日有 {sub.height} 行')
                 continue
@@ -130,6 +147,27 @@ def check_parts(rows) -> tuple[list[str], list[str]]:
     return ok, bad
 
 
+def uploads() -> None:
+    """被盖住的月文件和盖住它的年文件，服务器上传时间按小时数一下：月文件晚于年文件上传，说明删过之后又被传了回来。"""
+    up = inv.UPLOADED
+    hours = defaultdict(lambda: [0, 0])
+    later = []
+    for k, cover in inv.COVER.items():
+        a, b = up.get(f'{R.REMOTE}/{k}'), up.get(f'{R.REMOTE}/{cover}')
+        if a:
+            hours[a[:13]][0] += 1
+        if a and b and a > b:
+            later.append((k, a, b))
+    for p in {f'{R.REMOTE}/{c}' for c in inv.COVER.values()}:
+        if up.get(p):
+            hours[up[p][:13]][1] += 1
+    for h, (n_month, n_year) in sorted(hours.items()):
+        print(f'CLEANUP 上传时间 {h}时 月文件 {n_month} 年文件 {n_year}', flush=True)
+    print(f'CLEANUP 月文件上传晚于盖住它的年文件 {len(later)} 个', flush=True)
+    for k, a, b in later[:15]:
+        print(f'CLEANUP 晚传 {k} 月 {a} 年 {b}', flush=True)
+
+
 def run() -> None:
     rows = inv.listing()
     months_ok, months_bad, notes = check_months(rows)
@@ -140,6 +178,7 @@ def run() -> None:
         print(f'CLEANUP 不通过 {line}', flush=True)
     for line in notes:
         print(f'CLEANUP 备注 {line}', flush=True)
+    uploads()
     if go:
         for i in range(0, len(go), 1000):
             R.api().batch_bucket_files(R.BUCKET, delete=go[i:i + 1000])
@@ -147,3 +186,10 @@ def run() -> None:
         print(f'CLEANUP 删除 {len(go)} 个；删后再查仍在 {len(left)} 个', flush=True)
         for p in sorted(left)[:20]:
             print(f'CLEANUP 仍在 {p}', flush=True)
+
+
+if __name__ == '__main__':      # 单独进程跑：hf_xet 下载会起线程，和重压的多进程 fork 混在一个进程里会卡死
+    try:
+        run()
+    except Exception as e:  # noqa: BLE001
+        print(f'CLEANUP 出错：{type(e).__name__}: {str(e)[:300]}', flush=True)

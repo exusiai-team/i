@@ -39,10 +39,14 @@ def listing() -> list[tuple[str, int, str]]:
         m = getattr(it, 'mtime', None) or getattr(it, 'uploaded_at', None)
         if m is not None:
             MTIME[it.path] = str(m)[:16]
+        u = getattr(it, 'uploaded_at', None)
+        if u is not None:
+            UPLOADED[it.path] = str(u)[:16]
     return out
 
 
 MTIME: dict[str, str] = {}
+UPLOADED: dict[str, str] = {}        # 服务器记的上传时间（mtime 是上传方本地文件的修改时间）
 
 
 def superseded(files: dict[str, int]) -> list[str]:
