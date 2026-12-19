@@ -215,6 +215,8 @@ def main(argv=None) -> int:
     reg, intents = registered()
     if a.shard == 0 and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
         inventory(reg, intents)
+        if (HERE / 'audit' / 'POOLREPORT_GO').exists():     # 一次性：扩池名单明细（只读），用完删开关
+            subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'poolreport.py')], timeout=30 * 60, check=False)
         if (HERE / 'audit' / 'CLEANUP_GO').exists():
             # 单独进程：hf_xet 下载起的线程留在本进程里，后面 fork 出的重压子进程会卡死（12-18 分片 0 因此空等 1 小时 47 分）
             try:
