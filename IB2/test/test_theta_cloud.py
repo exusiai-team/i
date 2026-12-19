@@ -233,6 +233,19 @@ def test_render_progress_line(root):
     assert md.startswith(cloud.MARK) and '| B1-2 |' in md
 
 
+def test_render_script_step_shows_its_own_progress(root):
+    """占位批（排名单、补 12 月）只算 1 块：评论里写它在做什么和它最近一行进度，不显示成「0/1 块」（2026-12-19 用户看不懂）。"""
+    st = cloud.State(3600)
+    st.batches = {'B11-0': [0, 1, '排名单中', 0.0]}
+    st.current, st.step = 'B11-0', '重排扩池名单（不是下载）'
+    st.step_line = '抽样日 2/11 2016-12-14 代码 3000/6100：有成交 1800，失败 0，已用 9 分钟，这天还要约 9 分钟'
+    line, md = cloud.render(st, 1.0, 0.1, 80, 0.0)
+    cur = next(x for x in md.splitlines() if x.startswith('**当前**'))
+    assert cur.startswith('**当前** B11-0 重排扩池名单（不是下载）：抽样日 2/11') and '0/1 块' not in cur
+    st.step = ''
+    assert '0/1 块' in next(x for x in cloud.render(st, 1.0, 0.1, 80, 0.0)[1].splitlines() if x.startswith('**当前**'))
+
+
 def test_register_failure_keeps_local_files(root, monkeypatch):
     quote = 'option_quote_1m/underlying=QQQ/year=2016/month=1/QQQ_a.parquet'
     _write(root, quote, 10)

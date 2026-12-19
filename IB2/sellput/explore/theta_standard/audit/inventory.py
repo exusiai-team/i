@@ -191,6 +191,9 @@ def watch(rows) -> None:
             if tag in p:
                 by[p.split('/')[1] if p.startswith('partial/') else p.split('/')[1 if p.startswith(R.REMOTE + '/') else 0]] += 1
         print(f'WATCH {sym} 已有文件：{dict(by) or "无"}', flush=True)
+    days = sorted((p.rsplit('_', 1)[1][:8], UPLOADED.get(p, '?')) for p, _, _ in rows
+                  if p.startswith('_meta/pool/day_') and p.endswith('.json'))
+    print(f'WATCH 扩池排名已做的抽样日 {len(days)} 个：' + '，'.join(f'{d}（{u[5:16]} 传）' for d, u in days), flush=True)
     try:
         dst = R.IB2 / 'temp' / 'watch_pool.json'
         R.fetch([('_meta/pool/pool.json', str(dst))])

@@ -86,8 +86,10 @@ def rank_day(client, d: date, syms: list[str], workers: int, log=print) -> tuple
                 failed.append(sym)
             elif value > 0:
                 out[sym] = value
-            if i % 500 == 0 or i == len(syms):
-                log(f'{d} {i}/{len(syms)}：有成交 {len(out)}，失败 {len(failed)}，{time.time() - t0:.0f}s')
+            if i % 250 == 0 or i == len(syms):
+                el = time.time() - t0
+                log(f'{d} 代码 {i}/{len(syms)}：有成交 {len(out)}，失败 {len(failed)}，已用 {el / 60:.0f} 分钟，'
+                    f'这天还要约 {el / i * (len(syms) - i) / 60:.0f} 分钟')
     return out, failed
 
 
@@ -139,9 +141,9 @@ def main(argv=None) -> int:
             client = T.make_client('standard')
             syms = roots([str(x) for x in client.option_list_symbols().to_series(0).to_list()])
             print(f'期权代码 {len(syms)} 个', flush=True)
-            for d in todo:
+            for k, d in enumerate(todo, 1):
                 values, failed = rank_day(client, d, syms, workers=T.TIERS['standard'][2] * T.OVERSUB,
-                                          log=lambda s: print(s, flush=True))
+                                          log=lambda s, k=k: print(f'抽样日 {k}/{len(todo)} {s}', flush=True))
                 if len(failed) > FAIL_SHARE * len(syms):
                     print(f'FAIL {d} 失败 {len(failed)} 个代码（超过 {FAIL_SHARE:.0%}），这天不记，下次重做：'
                           f'{failed[:20]}', flush=True)

@@ -148,6 +148,7 @@ class State:
         self.lock = threading.Lock()
         self.t0, self.budget_s = time.time(), budget_s
         self.repairs = 0          # 空档补漏跑了几遍
+        self.step, self.step_line = '', ''   # 占位批（排名单、补 12 月、参考数据）在做什么、它最近一行进度
         self.stop, self.dl_done, self.all_done = threading.Event(), threading.Event(), threading.Event()
         self.proc: subprocess.Popen | None = None
         self.paused = False
@@ -367,6 +368,9 @@ def run_thetadl(name, args, skip: Path, base: int, est: float, st: State, cmd: l
                 st.sdk = line
         elif line.startswith('FAIL '):
             st.error(f'{name} {line[5:160]}')
+        if cmd is not None and not line.startswith(('[', ' ', 'WARN', 'Hint')):
+            with st.lock:
+                st.step_line = line[:160]
     rc = p.wait()
     with st.lock:
         st.proc = None
@@ -396,6 +400,7 @@ def downloader(rows, plans, st: State, report: bool):
                 with st.lock:
                     st.current = name
                     st.batches[name][2] = '下载中'
+                    st.step, st.step_line = what, ''
                 t0 = time.time()
                 rc = run_thetadl(name, args, skip, 0, 0.0, st, cmd=[sys.executable, '-B', str(script)])
                 if st.stop.is_set():
@@ -418,6 +423,7 @@ def downloader(rows, plans, st: State, report: bool):
                 with st.lock:
                     st.current = name
                     st.batches[name][2] = '排名单中'
+                    st.step, st.step_line = '重排扩池名单（不是下载，每个抽样日约 6000 个代码各问一次当天成交额）', ''
                 t0 = time.time()
                 rc = run_thetadl(name, args, skip, 0, 0.0, st, cmd=[sys.executable, '-B', str(POOL)])
                 st.complete = False
@@ -437,6 +443,7 @@ def downloader(rows, plans, st: State, report: bool):
             datasets = {d.split('/', 1)[0] for d in dirs}
             with st.lock:
                 st.current = name
+                st.step, st.step_line = '', ''
             stalls, prev, t0, ran = 0, None, time.time(), False
             while not st.stop.is_set():
                 try:
@@ -917,6 +924,8 @@ def render(st: State, rx: float, tx: float, free_gb: float, local_gb: float) -> 
         total = sum(v[1] for v in st.batches.values())
         cur = (f'{st.current} {bar(b[0], b[1])} {b[0]}/{b[1]} 块 {100 * b[0] / max(1, b[1]):.0f}%'
                if b else ('收尾中' if st.dl_done.is_set() else '准备中'))
+        if b and st.step:       # 占位批算 1 块，进度看它自己的输出
+            cur = f'{st.current} {st.step}：{st.step_line or "启动中"}'
         last = f'{int(time.time() - st.last_sync)}s 前' if st.last_sync else '—'
         saved = f'{int(time.time() - st.parts_saved)}s 前' if st.parts_saved else '—'
         line = (f'[{datetime.now(BJ):%H:%M}] {cur} | ↓{rx:.1f} ↑{tx:.1f} MB/s | 本地 {local_gb:.1f} GB 盘余 {free_gb:.0f} GB {mem()}'
