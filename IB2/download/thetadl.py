@@ -718,6 +718,7 @@ TICKER_SPANS: dict[str, tuple[date | None, date | None]] = {
     'COIN': (date(2021, 4, 14), None), 'APP': (date(2021, 4, 15), None), 'SOFI': (date(2021, 6, 1), None),
     'HOOD': (date(2021, 7, 29), None), 'TSLL': (date(2022, 8, 9), None), 'ARM': (date(2023, 9, 14), None),
     'IBIT': (date(2024, 1, 11), None),
+    'SPCX': (date(2026, 6, 12), None), 'ANT': (date(2026, 11, 19), None),   # SpaceX、Anthropic 2026 年上市
 }
 # 改名接续：新代码 → (旧代码, 新代码启用日)。存储按当时的代码（FB 段在 underlying=FB 下），读新代码时视图把旧代码那段接在前面。
 RENAMES: dict[str, tuple[str, date]] = {'META': ('FB', date(2022, 6, 9))}

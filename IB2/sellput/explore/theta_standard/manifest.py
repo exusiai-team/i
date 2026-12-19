@@ -142,6 +142,11 @@ def dec_specs(pool: list[str] | None) -> list[tuple[str, list[str]]]:
             ('eod', ['option-eod', *dte(ALL79, FULL), *TS, *DEC]),
             ('oi', ['option-oi', *dte(ALL79, FULL), *TS, *DEC]),
             ('greeks-eod', ['option-greeks-eod', *dte(ALL79, FULL), *TS, *DEC])]
+    rows += [('ipo-eod', ['option-eod', *dte(IPO26, FULL), *TS, *DEC]),          # B16 的两只（2026-12-19 加）
+             ('ipo-oi', ['option-oi', *dte(IPO26, FULL), *TS, *DEC]),
+             ('ipo-greeks-eod', ['option-greeks-eod', *dte(IPO26, FULL), *TS, *DEC]),
+             ('ipo-1m', ['option-quote', *dte(IPO26, 45), *W, *TS, *DEC]),
+             ('ipo-tq', ['option-trade-quote', *[f'{s}:all' for s in IPO26], *W, *TS, *DEC])]
     if pool is not None:
         syms = [s for s in pool if s not in ALL79]
         rows += [('pool-eod', ['option-eod', *dte(syms, 120), *TS, *DEC]),
@@ -183,6 +188,23 @@ def b11(pool: list[str] | None) -> list[tuple[str, str, list[str]]]:
     syms = [s for s in pool if s not in ALL79]
     return [*[(f'B11-1-{y}', 'B11', ['option-eod', *dte(syms, 120), *TS, *year_nov(y)]) for y in NEW_YEARS],
             *[(f'B11-2-{y}', 'B11', ['option-oi', *dte(syms, 120), *TS, *year_nov(y)]) for y in NEW_YEARS]]
+
+
+# B16（2026-12-19 用户问）：2026 年新上市、期权很活跃的 SpaceX（SPCX，2026-06-12 上 Nasdaq，06-16 起有期权）和
+# Anthropic（ANT，2026-11-19 上 Nasdaq，11-23 起有期权）。不在 79 只里；扩池名单按每年 6 月第二个周三排，
+# 2026 年是 06-10，两只都还没上市，所以也不在 B11。从上市月下到 2026-11（月初到上市前那几天服务端回无数据），
+# 规格对齐 G4 高频个股：EOD / OI / Greeks EOD 全链 dte3650、1 分钟 NBBO dte45 09:30–16:15、trade_quote 不限到期日。
+# 12 月由 B15 的 dec_specs 一并补。上市日记在 thetadl.TICKER_SPANS，上市前的整月不请求。
+IPO26 = ['SPCX', 'ANT']
+IPO26_SPAN = ['--start', '2026-06-01', '--end', '2026-11-30']
+
+
+def b16() -> list[tuple[str, str, list[str]]]:
+    return [('B16-1', 'B16', ['option-eod', *dte(IPO26, FULL), *TS, *IPO26_SPAN]),
+            ('B16-2', 'B16', ['option-oi', *dte(IPO26, FULL), *TS, *IPO26_SPAN]),
+            ('B16-3', 'B16', ['option-greeks-eod', *dte(IPO26, FULL), *TS, *IPO26_SPAN]),
+            ('B16-4', 'B16', ['option-quote', *dte(IPO26, 45), *W, *TS, *IPO26_SPAN]),
+            ('B16-5', 'B16', ['option-trade-quote', *[f'{s}:all' for s in IPO26], *W, *TS, *IPO26_SPAN])]
 
 
 # (批名, 档, thetadl.main 的参数)；顺序即下载顺序
@@ -255,6 +277,7 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     # B12（2026-12-13 用户定）：其余 46 只 1 分钟 NBBO dte10 → dte45（09:30–16:00），2016-01 → 2026-11，按年一批。
     # 是现有 dte10（SOXL 2016–19 的 dte30）的超集；时间不够先砍它。
     *[(f'B12-{y}', 'B12', ['option-quote', *dte(REST46, 45), *TS, *year_nov(y), *NEW]) for y in NEW_YEARS],
+    *b16(),      # 2026-12-19 加：排在 B15 前，下一轮开跑先下它，下完再接着守 12 月每天补
     # B15、B14（2026-12-17 用户定，B12 下完以后）：每轮先把 12 月新走完的日子补进来，再下 B11 新增标的的 Greeks EOD
     *b15(),
     *b14(load_pool()),

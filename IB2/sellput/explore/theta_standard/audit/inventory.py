@@ -174,4 +174,29 @@ def report(reg: dict[str, str], intents: set[str]) -> str:
     rows = listing()
     text = render(classify(rows, reg, intents))
     print(f'INVENTORY_BEGIN 共 {len(rows):,} 个文件\n{text}\nINVENTORY_END', flush=True)
+    watch(rows)
     return text
+
+
+WATCH = ('SPCX', 'ANT')          # 2026-12-19 用户问的两只 2026 年新股
+
+
+def watch(rows) -> None:
+    """WATCH 里的标的：bucket 里各数据集已有几个文件，扩池名单 pool.json 里有没有。"""
+    import json
+    for sym in WATCH:
+        tag = f'/underlying={sym}/'
+        by = defaultdict(int)
+        for p, _, _ in rows:
+            if tag in p:
+                by[p.split('/')[1] if p.startswith('partial/') else p.split('/')[1 if p.startswith(R.REMOTE + '/') else 0]] += 1
+        print(f'WATCH {sym} 已有文件：{dict(by) or "无"}', flush=True)
+    try:
+        dst = R.IB2 / 'temp' / 'watch_pool.json'
+        R.fetch([('_meta/pool/pool.json', str(dst))])
+        pool = json.loads(dst.read_text(encoding='utf-8'))
+        names = set(pool['pool'])
+        print(f'WATCH 扩池名单 {len(names)} 只；' + '，'.join(f'{s} {"在" if s in names else "不在"}' for s in WATCH)
+              + f'；名单字段 {sorted(pool)[:8]}', flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f'WATCH 读扩池名单失败：{type(e).__name__}: {str(e)[:160]}', flush=True)
