@@ -357,7 +357,8 @@ def run_thetadl(name, args, skip: Path, base: int, est: float, st: State, cmd: l
         m = re.match(r'\[(\d+)/(\d+)\]', line)
         if m:
             with st.lock:
-                st.batches[name][0] = base + int(m.group(1))
+                if cmd is None:         # 占位批（补 12 月等）只算 1 块，进度另看 step_line
+                    st.batches[name][0] = base + int(m.group(1))
                 st.run_blocks += 1
                 st.run_est += est
                 r = re.search(r'\] (\S+) (\S+) rows=(\d+) ([\d.]+)s', line)

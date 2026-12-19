@@ -225,6 +225,17 @@ def watch(rows) -> None:
         names = set(pool['pool'])
         print(f'WATCH 扩池名单 {len(names)} 只（version {pool.get("version", 1)}，v1 {len(pool.get("v1") or [])} 只）；'
               + '，'.join(f'{s} {"在" if s in names else "不在"}' for s in WATCH) + f'；名单字段 {sorted(pool)[:8]}', flush=True)
+        v1 = set(pool.get('v1') or [])
+        old = defaultdict(lambda: [set(), 0, 0])
+        for p, n, _ in rows:
+            sy = _sym(p)
+            if sy in v1 and p.startswith(R.REMOTE + '/'):
+                c = old[_ds(p)]
+                c[0].add(sy)
+                c[1] += 1
+                c[2] += n
+        print(f'WATCH 原扩池 {len(v1)} 只已有数据：' + '；'.join(f'{k} {len(c[0])} 只 {c[1]} 个 {c[2] / GB:.2f} GB'
+                                                     for k, c in sorted(old.items())), flush=True)
         added = names - set(pool.get('v1') or names)
         cov = defaultdict(lambda: [set(), 0, 0])
         for p, n, _ in rows:
