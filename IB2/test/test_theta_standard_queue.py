@@ -204,18 +204,18 @@ def test_real_manifest():
     assert names.index('B9-2-2016') + 1 == names.index('B10-2026')
     assert all(a[0] == 'option-greeks-eod' and len([s for s in a if s.endswith(':3650')]) == 79 for _, a in b10)
     assert b10[0][1][b10[0][1].index('--end') + 1] == '2026-11-30'
-    assert names[names.index('B10-2016') + 1] == 'B11-0' and by_name['B11-0'] == [M.POOL_STEP]
+    # 2026-12-19 起：B10 后先是 B15（补 12 月，每轮先落袋）、B16（SpaceX、Anthropic），再是 B11（扩大后的名单）
+    i15 = names.index('B15')
+    assert names[i15 - 1] == 'B10-2016' and by_name['B15'] == [M.DEC_STEP]
+    b16 = {n: a for n, _, a in M.BATCHES if n.startswith('B16-')}
+    assert names[i15 + 1:i15 + 6] == sorted(b16) and [a[0] for a in b16.values()] == \
+        ['option-eod', 'option-oi', 'option-greeks-eod', 'option-quote', 'option-trade-quote']
+    assert names[i15 + 6] == 'B11-0' and by_name['B11-0'] == [M.POOL_STEP]
     # B13（2026-12-15）：利率 2016 起、分红与拆股，一个占位批，排在 B11 EOD 后、B11 OI 前；没有名单时紧跟 B11-0
     assert names.index('B11-0') + 1 == names.index('B13') and by_name['B13'] == [M.REF_STEP]
     assert names.index('B13') + 1 == names.index('B12-2026')
     b12 = [(n, a) for n, _, a in M.BATCHES if n.startswith('B12-')]
-    assert names[-17:-6] == [n for n, _ in b12] and b12[0][0] == 'B12-2026' and b12[-1][0] == 'B12-2016'
-    # B15（2026-12-17）：补 12 月是一个占位批，排在 B12 后、B14 前；没有名单时没有 B14
-    assert names[-1] == 'B15' and by_name['B15'] == [M.DEC_STEP]
-    # B16（2026-12-19）：SpaceX、Anthropic 两只新股，排在 B15 前；上市前的整月不请求
-    b16 = {n: a for n, _, a in M.BATCHES if n.startswith('B16-')}
-    assert names[-6:-1] == sorted(b16) and [a[0] for a in b16.values()] == \
-        ['option-eod', 'option-oi', 'option-greeks-eod', 'option-quote', 'option-trade-quote']
+    assert names[-11:] == [n for n, _ in b12] and b12[0][0] == 'B12-2026' and b12[-1][0] == 'B12-2016'
     assert {(j.sym, j.a.month) for j in run.plan(b16['B16-1'])[0]} == \
         {('ANT', 11), *(('SPCX', m) for m in range(6, 12))}
     a12 = b12[0][1]
@@ -250,7 +250,7 @@ def test_real_manifest_parses_in_thetadl(tmp_path, monkeypatch):
 def test_b11_expands_from_pool(tmp_path, monkeypatch):
     """有名单时 B11 = EOD、OI 各按年一批（dte120，去掉 79 只），参数都过得了 thetadl 解析；没有名单时 run.plan 报参数错误。"""
     f = tmp_path / 'pool.json'
-    f.write_text(json.dumps({'pool': ['XSP', 'AAPL', 'RIVN', 'BRKB']}), encoding='utf-8')
+    f.write_text(json.dumps({'version': 2, 'pool': ['XSP', 'AAPL', 'RIVN', 'BRKB']}), encoding='utf-8')
     rows = M.b11(M.load_pool(f))
     assert [n for n, _, _ in rows] == [*[f'B11-1-{y}' for y in range(2026, 2015, -1)],
                                        *[f'B11-2-{y}' for y in range(2026, 2015, -1)]]
@@ -313,7 +313,7 @@ def test_select_skips_paused_unless_named(monkeypatch):
 def test_b13_sits_between_b11_eod_and_oi(tmp_path, monkeypatch):
     """有名单时 B13 排在 B11-1-2016 后、B11-2-2026 前；ref.json 已有就不再排。"""
     f = tmp_path / 'pool.json'
-    f.write_text(json.dumps({'pool': ['XSP', 'RIVN']}), encoding='utf-8')
+    f.write_text(json.dumps({'version': 2, 'pool': ['XSP', 'RIVN']}), encoding='utf-8')
     monkeypatch.setattr(M, 'POOL_FILE', f, raising=False)
     rows = M.b11(M.load_pool(f))
     eod = [r for r in rows if not r[0].startswith('B11-2-')]
@@ -329,7 +329,8 @@ def test_b13_sits_between_b11_eod_and_oi(tmp_path, monkeypatch):
 def test_b14_dec_specs_with_pool(tmp_path, monkeypatch):
     """有名单时：12 月规格加新增标的的 EOD、OI、Greeks EOD；B14 = 新增标的 Greeks EOD dte120 按年从新到旧；都过得了 thetadl 解析。"""
     f = tmp_path / 'pool.json'
-    f.write_text(json.dumps({'pool': ['XSP', 'AAPL', 'RIVN']}), encoding='utf-8')
+    f.write_text(json.dumps({'version': 2, 'pool': ['XSP', 'AAPL', 'RIVN']}), encoding='utf-8')
+    monkeypatch.setattr(M.pool_v1, '__defaults__', (f,))
     pool = M.load_pool(f)
     b14, specs = M.b14(pool), M.dec_specs(pool)
     assert [n for n, _, _ in b14] == [f'B14-{y}' for y in range(2026, 2015, -1)]
@@ -340,6 +341,19 @@ def test_b14_dec_specs_with_pool(tmp_path, monkeypatch):
     monkeypatch.setattr(run, 'ROOT', tmp_path)
     assert not any(run.plan(a)[2] for _, _, a in b14) and not any(run.plan(a)[2] for _, a in specs)
     assert run.plan(b14[1][2])[0] and not run.plan(specs[0][1])[0]     # 2025 有块；12 月没走完，整月一块都不排
+
+
+def test_pool_v1_is_rebuilt_and_dec_splits_new_names(tmp_path, monkeypatch):
+    """2026-12-19 扩大名单：旧版（没有 version，前 300）当作没有 → B11 先重排；新版记着 v1，12 月补里 v1 沿用 pool-*（进度接着记），
+    新加的另起 pool2-* 从 12-01 补。"""
+    f = tmp_path / 'pool.json'
+    f.write_text(json.dumps({'pool': ['XSP', 'RIVN'], 'top': 300}), encoding='utf-8')
+    assert M.load_pool(f) is None and M.b11(M.load_pool(f)) == [('B11-0', 'B11', [M.POOL_STEP])] and M.b14(M.load_pool(f)) == []
+    f.write_text(json.dumps({'version': 2, 'pool': ['XSP', 'RIVN', 'CRCL', 'CRWV'], 'v1': ['XSP', 'RIVN']}), encoding='utf-8')
+    monkeypatch.setattr(M.pool_v1, '__defaults__', (f,))
+    specs = dict(M.dec_specs(M.load_pool(f)))
+    assert specs['pool-eod'][1:3] == ['XSP:120', 'RIVN:120'] and specs['pool2-eod'][1:3] == ['CRCL:120', 'CRWV:120']
+    assert {'pool2-oi', 'pool2-greeks-eod'} <= set(specs) and len(M.b11(M.load_pool(f))) == 22
 
 
 def test_b15_until_dec_31(tmp_path):

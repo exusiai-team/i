@@ -68,3 +68,14 @@ def test_build_unions_yearly_top_and_drops_existing():
     assert out['per_year']['2016-06-08'] == ['SPY', 'OLD', 'MID'] and out['per_year']['2026-06-10'] == ['SPY', 'NEW', 'MID']
     assert out['pool'] == ['NEW', 'OLD', 'MID'] and out['days'] == sorted(days)        # 最好名次：NEW、OLD 第 2，MID 第 3
     assert set(pool.build(days, top=10)['pool']).isdisjoint(pool.M.ALL79)
+
+
+def test_v2_samples_june_and_december_up_to_last_complete_day():
+    """2026-12-19 扩大名单（v2）：每年 6 月、12 月第二个周三，到最近完整交易日为止；默认去掉 79 只和 B16 的两只新股。"""
+    days = pool.sample_days(date(2026, 12, 18))
+    assert len(days) == 22 and days[-2:] == [date(2026, 6, 10), date(2026, 12, 9)]
+    assert all(d.weekday() == 2 and d.month in (6, 12) and 8 <= d.day <= 14 for d in days)
+    assert date(2026, 12, 9) not in pool.sample_days(date(2026, 12, 8))
+    assert pool.TOP == 1000 and pool.VERSION == 2
+    out = pool.build({'2026-12-09': {'SPCX': 9e9, 'ANT': 8e9, 'CRCL': 1e6}}, top=10)
+    assert out['pool'] == ['CRCL'] and out['version'] == 2

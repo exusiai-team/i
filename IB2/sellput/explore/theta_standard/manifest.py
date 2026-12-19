@@ -96,11 +96,26 @@ POOL_FILE = Path(__file__).resolve().with_name('pool.json')
 POOL_STEP = '@pool'
 
 
-def load_pool(path: Path = POOL_FILE) -> list[str] | None:
+POOL_VERSION = 2   # 2026-12-19 用户要再扩大：前 300 → 前 1000，抽样日加每年 12 月第二个周三（pool.py）。旧版名单当作没有，先重排
+
+
+def pool_meta(path: Path = POOL_FILE) -> dict | None:
     try:
-        return json.loads(path.read_text(encoding='utf-8'))['pool']
+        return json.loads(path.read_text(encoding='utf-8'))
     except FileNotFoundError:
         return None
+
+
+def load_pool(path: Path = POOL_FILE) -> list[str] | None:
+    """当前版本的名单；没有，或是旧版（version < POOL_VERSION）都返回 None，B11 先排一个重排名单的占位批。"""
+    m = pool_meta(path)
+    return m['pool'] if m and m.get('version', 1) >= POOL_VERSION else None
+
+
+def pool_v1(path: Path = POOL_FILE) -> list[str] | None:
+    """扩大前（v1，前 300、只抽 6 月）的名单：12 月补里它们沿用原有规格名（进度接着记），新加的另起 pool2-* 从 12-01 补。"""
+    m = pool_meta(path)
+    return m.get('v1') if m else None
 
 
 # B13（2026-12-15 用户定）：利率补到 2016 年起、79 只里股票与 ETF 的分红与拆股（thetadatadx 0.11.0 新接口）。
@@ -149,9 +164,14 @@ def dec_specs(pool: list[str] | None) -> list[tuple[str, list[str]]]:
              ('ipo-tq', ['option-trade-quote', *[f'{s}:all' for s in IPO26], *W, *TS, *DEC])]
     if pool is not None:
         syms = [s for s in pool if s not in ALL79]
-        rows += [('pool-eod', ['option-eod', *dte(syms, 120), *TS, *DEC]),
-                 ('pool-oi', ['option-oi', *dte(syms, 120), *TS, *DEC]),
-                 ('pool-greeks-eod', ['option-greeks-eod', *dte(syms, 120), *TS, *DEC])]
+        v1 = pool_v1()
+        groups = [('pool', syms)] if v1 is None else [('pool', [s for s in syms if s in set(v1)]),
+                                                      ('pool2', [s for s in syms if s not in set(v1)])]
+        for tag, g in groups:
+            if g:
+                rows += [(f'{tag}-eod', ['option-eod', *dte(g, 120), *TS, *DEC]),
+                         (f'{tag}-oi', ['option-oi', *dte(g, 120), *TS, *DEC]),
+                         (f'{tag}-greeks-eod', ['option-greeks-eod', *dte(g, 120), *TS, *DEC])]
     return rows
 
 
@@ -270,6 +290,10 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     # B10（2026-12-13 用户定）：79 只 Greeks EOD（一到三阶全部 Greeks、IV、标的价、当天 OHLC 与收盘 NBBO），全部到期日，
     # 2016-01 → 2026-11，按年一批。服务端全链只收单日请求：逐日下、按月成文件（option_greeks_eod，按月分区）。
     *[(f'B10-{y}', 'B10', ['option-greeks-eod', *dte(ALL79, FULL), *TS, *year_nov(y)]) for y in NEW_YEARS],
+    # 2026-12-19 起 B15、B16 排在 B11 前：每轮先补 12 月新走完的日子（订阅哪天停不知道，12 月数据先落袋），
+    # 再下 SpaceX、Anthropic，然后才是扩大后的 B11 / B14（量大，要好几天）
+    *b15(),
+    *b16(),
     *[b for b in b11(load_pool()) if not b[0].startswith('B11-2-')],
     # B13 排在 B11 的 EOD 之后、OI 之前：不打断正在下的 B11 EOD，小请求先做完好看能不能拿到
     *b13(),
@@ -277,9 +301,7 @@ BATCHES: list[tuple[str, str, list[str]]] = [
     # B12（2026-12-13 用户定）：其余 46 只 1 分钟 NBBO dte10 → dte45（09:30–16:00），2016-01 → 2026-11，按年一批。
     # 是现有 dte10（SOXL 2016–19 的 dte30）的超集；时间不够先砍它。
     *[(f'B12-{y}', 'B12', ['option-quote', *dte(REST46, 45), *TS, *year_nov(y), *NEW]) for y in NEW_YEARS],
-    *b16(),      # 2026-12-19 加：排在 B15 前，下一轮开跑先下它，下完再接着守 12 月每天补
-    # B15、B14（2026-12-17 用户定，B12 下完以后）：每轮先把 12 月新走完的日子补进来，再下 B11 新增标的的 Greeks EOD
-    *b15(),
+    # B14（2026-12-17 用户定）：B11 新增标的的 Greeks EOD
     *b14(load_pool()),
 ]
 

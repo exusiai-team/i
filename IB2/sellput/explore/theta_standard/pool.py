@@ -25,7 +25,8 @@ sys.path.insert(0, str(HERE))
 import run as R  # noqa: E402  （run 把 download/ 加进 sys.path，并带上 manifest、thetadl）
 
 T, M = R.T, R.M
-TOP = 300
+TOP = 1000      # 2026-12-19 用户要再扩大：300 → 1000，并加每年 12 月的抽样日（v2）
+VERSION = 2
 MAX_DTE = 45
 YEARS = range(2016, 2027)
 REMOTE = '_meta/pool'
@@ -35,10 +36,17 @@ RETRIES, PAUSE = 4, 3.0
 ROOT_RE = re.compile(r'[A-Z][A-Z0-9]{0,9}')
 
 
-def sample_day(y: int) -> date:
-    """y 年 6 月第二个周三。"""
-    first = date(y, 6, 1)
+def sample_day(y: int, month: int = 6) -> date:
+    """y 年 month 月第二个周三（6 月、12 月的 8–14 日都没有美股休市日）。"""
+    first = date(y, month, 1)
     return first + timedelta(days=(2 - first.weekday()) % 7 + 7)
+
+
+def sample_days(last: date | None = None) -> list[date]:
+    """v2 抽样日：每年 6 月、12 月第二个周三，到最近一个完整交易日为止。只抽 6 月会漏掉 6 月以后才上市、期权很活跃的新股
+    （2026 年 SpaceX 06-12、Anthropic 11-19 上市，6 月抽样日 06-10 两只都还没有）。"""
+    last = last or T.last_complete_day()
+    return [d for y in YEARS for d in (sample_day(y, 6), sample_day(y, 12)) if d <= last]
 
 
 def roots(raw: list[str]) -> list[str]:
@@ -85,7 +93,7 @@ def rank_day(client, d: date, syms: list[str], workers: int, log=print) -> tuple
 
 def build(days: dict[str, dict[str, float]], top: int = TOP, have=None) -> dict:
     """各抽样日取成交额前 top，并集去掉 have（默认 manifest.ALL79）；名单按各年最好名次、再按代码排序。"""
-    have = set(M.ALL79 if have is None else have)
+    have = set([*M.ALL79, *M.IPO26] if have is None else have)     # IPO26 由 B16 按 79 只的规格单独下
     best: dict[str, int] = {}
     per_year = {}
     for d, values in sorted(days.items()):
@@ -94,8 +102,8 @@ def build(days: dict[str, dict[str, float]], top: int = TOP, have=None) -> dict:
         for i, s in enumerate(ranked):
             best[s] = min(best.get(s, i), i)
     pool = sorted((s for s in best if s not in have), key=lambda s: (best[s], s))
-    return {'built': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'top': top, 'max_dte': MAX_DTE,
-            'days': sorted(days), 'per_year': per_year, 'pool': pool}
+    return {'built': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'version': VERSION, 'top': top,
+            'max_dte': MAX_DTE, 'days': sorted(days), 'per_year': per_year, 'pool': pool}
 
 
 def _pull() -> dict[str, dict[str, float]]:
@@ -121,8 +129,9 @@ def main(argv=None) -> int:
     ap.add_argument('--plan', action='store_true', help='只列抽样日与已有进度，不联网 ThetaData')
     a = ap.parse_args(argv)
     days = _pull()
-    todo = [sample_day(y) for y in YEARS if sample_day(y).isoformat() not in days]
-    print(f'B11 名单：抽样日 {len(YEARS)} 个，已做 {len(days)}，待做 {[d.isoformat() for d in todo]}', flush=True)
+    want = sample_days()
+    todo = [d for d in want if d.isoformat() not in days]
+    print(f'B11 名单：抽样日 {len(want)} 个，已做 {len(days)}，待做 {[d.isoformat() for d in todo]}', flush=True)
     if a.plan:
         return 0
     if todo:
@@ -142,12 +151,19 @@ def main(argv=None) -> int:
                              encoding='utf-8')
                 _push(f)
                 days[d.isoformat()] = values
-    result = build(days)
+    result = build({d: v for d, v in days.items() if d in {x.isoformat() for x in want}})
+    prev = WORK / 'pool.json'           # 上一版名单（_pull 一并拉回）：记下 v1 的代码，12 月补那边新加的另起规格从 12-01 补
+    if prev.is_file():
+        old = json.loads(prev.read_text(encoding='utf-8'))
+        result['v1'] = old.get('v1') or (old['pool'] if old.get('version', 1) < VERSION else None)
+    if result.get('v1') is None:
+        result.pop('v1', None)
     M.POOL_FILE.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding='utf-8')
     tmp = WORK / 'pool.json'
     shutil.copyfile(M.POOL_FILE, tmp)
     _push(tmp)
-    print(f'B11 名单：{len(result["pool"])} 只（各年前 {TOP} 的并集，去掉 79 只）：{" ".join(result["pool"][:30])} …', flush=True)
+    print(f'B11 名单：{len(result["pool"])} 只（{len(want)} 个抽样日各取前 {TOP} 的并集，去掉 79 只和 B16 两只；'
+          f'v1 {len(result.get("v1") or [])} 只）：{" ".join(result["pool"][:30])} …', flush=True)
     return 0
 
 

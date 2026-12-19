@@ -147,6 +147,7 @@ class State:
     def __init__(self, budget_s: float):
         self.lock = threading.Lock()
         self.t0, self.budget_s = time.time(), budget_s
+        self.repairs = 0          # 空档补漏跑了几遍
         self.stop, self.dl_done, self.all_done = threading.Event(), threading.Event(), threading.Event()
         self.proc: subprocess.Popen | None = None
         self.paused = False
@@ -490,14 +491,45 @@ def downloader(rows, plans, st: State, report: bool):
 
 
 DEC_EVERY, DEC_RETRY = 600, 1800      # 等新的一天时每 10 分钟看一次；补失败了隔 30 分钟再补
+IDLE_REPAIR_BUDGET, IDLE_REPAIR_GAP = 900, 120   # 空档补漏：每遍最多 15 分钟，两遍之间歇 2 分钟（2026-12-19 用户要不间断重跑）
+
+
+def idle_repair(st: State, report: bool, budget_s: float = IDLE_REPAIR_BUDGET) -> int | None:
+    """队列空着（等 12 月下一天）时跑一遍补漏（--repair-round：先整天缺失、再部分缺失），子进程、与下载串行，
+    同一账户任何时候只有一个会话。本轮时间到就停（st.stop），返回码；出错只记不抛。"""
+    cmd = [sys.executable, '-B', str(Path(__file__).resolve()), '--repair-round', str(int(budget_s)),
+           *(['--report'] if report else [])]
+    try:
+        p = subprocess.Popen(cmd, cwd=R.IB2, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             encoding='utf-8', errors='replace', bufsize=1, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
+    except OSError as e:
+        st.error(f'空档补漏起不来：{e}')
+        return None
+    def watch():           # 本轮时间到就停这一遍（补漏自带内存保护，不交给下载的卡住 / 内存保护）
+        while p.poll() is None:
+            if st.stop.wait(2):
+                p.terminate()
+                return
+    threading.Thread(target=watch, name='idle-repair-stop', daemon=True).start()
+    for line in p.stdout:
+        line = line.rstrip()
+        if line and not line.startswith(('<!--', '###', '更新 ', '|')):
+            print(f'REPAIR {line}', flush=True)
+    rc = p.wait()
+    with st.lock:
+        st.repairs += 1
+    if rc not in (0, None) and not st.stop.is_set():
+        st.error(f'空档补漏这一遍返回码 {rc}，{IDLE_REPAIR_GAP}s 后再跑')
+    return rc
 
 
 def dec_wait(rows, st: State, skip: Path, report: bool, every: float = DEC_EVERY, retry: float = DEC_RETRY,
-             clock=time.time, newest=None):
+             clock=time.time, newest=None, repair: bool | None = None):
     """其它批都完成、只差 B15 时不收工（不写 ALL_DONE）：订阅 12 月底停、哪天停不知道，所以每过完一天就补一天，
     直到 12-31 下进来，或 dec.py 探到 ThetaData 明确拒绝访问记了 ended（manifest.b15 变空）。
     等的时候不起子进程、不占 ThetaData 会话；本轮时间到就留给下一轮（下一轮开头先跑一次 B15，再接着等）。"""
     newest = newest or T.last_complete_day
+    repair = (not LOCAL) if repair is None else repair
     names = [n for n, _, a in rows if a[:1] == [M.DEC_STEP]]
     if not names or any(v[2] != '完成' for n, v in st.batches.items() if n not in names):
         return
@@ -527,8 +559,15 @@ def dec_wait(rows, st: State, skip: Path, report: bool, every: float = DEC_EVERY
                 next_try = clock() + retry
                 st.error(f'{name} 补 12 月失败（返回码 {rc}），{retry / 60:.0f} 分钟后再补')
             continue
-        st.batches[name][2] = '等 12 月下一天' if not due else '补失败，稍后再补'
-        if st.stop.wait(every):
+        st.batches[name][2] = ('等 12 月下一天' if not due else '补失败，稍后再补') + '（空档补漏中）'
+        if st.stop.is_set():
+            break
+        if repair:      # 2026-12-19 用户要：没下载的时候不间断地重跑补漏；每遍完歇 IDLE_REPAIR_GAP 秒再看要不要补 12 月
+            left = st.budget_s - (time.time() - st.t0) - 120
+            idle_repair(st, report, budget_s=max(60.0, min(IDLE_REPAIR_BUDGET, left)))
+            if st.stop.is_set() or st.stop.wait(IDLE_REPAIR_GAP):
+                break
+        elif st.stop.wait(every):
             break
     st.complete = False
     st.batches[name][2] = '待续（本轮时间到）'

@@ -978,6 +978,8 @@ def _dec_env(monkeypatch, tmp_path, state):
     monkeypatch.setattr(cloud.M.dec_through, '__defaults__', (f,))
     monkeypatch.setattr(cloud.M.dec_state, '__defaults__', (f,))
     monkeypatch.setattr(cloud, 'dec_summary', lambda: 'ok')
+    monkeypatch.setattr(cloud, 'idle_repair', lambda st, report, budget_s=0: 0)   # 空档补漏单独测
+    monkeypatch.setattr(cloud, 'IDLE_REPAIR_GAP', 0.0)
     return f, date
 
 
@@ -1012,6 +1014,75 @@ def test_dec_wait_tops_up_new_day_then_waits_until_time_up(monkeypatch, tmp_path
         cloud.dec_wait([('B15', 'B15', [cloud.M.DEC_STEP])], st, tmp_path / 's', False, every=0.01, newest=newest)
     assert runs == [[sys.executable, '-B', str(cloud.DEC)]]
     assert st.complete is False and st.batches['B15'][2] == '待续（本轮时间到）'   # 不写 ALL_DONE，下一轮接着守
+
+
+def test_dec_wait_runs_repair_in_idle_gaps_between_dec_checks(monkeypatch, tmp_path):
+    """2026-12-19 用户要：没下载的时候不间断地重跑补漏。等 12 月下一天时每遍补漏完歇一会儿就再跑，
+    补 12 月要下的时候先下 12 月（不和补漏同时占会话）；本机常驻（--local）不跑。"""
+    import json
+    f, date = _dec_env(monkeypatch, tmp_path, {'through': '2026-12-16'})
+    st = cloud.State(3600)
+    st.batches = {'B15': [1, 1, '完成', 0.0]}
+    order = []
+    days = iter([date(2026, 12, 16)] * 3 + [date(2026, 12, 17)] * 2)
+
+    def newest():
+        try:
+            return next(days)
+        except StopIteration:
+            st.stop.set()
+            return date(2026, 12, 17)
+
+    def run(name, args, skip, base, est, st, cmd=None):
+        order.append('dec')
+        f.write_text(json.dumps({'through': '2026-12-17'}), encoding='utf-8')
+        return 0
+    monkeypatch.setattr(cloud, 'run_thetadl', run)
+    monkeypatch.setattr(cloud, 'idle_repair', lambda st, report, budget_s=0: order.append(('repair', budget_s)) or 0)
+    monkeypatch.setattr(cloud, 'IDLE_REPAIR_GAP', 0.0)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cloud.dec_wait([('B15', 'B15', [cloud.M.DEC_STEP])], st, tmp_path / 's', False, every=0.01, newest=newest)
+    assert [x if x == 'dec' else 'repair' for x in order] == ['repair', 'repair', 'repair', 'dec', 'repair']
+    assert all(0 < x[1] <= cloud.IDLE_REPAIR_BUDGET for x in order if x != 'dec')
+    order.clear()
+    st2 = cloud.State(60)
+    st2.batches = {'B15': [1, 1, '完成', 0.0]}
+    f.write_text(json.dumps({'through': '2026-12-17'}), encoding='utf-8')
+    n = {'w': 0}
+    real = st2.stop.wait
+    def wait(t):
+        n['w'] += 1
+        if n['w'] >= 2:
+            st2.stop.set()
+        return real(0)
+    monkeypatch.setattr(st2.stop, 'wait', wait)
+    cloud.dec_wait([('B15', 'B15', [cloud.M.DEC_STEP])], st2, tmp_path / 's', False, every=0.01,
+                   newest=lambda: date(2026, 12, 17), repair=False)
+    assert order == []
+
+
+def test_idle_repair_runs_repair_round_subprocess_and_stops_with_round(monkeypatch):
+    import subprocess as sp
+    seen = {}
+
+    class P:
+        def __init__(self, cmd, **k):
+            seen['cmd'] = cmd
+            self.stdout, self.rc = iter(['GAPS x\n', '<!-- theta-repair-status -->\n']), None
+        def poll(self):
+            return self.rc
+        def wait(self):
+            self.rc = 0
+            return 0
+        def terminate(self):
+            seen['term'] = True
+    monkeypatch.setattr(sp, 'Popen', P)
+    st = cloud.State(60)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert cloud.idle_repair(st, True, budget_s=300) == 0
+    assert seen['cmd'][-3:] == ['--repair-round', '300', '--report'] and st.repairs == 1
+    assert 'REPAIR GAPS x' in out.getvalue() and 'theta-repair-status' not in out.getvalue()
 
 
 def test_dec_wait_finishes_when_ended(monkeypatch, tmp_path):
