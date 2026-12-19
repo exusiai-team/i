@@ -349,11 +349,16 @@ def test_pool_v1_is_rebuilt_and_dec_splits_new_names(tmp_path, monkeypatch):
     f = tmp_path / 'pool.json'
     f.write_text(json.dumps({'pool': ['XSP', 'RIVN'], 'top': 300}), encoding='utf-8')
     assert M.load_pool(f) is None and M.b11(M.load_pool(f)) == [('B11-0', 'B11', [M.POOL_STEP])] and M.b14(M.load_pool(f)) == []
-    f.write_text(json.dumps({'version': 2, 'pool': ['XSP', 'RIVN', 'CRCL', 'CRWV'], 'v1': ['XSP', 'RIVN']}), encoding='utf-8')
+    f.write_text(json.dumps({'version': 2, 'pool': ['XSP', 'RIVN', 'CRCL', 'MCK'], 'v1': ['XSP', 'RIVN']}), encoding='utf-8')
     monkeypatch.setattr(M.pool_v1, '__defaults__', (f,))
-    specs = dict(M.dec_specs(M.load_pool(f)))
-    assert specs['pool-eod'][1:3] == ['XSP:120', 'RIVN:120'] and specs['pool2-eod'][1:3] == ['CRCL:120', 'CRWV:120']
-    assert {'pool2-oi', 'pool2-greeks-eod'} <= set(specs) and len(M.b11(M.load_pool(f))) == 22
+    # 12-19 用户定：只补 v1 之外的 13 只（POOL_EXTRA），v2 其余新增（CRCL）不下、不进 12 月补
+    pool = M.load_pool(f)
+    assert pool[:2] == ['XSP', 'RIVN'] and pool[2:] == M.POOL_EXTRA and 'CRCL' not in pool and len(pool) == 15
+    specs = dict(M.dec_specs(pool))
+    assert specs['pool-eod'][1:3] == ['XSP:120', 'RIVN:120'] and specs['long13-eod'][1:3] == ['MCK:120', 'FTNT:120']
+    assert {'long13-oi', 'long13-greeks-eod'} <= set(specs) and not any(n.startswith('pool2') for n in specs)
+    b11 = M.b11(pool)
+    assert len(b11) == 22 and 'CRCL:120' not in b11[0][2] and 'SO:120' in b11[0][2]
 
 
 def test_b15_until_dec_31(tmp_path):

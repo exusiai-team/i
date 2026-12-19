@@ -106,10 +106,18 @@ def pool_meta(path: Path = POOL_FILE) -> dict | None:
         return None
 
 
+# 2026-12-19 用户定（看过 v2 新增 2,765 只的分层与长期性分析后）：只补 11 年里至少 9 年两次抽样都进前 1000 的 13 只，
+# 其余新增不下、也不进 12 月每天补。名单 = v1（原扩池 989 只）+ 这 13 只。
+POOL_EXTRA = ['MCK', 'FTNT', 'HPQ', 'SPXU', 'QLD', 'SHAK', 'XLB', 'EMR', 'HSBC', 'GD', 'MDLZ', 'O', 'SO']
+
+
 def load_pool(path: Path = POOL_FILE) -> list[str] | None:
-    """当前版本的名单；没有，或是旧版（version < POOL_VERSION）都返回 None，B11 先排一个重排名单的占位批。"""
+    """当前版本的名单：v1 加 POOL_EXTRA；没有名单，或是旧版（version < POOL_VERSION）都返回 None，B11 先排一个重排名单的占位批。"""
     m = pool_meta(path)
-    return m['pool'] if m and m.get('version', 1) >= POOL_VERSION else None
+    if not m or m.get('version', 1) < POOL_VERSION:
+        return None
+    base = m.get('v1') or m['pool']
+    return [*base, *(s for s in POOL_EXTRA if s not in base)]
 
 
 def pool_v1(path: Path = POOL_FILE) -> list[str] | None:
@@ -165,8 +173,9 @@ def dec_specs(pool: list[str] | None) -> list[tuple[str, list[str]]]:
     if pool is not None:
         syms = [s for s in pool if s not in ALL79]
         v1 = pool_v1()
+        # 新加的另起规格名（12-19 先用过 pool2-* 给 2,765 只补了 12 月 EOD / OI，那份留在 partial/ 不删），从 12-01 补
         groups = [('pool', syms)] if v1 is None else [('pool', [s for s in syms if s in set(v1)]),
-                                                      ('pool2', [s for s in syms if s not in set(v1)])]
+                                                      ('long13', [s for s in syms if s not in set(v1)])]
         for tag, g in groups:
             if g:
                 rows += [(f'{tag}-eod', ['option-eod', *dte(g, 120), *TS, *DEC]),
