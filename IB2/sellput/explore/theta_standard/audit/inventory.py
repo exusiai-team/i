@@ -181,16 +181,40 @@ def report(reg: dict[str, str], intents: set[str]) -> str:
 WATCH = ('SPCX', 'ANT')          # 2026-12-19 用户问的两只 2026 年新股
 
 
+SINCE = '2026-12-19 21:00'        # 「今天新增」从台北 12-20 05:00 起算（SPCX/ANT 与扩池 v2 开下之前）
+
+
+def _ds(p: str) -> str:
+    """路径 → 「顶层/数据集」：extra/<ds>、partial/2026-12/<规格>/<段>/<ds> 记成 partial:<ds>、_parts/<ds>。"""
+    parts = p.split('/')
+    if parts[0] == 'partial' and len(parts) > 4:
+        return f'partial:{parts[4]}'
+    return f'{parts[0]}:{parts[1]}' if len(parts) > 1 else parts[0]
+
+
+def _sym(p: str) -> str | None:
+    i = p.find('/underlying=')
+    return p[i + 12:].split('/', 1)[0] if i >= 0 else None
+
+
 def watch(rows) -> None:
-    """WATCH 里的标的：bucket 里各数据集已有几个文件，扩池名单 pool.json 里有没有。"""
+    """WATCH 里的标的各数据集的文件数与大小；SINCE 以后新传的按数据集汇总；扩池 v2 新增标的各数据集已有多少只。"""
     import json
     for sym in WATCH:
-        tag = f'/underlying={sym}/'
-        by = defaultdict(int)
-        for p, _, _ in rows:
-            if tag in p:
-                by[p.split('/')[1] if p.startswith('partial/') else p.split('/')[1 if p.startswith(R.REMOTE + '/') else 0]] += 1
-        print(f'WATCH {sym} 已有文件：{dict(by) or "无"}', flush=True)
+        by = defaultdict(lambda: [0, 0])
+        for p, n, _ in rows:
+            if _sym(p) == sym:
+                by[_ds(p)][0] += 1
+                by[_ds(p)][1] += n
+        print(f'WATCH {sym}：' + ('；'.join(f'{k} {c} 个 {b / 1e6:.1f} MB' for k, (c, b) in sorted(by.items())) or '无'),
+              flush=True)
+    new = defaultdict(lambda: [0, 0])
+    for p, n, _ in rows:
+        if UPLOADED.get(p, '') >= SINCE:
+            new[_ds(p)][0] += 1
+            new[_ds(p)][1] += n
+    print(f'WATCH {SINCE} UTC 以后新传：' + ('；'.join(f'{k} {c} 个 {b / GB:.2f} GB' for k, (c, b) in sorted(new.items())) or '无'),
+          flush=True)
     days = sorted((p.rsplit('_', 1)[1][:8], UPLOADED.get(p, '?')) for p, _, _ in rows
                   if p.startswith('_meta/pool/day_') and p.endswith('.json'))
     print(f'WATCH 扩池排名已做的抽样日 {len(days)} 个：' + '，'.join(f'{d}（{u[5:16]} 传）' for d, u in days), flush=True)
@@ -199,7 +223,18 @@ def watch(rows) -> None:
         R.fetch([('_meta/pool/pool.json', str(dst))])
         pool = json.loads(dst.read_text(encoding='utf-8'))
         names = set(pool['pool'])
-        print(f'WATCH 扩池名单 {len(names)} 只；' + '，'.join(f'{s} {"在" if s in names else "不在"}' for s in WATCH)
-              + f'；名单字段 {sorted(pool)[:8]}', flush=True)
+        print(f'WATCH 扩池名单 {len(names)} 只（version {pool.get("version", 1)}，v1 {len(pool.get("v1") or [])} 只）；'
+              + '，'.join(f'{s} {"在" if s in names else "不在"}' for s in WATCH) + f'；名单字段 {sorted(pool)[:8]}', flush=True)
+        added = names - set(pool.get('v1') or names)
+        cov = defaultdict(lambda: [set(), 0, 0])
+        for p, n, _ in rows:
+            sy = _sym(p)
+            if sy in added:
+                c = cov[_ds(p)]
+                c[0].add(sy)
+                c[1] += 1
+                c[2] += n
+        print(f'WATCH 扩池新增 {len(added)} 只已有数据：' + ('；'.join(f'{k} {len(c[0])} 只 {c[1]} 个 {c[2] / GB:.2f} GB'
+                                                         for k, c in sorted(cov.items())) or '还没有'), flush=True)
     except Exception as e:  # noqa: BLE001
         print(f'WATCH 读扩池名单失败：{type(e).__name__}: {str(e)[:160]}', flush=True)
