@@ -45,6 +45,14 @@ def run() -> None:
     for r in rows:
         print(','.join(str(x) for x in r), flush=True)
     print('POOLREPORT_END', flush=True)
+    keep = sorted({s for d in days for s, r in ranks[d].items() if r < 2000})     # 任一抽样日进过前 2000
+    ds = sorted(days)
+    print('RANKS_BEGIN', flush=True)
+    print('symbol,' + ','.join(f'r{d},p{d}' for d in ds), flush=True)
+    for s in keep:
+        print(s + ',' + ','.join(f"{ranks[d][s] + 1 if s in ranks[d] else ''},{round(days[d].get(s, 0.0))}" for d in ds),
+              flush=True)
+    print('RANKS_END', flush=True)
     grp = {'ALL79': set(M.ALL79), 'IPO26': set(M.IPO26), 'v1': v1, 'new': set(names) - v1}
     for d in sorted(days):
         tot = sum(days[d].values())
