@@ -1,0 +1,147 @@
+[
+ {
+  "file": "LLY_eod_dte120_201901-201912.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "LLY_oi_dte120_201901-201912.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "LLY_quote_1m_0930-1600_dte10_201908.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "LLY_tq_0930-1615_dteNone_201908.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "LRCX_eod_dte120_201901-201912.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "LRCX_oi_dte120_201901-201912.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "LRCX_quote_1m_0930-1600_dte10_201908.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "LRCX_tq_0930-1615_dteNone_201908.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "MARA_eod_dte120_201901-201912.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-10-28",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-10-31",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-01",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-02",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-03",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-04",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-07",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-08",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-09",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-10",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-11",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-14",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-15",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201601-201612.parquet",
+  "day": "2016-11-16",
+  "why": "更宽规格的文件里这天有数据：MARA_oi_dte3650_201601-201612.parquet"
+ },
+ {
+  "file": "MARA_oi_dte120_201901-201912.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "MARA_tq_0930-1615_dteNone_201908.parquet",
+  "day": "2019-08-26",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "NDX_eod_dte120_201908.parquet",
+  "day": "2019-08-28",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "NDX_oi_dte120_201901-201912.parquet",
+  "day": "2019-08-28",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "NDX_quote_1m_0930-1615_dte45_201908.parquet",
+  "day": "2019-08-28",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ },
+ {
+  "file": "NDX_tq_0930-1615_dteNone_201908.parquet",
+  "day": "2019-08-28",
+  "why": "ThetaData 自己的有数据日期清单里没有这天，请求不可能拿到"
+ }
+]
