@@ -215,6 +215,8 @@ def main(argv=None) -> int:
     reg, intents = registered()
     if a.shard == 0 and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
         inventory(reg, intents)
+        if (HERE / 'audit' / 'REPAIR_PRUNE_GO').exists():   # 一次性：补漏清单拿掉补不了 / 不用补的条目（只改清单），用完删开关
+            subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'repair_prune.py')], timeout=20 * 60, check=False)
         if (HERE / 'audit' / 'FULLCHECK_GO').exists():      # 一次性：只读全面核查（12-21 用户要），用完删开关
             subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'fullcheck.py')], timeout=170 * 60, check=False)
         if (HERE / 'audit' / 'POOLREPORT_GO').exists():     # 一次性：扩池名单明细（只读），用完删开关
