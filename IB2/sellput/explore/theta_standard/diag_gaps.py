@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22k'   # k：零星缺日第二遍（前一天、后一天分开比，只认同根代码）；j：零星缺日找新代码 / 调整代码、flat files 实测；i：拿掉 g 误加的周末条目，重算准确数字；h：持仓量日期含义 + g 的结果按日期汇总；g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
+DIAG_ID = '2026-12-22l'   # k：零星缺日第二遍（前一天、后一天分开比，只认同根代码）；j：零星缺日找新代码 / 调整代码、flat files 实测；i：拿掉 g 误加的周末条目，重算准确数字；h：持仓量日期含义 + g 的结果按日期汇总；g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -1166,10 +1166,46 @@ def once(api, client, log=print, deadline_s: float = 1500) -> dict | None:
     """补漏一遍开头调：bucket 上还没有本次诊断结果才跑，跑完存 DIAG_MARK / DIAG_JSON，以后跳过。"""
     if api.get_bucket_paths_info(repair.BUCKET, [DIAG_MARK]):
         return None
-    res = run_j(api, client, log)
+    res = run_l(api, client, log)
     repair.WORK.mkdir(parents=True, exist_ok=True)
     pm, pj = repair.WORK / 'diag.md', repair.WORK / 'diag.json'
     pm.write_text(res['md'], encoding='utf-8')
     pj.write_text(json.dumps(res['results'], ensure_ascii=False, default=str), encoding='utf-8')
     api.batch_bucket_files(repair.BUCKET, add=[(str(pj), DIAG_JSON), (str(pm), DIAG_MARK)])
     return res
+
+
+# ------------------------------------------------------------------ 第十二阶段（2026-12-22l）：零星缺日补完后清点（只读）
+def run_l(api, client, log=print, deadline_s: float = 600) -> dict:
+    """只读：清单现在多少条、按原因和接口分、单只缺日还剩几天、2020-04-23 剩哪几只。"""
+    cur = repair.load_state(api, log)
+    byep, bywhy = defaultdict(int), defaultdict(int)
+    sd = defaultdict(set)
+    for t in cur:
+        ep = t['rel'].split('/')[0]
+        byep[ep] += 1
+        w = str(t.get('why', ''))
+        c = w.split('：', 1)[1] if w.startswith('2026-12-22g') and '：' in w else ('原清单（下载时登记）' if not w.startswith('2026-12-22') else w[:40])
+        bywhy[c] += 1
+        if c == '整只标的整天没有':
+            sd[t['days'][0]].add(t['rel'].split('/')[1].split('=', 1)[1])
+    one = sorted((d, sorted(v)[0]) for d, v in sd.items() if len(v) == 1)
+    big = {d: sorted(v) for d, v in sd.items() if len(v) >= 5}
+    d0423 = sorted(sd.get('2020-04-23', set()))
+    rem = None
+    try:
+        g = repair.load_gaps(api, log) if hasattr(repair, 'load_gaps') else None
+        rem = len(g) if g is not None else None
+    except Exception:  # noqa: BLE001
+        pass
+    lines = [f'### 零星缺日补完后清点 {DIAG_ID}（只读）', '',
+             f'- 整天补漏清单现在 {len(cur)} 条（文件·日）' + (f'；部分缺口清单 {rem} 个文件' if rem is not None else ''),
+             '- 按原因：' + '，'.join(f'{k} {n}' for k, n in sorted(bywhy.items(), key=lambda kv: -kv[1])),
+             '- 按接口：' + '，'.join(f'{k} {n}' for k, n in sorted(byep.items(), key=lambda kv: -kv[1])),
+             f'- 整只标的整天没有：{sum(len(v) for v in sd.values())} 个（标的·日），{len(sd)} 天；其中一天只缺 1 只的还剩 {len(one)} 天',
+             '- 一天缺 ≥5 只的：' + '；'.join(f'{d} {len(v)} 只' for d, v in sorted(big.items())),
+             f'- 2020-04-23 还缺：{len(d0423)} 只 ' + '、'.join(d0423)]
+    res = dict(n=len(cur), bywhy=dict(bywhy), byep=dict(byep), single=one, big=big, d0423=d0423)
+    for x in lines:
+        log('DIAGL ' + x)
+    return dict(results=res, md='\n'.join(lines), elapsed=0)
