@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22i'   # i：拿掉 g 误加的周末条目，重算准确数字；h：持仓量日期含义 + g 的结果按日期汇总；g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
+DIAG_ID = '2026-12-22j'   # j：零星缺日找新代码 / 调整代码、flat files 实测；i：拿掉 g 误加的周末条目，重算准确数字；h：持仓量日期含义 + g 的结果按日期汇总；g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -931,11 +931,215 @@ def run_i(api, client, log=print, deadline_s: float = 900) -> dict:
     return dict(results=res, md='\n'.join(lines), elapsed=0)
 
 
+# ------------------------------------------------------------------ 第十阶段（2026-12-22j）
+SPARSE_MAX = 10       # 当天缺的标的不超过这么多只，才当零星缺日去找改了代码的合约（大片缺的是 ThetaData 存储缺）
+REMAP = 'remapped'
+
+
+def _contracts(client, d: str, sym: str | None = None):
+    import polars as pl
+    md = client._raw_md
+    kw = dict(symbol=sym) if sym else {}
+    df = client._df(md.option_list_contracts('quote', d, timeout_ms=TIMEOUT_MS, **kw))
+    return df.select(pl.col('symbol').cast(pl.String),
+                     pl.col('expiration').cast(pl.String).str.replace_all('-', '').str.slice(0, 8).alias('e'),
+                     (pl.col('strike').cast(pl.Float64) * 1000).round().cast(pl.Int64).alias('k'),
+                     pl.col('right').cast(pl.String).str.slice(0, 1).alias('r'))
+
+
+def run_j(api, client, log=print, deadline_s: float = 3 * 3600) -> dict:
+    import re as _re
+    import shutil as _sh
+
+    import polars as pl
+    t0 = time.time()
+    md = client._raw_md
+    res = {}
+    # 1) flat files：2019 年这几天实际请求一次
+    flat = {}
+    for d in ('20190827', '20190828', '20191024'):
+        for name in ('option_flat_file_eod', 'option_flat_file_open_interest'):
+            flat[f'{name} {d}'] = outcome(lambda: getattr(md, name)(d, timeout_ms=TIMEOUT_MS))
+    res['flat'] = flat
+    for k, v in flat.items():
+        log('DIAGJ flat ' + json.dumps({k: v}, ensure_ascii=False, default=str))
+    # 2) 零星缺日：当天缺 ≤ SPARSE_MAX 只的（标的·日）
+    state = repair.load_state(api, log)
+    holes = defaultdict(set)
+    for t in state:
+        why = str(t.get('why', ''))
+        if t['rel'].split('/')[0] in ('option_eod', 'option_oi') and '整只标的整天没有' in why:
+            holes[t['days'][0]].add(_sym(t['rel']))
+    # 原清单（没有 why）的条目只取当天缺 ≤ SPARSE_MAX 的；大片缺的日子跳过
+    sparse = {d: v for d, v in holes.items() if len(v) <= SPARSE_MAX}
+    pairs = sorted((s_, d) for d, v in sparse.items() for s_ in v)
+    log(f'DIAGJ 零星缺日 {len(pairs)} 个（标的·日），{len(sparse)} 天')
+    found, nomatch = {}, []
+    lists = {}
+
+    def near(sym, d, step):
+        x = date.fromisoformat(d)
+        for _ in range(6):
+            x = x + timedelta(days=step)
+            while x.weekday() >= 5:
+                x = x + timedelta(days=step)
+            key = (sym, x)
+            if key not in lists:
+                try:
+                    lists[key] = _contracts(client, ds(x), sym)
+                except Exception:  # noqa: BLE001
+                    lists[key] = None
+            if lists[key] is not None and lists[key].height:
+                return x, lists[key]
+        return None, None
+    by_day = defaultdict(list)
+    for sym, d in pairs:
+        by_day[d].append(sym)
+    for d, syms in sorted(by_day.items()):
+        if time.time() - t0 > deadline_s * 0.7:
+            nomatch += [(s_, d, '到时没查') for s_ in syms]
+            continue
+        try:
+            uni = _contracts(client, d.replace('-', ''))
+        except Exception as e:  # noqa: BLE001
+            nomatch += [(s_, d, f'全市场清单出错 {type(e).__name__}') for s_ in syms]
+            continue
+        for sym in syms:
+            pd_, pv = near(sym, d, -1)
+            nd_, nv = near(sym, d, 1)
+            ref = pl.concat([x for x in (pv, nv) if x is not None]).select('e', 'k', 'r').unique() if (pv is not None or nv is not None) else None
+            if ref is None or not ref.height:
+                nomatch.append((sym, d, '前后几天也没有这只的合约'))
+                continue
+            hit = uni.join(ref, on=['e', 'k', 'r'], how='semi').group_by('symbol').len().sort('len', descending=True)
+            hit = hit.filter(pl.col('symbol') != sym)
+            var = [r for r in uni['symbol'].unique().to_list() if _re.fullmatch(rf'{_re.escape(sym)}\d', r)]
+            best = hit.head(5).to_dicts()
+            pick = None
+            for b in best:          # 防止撞上不相干的代码（低价股的到期日、行权价常常一样）：要么代码同根（AA → AA1），
+                ov = b['len'] / ref.height      # 要么重合 ≥ 90% 且这个代码只在这一天出现（前后交易日都没有它的合约）
+                rt = b['symbol']
+                same_root = rt.startswith(sym) or sym.startswith(rt)
+                if same_root and ov >= 0.3:
+                    pick = (rt, ov, '同根代码')
+                    break
+                if ov >= 0.9:
+                    one_day = True
+                    for x in (pd_, nd_):
+                        if x is None:
+                            continue
+                        try:
+                            if _contracts(client, ds(x), rt).height:
+                                one_day = False
+                        except Exception:  # noqa: BLE001
+                            pass
+                    if one_day:
+                        pick = (rt, ov, '只在这一天出现、合约重合 ≥ 90%')
+                        break
+            if pick:
+                found[(sym, d)] = dict(root=pick[0], overlap=round(pick[1], 3), why=pick[2], ref=ref.height,
+                                       others=best[:3], variants=var, prev=str(pd_), next=str(nd_))
+            else:
+                nomatch.append((sym, d, f'当天没有别的代码挂着这些合约（最接近：{best[:2]}；带数字的代码：{var}）'))
+        del uni
+    log(f'DIAGJ 找到新代码 {len(found)} 个，没找到 {len(nomatch)} 个')
+    # 3) 找到的：按原文件规格用新代码取当天数据，单独存 remapped/<原文件路径>，读回核对
+    work = repair.WORK / 'remap'
+    _sh.rmtree(work, ignore_errors=True)
+    saved, recs = defaultdict(list), []
+    for t in state:
+        sym, d = _sym(t['rel']), t['days'][0]
+        if (sym, d) not in found:
+            continue
+        m = found[(sym, d)]
+        name = t['rel'].rsplit('/', 1)[1][:-len('.parquet')]
+        try:
+            ep, params, _ = T._parse_name(sym, name)
+        except Exception as e:  # noqa: BLE001
+            recs.append(dict(rel=t['rel'], day=d, status=f'解析不了文件名 {e}'))
+            continue
+        dd = date.fromisoformat(d)
+        r = outcome(lambda: T.ENDPOINTS[ep](client, m['root'], dd, dd, dict(params)))
+        rec = dict(rel=t['rel'], day=d, ep=ep, root=m['root'], overlap=m['overlap'], got=short(r))
+        if r.get('ok') and r.get('rows'):
+            df = T.ENDPOINTS[ep](client, m['root'], dd, dd, dict(params))
+            saved[t['rel']].append((rec, df))
+            rec['rows'] = df.height
+            rec['status'] = '已取（新代码）'
+        else:
+            rec['status'] = '新代码那天也没有这类数据'
+        recs.append(rec)
+        log('DIAGJ ' + json.dumps(rec, ensure_ascii=False, default=str))
+    add, now = [], datetime_now()
+    for rel, rs in saved.items():
+        try:
+            df = pl.concat([x for _, x in rs], how='vertical_relaxed')
+        except Exception as e:  # noqa: BLE001
+            for rec, _ in rs:
+                rec['status'] = f'拼接出错 {type(e).__name__}'
+            continue
+        f = work / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        df.write_parquet(f, compression='zstd', compression_level=19)
+        meta = dict(note='ThetaData 在原代码下这几天没有合约，同一批合约（到期日、行权价、单边对得上）挂在另一个代码下；'
+                         '本文件是 ThetaData 官方数据，按原文件规格用那个代码请求，symbol 列保留实际代码。官方原文件未改动。',
+                    created=now, entries=[r for r, _ in rs])
+        (f.parent / (f.name + '.json')).write_text(json.dumps(meta, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+        add += [(str(f), f'{REMAP}/{rel}'), (str(f.parent / (f.name + '.json')), f'{REMAP}/{rel}.json')]
+    if add:
+        api.batch_bucket_files(repair.BUCKET, add=add)
+    bad = []
+    for rel, rs in saved.items():
+        q = work / 'check' / rel
+        q.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            api.download_bucket_files(repair.BUCKET, [(f'{REMAP}/{rel}', q)], raise_on_missing_files=True)
+            n = pl.read_parquet(q).height
+            if n != sum(x.height for _, x in rs):
+                bad.append(f'{rel}：远端 {n} 行')
+        except Exception as e:  # noqa: BLE001
+            bad.append(f'{rel}：读回出错 {type(e).__name__}')
+    # 4) 取到的从补漏清单移出（备份）
+    got = {(r['rel'], r['day']) for r in recs if r.get('status') == '已取（新代码）'}
+    if got and not bad:
+        cur = repair.load_state(api, log)
+        bk = repair.WORK / 'remaining_before_j.json'
+        bk.write_text(json.dumps(cur, ensure_ascii=False, indent=1), encoding='utf-8')
+        api.batch_bucket_files(repair.BUCKET, add=[(str(bk), f'_meta/repair/remaining_before_{DIAG_ID}.json')])
+        repair.save_state(api, [t for t in cur if (t['rel'], t['days'][0]) not in got])
+    st = defaultdict(int)
+    for r in recs:
+        st[r['status']] += 1
+    why = defaultdict(int)
+    for _, _, w in nomatch:
+        why[w.split('（')[0]] += 1
+    lines = [f'### 零星缺日与 flat files {DIAG_ID}', '', '**flat files（2019 年）**']
+    lines += [f'- {k}：{short(v)}' for k, v in flat.items()]
+    lines += ['', f'**零星缺日（当天缺 ≤ {SPARSE_MAX} 只）**：{len(pairs)} 个（标的·日），{len(sparse)} 天',
+              f'- 当天合约挂在另一个代码下的：{len(found)} 个；没找到的：{len(nomatch)} 个（' + '，'.join(f'{k} {n}' for k, n in why.items()) + '）']
+    lines += [f'- {k}：{n} 条（文件·日）' for k, n in st.items()]
+    lines.append(f"- 写进 {len(saved)} 个文件（bucket {REMAP}/），读回核对：" + ('全部一致' if not bad else f'{len(bad)} 个不一致 {bad[:3]}'))
+    if got and not bad:
+        lines.append(f'- 已从补漏清单移出 {len(got)} 条（备份 _meta/repair/remaining_before_{DIAG_ID}.json）')
+    ex = sorted(found.items())[:25]
+    if ex:
+        lines += ['', '代码对应（前 25 个）：'] + [f"- {s_} {d} → {m['root']}（{m['why']}，重合 {m['overlap']}，{m['ref']} 个合约）" for (s_, d), m in ex]
+    if nomatch:
+        lines += ['', '没找到的（前 25 个）：'] + [f'- {s_} {d}：{w[:120]}' for s_, d, w in nomatch[:25]]
+    res.update(found={f'{a} {b}': v for (a, b), v in found.items()}, nomatch=nomatch, recs=recs)
+    return dict(results=res, md='\n'.join(lines), elapsed=round(time.time() - t0))
+
+
+def datetime_now() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
 def once(api, client, log=print, deadline_s: float = 1500) -> dict | None:
     """补漏一遍开头调：bucket 上还没有本次诊断结果才跑，跑完存 DIAG_MARK / DIAG_JSON，以后跳过。"""
     if api.get_bucket_paths_info(repair.BUCKET, [DIAG_MARK]):
         return None
-    res = run_i(api, client, log)
+    res = run_j(api, client, log)
     repair.WORK.mkdir(parents=True, exist_ok=True)
     pm, pj = repair.WORK / 'diag.md', repair.WORK / 'diag.json'
     pm.write_text(res['md'], encoding='utf-8')
