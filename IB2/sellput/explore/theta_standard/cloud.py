@@ -1156,6 +1156,7 @@ def repair_mem_guard(stop: threading.Event, on_low, floor: float = REPAIR_MEM_FL
 
 
 DIAG_LOG_MARK = '<!-- theta-repair-diag -->'
+OFFICIAL_LOG_MARK = '<!-- theta-repair-official -->'
 
 
 def repair_round(report: bool, budget_s: float) -> int:
@@ -1191,6 +1192,16 @@ def repair_round(report: bool, budget_s: float) -> int:
     push(repair_md(repair.progress()))
     stamp = f'[{datetime.now(BJ):%m-%d %H:%M}]'
     title = 'theta-repair 补缺 · 最近一轮记录（每轮覆盖这一条；实时进度见状态评论）'
+    try:   # 一次性官方工具对照（2026-12-22 用户要用 ThetaData 官方的东西对照）：Terminal v3 与官方 Python 库，在登录 thetadatadx 之前
+        import official_compare
+        t_o = time.time()
+        ores = official_compare.once(R.api(), log=lambda s: print(s, flush=True))
+        if ores and report:
+            log_append(ores['md'] + f"\n\n（用时 {ores['elapsed']}s；逐条原始返回在 bucket {official_compare.OFFICIAL_JSON}）",
+                       OFFICIAL_LOG_MARK, '补漏缺口 · ThetaData 官方工具对照（只读）', replace=True)
+        budget_s = max(60, budget_s - (time.time() - t_o))
+    except Exception as e:  # noqa: BLE001
+        print(f'OFFICIAL 出错 {type(e).__name__}: {str(e)[:300]}', flush=True)
     try:   # 一次性原始返回诊断（2026-12-22 用户要查根因）：只读；存过结果就跳过；用掉的时间从本轮预算里扣
         import diag_gaps
         t_d = time.time()
