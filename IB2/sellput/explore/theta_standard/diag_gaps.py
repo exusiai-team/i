@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22g'   # g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
+DIAG_ID = '2026-12-22h'   # h：持仓量日期含义 + g 的结果按日期汇总；g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -840,11 +840,64 @@ def run_g(api, client, log=print, deadline_s: float = 4 * 3600) -> dict:
     return dict(results=dict(per=per, extra_g=extra_g, entries=len(entries)), md='\n'.join(lines), elapsed=round(time.time() - t0))
 
 
+# ------------------------------------------------------------------ 第八阶段（2026-12-22h）：持仓量日期含义
+def run_h(api, client, log=print, deadline_s: float = 900) -> dict:
+    """缺持仓量的那天前后各几天，一次区间请求，看每个 date 下的行数和 ms_of_day 范围（发布时刻），
+    有没有把缺的那天错放到相邻日期；再看 Greeks EOD 有没有持仓量列。"""
+    import polars as pl
+    md = client._raw_md
+    res = {}
+    for sym, a, b in (('IWM', '20190201', '20190211'), ('JPM', '20190201', '20190211'), ('KRE', '20190201', '20190211'),
+                      ('MARA', '20160915', '20161118')):
+        try:
+            df = client._df(md.option_history_open_interest(sym, '*', start_date=a, end_date=b, timeout_ms=TIMEOUT_MS))
+            g = df.group_by('date').agg(pl.len().alias('n'), pl.col('ms_of_day').min().alias('ms_min'),
+                                        pl.col('ms_of_day').max().alias('ms_max')).sort('date')
+            res[f'{sym} OI {a}-{b}'] = g.to_dicts()
+        except Exception as ex:  # noqa: BLE001
+            res[f'{sym} OI {a}-{b}'] = f'{type(ex).__name__}: {str(ex)[:150]}'
+    try:
+        ge = client._df(md.option_history_greeks_eod('IWM', '*', '20190206', '20190206', timeout_ms=TIMEOUT_MS))
+        res['IWM Greeks EOD 20190206 列'] = ge.columns
+    except Exception as ex:  # noqa: BLE001
+        res['IWM Greeks EOD 20190206 列'] = f'{type(ex).__name__}: {str(ex)[:150]}'
+    try:   # g 的结果按日期、按年汇总
+        pg = repair.WORK / 'diag_g.json'
+        api.download_bucket_files(repair.BUCKET, [('_meta/repair/diag_2026-12-22g.json', pg)], raise_on_missing_files=True)
+        per = json.loads(pg.read_text(encoding='utf-8'))['per']
+        hole = [x for x in per if x['cat'] == '整只标的整天没有']
+        sd = {(x['rel'].split('/')[1].split('=', 1)[1], x['day']) for x in hole}
+        byday = defaultdict(set)
+        for sym, d in sd:
+            byday[d].add(sym)
+        top = sorted(byday.items(), key=lambda kv: -len(kv[1]))[:25]
+        res['g 整只整天没有：按日期（标的数最多的 25 天）'] = [f"{d} {len(v)} 只：{'、'.join(sorted(v)[:12])}" for d, v in top]
+        byyear = defaultdict(int)
+        for sym, d in sd:
+            byyear[d[:4]] += 1
+        res['g 整只整天没有：按年（标的·日）'] = dict(sorted(byyear.items()))
+        res['g 整只整天没有：一天只缺 1 只的日子 / 缺 ≥5 只的日子'] = [sum(1 for v in byday.values() if len(v) == 1),
+                                                                 sum(1 for v in byday.values() if len(v) >= 5)]
+        oi = [x for x in per if x['cat'].startswith('这一类数据没有')]
+        byd = defaultdict(set)
+        for x in oi:
+            byd[x['day']].add(x['rel'].split('/')[1].split('=', 1)[1])
+        res['g 只缺持仓量：按日期（前 25）'] = [f"{d} {len(v)} 只" for d, v in sorted(byd.items(), key=lambda kv: -len(kv[1]))[:25]]
+    except Exception as ex:  # noqa: BLE001
+        res['g 汇总'] = f'{type(ex).__name__}: {str(ex)[:150]}'
+    for k, v in res.items():
+        log('DIAGH ' + json.dumps({k: v}, ensure_ascii=False, default=str))
+    md_ = [f'### 补漏缺口诊断 {DIAG_ID}', '']
+    for k, v in res.items():
+        md_.append(f'- **{k}**：' + json.dumps(v, ensure_ascii=False, default=str)[:3000])
+    return dict(results=res, md='\n'.join(md_), elapsed=0)
+
+
 def once(api, client, log=print, deadline_s: float = 1500) -> dict | None:
     """补漏一遍开头调：bucket 上还没有本次诊断结果才跑，跑完存 DIAG_MARK / DIAG_JSON，以后跳过。"""
     if api.get_bucket_paths_info(repair.BUCKET, [DIAG_MARK]):
         return None
-    res = run_g(api, client, log)
+    res = run_h(api, client, log)
     repair.WORK.mkdir(parents=True, exist_ok=True)
     pm, pj = repair.WORK / 'diag.md', repair.WORK / 'diag.json'
     pm.write_text(res['md'], encoding='utf-8')
