@@ -23,8 +23,9 @@ from pathlib import Path
 import repair
 
 R, T = repair.R, repair.T
-OFFICIAL_ID = '2026-12-22a'
-ENABLED = False   # 第一次实跑卡住超过 40 分钟，先停，查日志后再开
+OFFICIAL_ID = '2026-12-22b'   # a：Terminal 部分跑完；官方 Python 库把大结果整个读进内存（7.5 GB）被内存看守停掉，没存结果，循环重跑
+ENABLED = True
+HEAVY = ('tick报价单到期·正常', '全市场')   # 官方 Python 库整表进内存，跳过这些大结果（Terminal 那边流式数行数）
 OFFICIAL_MARK = f'_meta/repair/official_{OFFICIAL_ID}.md'
 OFFICIAL_JSON = f'_meta/repair/official_{OFFICIAL_ID}.json'
 JAR_URL = 'https://downloads.thetadata.us/ThetaTerminalv3.jar'
@@ -96,13 +97,28 @@ def _summ(status: int | None, body: str, secs: float) -> dict:
 
 
 def http(path: str, params: dict, timeout: float = 180) -> dict:
+    """流式读：只留表头、第一行和行数（tick 全链可能上千万行，不整块读进内存）。"""
     url = f'{BASE}/{path}?' + urllib.parse.urlencode(params)
     t = time.time()
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
-            return _summ(r.status, r.read().decode('utf-8', 'replace'), time.time() - t)
+            head, first, n = None, None, 0
+            for raw in r:
+                line = raw.decode('utf-8', 'replace').rstrip('\r\n')
+                if not line.strip():
+                    continue
+                if head is None:
+                    head = line[:200]
+                    continue
+                n += 1
+                if first is None:
+                    first = line[:200]
+            out = dict(http=r.status, s=round(time.time() - t, 2), rows=n, head=head or '')
+            if first:
+                out['first'] = first
+            return out
     except urllib.error.HTTPError as e:
-        return _summ(e.code, e.read().decode('utf-8', 'replace'), time.time() - t)
+        return _summ(e.code, e.read(4000).decode('utf-8', 'replace'), time.time() - t)
     except Exception as e:  # noqa: BLE001
         return dict(http=None, err=f'{type(e).__name__}: {str(e)[:200]}', s=round(time.time() - t, 2))
 
@@ -207,7 +223,7 @@ def pylib(log, deadline: float) -> list[dict]:
         return out
     left = max(60, deadline - time.time())
     try:
-        p = subprocess.run([sys.executable, '-I', '-c', PYLIB], input=json.dumps(CASES), capture_output=True, text=True,
+        p = subprocess.run([sys.executable, '-I', '-c', PYLIB], input=json.dumps([c for c in CASES if not any(h in c[0] for h in HEAVY)]), capture_output=True, text=True,
                            timeout=left, env={**os.environ})
         for line in p.stdout.splitlines():
             if line.startswith('{'):
@@ -227,41 +243,48 @@ def short(r: dict) -> str:
     return f"✗{r.get('http') or ''} {e[:90]}".replace('\n', ' ')
 
 
-def run(log=print, deadline_s: float = 1500) -> dict:
+def render(res: dict) -> str:
+    py = {x['label']: x['r'] for x in res.get('pylib', [])}
+    for lb, _, _ in CASES:
+        if any(h in lb for h in HEAVY):
+            py.setdefault(lb, dict(err='（结果太大，Python 库这条没问）'))
+    lines = [f'### 官方工具对照 {OFFICIAL_ID}', '', '同一请求：Theta Terminal v3（官方 jar，REST）｜官方 Python 库 thetadata', '']
+    for x in res.get('terminal', []):
+        if x['label'] == 'Terminal 启动':
+            lines.append(f"- Terminal 启动：{'成功' if x['r'].get('ok') else x['r'].get('err')}")
+            continue
+        lines.append(f"- {x['label']}：{short(x['r'])}｜{short(py.get(x['label'], {})) if py else '（Python 库还没跑）'}")
+    for x in res.get('pylib', []):
+        if x['label'].startswith('Python 库'):
+            lines.append(f"- {x['label']}：{x['r']}")
+    return '\n'.join(lines)
+
+
+def _save(api, res: dict) -> None:
+    repair.WORK.mkdir(parents=True, exist_ok=True)
+    pm, pj = repair.WORK / 'official.md', repair.WORK / 'official.json'
+    pm.write_text(res['md'], encoding='utf-8')
+    pj.write_text(json.dumps(res, ensure_ascii=False, default=str), encoding='utf-8')
+    api.batch_bucket_files(repair.BUCKET, add=[(str(pj), OFFICIAL_JSON), (str(pm), OFFICIAL_MARK)])
+
+
+def once(api, log=print, deadline_s: float = 1500) -> dict | None:
+    """Terminal 跑完先存一次（之后 Python 库那步就算整个进程被内存看守停掉，也不会每遍从头再跑 Terminal）。"""
+    if not ENABLED or api.get_bucket_paths_info(repair.BUCKET, [OFFICIAL_MARK]):
+        return None
     t0 = time.time()
     res = dict(terminal=[], pylib=[])
     try:
         res['terminal'] = terminal(log, t0 + deadline_s * 0.6)
     except Exception as e:  # noqa: BLE001
         res['terminal'] = [dict(label='Terminal', r=dict(err=f'{type(e).__name__}: {str(e)[:300]}'))]
+    res['md'] = render(res)
+    _save(api, res)
     try:
         res['pylib'] = pylib(log, t0 + deadline_s)
     except Exception as e:  # noqa: BLE001
         res['pylib'] = [dict(label='Python 库', r=dict(err=f'{type(e).__name__}: {str(e)[:300]}'))]
-    py = {x['label']: x['r'] for x in res['pylib']}
-    lines = [f'### 官方工具对照 {OFFICIAL_ID}', '', '同一请求：Theta Terminal v3（官方 jar，REST）｜官方 Python 库 thetadata', '']
-    for x in res['terminal']:
-        if x['label'] == 'Terminal 启动':
-            lines.append(f"- Terminal 启动：{'成功' if x['r'].get('ok') else x['r'].get('err')}")
-            continue
-        lines.append(f"- {x['label']}：{short(x['r'])}｜{short(py.get(x['label'], {}))}")
-    for x in res['pylib']:
-        if x['label'].startswith('Python 库'):
-            lines.append(f"- {x['label']}：{x['r']}")
-    res['md'] = '\n'.join(lines)
+    res['md'] = render(res)
     res['elapsed'] = round(time.time() - t0)
-    return res
-
-
-def once(api, log=print, deadline_s: float = 1500) -> dict | None:
-    if not ENABLED:
-        return None
-    if api.get_bucket_paths_info(repair.BUCKET, [OFFICIAL_MARK]):
-        return None
-    res = run(log, deadline_s)
-    repair.WORK.mkdir(parents=True, exist_ok=True)
-    pm, pj = repair.WORK / 'official.md', repair.WORK / 'official.json'
-    pm.write_text(res['md'], encoding='utf-8')
-    pj.write_text(json.dumps(res, ensure_ascii=False, default=str), encoding='utf-8')
-    api.batch_bucket_files(repair.BUCKET, add=[(str(pj), OFFICIAL_JSON), (str(pm), OFFICIAL_MARK)])
+    _save(api, res)
     return res

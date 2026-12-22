@@ -58,15 +58,17 @@ def asof(tick, ms: list[int], template):
         j = base.join_asof(g, on='ms_of_day', strategy='backward')
         out.append(j)
     res = pl.concat(out) if out else tick.clear()
-    dropped = res.filter(pl.col('bid').is_null()).height
-    res = res.filter(pl.col('bid').is_not_null())
+    probe = next(c for c in ('bid', 'delta', 'implied_vol') + tuple(res.columns) if c in res.columns and c not in
+                 ('ms_of_day', 'date', 'symbol', 'expiration', 'strike', 'right'))
+    dropped = res.filter(pl.col(probe).is_null()).height
+    res = res.filter(pl.col(probe).is_not_null())
     return res.select(template.columns).cast(template.schema), dropped
 
 
 def match(official, rebuilt) -> float:
     import polars as pl
     keys = ['ms_of_day'] + [c for c in ('expiration', 'strike', 'right') if c in official.columns]
-    cols = [c for c in QCOLS if c in official.columns]
+    cols = [c for c in official.columns if c not in keys and c not in ('date', 'symbol') and c in rebuilt.columns]
     j = official.select(keys + cols).join(rebuilt.select(keys + cols), on=keys, how='left', suffix='_r')
     if not j.height:
         return 0.0
@@ -80,11 +82,14 @@ class Rebuilder:
     def __init__(self, client, log=print):
         self.c, self.md, self.log = client, client._raw_md, log
 
+    kind = 'quote'
+
     def quote(self, sym, e, d, kk, rt, interval, st=None, en=None):
         kw = dict(interval=interval, date=ds(d), strike=kk, right=rt, timeout_ms=TIMEOUT_MS)
         if st:
             kw.update(start_time=st, end_time=en)
-        return self.c._df(self.md.option_history_quote(sym, ds(e), **kw))
+        fn = self.md.option_history_greeks_first_order if self.kind == 'greeks1' else self.md.option_history_quote
+        return self.c._df(fn(sym, ds(e), **kw))
 
     def tick(self, sym, e, d, kk, rt, params):
         """tick 逐笔：先从 00:00 起要（开盘那一刻要用到开盘前最后一笔），服务端不收再用默认时间窗。"""
@@ -102,9 +107,12 @@ class Rebuilder:
         ep, params, _ = T._parse_name(sym, name[:-len('.parquet')])
         rec = dict(rel=g['rel'], date=g['date'], expiration=g.get('expiration'), right=g.get('right'),
                    strike=g.get('strike'), ep=ep)
-        if ep not in ('option-quote', 'option-quote-band') or not g.get('expiration'):
-            rec['status'] = f'不还原：{ep} 不是报价文件或条目没有到期日（Greeks 要标的价格，订阅里没有）'
+        if ep not in ('option-quote', 'option-quote-band', 'option-greeks1') or not g.get('expiration'):
+            rec['status'] = f'不还原：{ep} 没有还原规则或条目没有到期日'
             return rec
+        if ep == 'option-greeks1':     # 官方 Terminal 实测（2026-12-22）：Greeks 一阶 1m 报数据损坏，tick 拿得到，同样按时刻点取
+            self = __import__('copy').copy(self)
+            self.kind = 'greeks1'
         params = dict(params)
         if ep == 'option-quote-band':
             params.setdefault('interval', '1s')
@@ -163,7 +171,7 @@ class Rebuilder:
             return rec
         template = off.head(0) if off is not None else tk.head(0)
         rb, dropped = asof(tk, ms, template)
-        rec.update(tick_rows=tk.height, rows=rb.height, dropped_points=dropped, method=f'tick({how}) 按时刻点取含该时刻以前最后一笔',
+        rec.update(tick_rows=tk.height, rows=rb.height, dropped_points=dropped, method=f'{self.kind} tick({how}) 按时刻点取含该时刻以前最后一笔',
                    status='已还原')
         rec['_df'] = rb
         return rec
