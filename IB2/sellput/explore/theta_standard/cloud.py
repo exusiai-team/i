@@ -1155,6 +1155,9 @@ def repair_mem_guard(stop: threading.Event, on_low, floor: float = REPAIR_MEM_FL
             return
 
 
+DIAG_LOG_MARK = '<!-- theta-repair-diag -->'
+
+
 def repair_round(report: bool, budget_s: float) -> int:
     """theta-repair 工作流的一轮：repair.sweep（整天 → 部分缺失），同时像下载队列一样每 TICK 秒原地更新 issue #10 的状态评论，
     结束时往 theta-repair 记录评论追加一行本轮小结；left / fixed 写进 GITHUB_OUTPUT（left=0 时工作流自停）。"""
@@ -1188,6 +1191,17 @@ def repair_round(report: bool, budget_s: float) -> int:
     push(repair_md(repair.progress()))
     stamp = f'[{datetime.now(BJ):%m-%d %H:%M}]'
     title = 'theta-repair 补缺 · 最近一轮记录（每轮覆盖这一条；实时进度见状态评论）'
+    try:   # 一次性原始返回诊断（2026-12-22 用户要查根因）：只读；存过结果就跳过；用掉的时间从本轮预算里扣
+        import diag_gaps
+        t_d = time.time()
+        dres = diag_gaps.once(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True),
+                              deadline_s=max(120, min(840, budget_s * 0.9)))
+        if dres and report:
+            log_append(dres['md'] + f"\n\n（用时 {dres['elapsed']}s；逐条原始结果在 bucket {diag_gaps.DIAG_JSON}）",
+                       DIAG_LOG_MARK, '补漏缺口 · 原始返回诊断（只读）', replace=True)
+        budget_s = max(60, budget_s - (time.time() - t_d))
+    except Exception as e:  # noqa: BLE001  诊断失败不影响本轮补缺
+        print(f'DIAG 出错 {type(e).__name__}: {str(e)[:300]}', flush=True)
     if os.environ.get('REPAIR_VERIFY') == '1':
         # 一次性核实（2026-12-17）：先问 ThetaData 剩下的缺口为什么拿不到，只读；用掉的时间从本轮预算里扣
         import verify_gaps
