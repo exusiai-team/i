@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22a'
+DIAG_ID = '2026-12-22b'   # a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -268,11 +268,189 @@ def summarize(results, days) -> str:
     return '\n'.join(lines)
 
 
+# ------------------------------------------------------------------ 第二阶段（2026-12-22b）
+# a 的结论：部分缺失的合约·日，1m / 1h 汇总报价服务端报 Corrupt / InvalidArgument，但 tick 逐笔报价拿得到；
+# 整天缺失那天所有单日请求（EOD、OI、Greeks EOD、报价、成交、OHLC、当天合约清单）都 NotFound，日期清单却说有。
+# b：① 用相邻正常日验证「tick → 1 分钟」还原规则和官方 1m 是否逐值一致（两种取法：时刻点及以前最后一笔 / 时刻点以前）；
+#    ② 整天缺失再试 tick、1s、at_time、多日区间（报价、成交、OHLC、Greeks EOD）、全市场当天合约清单。
+
+QCOLS = ('bid', 'ask', 'bid_size', 'ask_size', 'bid_exchange', 'ask_exchange', 'bid_condition', 'ask_condition')
+
+
+def asof_minutes(tick, grid_ms: list[int], strict: bool):
+    """tick 报价（ms_of_day 升序）按每个时刻点取「该时刻（含 / 不含）以前最后一笔」，返回与官方 1m 同列的行。"""
+    import polars as pl
+    t = tick.sort('ms_of_day', maintain_order=True)
+    g = pl.DataFrame({'ms_of_day': grid_ms}, schema={'ms_of_day': t.schema['ms_of_day']})
+    if strict:
+        t = t.with_columns((pl.col('ms_of_day') + 1).alias('ms_of_day'))
+    keep = [c for c in t.columns if c != 'ms_of_day']
+    out = g.join_asof(t.rename({c: f'_{c}' for c in keep}), on='ms_of_day', strategy='backward')
+    return out.rename({f'_{c}': c for c in keep})
+
+
+def compare(official, rebuilt) -> dict:
+    import polars as pl
+    cols = [c for c in QCOLS if c in official.columns and c in rebuilt.columns]
+    a = official.sort('ms_of_day').select('ms_of_day', *cols)
+    b = rebuilt.sort('ms_of_day').select('ms_of_day', *cols)
+    j = a.join(b, on='ms_of_day', how='left', suffix='_r')
+    res = dict(rows=a.height, cols=cols)
+    allm = pl.lit(True)
+    for c in cols:
+        m = (pl.col(c) == pl.col(f'{c}_r')).fill_null(False) | (pl.col(c).is_null() & pl.col(f'{c}_r').is_null())
+        res[c] = round(j.select(m.mean()).item(), 4)
+        allm = allm & m
+    res['全列一致'] = round(j.select(allm.mean()).item(), 4)
+    return res
+
+
+def rebuild_probe(dg: Diag, sym, d: date, e: date, right, k, params, official_day: date | None) -> dict:
+    """在 official_day（相邻正常日）验证还原规则；再在缺的那天 d 还原，报行数。"""
+    import polars as pl
+    md, es = dg.md, ds(e)
+    rt = {'C': 'call', 'P': 'put', 'call': 'call', 'put': 'put'}.get(right, 'both')
+    kk = f'{float(k):.3f}'
+    st, en = T._hms(params.get('start', '0930')), T._hms(params.get('end', '1600'))
+    to = dict(timeout_ms=TIMEOUT_MS)
+    out = {}
+
+    def tick(day):
+        return dg.c._df(md.option_history_quote(sym, es, interval='tick', date=ds(day), strike=kk, right=rt, **to))
+
+    def grid(day):
+        a, b = (int(x[:2]) * 3600 + int(x[3:5]) * 60 for x in (st, en))
+        return list(range(a * 1000, b * 1000 + 1, 60_000))
+    if official_day:
+        try:
+            off = dg.c._df(md.option_history_quote(sym, es, interval='1m', date=ds(official_day), strike=kk, right=rt,
+                                                   start_time=st, end_time=en, **to))
+            tk = tick(official_day)
+            out['验证日'] = str(official_day)
+            out['官方列'] = off.columns
+            out['tick列'] = tk.columns
+            out['tick首末'] = [int(tk['ms_of_day'].min()), int(tk['ms_of_day'].max())] if tk.height else None
+            for strict in (False, True):
+                rb = asof_minutes(tk.select([c for c in tk.columns]), grid(official_day), strict)
+                # 多合约（right=both）要按合约分别取：这里按 right 分组
+                if 'right' in tk.columns and tk['right'].n_unique() > 1:
+                    parts = []
+                    for r in sorted(tk['right'].unique().to_list()):
+                        x = asof_minutes(tk.filter(pl.col('right') == r), grid(official_day), strict)
+                        parts.append(x)
+                    rb = pl.concat(parts)
+                    cmp = {}
+                    for r in sorted(tk['right'].unique().to_list()):
+                        cmp[r] = compare(off.filter(pl.col('right') == r), rb.filter(pl.col('right') == r))
+                    out['含' if not strict else '不含'] = cmp
+                else:
+                    out['含' if not strict else '不含'] = compare(off, rb)
+            out['官方行数'] = off.height
+        except Exception as ex:  # noqa: BLE001
+            out['验证出错'] = f'{type(ex).__name__}: {str(ex)[:200]}'
+    try:
+        tk = tick(d)
+        out['缺日tick行数'] = tk.height
+        out['缺日tick首末'] = [int(tk['ms_of_day'].min()), int(tk['ms_of_day'].max())] if tk.height else None
+    except Exception as ex:  # noqa: BLE001
+        out['缺日tick'] = f'{type(ex).__name__}: {str(ex)[:200]}'
+    return out
+
+
+def day_probes_b(dg: Diag, sym: str, d: date) -> dict:
+    md, s = dg.md, ds(d)
+    e = dg.near(sym, d)
+    es = ds(e) if e else '*'
+    to = dict(timeout_ms=TIMEOUT_MS)
+    a1, b1 = ds(d - timedelta(1)), ds(d + timedelta(1))
+    p = {
+        'tick报价单到期': lambda: md.option_history_quote(sym, es, interval='tick', date=s, **to),
+        '1s报价单到期': lambda: md.option_history_quote(sym, es, interval='1s', date=s, **to),
+        '5m报价单到期': lambda: md.option_history_quote(sym, es, interval='5m', date=s, **to),
+        'at_time 12:00': lambda: md.option_at_time_quote(sym, es, s, s, '12:00:00', **to),
+        '报价多日1m': lambda: md.option_history_quote(sym, es, interval='1m', start_date=a1, end_date=b1, **to),
+        '成交多日': lambda: md.option_history_trade(sym, es, start_date=a1, end_date=b1, **to),
+        'OHLC多日1m': lambda: md.option_history_ohlc(sym, es, start_date=a1, end_date=b1, interval='1m', **to),
+        'GreeksEOD多日': lambda: md.option_history_greeks_eod(sym, es, a1, b1, **to),
+        'IV单到期1m': lambda: md.option_history_greeks_implied_volatility(sym, es, date=s, interval='1m', **to),
+        '全市场合约quote': lambda: md.option_list_contracts('quote', s, **to),
+        '全市场合约trade': lambda: md.option_list_contracts('trade', s, **to),
+    }
+    out = {k: outcome(f) for k, f in p.items()}
+    out['_exp'] = es
+    return out
+
+
+def run_b(api, client, log=print, deadline_s: float = 840) -> dict:
+    t0 = time.time()
+    dg = Diag(client)
+    state = repair.load_state(api, log)
+    p = repair.WORK / 'gaps_diag.json'
+    api.download_bucket_files(repair.BUCKET, [(repair.GAPS_STATE, p)], raise_on_missing_files=True)
+    gaps = json.loads(p.read_text(encoding='utf-8'))
+    try:
+        from importlib.metadata import version
+        log(f'DIAG 版本 thetadatadx-py {version("thetadatadx-py")}')
+    except Exception:  # noqa: BLE001
+        pass
+    jobs = []
+    picked = sorted(gaps, key=lambda g: (g['rel'], g['date']))
+    picked = picked[::max(1, len(picked) // 12)][:12]
+    for g in picked:
+        sym = g['rel'].split('/')[1].split('=', 1)[1]
+        _, params, _ = T._parse_name(sym, g['rel'].rsplit('/', 1)[1][:-len('.parquet')])
+        d, e = date.fromisoformat(g['date']), date.fromisoformat(g['expiration'])
+        prev = weekday_step(d, -1, set())
+        jobs.append((('还原', g['rel'], g['date'], g['expiration'], g['right'], g['strike'], g.get('check')),
+                     lambda sym=sym, d=d, e=e, g=g, params=params, prev=prev:
+                     rebuild_probe(dg, sym, d, e, g['right'], g['strike'], params, prev)))
+    seen = set()
+    for t in pick_days(state):
+        sym, d = t['sym'], date.fromisoformat(t['days'][0])
+        if (sym, d) in seen:
+            continue
+        seen.add((sym, d))
+        jobs.append((('整天b', sym, str(d)), lambda sym=sym, d=d: day_probes_b(dg, sym, d)))
+    # 全市场合约清单的对照：一个缺的日子的前一天
+    jobs.append((('整天b', 'SPY', '2019-08-23'), lambda: day_probes_b(dg, 'SPY', date(2019, 8, 23))))
+    log(f'DIAG b：{len(jobs)} 组')
+    results = []
+
+    def go(job):
+        label, fn = job
+        if time.time() - t0 > deadline_s:
+            return label, {'_skip': '到时没问'}
+        try:
+            return label, fn()
+        except Exception as ex:  # noqa: BLE001
+            return label, {'_err': f'{type(ex).__name__}: {str(ex)[:200]}'}
+    with ThreadPoolExecutor(4) as ex:
+        for label, r in ex.map(go, jobs):
+            results.append(dict(label=list(label), r=r))
+            log('DIAG ' + json.dumps(dict(label=list(label), r=r), ensure_ascii=False, default=str))
+    lines = [f'### 补漏缺口原始返回诊断 {DIAG_ID}', '', '**部分缺失：tick 还原 1 分钟（相邻正常日逐值对照官方 1m）**', '']
+    for x in results:
+        lb, r = x['label'], x['r']
+        if lb[0] == '还原':
+            lines.append(f"- {lb[1].rsplit('/', 1)[1]} {lb[2]} 到期 {lb[3]} {lb[4]} {lb[5]}：" + json.dumps(
+                {k: v for k, v in r.items() if k not in ('官方列', 'tick列')}, ensure_ascii=False, default=str))
+    lines += ['', '**整天缺失补充请求**', '']
+    for x in results:
+        lb, r = x['label'], x['r']
+        if lb[0] == '整天b':
+            lines.append(f"- {lb[1]} {lb[2]}（到期 {r.get('_exp', '')}）：" + '；'.join(
+                f'{k} {short(v)}' for k, v in r.items() if not k.startswith('_')) + str(r.get('_err', '')))
+    cols = next((x['r'] for x in results if x['label'][0] == '还原' and '官方列' in x['r']), {})
+    if cols:
+        lines += ['', f"官方 1m 列：{cols.get('官方列')}；tick 列：{cols.get('tick列')}"]
+    return dict(results=results, md='\n'.join(lines), elapsed=round(time.time() - t0))
+
+
 def once(api, client, log=print, deadline_s: float = 840) -> dict | None:
     """补漏一遍开头调：bucket 上还没有本次诊断结果才跑，跑完存 DIAG_MARK / DIAG_JSON，以后跳过。"""
     if api.get_bucket_paths_info(repair.BUCKET, [DIAG_MARK]):
         return None
-    res = run(api, client, log, deadline_s)
+    res = run_b(api, client, log, deadline_s)
     repair.WORK.mkdir(parents=True, exist_ok=True)
     pm, pj = repair.WORK / 'diag.md', repair.WORK / 'diag.json'
     pm.write_text(res['md'], encoding='utf-8')
