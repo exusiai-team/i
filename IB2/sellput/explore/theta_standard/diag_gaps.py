@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22f'   # f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
+DIAG_ID = '2026-12-22g'   # g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -643,11 +643,208 @@ def run_f(api, client, log=print, deadline_s: float = 900) -> dict:
     return dict(results=res, md='\n'.join(md), elapsed=round(time.time() - t0))
 
 
+# ------------------------------------------------------------------ 第七阶段（2026-12-22g）：全库逐日扫漏登记的缺日
+MAX_RUN = 10          # 连续缺 ≤ 10 个交易日才算缺日（更长的是上市前后、停牌、到期日断档）
+MIN_SYMS = 50         # 一天至少 50 个标的有 EOD 才算交易日
+
+
+def _sym(rel: str) -> str:
+    return rel.split('/')[1].split('=', 1)[1]
+
+
+def dayscan(api, log=print, deadline: float | None = None) -> dict:
+    """bucket 上全部 option_eod、option_oi 文件逐个读 date 列，找文件覆盖区间内、全市场是交易日、文件却没有的日子。"""
+    import polars as pl
+    items = api.list_bucket_tree(repair.BUCKET, recursive=True)
+    files = {}
+    for it in items:
+        if getattr(it, 'type', 'file') != 'file':
+            continue
+        pth = it.path
+        if not pth.startswith(R.REMOTE + '/') or not pth.endswith('.parquet'):
+            continue
+        rel = pth[len(R.REMOTE) + 1:]
+        if rel.split('/')[0] in ('option_eod', 'option_oi', 'option_greeks_eod'):
+            files[rel] = int(it.size or 0)
+    scan = sorted(r for r in files if r.split('/')[0] in ('option_eod', 'option_oi'))
+    log(f'DAYSCAN 列表：EOD/OI {len(scan)} 个文件 {sum(files[r] for r in scan) / 1e9:.2f} GB；Greeks EOD {len(files) - len(scan)} 个')
+    work = repair.WORK / 'dayscan'
+    shutil = __import__('shutil')
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    days: dict[str, set] = {}
+    errs = []
+    for i in range(0, len(scan), 400):
+        if deadline and time.time() > deadline:
+            log(f'DAYSCAN 到时，读了 {len(days)}/{len(scan)} 个')
+            break
+        batch = scan[i:i + 400]
+        pairs = [(f'{R.REMOTE}/{r}', work / r) for r in batch]
+        for _, q in pairs:
+            q.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            api.download_bucket_files(repair.BUCKET, pairs, raise_on_missing_files=False)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f'下载第 {i} 批：{type(e).__name__}: {str(e)[:120]}')
+        for r, (_, q) in zip(batch, pairs):
+            try:
+                v = pl.scan_parquet(q).select(pl.col('date').unique()).collect()['date'].to_list()
+                days[r] = {int(str(x).replace('-', '')[:8]) for x in v}
+            except Exception as e:  # noqa: BLE001
+                errs.append(f'{r}：{type(e).__name__}: {str(e)[:100]}')
+            q.unlink(missing_ok=True)
+        if i % 4000 == 0:
+            log(f'DAYSCAN 已读 {len(days)}/{len(scan)}')
+    shutil.rmtree(work, ignore_errors=True)
+    cnt = defaultdict(set)
+    for r, ds_ in days.items():
+        if r.startswith('option_eod/'):
+            for d in ds_:
+                cnt[d].add(_sym(r))
+    tdays = sorted(d for d, v in cnt.items() if len(v) >= MIN_SYMS)
+    idx = {d: i for i, d in enumerate(tdays)}
+    cand = []          # (rel, day int)
+    for r, ds_ in days.items():
+        have = sorted(d for d in ds_ if d in idx)
+        if len(have) < 2:
+            continue
+        lo, hi = idx[have[0]], idx[have[-1]]
+        miss = [tdays[k] for k in range(lo, hi + 1) if tdays[k] not in ds_]
+        if not miss:
+            continue
+        run_ = [miss[0]]
+        def flush(run_):
+            if len(run_) <= MAX_RUN:
+                cand.extend((r, d) for d in run_)
+        for d in miss[1:]:
+            if idx[d] == idx[run_[-1]] + 1:
+                run_.append(d)
+            else:
+                flush(run_)
+                run_ = [d]
+        flush(run_)
+    log(f'DAYSCAN 交易日 {len(tdays)} 个（{tdays[0] if tdays else ""}–{tdays[-1] if tdays else ""}）；候选缺日 {len(cand)} 条（文件·日）')
+    return dict(files=files, days=days, tdays=tdays, cand=cand, errs=errs)
+
+
+def run_g(api, client, log=print, deadline_s: float = 4 * 3600) -> dict:
+    t0 = time.time()
+    sc = dayscan(api, log, deadline=t0 + deadline_s * 0.6)
+    state = repair.load_state(api, log)
+    known = {(t['rel'], t['days'][0]) for t in state}
+    fmt = lambda d: f'{str(d)[:4]}-{str(d)[4:6]}-{str(d)[6:8]}'               # noqa: E731
+    new = [(r, fmt(d)) for r, d in sc['cand'] if (r, fmt(d)) not in known]
+    symday = sorted({(_sym(r), d) for r, d in new})
+    log(f'DAYSCAN 不在清单里的：{len(new)} 条，{len(symday)} 个（标的·日）')
+    md = client._raw_md
+    to = dict(timeout_ms=TIMEOUT_MS)
+    verdict = {}
+
+    def ask(sd):
+        sym, d = sd
+        s = d.replace('-', '')
+        q = outcome(lambda: md.option_list_contracts('quote', s, symbol=sym, **to))
+        return sd, q
+
+    with ThreadPoolExecutor(4) as ex:
+        for sd, q in ex.map(ask, symday):
+            verdict[sd] = q
+    # 逐（文件·日）用原请求问一次：拿得到 → 真能补（进清单，补漏下一遍补上）；拿不到 → 记原因
+    per = []
+
+    def exact(rd):
+        r, d = rd
+        sym = _sym(r)
+        ep, params, _ = T._parse_name(sym, r.rsplit('/', 1)[1][:-len('.parquet')])
+        dd = date.fromisoformat(d)
+        res = outcome(lambda: T.ENDPOINTS[ep](client, sym, dd, dd, dict(params)))
+        return r, d, ep, res
+    left = [x for x in new if time.time() - t0 < deadline_s]
+    with ThreadPoolExecutor(4) as ex:
+        for r, d, ep, res in ex.map(exact, left):
+            q = verdict.get((_sym(r), d), {})
+            if res.get('ok') and res.get('rows'):
+                cat = '拿得到（漏下）'
+            elif (not q.get('ok')) and q.get('kind') == 'nodata':
+                cat = '整只标的整天没有'
+            elif res.get('kind') == 'nodata':
+                cat = '这一类数据没有（合约清单里有这只）'
+            else:
+                cat = '其它'
+            per.append(dict(rel=r, day=d, ep=ep, cat=cat, exact=short(res), contracts=short(q)))
+    for x in per:
+        log('DAYSCAN ' + json.dumps(x, ensure_ascii=False))
+    # 进清单：拿得到的（补漏下一遍补上）、整只整天没有的、这一类没有的（都是 ThetaData 侧缺，留着每轮重试）；其它不进
+    add = [x for x in per if x['cat'] != '其它']
+    # 整只整天没有的，同标的同月的 Greeks EOD 文件也记一条（那天肯定也没有）
+    geod = defaultdict(list)
+    for rel in sc['files']:
+        if rel.startswith('option_greeks_eod/'):
+            geod[_sym(rel)].append(rel)
+    extra_g = []
+    for x in add:
+        if x['cat'] != '整只标的整天没有':
+            continue
+        ym = x['day'][:4] + x['day'][5:7]
+        for rel in geod.get(_sym(x['rel']), []):
+            if rel.endswith(f'_{ym}.parquet') and (rel, x['day']) not in known:
+                extra_g.append(dict(rel=rel, day=x['day'], ep='option-greeks-eod', cat='整只标的整天没有（随 EOD 推断）'))
+    seen = set()
+    entries = []
+    for x in add + extra_g:
+        k = (x['rel'], x['day'])
+        if k in seen or k in known:
+            continue
+        seen.add(k)
+        entries.append({'rel': x['rel'], 'days': [x['day']], 'why': f"{DIAG_ID} 逐日扫：{x['cat']}"})
+    saved = None
+    if entries:
+        bk = repair.WORK / 'remaining_before.json'
+        bk.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
+        api.batch_bucket_files(repair.BUCKET, add=[(str(bk), f'_meta/repair/remaining_before_{DIAG_ID}.json')])
+        cur = repair.load_state(api, log)
+        curk = {(t['rel'], t['days'][0]) for t in cur}
+        repair.save_state(api, cur + [e for e in entries if (e['rel'], e['days'][0]) not in curk])
+        saved = len(cur) + len([e for e in entries if (e['rel'], e['days'][0]) not in curk])
+    cat = defaultdict(lambda: defaultdict(int))
+    for x in per + extra_g:
+        cat[x['cat']][x['ep']] += 1
+    holes = defaultdict(set)
+    for x in per:
+        if x['cat'] == '整只标的整天没有':
+            holes[x['day']].add(_sym(x['rel']))
+    fill = defaultdict(set)
+    for x in per:
+        if x['cat'] == '拿得到（漏下）':
+            fill[x['day'][:7]].add(_sym(x['rel']))
+    lines = [f'### 全库逐日扫漏登记的缺日 {DIAG_ID}', '',
+             f"扫了 {len(sc['days'])} 个 EOD / OI 文件，交易日 {len(sc['tdays'])} 个；文件区间内缺、且连续不超过 {MAX_RUN} 天的（文件·日）"
+             f" {len(sc['cand'])} 条，其中原清单没有的 {len(new)} 条（{len(symday)} 个标的·日）。", '']
+    for c, m in cat.items():
+        lines.append(f"- {c}：{sum(m.values())} 条（" + '，'.join(f'{k} {n}' for k, n in sorted(m.items())) + '）')
+    lines.append(f'- 加进补漏清单 {len(entries)} 条' + (f'，清单现在 {saved} 条（原清单备份在 _meta/repair/remaining_before_{DIAG_ID}.json）' if saved else ''))
+    if holes:
+        lines += ['', '整只标的整天没有的日子（按日期，前 40 个）：']
+        for d in sorted(holes)[:40]:
+            v = sorted(holes[d])
+            lines.append(f"- {d}：{len(v)} 只（{'、'.join(v[:30])}{'…' if len(v) > 30 else ''}）")
+    if fill:
+        lines += ['', '拿得到、补漏下一遍会补上的（按月）：']
+        for m in sorted(fill)[:40]:
+            lines.append(f"- {m}：{len(fill[m])} 只（{'、'.join(sorted(fill[m])[:20])}）")
+    other = [x for x in per if x['cat'] == '其它']
+    if other:
+        lines += ['', '其它（前 20 条）：'] + [f"- {x['rel'].rsplit('/', 1)[1]} {x['day']}：{x['exact']}；合约清单 {x['contracts']}" for x in other[:20]]
+    if sc['errs']:
+        lines += ['', f"读文件出错 {len(sc['errs'])} 个：{sc['errs'][:3]}"]
+    return dict(results=dict(per=per, extra_g=extra_g, entries=len(entries)), md='\n'.join(lines), elapsed=round(time.time() - t0))
+
+
 def once(api, client, log=print, deadline_s: float = 1500) -> dict | None:
     """补漏一遍开头调：bucket 上还没有本次诊断结果才跑，跑完存 DIAG_MARK / DIAG_JSON，以后跳过。"""
     if api.get_bucket_paths_info(repair.BUCKET, [DIAG_MARK]):
         return None
-    res = run_f(api, client, log, deadline_s)
+    res = run_g(api, client, log)
     repair.WORK.mkdir(parents=True, exist_ok=True)
     pm, pj = repair.WORK / 'diag.md', repair.WORK / 'diag.json'
     pm.write_text(res['md'], encoding='utf-8')
