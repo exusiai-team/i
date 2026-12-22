@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22j'   # j：零星缺日找新代码 / 调整代码、flat files 实测；i：拿掉 g 误加的周末条目，重算准确数字；h：持仓量日期含义 + g 的结果按日期汇总；g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
+DIAG_ID = '2026-12-22k'   # k：零星缺日第二遍（前一天、后一天分开比，只认同根代码）；j：零星缺日找新代码 / 调整代码、flat files 实测；i：拿掉 g 误加的周末条目，重算准确数字；h：持仓量日期含义 + g 的结果按日期汇总；g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -932,6 +932,7 @@ def run_i(api, client, log=print, deadline_s: float = 900) -> dict:
 
 
 # ------------------------------------------------------------------ 第十阶段（2026-12-22j）
+SECOND_PASS = True    # k：第二遍
 SPARSE_MAX = 10       # 当天缺的标的不超过这么多只，才当零星缺日去找改了代码的合约（大片缺的是 ThetaData 存储缺）
 REMAP = 'remapped'
 
@@ -1011,8 +1012,21 @@ def run_j(api, client, log=print, deadline_s: float = 3 * 3600) -> dict:
             if ref is None or not ref.height:
                 nomatch.append((sym, d, '前后几天也没有这只的合约'))
                 continue
-            hit = uni.join(ref, on=['e', 'k', 'r'], how='semi').group_by('symbol').len().sort('len', descending=True)
-            hit = hit.filter(pl.col('symbol') != sym)
+            if SECOND_PASS:
+                # 拆股、并购那天：旧合约挂到调整代码（CB1、DUST1），新合约第二天才在原代码下挂出来，所以前后两天要分开比
+                parts = []
+                for side in (pv, nv):
+                    if side is None or not side.height:
+                        continue
+                    sref = side.select('e', 'k', 'r').unique()
+                    h = uni.join(sref, on=['e', 'k', 'r'], how='semi').group_by('symbol').len()
+                    parts.append(h.with_columns((pl.col('len') / sref.height).alias('ratio')))
+                hit = (pl.concat(parts).group_by('symbol').agg(pl.col('len').max(), pl.col('ratio').max())
+                       .filter(pl.col('symbol') != sym).sort('ratio', descending=True))
+                hit = hit.with_columns((pl.col('ratio') * ref.height).cast(pl.Int64).alias('len'))
+            else:
+                hit = uni.join(ref, on=['e', 'k', 'r'], how='semi').group_by('symbol').len().sort('len', descending=True)
+                hit = hit.filter(pl.col('symbol') != sym)
             var = [r for r in uni['symbol'].unique().to_list() if _re.fullmatch(rf'{_re.escape(sym)}\d', r)]
             best = hit.head(5).to_dicts()
             pick = None
@@ -1023,7 +1037,7 @@ def run_j(api, client, log=print, deadline_s: float = 3 * 3600) -> dict:
                 if same_root and ov >= 0.3:
                     pick = (rt, ov, '同根代码')
                     break
-                if ov >= 0.9:
+                if ov >= 0.9 and not SECOND_PASS:
                     one_day = True
                     for x in (pd_, nd_):
                         if x is None:
@@ -1071,6 +1085,7 @@ def run_j(api, client, log=print, deadline_s: float = 3 * 3600) -> dict:
         recs.append(rec)
         log('DIAGJ ' + json.dumps(rec, ensure_ascii=False, default=str))
     add, now = [], datetime_now()
+    saved_rows = {}
     for rel, rs in saved.items():
         try:
             df = pl.concat([x for _, x in rs], how='vertical_relaxed')
@@ -1080,10 +1095,22 @@ def run_j(api, client, log=print, deadline_s: float = 3 * 3600) -> dict:
             continue
         f = work / rel
         f.parent.mkdir(parents=True, exist_ok=True)
+        prev_entries = []
+        try:   # 上一遍已经写过这个文件：合并，不覆盖掉别的日子
+            old_f, old_m = work / 'old' / rel, work / 'old' / (rel + '.json')
+            old_f.parent.mkdir(parents=True, exist_ok=True)
+            api.download_bucket_files(repair.BUCKET, [(f'{REMAP}/{rel}', old_f), (f'{REMAP}/{rel}.json', old_m)],
+                                      raise_on_missing_files=True)
+            df = pl.concat([pl.read_parquet(old_f), df], how='vertical_relaxed')
+            prev_entries = json.loads(old_m.read_text(encoding='utf-8')).get('entries', [])
+        except Exception:  # noqa: BLE001
+            pass
+        rs_n = sum(x.height for _, x in rs)
+        saved_rows[rel] = df.height
         df.write_parquet(f, compression='zstd', compression_level=19)
         meta = dict(note='ThetaData 在原代码下这几天没有合约，同一批合约（到期日、行权价、单边对得上）挂在另一个代码下；'
                          '本文件是 ThetaData 官方数据，按原文件规格用那个代码请求，symbol 列保留实际代码。官方原文件未改动。',
-                    created=now, entries=[r for r, _ in rs])
+                    created=now, entries=prev_entries + [r for r, _ in rs])
         (f.parent / (f.name + '.json')).write_text(json.dumps(meta, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
         add += [(str(f), f'{REMAP}/{rel}'), (str(f.parent / (f.name + '.json')), f'{REMAP}/{rel}.json')]
     if add:
@@ -1095,7 +1122,7 @@ def run_j(api, client, log=print, deadline_s: float = 3 * 3600) -> dict:
         try:
             api.download_bucket_files(repair.BUCKET, [(f'{REMAP}/{rel}', q)], raise_on_missing_files=True)
             n = pl.read_parquet(q).height
-            if n != sum(x.height for _, x in rs):
+            if n != saved_rows.get(rel, sum(x.height for _, x in rs)):
                 bad.append(f'{rel}：远端 {n} 行')
         except Exception as e:  # noqa: BLE001
             bad.append(f'{rel}：读回出错 {type(e).__name__}')
