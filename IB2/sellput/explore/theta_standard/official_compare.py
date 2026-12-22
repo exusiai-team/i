@@ -24,6 +24,7 @@ import repair
 
 R, T = repair.R, repair.T
 OFFICIAL_ID = '2026-12-22a'
+ENABLED = False   # 第一次实跑卡住超过 40 分钟，先停，查日志后再开
 OFFICIAL_MARK = f'_meta/repair/official_{OFFICIAL_ID}.md'
 OFFICIAL_JSON = f'_meta/repair/official_{OFFICIAL_ID}.json'
 JAR_URL = 'https://downloads.thetadata.us/ThetaTerminalv3.jar'
@@ -253,6 +254,8 @@ def run(log=print, deadline_s: float = 1500) -> dict:
 
 
 def once(api, log=print, deadline_s: float = 1500) -> dict | None:
+    if not ENABLED:
+        return None
     if api.get_bucket_paths_info(repair.BUCKET, [OFFICIAL_MARK]):
         return None
     res = run(log, deadline_s)
