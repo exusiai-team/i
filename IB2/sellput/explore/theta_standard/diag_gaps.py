@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22b'   # a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
+DIAG_ID = '2026-12-22c'   # c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -446,11 +446,117 @@ def run_b(api, client, log=print, deadline_s: float = 840) -> dict:
     return dict(results=results, md='\n'.join(lines), elapsed=round(time.time() - t0))
 
 
-def once(api, client, log=print, deadline_s: float = 840) -> dict | None:
+# ------------------------------------------------------------------ 第三阶段（2026-12-22c）：整天缺失逐条分类
+CATS = {
+    'hole': 'ThetaData 那天整只标的都没有（报价、成交、EOD、OI、Greeks 单日都 NotFound，当天合约清单里没有这只）',
+    'notrade': '那天这只标的没有任何期权成交（成交类文件本来就该是空的）',
+    'nooi': '那天只缺持仓量（其余数据都在；持仓量只能由 OPRA 发布，别处拿不到）',
+    'noeod': '那天只缺 EOD（报价在）',
+    'now': '现在拿得到了（补漏下一遍会补上）',
+    'other': '其它（见明细）',
+}
+
+
+def classify(api, client, log=print, deadline_s: float = 600) -> dict:
+    t0 = time.time()
+    md = client._raw_md
+    state = repair.load_state(api, log)
+    cache, lock = {}, __import__('threading').Lock()
+    to = dict(timeout_ms=TIMEOUT_MS)
+
+    def ask(key, fn):
+        with lock:
+            if key in cache:
+                return cache[key]
+        r = outcome(fn)
+        with lock:
+            cache[key] = r
+        return r
+
+    def one(t):
+        if time.time() - t0 > deadline_s:
+            return dict(t=t, cat='other', why='到时没问')
+        sym = t['rel'].split('/')[1].split('=', 1)[1]
+        name = t['rel'].rsplit('/', 1)[1]
+        ep, params, _ = T._parse_name(sym, name[:-len('.parquet')])
+        d = date.fromisoformat(t['days'][0])
+        s = ds(d)
+        q = ask(('cq', sym, s), lambda: md.option_list_contracts('quote', s, symbol=sym, **to))
+        tr = ask(('ct', sym, s), lambda: md.option_list_contracts('trade', s, symbol=sym, **to))
+        info = dict(t=t, sym=sym, ep=ep, day=str(d), quote=short(q), trade=short(tr))
+        nf = lambda r: (not r.get('ok')) and r.get('kind') == 'nodata'          # noqa: E731
+        if nf(q):
+            return {**info, 'cat': 'hole'}
+        if not q.get('ok'):
+            return {**info, 'cat': 'other', 'why': '合约清单出错'}
+        if ep in ('option-trade-quote',) and nf(tr):
+            return {**info, 'cat': 'notrade'}
+        if ep == 'option-oi':
+            r = ask(('oi', sym, s), lambda: md.option_history_open_interest(sym, '*', date=s, **to))
+            info['oi'] = short(r)
+            return {**info, 'cat': 'nooi' if nf(r) else ('now' if r.get('ok') else 'other')}
+        if ep in ('option-eod', 'option-greeks-eod'):
+            r = ask(('eod', sym, s), lambda: md.option_history_eod(sym, '*', s, s, **to))
+            info['eod'] = short(r)
+            return {**info, 'cat': 'noeod' if nf(r) else ('now' if r.get('ok') else 'other')}
+        r = outcome(lambda: T.ENDPOINTS[ep](client, sym, d, d, dict(params)))
+        info['exact'] = short(r)
+        return {**info, 'cat': 'now' if r.get('ok') and r.get('rows') else 'other'}
+    with ThreadPoolExecutor(4) as ex:
+        rows = list(ex.map(one, state))
+    for r in rows:
+        log('CLASS ' + json.dumps({k: v for k, v in r.items() if k != 't'} | {'rel': r['t']['rel']}, ensure_ascii=False))
+    cnt = defaultdict(lambda: defaultdict(int))
+    for r in rows:
+        cnt[r['cat']][r.get('ep', '?')] += 1
+    holes = defaultdict(set)
+    for r in rows:
+        if r['cat'] == 'hole':
+            holes[r['day']].add(r['sym'])
+    lines = ['**整天缺失逐条分类**（共 %d 条）' % len(rows), '']
+    for c, m in cnt.items():
+        lines.append(f"- {CATS[c]}：{sum(m.values())} 条（" + '，'.join(f'{k} {n}' for k, n in sorted(m.items())) + '）')
+    lines += ['', '整只标的整天没有的日子：']
+    for d in sorted(holes):
+        lines.append(f"- {d}：{len(holes[d])} 只（{'、'.join(sorted(holes[d]))}）")
+    other = [r for r in rows if r['cat'] == 'other']
+    if other:
+        lines += ['', '其它明细（前 30 条）：']
+        for r in other[:30]:
+            lines.append(f"- {r['t']['rel'].rsplit('/', 1)[1]} {r['t']['days'][0]}：" +
+                         '；'.join(f'{k} {r[k]}' for k in ('quote', 'trade', 'oi', 'eod', 'exact', 'why') if k in r))
+    return dict(rows=rows, md='\n'.join(lines), elapsed=round(time.time() - t0))
+
+
+def run_c(api, client, log=print, deadline_s: float = 1500) -> dict:
+    import rebuild_tick
+    t0 = time.time()
+    c = classify(api, client, log, deadline_s=min(600, deadline_s * 0.4))
+    b = rebuild_tick.run(api, client, log, deadline_s=max(300, deadline_s - (time.time() - t0)))
+    st = b['stat']
+    lines = [f'### 补漏缺口诊断与还原 {DIAG_ID}', '', c['md'], '',
+             f"**部分缺失：tick 逐笔还原**（共 {len(b['records'])} 条，写进 {b['files']} 个还原文件，放在 bucket rebuilt/ 下，官方文件没动）", '']
+    lines += [f'- {k}：{n}' for k, n in sorted(st.items(), key=lambda x: -x[1])]
+    ok = [r for r in b['records'] if r.get('status') == '已还原']
+    if ok:
+        ms = sorted(r['check_match'] for r in ok)
+        lines.append(f"- 还原条目在相邻正常日的逐值一致率：最低 {ms[0]}，中位 {ms[len(ms) // 2]}，最高 {ms[-1]}")
+    bad = [r for r in b['records'] if r.get('status') != '已还原']
+    if bad:
+        lines += ['', '没还原的（前 20 条）：']
+        lines += [f"- {r['rel'].rsplit('/', 1)[1]} {r['date']}：{r.get('status')}" for r in bad[:20]]
+    if b['upload_bad']:
+        lines.append(f"\n**上传后远端大小不符**：{b['upload_bad'][:5]}")
+    return dict(results=dict(classify=[{k: v for k, v in r.items()} for r in c['rows']],
+                             rebuild=[{k: v for k, v in r.items() if k != '_df'} for r in b['records']]),
+                md='\n'.join(lines), elapsed=round(time.time() - t0))
+
+
+def once(api, client, log=print, deadline_s: float = 1500) -> dict | None:
     """补漏一遍开头调：bucket 上还没有本次诊断结果才跑，跑完存 DIAG_MARK / DIAG_JSON，以后跳过。"""
     if api.get_bucket_paths_info(repair.BUCKET, [DIAG_MARK]):
         return None
-    res = run_b(api, client, log, deadline_s)
+    res = run_c(api, client, log, deadline_s)
     repair.WORK.mkdir(parents=True, exist_ok=True)
     pm, pj = repair.WORK / 'diag.md', repair.WORK / 'diag.json'
     pm.write_text(res['md'], encoding='utf-8')

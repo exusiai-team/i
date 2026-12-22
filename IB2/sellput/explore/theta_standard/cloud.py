@@ -1195,7 +1195,7 @@ def repair_round(report: bool, budget_s: float) -> int:
         import diag_gaps
         t_d = time.time()
         dres = diag_gaps.once(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True),
-                              deadline_s=max(120, min(840, budget_s * 0.9)))
+                              deadline_s=1500)    # 诊断一次性，可以超过本遍补漏预算（队列这一轮有几个小时）
         if dres and report:
             log_append(dres['md'] + f"\n\n（用时 {dres['elapsed']}s；逐条原始结果在 bucket {diag_gaps.DIAG_JSON}）",
                        DIAG_LOG_MARK, '补漏缺口 · 原始返回诊断（只读）', replace=True)
