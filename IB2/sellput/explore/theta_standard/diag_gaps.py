@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22e'   # e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
+DIAG_ID = '2026-12-22f'   # f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -554,11 +554,100 @@ def run_c(api, client, log=print, deadline_s: float = 1500) -> dict:
                 md='\n'.join(lines), elapsed=round(time.time() - t0))
 
 
+# ------------------------------------------------------------------ 第六阶段（2026-12-22f）
+def greeks_cols(client, sym, e: date, d: date, v: date, right, k, params) -> dict:
+    """Greeks 一阶：在验证日 v 逐列对照「tick 按时刻点取」和官方 1m；再看官方 1m 每行的 ms_of_day 与 tick 行的关系。"""
+    import polars as pl
+    import rebuild_tick as RB
+    md, es, kk = client._raw_md, ds(e), f'{float(k):.3f}'
+    rt = {'C': 'call', 'P': 'put'}.get(right, right)
+    st, en = T._hms(params.get('start', '0930')), T._hms(params.get('end', '1615'))
+    off = client._df(md.option_history_greeks_first_order(sym, es, interval='1m', date=ds(v), strike=kk, right=rt,
+                                                          start_time=st, end_time=en, timeout_ms=TIMEOUT_MS))
+    tk = client._df(md.option_history_greeks_first_order(sym, es, interval='tick', date=ds(v), strike=kk, right=rt,
+                                                         start_time='00:00:00', end_time=en, timeout_ms=TIMEOUT_MS))
+    rb, _ = RB.asof(tk, RB.grid(params), off.head(0))
+    keys = ['ms_of_day']
+    j = off.join(rb, on=keys, how='left', suffix='_r')
+    per = {}
+    for c in off.columns:
+        if c in keys or f'{c}_r' not in j.columns:
+            continue
+        a, b = pl.col(c), pl.col(f'{c}_r')
+        m = (a == b) if off.schema[c] in (pl.String, pl.Utf8) else ((a - b).abs() <= 1e-9 * (a.abs() + 1))
+        per[c] = round(j.select(m.fill_null(False).mean()).item(), 4)
+    out = dict(cols=off.columns, tick_cols=tk.columns, per_col=per, off_rows=off.height, tick_rows=tk.height,
+               off_sample=off.head(3).to_dicts(), tick_sample=tk.head(3).to_dicts())
+    return out
+
+
+def mara_tq(client) -> dict:
+    """MARA 2020-01-13：成交接口有 1 笔，成交+报价接口无数据。拿这笔成交、该合约 tick 报价，
+    并在有成交+报价数据的日子看官方成交+报价的列和配对方式。"""
+    md = client._raw_md
+    out = {}
+    tr = client._df(md.option_history_trade('MARA', '*', date='20200113', start_time='00:00:00', end_time='23:59:59',
+                                            timeout_ms=TIMEOUT_MS))
+    out['trade'] = tr.to_dicts()
+    for d in ('20200108', '20200114', '20200115', '20200116', '20200117', '20200121'):
+        try:
+            tq = client._df(md.option_history_trade_quote('MARA', '*', date=d, start_time='09:30:00', end_time='16:15:00',
+                                                          exclusive=True, use_time_based_trade_quote=False, timeout_ms=TIMEOUT_MS))
+            out['tq_day'] = d
+            out['tq_cols'] = tq.columns
+            out['tq_sample'] = tq.head(3).to_dicts()
+            t2 = client._df(md.option_history_trade('MARA', '*', date=d, timeout_ms=TIMEOUT_MS))
+            out['trade_same_day'] = t2.head(3).to_dicts()
+            break
+        except Exception as ex:  # noqa: BLE001
+            out.setdefault('tq_err', []).append(f'{d} {type(ex).__name__}: {str(ex)[:80]}')
+    if out['trade']:
+        r = out['trade'][0]
+        try:
+            q = client._df(md.option_history_quote('MARA', str(r['expiration']).replace('-', '')[:8], interval='tick',
+                                                   date='20200113', strike=f"{float(r['strike']):.3f}",
+                                                   right={'C': 'call', 'P': 'put'}.get(r['right'], r['right']),
+                                                   start_time='00:00:00', end_time='23:59:59', timeout_ms=TIMEOUT_MS))
+            out['quote_rows'] = q.height
+            out['quote_near'] = q.filter(q['ms_of_day'] <= r['ms_of_day']).tail(2).to_dicts()
+        except Exception as ex:  # noqa: BLE001
+            out['quote_err'] = f'{type(ex).__name__}: {str(ex)[:120]}'
+    return out
+
+
+def run_f(api, client, log=print, deadline_s: float = 900) -> dict:
+    t0 = time.time()
+    p = repair.WORK / 'gaps_f.json'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    api.download_bucket_files(repair.BUCKET, [(repair.GAPS_STATE, p)], raise_on_missing_files=True)
+    gaps = [g for g in json.loads(p.read_text(encoding='utf-8')) if '_greeks1_' in g['rel']]
+    res = {}
+    for g in gaps:
+        sym = g['rel'].split('/')[1].split('=', 1)[1]
+        _, params, _ = T._parse_name(sym, g['rel'].rsplit('/', 1)[1][:-len('.parquet')])
+        d, e = date.fromisoformat(g['date']), date.fromisoformat(g['expiration'])
+        v = weekday_step(d, -1, set())
+        try:
+            res[f"{sym} {g['date']}"] = greeks_cols(client, sym, e, d, v, g['right'], g['strike'], params)
+        except Exception as ex:  # noqa: BLE001
+            res[f"{sym} {g['date']}"] = dict(err=f'{type(ex).__name__}: {str(ex)[:200]}')
+    try:
+        res['MARA 2020-01-13'] = mara_tq(client)
+    except Exception as ex:  # noqa: BLE001
+        res['MARA 2020-01-13'] = dict(err=f'{type(ex).__name__}: {str(ex)[:200]}')
+    for k, v in res.items():
+        log('DIAGF ' + json.dumps({k: v}, ensure_ascii=False, default=str))
+    md = [f'### 补漏缺口诊断 {DIAG_ID}', '']
+    for k, v in res.items():
+        md.append(f'- **{k}**：' + json.dumps(v, ensure_ascii=False, default=str)[:3500])
+    return dict(results=res, md='\n'.join(md), elapsed=round(time.time() - t0))
+
+
 def once(api, client, log=print, deadline_s: float = 1500) -> dict | None:
     """补漏一遍开头调：bucket 上还没有本次诊断结果才跑，跑完存 DIAG_MARK / DIAG_JSON，以后跳过。"""
     if api.get_bucket_paths_info(repair.BUCKET, [DIAG_MARK]):
         return None
-    res = run_c(api, client, log, deadline_s)
+    res = run_f(api, client, log, deadline_s)
     repair.WORK.mkdir(parents=True, exist_ok=True)
     pm, pj = repair.WORK / 'diag.md', repair.WORK / 'diag.json'
     pm.write_text(res['md'], encoding='utf-8')
