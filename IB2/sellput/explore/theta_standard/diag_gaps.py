@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22h'   # h：持仓量日期含义 + g 的结果按日期汇总；g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
+DIAG_ID = '2026-12-22i'   # i：拿掉 g 误加的周末条目，重算准确数字；h：持仓量日期含义 + g 的结果按日期汇总；g：全库逐日扫 EOD / OI 找漏登记的缺日，问 ThetaData 拿得到就进补漏清单；f：Greeks 一阶逐列对照、MARA 2020-01-13 成交+报价还原试验；e：加 Greeks 一阶的 tick 还原；d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -893,11 +893,49 @@ def run_h(api, client, log=print, deadline_s: float = 900) -> dict:
     return dict(results=res, md='\n'.join(md_), elapsed=0)
 
 
+# ------------------------------------------------------------------ 第九阶段（2026-12-22i）：清掉 g 误加的周末条目，重算
+def run_i(api, client, log=print, deadline_s: float = 900) -> dict:
+    """g 按「≥50 个标的有 EOD」认交易日，周六偶有发布（如 2019-02-02）也被当成交易日 → 周末的条目是误报。
+    只拿掉 g 自己加的、日子是周末的条目（原清单备份在 remaining_before_2026-12-22g.json）。"""
+    cur = repair.load_state(api, log)
+    wk = lambda d: date.fromisoformat(d).weekday() >= 5                    # noqa: E731
+    drop = [t for t in cur if str(t.get('why', '')).startswith('2026-12-22g') and wk(t['days'][0])]
+    keep = [t for t in cur if t not in drop]
+    if drop:
+        bk = repair.WORK / 'remaining_before_i.json'
+        bk.write_text(json.dumps(cur, ensure_ascii=False, indent=1), encoding='utf-8')
+        api.batch_bucket_files(repair.BUCKET, add=[(str(bk), f'_meta/repair/remaining_before_{DIAG_ID}.json')])
+        repair.save_state(api, keep)
+    g = [t for t in keep if str(t.get('why', '')).startswith('2026-12-22g')]
+    old = [t for t in keep if not str(t.get('why', '')).startswith('2026-12-22g')]
+    cat = defaultdict(lambda: defaultdict(int))
+    sd = defaultdict(set)
+    for t in g:
+        ep = t['rel'].split('/')[0]
+        c = t['why'].split('：', 1)[1]
+        cat[c][ep] += 1
+        if c == '整只标的整天没有':
+            sd[t['days'][0]].add(t['rel'].split('/')[1].split('=', 1)[1])
+    big = {d: v for d, v in sd.items() if len(v) >= 5}
+    lines = [f'### 漏登记缺日清点 {DIAG_ID}', '',
+             f'- 拿掉误加的周末条目 {len(drop)} 条；清单现在 {len(keep)} 条（原有 {len(old)}，逐日扫新加 {len(g)}）']
+    for c, m in cat.items():
+        lines.append(f"- {c}：{sum(m.values())} 条（" + '，'.join(f'{k} {n}' for k, n in sorted(m.items())) + '）')
+    lines.append(f"- 整只标的整天没有：{sum(len(v) for v in sd.values())} 个（标的·日），分布在 {len(sd)} 天；"
+                 f"其中一天缺 ≥5 只的 {len(big)} 天共 {sum(len(v) for v in big.values())} 个："
+                 + '；'.join(f'{d} {len(v)} 只' for d, v in sorted(big.items())))
+    one = [d for d, v in sd.items() if len(v) == 1]
+    lines.append(f'- 一天只缺 1 只的 {len(one)} 天（多半在拆股、并购、改代码前后，那天合约挂在新代码下，见明细）')
+    res = dict(dropped=len(drop), keep=len(keep), cat={k: dict(v) for k, v in cat.items()},
+               big={d: sorted(v) for d, v in big.items()}, single=sorted((d, sorted(v)[0]) for d, v in sd.items() if len(v) == 1))
+    return dict(results=res, md='\n'.join(lines), elapsed=0)
+
+
 def once(api, client, log=print, deadline_s: float = 1500) -> dict | None:
     """补漏一遍开头调：bucket 上还没有本次诊断结果才跑，跑完存 DIAG_MARK / DIAG_JSON，以后跳过。"""
     if api.get_bucket_paths_info(repair.BUCKET, [DIAG_MARK]):
         return None
-    res = run_h(api, client, log)
+    res = run_i(api, client, log)
     repair.WORK.mkdir(parents=True, exist_ok=True)
     pm, pj = repair.WORK / 'diag.md', repair.WORK / 'diag.json'
     pm.write_text(res['md'], encoding='utf-8')
