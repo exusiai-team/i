@@ -1,0 +1,41 @@
+# 用 Databento 补 ThetaData 自己没有的整天缺口（issue #10，2026-12-22）。代码在本分支：
+#   IB2/sellput/explore/theta_standard/databento_fill.py
+# 改动 databento_GO 并推到本分支就跑一次（push 触发用的是本分支上的这个文件，不用改 main）。
+# 仓库 secret 里有 DATABENTO_API_KEY 才真去查价、下载；没有就只用假数据自测。不占 ThetaData 会话。
+name: databento-fill
+on:
+  push:
+    branches: [i10/r1-thetadatadx]
+    paths: ['IB2/sellput/explore/theta_standard/databento_GO']
+concurrency:
+  group: databento-fill
+  cancel-in-progress: false
+permissions:
+  contents: read
+  issues: write
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            IB2/download
+            IB2/sellput/explore/theta_standard
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: false
+      - name: 依赖
+        run: |
+          uv venv -q -p 3.12 .venv
+          uv pip install -q -p .venv databento polars==2.2.0 pyarrow pandas tzdata python-dotenv thetadatadx-py==0.10.0 huggingface_hub
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Databento 补数（没有密钥就自测）
+        env:
+          DATABENTO_API_KEY: ${{ secrets.DATABENTO_API_KEY }}
+          DATABENTO_BUDGET_USD: '100'
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: '1'
+        run: python -B IB2/sellput/explore/theta_standard/databento_fill.py --report $(grep -q dry IB2/sellput/explore/theta_standard/databento_GO && echo --dry)
