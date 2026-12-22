@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import repair
 
 R, T = repair.R, repair.T
-DIAG_ID = '2026-12-22c'   # c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
+DIAG_ID = '2026-12-22d'   # d：c 再跑一遍（验证日也往后找）并读回核对还原文件；c：整天缺失逐条分类 + 部分缺失 tick 还原（rebuild_tick）；a：各种请求方式的原始返回（12-22 13:16 台北）；b：逐笔还原 1 分钟验证、整天缺失补充请求
 DIAG_MARK = f'_meta/repair/diag_{DIAG_ID}.md'
 DIAG_JSON = f'_meta/repair/diag_{DIAG_ID}.json'
 TIMEOUT_MS = 90_000
@@ -545,6 +545,8 @@ def run_c(api, client, log=print, deadline_s: float = 1500) -> dict:
     if bad:
         lines += ['', '没还原的（前 20 条）：']
         lines += [f"- {r['rel'].rsplit('/', 1)[1]} {r['date']}：{r.get('status')}" for r in bad[:20]]
+    lines.append(f"- 读回核对：{b['checked']} 条还原条目从 bucket 读回，" +
+                 ('行数全部一致' if not b['readback'] else f"{len(b['readback'])} 条不一致：{b['readback'][:5]}"))
     if b['upload_bad']:
         lines.append(f"\n**上传后远端大小不符**：{b['upload_bad'][:5]}")
     return dict(results=dict(classify=[{k: v for k, v in r.items()} for r in c['rows']],

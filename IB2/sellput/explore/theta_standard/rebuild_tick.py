@@ -118,9 +118,21 @@ class Rebuilder:
         kk = f"{float(g['strike']):.3f}"
         st, en = T._hms(params.get('start', '0930')), T._hms(params.get('end', '1600'))
         ms = grid(params)
-        # 1) 相邻正常日验证（往前最多找 3 个工作日，官方 1m 拿得到的那天）
-        v = prev_weekday(d)
+        # 1) 相邻正常日验证：先往前 3 个工作日，再往后 3 个（不超过到期日），取第一个官方 1m 拿得到的日子
+        cands, x = [], d
         for _ in range(3):
+            x = prev_weekday(x)
+            cands.append(x)
+        x = d
+        for _ in range(3):
+            x = x + timedelta(days=1)
+            while x.weekday() >= 5:
+                x = x + timedelta(days=1)
+            if x <= e:
+                cands.append(x)
+        off = None
+        errs = []
+        for v in cands:
             try:
                 off = self.quote(sym, e, v, kk, rt, params['interval'], st, en)
                 tk, how = self.tick(sym, e, v, kk, rt, params)
@@ -128,8 +140,9 @@ class Rebuilder:
                 rec.update(check_day=str(v), check_rows=off.height, check_match=match(off, rb), tick_window=how)
                 break
             except Exception as ex:  # noqa: BLE001
-                rec['check_err'] = f'{v}：{type(ex).__name__}: {str(ex)[:120]}'
-                v = prev_weekday(v)
+                errs.append(f'{v}：{T._kind(ex)} {type(ex).__name__}: {str(ex)[:80]}')
+        if errs:
+            rec['check_err'] = errs[:6]
         # 2) 缺的那天：官方仍报错就还原
         try:
             self.quote(sym, e, d, kk, rt, params['interval'], st, en)
@@ -148,7 +161,7 @@ class Rebuilder:
         if rec['check_match'] < MIN_MATCH:
             rec['status'] = f"相邻正常日逐值一致率 {rec['check_match']} 低于 {MIN_MATCH}，不收"
             return rec
-        template = off.head(0)
+        template = off.head(0) if off is not None else tk.head(0)
         rb, dropped = asof(tk, ms, template)
         rec.update(tick_rows=tk.height, rows=rb.height, dropped_points=dropped, method=f'tick({how}) 按时刻点取含该时刻以前最后一笔',
                    status='已还原')
@@ -207,8 +220,28 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     # 上传后逐个核对远端大小
     info = {x.path: x.size for x in api.get_bucket_paths_info(repair.BUCKET, [r for _, r in add])}
     bad = [r for l, r in add if info.get(r) != __import__('os').path.getsize(l)]
+    # 读回核对：每个还原文件从 bucket 下回来，逐条看行数、合约、日子都对
+    readback = []
+    for rel, rs in by.items():
+        q = repair.WORK / 'rebuilt_check' / rel
+        q.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            api.download_bucket_files(repair.BUCKET, [(f'{PREFIX}/{rel}', q)], raise_on_missing_files=True)
+            got = pl.read_parquet(q)
+            for r in rs:
+                v = int(r['date'].replace('-', ''))
+                f = got.filter(pl.col('date') == v)
+                if 'strike' in got.columns:
+                    f = f.filter((pl.col('strike').cast(pl.Float64) - float(r['strike'])).abs() < 1e-6)
+                if f.height != r['rows']:
+                    readback.append(f"{rel.rsplit('/', 1)[1]} {r['date']}：远端 {f.height} 行 ≠ 还原 {r['rows']} 行")
+        except Exception as ex:  # noqa: BLE001
+            readback.append(f"{rel.rsplit('/', 1)[1]}：读回出错 {type(ex).__name__}: {str(ex)[:100]}")
+        finally:
+            q.unlink(missing_ok=True)
     st = defaultdict(int)
     for r in recs:
         s = r.get('status', '')
         st[s.split('：')[0].split(' ')[0] if not s.startswith('相邻') else '相邻正常日一致率不够'] += 1
-    return dict(records=recs, files=len(by), stat=dict(st), upload_bad=bad, elapsed=round(time.time() - t0))
+    return dict(records=recs, files=len(by), stat=dict(st), upload_bad=bad, readback=readback,
+                checked=sum(len(v) for v in by.values()), elapsed=round(time.time() - t0))
