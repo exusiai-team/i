@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_l.py TSLA.20261120,TSLA.20261015,PLTR.20261102,PLTR.20261015,SMH.20261029,SMH.20261015,NVDA.20261120,AAPL.20261120,GLD.20261120,GOOGL.20261028,QQQ.20261120,SPXW.20240709","note":"2026-10 起部分标的 EOD 报价交叉，看取自哪一分钟"}
+{"stage":"report","from":[51443286457],"script":"rep_a.py top,topday,spec,eo,rm,base2","note":"4/5 分片：每项最集中的标的与日子"}
