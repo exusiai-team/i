@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_aa.py SPXW.20220401,SPXW.20220118,GLD.20191029,SPXW.20250407","note":"1 秒和 1 分钟不同的那一分钟"}
+{"stage":"report","from":[51442887589],"script":"rep_ab.py AAPL.201811,AAPL.201812,AAPL.201904,XLE.201907,AAPL.201911,AAPL.202107,XLE.202107,AAPL.202208,AAPL.202212","note":"EOD 记成零成交的条件代码"}
