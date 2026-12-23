@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_j.py","note":"4/5 分片：收盘报价为 0、零成交、时刻"}
+{"stage":"report","from":[51443286457],"script":"rep_a.py base,cov,jump,copy,und","note":"4/5 分片：覆盖、骤减、复制、标的价"}
