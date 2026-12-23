@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_a.py top,topday,spec,eo,rm,base2","note":"4/5 分片：每项最集中的标的与日子"}
+{"stage":"report","from":[51443286457],"script":"rep_n.py","note":"改名找回有没有接错、报价交叉、负价、离谱价"}
