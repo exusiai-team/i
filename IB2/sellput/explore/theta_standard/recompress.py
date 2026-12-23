@@ -229,6 +229,13 @@ def main(argv=None) -> int:
                 subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'cleanup.py')], timeout=150 * 60, check=False)
             except subprocess.TimeoutExpired:
                 print('CLEANUP 出错：核对删除超过 150 分钟，停下', flush=True)
+    if os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and (HERE / 'audit' / 'SUPERSEDE_GO').exists():
+        # 一次性：核对后删除被宽规格盖住的旧规格文件（用户 12-24 同意），按分片分着做，时间到下次接着做；用完删开关
+        try:
+            subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'supersede.py'), '--shard', str(a.shard),
+                            '--shards', str(a.shards), '--budget-min', '250'], timeout=280 * 60, check=False)
+        except subprocess.TimeoutExpired:
+            print('SUPER 出错：超过 280 分钟，停下', flush=True)
     todo = pending(reg, a.shard, a.shards, intents)
     print(f'登记 {len(reg)} 个（另有只登记意向 {len(intents)} 个），本分片 {a.shard}/{a.shards} 待重压 {len(todo)} 个', flush=True)
     done = skipped = 0
