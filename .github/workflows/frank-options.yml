@@ -1,13 +1,13 @@
 # Frank Trading 两个期权打法的回测（只读 HF bucket silverwolf-x/i，不写、不删任何文件；不占 ThetaData 会话，不进 thetadata-session 并发组）。
-# 只在 frank-options 分支上、改动 STAGE 时跑。仓库是公开的，而报价是付费数据：日志里只打印大小、列名和汇总；
-# 抽样产物用研究会话的公钥（cert.pem）加密后再存成 artifact，别人下载了也读不出报价。
+# 只在 frank-options 分支上、改动 STAGE 时跑：extract = 抽样存缓存；bt = 读缓存回测，结果打印在日志里。
+# 仓库是公开的，而报价是付费数据：日志里只打印大小和回测结果，不打印报价，也不上传 artifact。
 name: frank-options
 on:
   push:
     branches: [frank-options]
     paths: ['IB2/sellput/explore/frank_options/STAGE']
 concurrency:
-  group: frank-options
+  group: frank-options-${{ github.sha }}
   cancel-in-progress: false
 permissions:
   contents: read
@@ -17,22 +17,25 @@ jobs:
     timeout-minutes: 5
     outputs:
       m: ${{ steps.p.outputs.m }}
+      extract: ${{ steps.p.outputs.extract }}
+      bt: ${{ steps.p.outputs.bt }}
     steps:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: IB2/sellput/explore/frank_options
       - id: p
         run: python3 IB2/sellput/explore/frank_options/plan.py >> "$GITHUB_OUTPUT"
-  run:
+  extract:
     needs: plan
+    if: needs.plan.outputs.extract == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 8          # 给每天补数和重压留出并发
+      max-parallel: 10          # 给每天补数和重压留出并发
       matrix:
         job: ${{ fromJSON(needs.plan.outputs.m) }}
-    name: ${{ matrix.job }}
+    name: ${{ matrix.job.name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,21 +48,126 @@ jobs:
           uv venv -q -p 3.12 .venv
           uv pip install -q -p .venv polars==2.2.0 pyarrow huggingface_hub hf_xet tzdata numpy
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: 抽样 ${{ matrix.job }}
+      - name: 抽样
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           PYTHONUNBUFFERED: '1'
-          JOB: ${{ matrix.job }}
-        run: python -B IB2/sellput/explore/frank_options/$JOB
-      - name: 加密打包
-        run: |
-          tar -C out -cf out.tar .
-          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in out.tar -out out.cms IB2/sellput/explore/frank_options/cert.pem
-          rm -rf out out.tar
-          echo "NAME=$(echo '${{ matrix.job }}' | tr ' .' '__')" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v7
+        run: python -B IB2/sellput/explore/frank_options/${{ matrix.job.cmd }}
+      - uses: actions/cache/save@v5
         with:
-          name: ${{ env.NAME }}
-          path: out.cms
-          retention-days: 5
-          compression-level: 0
+          path: out
+          key: fo-v1-${{ matrix.job.name }}-${{ github.run_id }}
+  bt:
+    needs: plan
+    if: needs.plan.outputs.bt == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: IB2/sellput/explore/frank_options
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: false
+      - name: 依赖
+        run: |
+          uv venv -q -p 3.12 .venv
+          uv pip install -q -p .venv polars==2.2.0 pyarrow huggingface_hub hf_xet tzdata numpy
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SPXW-a-x
+          restore-keys: fo-v1-SPXW-a-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SPXW-b-x
+          restore-keys: fo-v1-SPXW-b-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SPXW-c-x
+          restore-keys: fo-v1-SPXW-c-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SPXW-d-x
+          restore-keys: fo-v1-SPXW-d-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SPXW-e-x
+          restore-keys: fo-v1-SPXW-e-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-QQQ-a-x
+          restore-keys: fo-v1-QQQ-a-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-QQQ-b-x
+          restore-keys: fo-v1-QQQ-b-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-QQQ-c-x
+          restore-keys: fo-v1-QQQ-c-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SPY-a-x
+          restore-keys: fo-v1-SPY-a-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SPY-b-x
+          restore-keys: fo-v1-SPY-b-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SPY-c-x
+          restore-keys: fo-v1-SPY-c-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-IWM-x
+          restore-keys: fo-v1-IWM-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SMH-x
+          restore-keys: fo-v1-SMH-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-SOXL-x
+          restore-keys: fo-v1-SOXL-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-gSPX-a-x
+          restore-keys: fo-v1-gSPX-a-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-gSPX-b-x
+          restore-keys: fo-v1-gSPX-b-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-gSPX-c-x
+          restore-keys: fo-v1-gSPX-c-
+      - uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: fo-v1-gQQQ-x
+          restore-keys: fo-v1-gQQQ-
+      - name: 回测
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PYTHONUNBUFFERED: '1'
+        run: |
+          ls out | wc -l; du -sh out
+          python -B IB2/sellput/explore/frank_options/$(cut -d' ' -f1 IB2/sellput/explore/frank_options/STAGE).py
