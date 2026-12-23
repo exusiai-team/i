@@ -109,7 +109,7 @@ def mark_covered(ps):
     """同一规格里区间被别的文件完全盖住的（合并成年文件后留下的月文件）标 cover=盖住它的路径；其余是主文件。"""
     by = {}
     for p in ps:
-        by.setdefault((p['root'], p['spec']), []).append(p)
+        by.setdefault((p['root'], p['sym'], p['spec']), []).append(p)
     for xs in by.values():
         for p in xs:
             p['cover'] = None
