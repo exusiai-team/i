@@ -1,1 +1,1 @@
-{"stage": "c", "n": 1, "note": "清单、缺口记录、日线、分钟K线、参考资料"}
+{"stage": "report", "from": [51441786411, 51441821045], "script": "rep_first.py", "note": "试跑结果第一眼"}
