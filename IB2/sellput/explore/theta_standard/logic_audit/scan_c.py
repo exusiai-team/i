@@ -44,6 +44,7 @@ if len(ps) >= 1000:
 show(con, '各类文件', "select root, ds, spec, ext, count(*) n, sum(size) / 1e9 gb, count(distinct sym) syms, min(a), max(b), count(*) filter (size = 0) zero, min(up), max(up) from f group by all order by 1, 2, 3, 4", 200)
 print('不认识名字的文件', Counter('/'.join(p.split('/')[:3]) if p.startswith('extra/') else '/'.join(p.split('/')[:2]) for p in other).most_common(60))
 print('例', [p for p in other if p.startswith(('extra/option', 'partial/', 'remapped/', '_parts/'))][:30])
+show(con, '12 月短块每段', "select regexp_extract(path, 'partial/2026-12/([^/]+)/', 1) spec_, regexp_extract(path, '/(\\d{4}-\\d{4})/', 1) seg, ext, count(*) n, count(distinct sym) syms, sum(size) / 1e6 mb, min(up), max(up) from f where root = 'partial' group by all order by 1, 2, 3", 400)
 show(con, '被年文件盖住的月文件', "select ds, spec, count(*) n, sum(size) / 1e9 gb, count(distinct sym) syms, min(up), max(up), min(path) from f where cover is not null group by all", 40)
 show(con, '被盖住的月文件按上传日', "select ds, up[1:10] d, count(*) n from f where cover is not null group by all order by 1, 2", 60)
 con.execute("""create table nd as select n.*, (select count(*) from f p where p.ext = 'parquet' and p.root = n.root and p.sym = n.sym and p.spec = n.spec and p.ds = n.ds and p.a <= n.a and n.b <= p.b) data_same from f n where ext = 'nodata' and size = 0 and false""")
@@ -79,7 +80,12 @@ def load(p):
 rem = load('_meta/repair/remaining.json')
 print('remaining.json', type(rem).__name__, len(rem), {k: str(v)[:60] for k, v in (rem[0] if isinstance(rem, list) else {}).items()})
 import pandas as pd
-rm = pd.DataFrame([dict(rel=t.get('rel'), date=int(str(t.get('date'))[:10].replace('-', '')), why=str(t.get('why') or t.get('reason') or '')[:60]) for t in rem if t.get('rel') and t.get('date')])
+rl = []
+for t in rem:
+    for d in (t.get('days') or [t.get('date') or t.get('day')]):
+        if t.get('rel') and d:
+            rl.append(dict(rel=t['rel'], date=int(str(d)[:10].replace('-', '')), why=str(t.get('why') or t.get('kind') or t.get('reason') or '')[:60]))
+rm = pd.DataFrame(rl)
 con.execute("create table rem as select * from rm")
 con.execute("copy rem to 'res/c_remaining.parquet'")
 show(con, '整天缺口清单按数据集', "select split_part(rel, '/', 1) ds, why, count(*) n, count(distinct split_part(rel, '/', 2)) syms, count(distinct date) d from rem group by all order by n desc", 40)
