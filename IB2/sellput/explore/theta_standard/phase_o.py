@@ -224,22 +224,32 @@ def refetch_trade_days(api, client, log, st, eod, deadline) -> None:
 
 
 # ------------------------------------------------------------------ 池标的收盘报价
+CUTOFF = 20220425          # 数据核查线程：SPX、SPXW、VIX 的官方 EOD 收盘报价从这天起取 17:00（之前 16:15），分两段各自对照
+TIMES = ('16:15:00', '16:00:00', '17:00:00', '17:15:00')
+
+
+def _period(d: int) -> str:
+    return 'post' if d >= CUTOFF else 'pre'
+
+
 def pool_closequote(api, client, log, st, eod, deadline) -> None:
+    """按（标的, 时段）分组：时段以 CUTOFF 为界。每组先在同时段里自己 EOD 正常的日子上对照四个时点，选一致率最高且达标的，
+    再按月补；每行带 quote_time（取报价的时点）和 source。"""
     import polars as pl
     from eodq_pool_list import ROWS
     by = defaultdict(list)
     for sym, d, n, z, vol, sparse in ROWS:
-        by[sym].append(d)
+        by[(sym, _period(d))].append(d)
     val = st.setdefault('pool_val', {})
     done = st.setdefault('pool_done', {})
-    order = sorted(by, key=lambda s: -len(by[s]))
-    for sym in order:
+    order = sorted(by, key=lambda k: -len(by[k]))
+    for sym, per in order:
         if time.time() > deadline:
             return
-        days = sorted(by[sym])
-        # 1) 对照：这只自己 EOD 正常（ask>0 占比 ≥ 0.8）的日子，挑离第一个缺口日最近的 3 天
-        if sym not in val:
-            rec = {}
+        vk = f'{sym}|{per}'
+        days = sorted(by[(sym, per)])
+        if vk not in val:
+            rec = dict(period=per)
             try:
                 yrs = sorted({d // 10000 for d in days})
                 pool = []
@@ -249,18 +259,19 @@ def pool_closequote(api, client, log, st, eod, deadline) -> None:
                         continue
                     x = _read(api, rel, ['date', 'ask'])
                     g = x.group_by('date').agg((pl.col('ask') > 0).mean().alias('s'), pl.len().alias('n'))
-                    pool += [(r[0], rel) for r in g.filter((pl.col('s') >= 0.8) & (pl.col('n') >= 4)).iter_rows()]
+                    pool += [(r[0], rel) for r in g.filter((pl.col('s') >= 0.8) & (pl.col('n') >= 4)).iter_rows()
+                             if _period(r[0]) == per]
                 pool.sort(key=lambda t: abs(t[0] - days[0]))
                 vd = pool[:3]
                 rec['check_days'] = [v[0] for v in vd]
                 if not vd:
                     rec['source'] = None
-                    rec['why'] = '这只的 EOD 没有收盘报价正常的日子，无从对照，不补'
+                    rec['why'] = '同一时段里这只的 EOD 没有收盘报价正常的日子，无从对照，不补'
                 else:
+                    ev = pl.concat([_read(api, rel).filter(pl.col('date') == d) for d, rel in vd])
                     cand = {}
-                    for hm in ('16:15:00', '16:00:00'):
+                    for hm in TIMES:
                         try:
-                            ev = pl.concat([_read(api, rel).filter(pl.col('date') == d) for d, rel in vd])
                             src = pl.concat([E._at_time(client, sym, d, hm, _dte(sym, rel)) for d, rel in vd])
                             cand[hm] = E._match(ev, src)
                         except Exception as e:  # noqa: BLE001
@@ -274,24 +285,23 @@ def pool_closequote(api, client, log, st, eod, deadline) -> None:
                         rec['source'] = None
                         rec['why'] = f'对照一致率不够（{json.dumps(cand, ensure_ascii=False)[:200]}），不补'
             except Exception as e:  # noqa: BLE001
-                rec = dict(source=None, why=f'对照出错 {type(e).__name__}: {str(e)[:150]}')
-            val[sym] = rec
-            log('PHASEO 对照 ' + json.dumps({sym: rec}, ensure_ascii=False, default=str))
+                rec = dict(period=per, source=None, why=f'对照出错 {type(e).__name__}: {str(e)[:150]}')
+            val[vk] = rec
+            log('PHASEO 对照 ' + json.dumps({vk: rec}, ensure_ascii=False, default=str))
             E._save(api, PROG, st)
-        rec = val[sym]
+        rec = val[vk]
         if not rec.get('source'):
             continue
-        # 2) 按月补
         months = defaultdict(list)
         for d in days:
             months[d // 100].append(d)
         for ym, ds_ in sorted(months.items()):
-            k = f'{sym}|{ym}'
+            k = f'{sym}|{ym}|{per}'
             if k in done:
                 continue
             if time.time() > deadline:
                 return
-            out = dict(sym=sym, month=ym, days=len(ds_), source=rec['source'])
+            out = dict(sym=sym, month=ym, period=per, days=len(ds_), source=rec['source'], quote_time=rec['time'])
             try:
                 rel = _best_file(eod, 'option_eod', sym, ym // 100, 'option-eod')
                 off = _read(api, rel).filter(pl.col('date').is_in(ds_))
@@ -303,24 +313,28 @@ def pool_closequote(api, client, log, st, eod, deadline) -> None:
                     out['status'] = '收盘时点报价也没有'
                 else:
                     src = src.filter(pl.col('ask') > 0).unique(subset=E.KEYS, keep='last')
-                    f = hole.join(src, on=E.KEYS, how='inner').with_columns(pl.lit(rec['source']).alias('source'),
-                                                                            pl.lit(sym).alias('symbol'))
+                    f = hole.join(src, on=E.KEYS, how='inner').with_columns(
+                        pl.lit(rec['source']).alias('source'), pl.lit(rec['time']).alias('quote_time'), pl.lit(sym).alias('symbol'))
                     out.update(hole_rows=hole.height, filled_rows=f.height)
                     if f.height:
                         y = ym // 100
                         rrel = f'option_eod/underlying={sym}/year={y}/{sym}_eod_closequote_{ym}.parquet'
-                        old = None
                         if api.get_bucket_paths_info(repair.BUCKET, [f'{E.PREFIX}/{rrel}']):
                             old = pl.read_parquet(E._dl(api, f'{E.PREFIX}/{rrel}', WORK / 'old' / rrel))
                             old = old.join(f.select(E.KEYS), on=E.KEYS, how='anti')
+                            if 'quote_time' not in old.columns:      # 12-24 以前写的（SPX、SPXW、VIX 2020–21）：source 里带时点
+                                old = old.with_columns(pl.concat_str([pl.col('source').str.slice(3, 2), pl.lit(':'),
+                                                                      pl.col('source').str.slice(5, 2), pl.lit(':00')]).alias('quote_time'))
                             f = pl.concat([old.select(f.columns).cast(f.schema), f])
                         p = WORK / 'out' / rrel
                         p.parent.mkdir(parents=True, exist_ok=True)
                         f.write_parquet(p, compression='zstd', compression_level=19)
                         pj = p.parent / (p.name + '.json')
                         pj.write_text(json.dumps(dict(
-                            note='ThetaData 官方 EOD 文件里这些合约·日的收盘 bid / ask 两侧同为 0；本文件只补报价列，来源见 source 列。官方文件未改动。',
-                            official_file=f'{R.REMOTE}/{rel}', source=rec['source'], rule=f'ThetaData at-time 报价（{rec["time"]} 以前最后一笔 NBBO）',
+                            note='ThetaData 官方 EOD 文件里这些合约·日的收盘 bid / ask 两侧同为 0；本文件只补报价列，来源见 source，'
+                                 '取报价的时点见 quote_time。官方文件未改动。',
+                            official_file=f'{R.REMOTE}/{rel}', source=rec['source'], quote_time=rec['time'], period=per,
+                            rule=f'ThetaData at-time 报价（{rec["time"]} 以前最后一笔 NBBO）；时点按同一时段正常日和官方 EOD 对照选出',
                             check=rec.get('check'), check_days=rec.get('check_days'), rows=f.height, created=E._now(),
                             keys=E.KEYS), ensure_ascii=False, indent=1, default=str), encoding='utf-8')
                         api.batch_bucket_files(repair.BUCKET, add=[(str(p), f'{E.PREFIX}/{rrel}'), (str(pj), f'{E.PREFIX}/{rrel}.json')])
@@ -607,6 +621,180 @@ def remap_check(api, log, st) -> dict:
     return res
 
 
+# ------------------------------------------------------------------ repair-*.json 里记「仍缺」却没进整天缺口清单的（如 2024-06-21 1 分钟）
+def still_check(api, client, log, st, deadline) -> dict:
+    import polars as pl
+    from datetime import date as _date, timedelta as _td
+    import rebuild_tick as RB
+    res = st.setdefault('still', {})
+    if 'added' not in res:
+        reps = [it.path for it in api.list_bucket_tree(repair.BUCKET, prefix='_meta/repair', recursive=True)
+                if getattr(it, 'type', 'file') == 'file' and it.path.rsplit('/', 1)[1].startswith('repair-') and it.path.endswith('.json')]
+        still = defaultdict(set)
+        for rp in reps:
+            try:
+                for r in json.loads(E._dl(api, rp, WORK / 'rep' / rp).read_text(encoding='utf-8')):
+                    for d in r.get('still') or []:
+                        still[r['rel']].add(str(d)[:10])
+            except Exception as e:  # noqa: BLE001
+                log(f'PHASEO 读 {rp} 出错 {type(e).__name__}')
+        cur = repair.load_state(api, log)
+        have = {(t['rel'], d) for t in cur for d in t['days']}
+        info = {x.path[len(R.REMOTE) + 1:]: x.size for x in api.get_bucket_paths_info(repair.BUCKET, [f'{R.REMOTE}/{r}' for r in still])}
+        add, present, gone = [], 0, []
+        for rel, ds_ in sorted(still.items()):
+            miss = [d for d in sorted(ds_) if (rel, d) not in have]
+            if not miss:
+                continue
+            if rel not in info:
+                gone.append(rel)
+                continue
+            try:
+                have_days = {str(x) for x in repair.remote_days(rel, info[rel])}
+            except Exception:  # noqa: BLE001
+                have_days = set()
+            for d in miss:
+                if d in have_days:
+                    present += 1
+                    continue
+                add.append({'rel': rel, 'days': [d], 'why': '2026-12-24 补登记：repair-*.json 记仍缺，没进整天缺口清单'})
+        if add:
+            repair.save_state(api, cur + add)
+        res.update(reports=len(reps), still=sum(len(v) for v in still.values()), added=add, present=present, file_gone=gone[:20])
+        log(f"PHASEO repair 记录里仍缺：{res['still']} 个文件·日，补进清单 {len(add)}，后来已补上 {present}")
+        E._save(api, PROG, st)
+    # 1 分钟报价整天缺的：先整天问一次官方，拿不到就用逐笔还原（先在前一交易日 3 个合约上对照），再不行存同月 dte10 文件的那天（标明只有短期部分）
+    files1m = E._list(api, 'option_quote_1m')
+    eodf = E._list(api, 'option_eod')
+    done = res.setdefault('done', {})
+    for t in res['added']:
+        rel = t['rel']
+        if not rel.startswith('option_quote_1m/'):
+            continue
+        d = t['days'][0]
+        k = f'{rel}|{d}'
+        if k in done:
+            continue
+        if time.time() > deadline:
+            return res
+        sym = rel.split('/')[1].split('=', 1)[1]
+        ep, params, _ = T._parse_name(sym, rel.rsplit('/', 1)[1][:-len('.parquet')])
+        dd = _date.fromisoformat(d)
+        di = int(d.replace('-', ''))
+        st_, en_ = T._hms(params['start']), T._hms(params['end'])
+        dte = int(params.get('max_dte') or 45)
+        rec = dict(rel=rel, day=d)
+        try:
+            lv = client.option_history_quote(symbol=sym, expiration='*', date=dd, interval='1m', start_time=st_, end_time=en_,
+                                             max_dte=dte)
+            rec['official_rows'] = lv.height
+        except Exception as e:  # noqa: BLE001
+            rec['official_err'] = f'{T._kind(e)} {type(e).__name__}: {str(e)[:150]}'
+            lv = None
+        if lv is not None and lv.height:
+            rec['status'] = '官方现在给了整天，留给补漏按原文件补'
+            done[k] = rec
+            E._save(api, PROG, st)
+            continue
+        # 逐笔还原
+        try:
+            erel = _best_file(eodf, 'option_eod', sym, dd.year, 'option-eod')
+            ev = _read(api, erel).filter(pl.col('date') == di)
+            ct = ev.filter((pl.col('expiration') >= di)).with_columns(
+                (pl.col('expiration').cast(pl.String).str.to_date('%Y%m%d') - pl.lit(dd)).dt.total_days().alias('dte')
+            ).filter(pl.col('dte') <= dte).select('expiration', 'strike', 'right').unique()
+            rec['contracts'] = ct.height
+            off_all = _read(api, rel)
+            prev = max([x for x in off_all['date'].unique().to_list() if x < di], default=None)
+            rb = RB.Rebuilder(client, log)
+            ms = RB.grid(params)
+            chk = []
+            if prev:
+                po = off_all.filter(pl.col('date') == prev)
+                samp = po.select('expiration', 'strike', 'right').unique().sort('strike').head(400)
+                samp = samp.sample(n=min(3, samp.height), seed=1) if samp.height else samp
+                pd_ = _date(prev // 10000, prev // 100 % 100, prev % 100)
+                for e, kk, rt in samp.iter_rows():
+                    ed = _date(e // 10000, e // 100 % 100, e % 100)
+                    o = po.filter((pl.col('expiration') == e) & (pl.col('strike') == kk) & (pl.col('right') == rt))
+                    tk, _ = rb.tick(sym, ed, pd_, f'{kk:.3f}', 'call' if rt == 'C' else 'put', params)
+                    r_, _ = RB.asof(tk, ms, o.head(0))
+                    chk.append(RB.match(o, r_))
+            rec['check'] = chk
+            if not chk or min(chk) < RB.MIN_MATCH:
+                raise RuntimeError(f'前一交易日对照不够：{chk}')
+            template = off_all.head(0)
+
+            def one(row):
+                e, kk, rt = row
+                ed = _date(e // 10000, e // 100 % 100, e % 100)
+                try:
+                    tk, _ = rb.tick(sym, ed, dd, f'{kk:.3f}', 'call' if rt == 'C' else 'put', params)
+                    r_, _ = RB.asof(tk, ms, template)
+                    return r_
+                except Exception:  # noqa: BLE001
+                    return None
+            with ThreadPoolExecutor(4) as ex:
+                parts = [x for x in ex.map(one, ct.iter_rows()) if x is not None and x.height]
+            rec['rebuilt_contracts'] = len(parts)
+            if not parts:
+                raise RuntimeError('逐笔也一个合约都没拿到')
+            df = pl.concat(parts).sort('ms_of_day', 'expiration', 'right', 'strike')
+            rrel = rel[:-len('.parquet')] + f'.fullday_{di}.parquet'
+            p = WORK / 'out' / rrel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            df.write_parquet(p, compression='zstd', compression_level=19)
+            pj = p.parent / (p.name + '.json')
+            pj.write_text(json.dumps(dict(note='官方 1 分钟这一整天没有数据（全链请求无数据）；本文件由当天各合约逐笔报价还原，不是官方汇总值。官方文件未改动。',
+                                          rule='每个时刻点取 ms_of_day ≤ 该时刻的最后一笔；当天还没有报价的时刻照官方出 0 行',
+                                          official_file=f'{R.REMOTE}/{rel}', day=d, contracts=ct.height, rebuilt=len(parts),
+                                          check=chk, created=E._now()), ensure_ascii=False, indent=1), encoding='utf-8')
+            api.batch_bucket_files(repair.BUCKET, add=[(str(p), f'{E.PREFIX}/{rrel}'), (str(pj), f'{E.PREFIX}/{rrel}.json')])
+            n = pl.read_parquet(E._dl(api, f'{E.PREFIX}/{rrel}', WORK / 'chk' / rrel)).height
+            (WORK / 'chk' / rrel).unlink(missing_ok=True)
+            p.unlink(missing_ok=True)
+            rec.update(file=f'{E.PREFIX}/{rrel}', rows=df.height, status='逐笔整天还原' if n == df.height else '读回不一致')
+        except Exception as e:  # noqa: BLE001
+            rec['tick_err'] = f'{type(e).__name__}: {str(e)[:200]}'
+            # 退一步：同月 dte 更小的旧规格文件里这一天（只有短期合约）
+            try:
+                y, m = dd.year, dd.month
+                c = [r for r in files1m if f'underlying={sym}/' in r and f'year={y}/month={m:02d}/' in r and r != rel]
+                c = [r for r in c if T._parse_name(sym, r.rsplit('/', 1)[1][:-len('.parquet')])]
+                part = None
+                for r in sorted(c, key=lambda r: -int(T._parse_name(sym, r.rsplit('/', 1)[1][:-len('.parquet')])[1].get('max_dte') or 0)):
+                    x = _read(api, r).filter(pl.col('date') == di)
+                    if x.height:
+                        part = (r, x)
+                        break
+                if part is None:
+                    rec['status'] = '官方、逐笔、旧规格文件都没有这一天，登记已知故障'
+                else:
+                    r, x = part
+                    pdte = T._parse_name(sym, r.rsplit('/', 1)[1][:-len('.parquet')])[1].get('max_dte')
+                    rrel = rel[:-len('.parquet')] + f'.partial_dte{pdte}_{di}.parquet'
+                    p = WORK / 'out' / rrel
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    x.write_parquet(p, compression='zstd', compression_level=19)
+                    pj = p.parent / (p.name + '.json')
+                    pj.write_text(json.dumps(dict(note=f'只有一部分：官方 dte{dte} 文件缺这一整天；这里是同月 dte{pdte} 旧规格官方文件里这一天的行，'
+                                                       f'只含距到期 {pdte} 天以内的合约。官方文件未改动。',
+                                                  partial=True, source_file=f'{R.REMOTE}/{r}', official_file=f'{R.REMOTE}/{rel}',
+                                                  day=d, rows=x.height, created=E._now()), ensure_ascii=False, indent=1), encoding='utf-8')
+                    api.batch_bucket_files(repair.BUCKET, add=[(str(p), f'{E.PREFIX}/{rrel}'), (str(pj), f'{E.PREFIX}/{rrel}.json')])
+                    n = pl.read_parquet(E._dl(api, f'{E.PREFIX}/{rrel}', WORK / 'chk' / rrel)).height
+                    (WORK / 'chk' / rrel).unlink(missing_ok=True)
+                    p.unlink(missing_ok=True)
+                    rec.update(file=f'{E.PREFIX}/{rrel}', rows=x.height,
+                               status=f'只存了 dte{pdte} 部分（标明 partial）' if n == x.height else '读回不一致')
+            except Exception as e2:  # noqa: BLE001
+                rec['status'] = f'出错 {type(e2).__name__}: {str(e2)[:150]}'
+        log('PHASEO 整天 1 分钟 ' + json.dumps(rec, ensure_ascii=False, default=str))
+        done[k] = rec
+        E._save(api, PROG, st)
+    return res
+
+
 def faults(api, st) -> list[dict]:
     fl = []
     for k, v in st.get('partial_done', {}).items():
@@ -630,7 +818,7 @@ def faults(api, st) -> list[dict]:
                        evidence={k: v for k, v in pr.items() if k.startswith('EOD 成交列')}))
     for s, v in st.get('pool_val', {}).items():
         if not v.get('source'):
-            fl.append(dict(kind='EOD 收盘报价为 0', ds='option_eod', sym=s, reason=v.get('why')))
+            fl.append(dict(kind='EOD 收盘报价为 0', ds='option_eod', sym=s.split('|')[0], period=v.get('period'), reason=v.get('why')))
     for k, v in st.get('pool_done', {}).items():
         if v.get('status') != '已补':
             fl.append(dict(kind='EOD 收盘报价为 0', ds='option_eod', sym=v['sym'], month=v['month'], reason=v.get('status')))
@@ -648,6 +836,7 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     if 'remap' not in st:
         st['remap'] = remap_check(api, log, st)
         E._save(api, PROG, st)
+    still_check(api, client, log, st, dl)
     if 'probes' not in st:
         st['probes'] = probes(api, client, log, eod, oi)
         lv = [v.get('live', {}).get('vol_share') for k, v in st['probes'].items() if k.startswith('EOD 成交列')]
@@ -664,9 +853,9 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     pool_closequote(api, client, log, st, eod, dl)
     from eodq_pool_list import ROWS
     syms = {r[0] for r in ROWS}
-    months = {(r[0], r[1] // 100) for r in ROWS}
-    left = [m for m in months if f'{m[0]}|{m[1]}' not in st.get('pool_done', {})
-            and st.get('pool_val', {}).get(m[0], {}).get('source', 'x')]
+    months = {(r[0], r[1] // 100, _period(r[1])) for r in ROWS}
+    left = [m for m in months if f'{m[0]}|{m[1]}|{m[2]}' not in st.get('pool_done', {})
+            and st.get('pool_val', {}).get(f'{m[0]}|{m[2]}', {}).get('source', 'x')]
     left_partial = [x for x in st['partial'] if f'{x[0]}|{x[1]}|{x[2]}' not in st.get('partial_done', {})]
     fl = faults(api, st)
     pd = st.get('pool_done', {})
@@ -681,13 +870,16 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
              + (f"；存疑或代码特殊但通过的 {len(st['remap']['suspect'])} 条：" + '；'.join(f"{w['rel'].rsplit('/', 1)[1]} {w['day']} → {w['root']}（{w['verdict']}）" for w in st['remap']['suspect'][:10])
                 if st['remap']['suspect'] else '')
              + '；错的整文件先拷到 remapped/_quarantine/，再从 remapped 去掉那天，那天放回整天缺口清单',
+             (f"- repair 记录里仍缺却没进清单的：{st['still'].get('still')} 个文件·日里补进清单 {len(st['still'].get('added', []))} 个；"
+              f"1 分钟整天缺的处理：" + '；'.join(f"{v['rel'].rsplit('/', 1)[1]} {v['day']} {v.get('status')}" for v in st['still'].get('done', {}).values())
+              if st.get('still') else '- repair 记录核对没做'),
              '- 探针：' + '；'.join(f'{k} {json.dumps(v, ensure_ascii=False)}' for k, v in st['probes'].items()),
              f"- EOD 成交列为 0 的两天：服务端{'现在给了，按天另存 refetched/' if st.get('trade_fixed') else '重新请求仍为 0，登记已知故障'}",
              f"- 成交列为 0 的两天、池标的按逐笔成交汇总：对照 {json.dumps(st.get('tradeagg_val', {}).get('check'), ensure_ascii=False)}；"
              f"已补 {sum(1 for v in st.get('tradeagg_done', {}).values() if v.get('status') == '已补')} 个标的·日",
              f"- 持仓量 / EOD 只有一部分合约的天：查了 {len(pp)} / {len(st['partial'])} 个，重新请求拿到更多并另存的 "
              f"{sum(1 for v in pp.values() if str(v.get('status', '')).startswith('重新请求拿到更多'))} 个",
-             f"- 池标的收盘报价为 0：{len(syms)} 只、{len(ROWS)} 个标的·日；对照通过的 {nval} / {len(st.get('pool_val', {}))} 只；"
+             f"- 池标的收盘报价为 0：{len(syms)} 只、{len(ROWS)} 个标的·日；对照通过的 {nval} / {len(st.get('pool_val', {}))} 组（标的×时段，以 2022-04-25 为界）；时点用到 {sorted({v.get('time') for v in st.get('pool_val', {}).values() if v.get('time')})}；"
              f"补了 {sum(1 for v in pd.values() if v.get('status') == '已补')} 个标的·月，{filled} / {hole} 行，读回一致",
              f"- 登记已知故障 {len(fl)} 条（_meta/repair/known_faults.json）；官方文件没动"]
     if not st.get('trade_fixed') and st.get('tradeagg_val', {}).get('win'):
