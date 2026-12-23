@@ -203,3 +203,52 @@ def test_day_rows_counts_real_parquet(tmp_path):
     (tmp_path / 'z.nodata').write_text('')
     assert dec.day_rows(tmp_path) == {20261218: 2, 20261221: 2}
     assert dec.day_rows(tmp_path / 'a' / 'none') == {}
+
+
+def test_hole_day_is_fetched_alone_and_progress_untouched(env, monkeypatch):
+    tmp, hf, calls = env
+    (tmp / 'dec.json').write_text(json.dumps({'specs': {'eod': '2026-12-16', 'oi': '2026-12-16'}, 'through': '2026-12-16',
+                                              'runs': [], 'rewound': dec.REWIND_ID, 'holes': {'eod': ['2026-12-10']}}),
+                                  encoding='utf-8')
+    monkeypatch.setattr(dec.T, 'main', lambda argv: calls.append(argv) or 0)
+    assert dec.main([]) == 0
+    assert len(calls) == 1 and calls[0][calls[0].index('--start') + 1] == calls[0][calls[0].index('--end') + 1] == '2026-12-10'
+    assert [h[-1] for h in hf if h[3] == 'sync'] == [f'hf://buckets/{dec.R.BUCKET}/partial/2026-12/eod/1210-1210']
+    st = json.loads((tmp / 'dec.json').read_text(encoding='utf-8'))
+    assert 'holes' not in st and st['specs'] == {'eod': '2026-12-16', 'oi': '2026-12-16'}
+
+
+def test_hole_still_empty_twice_becomes_gap(env, monkeypatch):
+    tmp, hf, calls = env
+    (tmp / 'dec.json').write_text(json.dumps({'specs': {'eod': '2026-12-16', 'oi': '2026-12-16'}, 'through': '2026-12-16',
+                                              'runs': [], 'rewound': dec.REWIND_ID, 'holes': {'eod': ['2026-12-10']}}),
+                                  encoding='utf-8')
+    monkeypatch.setattr(dec.T, 'main', lambda argv: calls.append(argv) or 0)
+    monkeypatch.setattr(dec, 'day_rows', lambda cache: {})
+    assert dec.main([]) == 1
+    st = json.loads((tmp / 'dec.json').read_text(encoding='utf-8'))
+    assert st['holes'] == {'eod': ['2026-12-10']} and st['empty_tries'] == {'eod': {'2026-12-10': 1}}
+    assert dec.main([]) == 0
+    st = json.loads((tmp / 'dec.json').read_text(encoding='utf-8'))
+    assert 'holes' not in st and st['gaps'] == {'eod': ['2026-12-10']}
+    assert not any(h[3] == 'sync' and '/partial/' in h[-1] for h in hf)
+
+
+def test_old_empty_day_inside_range_does_not_stall_forever(env, monkeypatch):
+    tmp, hf, calls = env
+    (tmp / 'dec.json').write_text(json.dumps({'specs': {'eod': '2026-12-09', 'oi': '2026-12-16'}, 'through': '2026-12-09',
+                                              'runs': [], 'rewound': dec.REWIND_ID}), encoding='utf-8')
+    monkeypatch.setattr(dec.T, 'main', lambda argv: calls.append(argv) or 0)
+    monkeypatch.setattr(dec, 'day_rows', lambda cache: {k: 1 for k in (20261211, 20261214, 20261215, 20261216)})
+    assert dec.main([]) == 1                                         # 12-10 空：第一次挡住
+    assert json.loads((tmp / 'dec.json').read_text(encoding='utf-8'))['specs']['eod'] == '2026-12-09'
+    assert dec.main([]) == 0                                         # 第二次还空：记 gaps，往后接着记
+    st = json.loads((tmp / 'dec.json').read_text(encoding='utf-8'))
+    assert st['specs']['eod'] == '2026-12-16' and st['gaps'] == {'eod': ['2026-12-10']}
+
+
+def test_rewind_adds_holes_only_for_known_specs():
+    st = {'specs': {'trade-quote': '2026-12-22', '1s-QQQ': '2026-12-22'}, 'runs': []}
+    dec.rewind(st, log=lambda s: None)
+    assert st['holes'] == {'trade-quote': ['2026-12-16'], '1s-QQQ': ['2026-12-16']}
+    assert st['specs'] == {'trade-quote': '2026-12-17', '1s-QQQ': '2026-12-17'}

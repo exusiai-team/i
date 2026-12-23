@@ -54,8 +54,45 @@ def rewind(state: dict, log=print) -> bool:
         if done > to:
             log(f'B15 {name} 进度 {done} 退回 {to}（那几天当时取到的是空的）')
             state['specs'][name] = to
+    for name, days in HOLES.items():
+        if name in state['specs']:
+            state.setdefault('holes', {})[name] = sorted(set(state.get('holes', {}).get(name, [])) | set(days))
     state['rewound'] = REWIND_ID
     return True
+
+
+# 同一次核对还看到：12-16 逐笔成交（78 只）和 QQQ、SPXW 秒级报价整天 0 行（1201-1216 那段是 12-16 当天下的，盘中数据还没出）。
+# 12-17 已有，不能退进度（会重复），这几项单独补 12-16 一天，传到 partial/2026-12/<规格>/1216-1216。
+HOLES = {'trade-quote': ['2026-12-16'], '1s-QQQ': ['2026-12-16'], '1s-SPXW': ['2026-12-16']}
+EMPTY_TRIES = 2     # 同一个交易日连着这么多次取到整项 0 行，且离最近已出交易日 ≥ 2 天：当作那天确实没有数据，记进 gaps，不再挡后面的日子
+
+
+def judge(state: dict, name: str, start: date, through: date, rows, log) -> date:
+    """按行数判断这一项实际下完到哪天：整项 0 行的交易日从那天起不算下完；同一天空了 EMPTY_TRIES 次、且已经过了两天，
+    当作真没有数据（记 gaps），不再挡。返回下完到的最后一天（可能早于 start，表示一天都不算）。"""
+    if rows is None:
+        return through
+    tries = state.setdefault('empty_tries', {}).setdefault(name, {})
+    block = []
+    for d in trading_days(start, through):
+        k = d.isoformat()
+        if rows.get(int(f'{d:%Y%m%d}')):
+            tries.pop(k, None)
+            continue
+        tries[k] = tries.get(k, 0) + 1
+        if tries[k] >= EMPTY_TRIES and (T.ready_day() - d).days >= 2:
+            gaps = state.setdefault('gaps', {}).setdefault(name, [])
+            if k not in gaps:
+                gaps.append(k)
+            log(f'B15 {name} {k} 第 {tries[k]} 次取还是整项 0 行，当作 ThetaData 那天没有这份数据，记进 gaps，往后接着下')
+            continue
+        block.append(d)
+    if not tries:
+        state['empty_tries'].pop(name, None)
+    if block:
+        log(f'B15 {name} 这些交易日一行都没有，当作还没出、不算下完：{" ".join(f"{d:%m-%d}" for d in block)}')
+        return block[0] - timedelta(days=1)
+    return through
 
 
 def trading_days(a: date, b: date) -> list[date]:
@@ -171,6 +208,19 @@ def summary_line(state: dict) -> str:
     return f'{line}；{end["at"][:10]} 起 ThetaData 拒绝访问（订阅已停），不再补' if end else line
 
 
+def fetch(name: str, args: list[str], start: date, end: date, log):
+    """下一项一段日子到 WORK/name/<段>；失败返回 None，成功返回 (缓存目录, 按天行数)。"""
+    cache = WORK / name / f'{start:%m%d}-{end:%m%d}'
+    shutil.rmtree(WORK / name, ignore_errors=True)
+    cache.mkdir(parents=True)
+    log(f'B15 {name} {start} → {end}')
+    rc = T.main(window(args, start, end, cache))
+    if rc not in (0, None):
+        log(f'B15 {name} 失败（返回码 {rc}），这一项下一轮重下')
+        return None
+    return cache, day_rows(cache)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--plan', action='store_true', help='只列每项规格这次要下的日子，不联网 ThetaData')
@@ -184,7 +234,9 @@ def main(argv=None) -> int:
     jobs = todo(state, specs, through)
     log(f'B15 补 12 月：{len(specs)} 项规格，最近完整交易日 {through}，这次要下 {len(jobs)} 项'
         + ''.join(f'\n  {n}：{s} → {through}' for n, _, s in jobs))
-    if a.plan or not jobs:
+    if state.get('holes'):
+        log('B15 单独补整天：' + '；'.join(f'{n} {" ".join(d)}' for n, d in state['holes'].items()))
+    if a.plan or not (jobs or state.get('holes')):
         return 0
     try:
         with T.SingleSession():          # 与 thetadl.main 同一把锁，探完就放，T.main 再自己拿
@@ -198,29 +250,51 @@ def main(argv=None) -> int:
         log(f'B15 结果：{summary_line(state)}')
         return 0
     failed = []
-    for name, args, start in jobs:
-        tag = f'{start:%m%d}-{through:%m%d}'
-        cache = WORK / name / tag
-        shutil.rmtree(WORK / name, ignore_errors=True)
-        cache.mkdir(parents=True)
-        log(f'B15 {name} {start} → {through}')
-        rc = T.main(window(args, start, through, cache))
-        if rc not in (0, None):
-            failed.append(name)
-            log(f'B15 {name} 失败（返回码 {rc}），这一项下一轮重下')
+    byname = dict(specs)
+    for name, days in list(state.get('holes', {}).items()):       # 单独补的整天（不动进度）
+        if name not in byname:
             continue
-        # 交易日整项一行都没有 = ThetaData 那天还没出（不是没数据）：那天起都不算下完，过一阵再取
-        rows = day_rows(cache)
-        empty = [d for d in trading_days(start, through) if rows is not None and not rows.get(int(f'{d:%Y%m%d}'))]
-        upto = through
-        if empty:
-            upto = empty[0] - timedelta(days=1)
-            log(f'B15 {name} 这些交易日一行都没有，当作还没出、不算下完：{" ".join(f"{d:%m-%d}" for d in empty)}')
-            failed.append(name)
-            if upto < start:
-                shutil.rmtree(WORK / name, ignore_errors=True)
+        left = []
+        for k in days:
+            d = date.fromisoformat(k)
+            if d > through:
+                left.append(k)
                 continue
-            tag = f'{start:%m%d}-{upto:%m%d}'       # 之后那几天在这些文件里本来就没有行，下次从 upto 后一天重取，不会重复
+            got = fetch(name, byname[name], d, d, log)
+            if got is None:
+                failed.append(name)
+                left.append(k)
+                continue
+            cache, rows = got
+            if judge(state, name, d, d, rows, log) < d:
+                left.append(k)
+                failed.append(name)
+            elif rows is None or rows.get(int(f'{d:%Y%m%d}')):
+                R.hf(['uvx', 'hf', 'buckets', 'sync', str(cache), f'hf://buckets/{R.BUCKET}/{REMOTE}/{name}/{d:%m%d}-{d:%m%d}'])
+                log(f'B15 {name} 单独补 {k} 上传了')
+            shutil.rmtree(WORK / name, ignore_errors=True)
+        if left:
+            state['holes'][name] = left
+        else:
+            state['holes'].pop(name, None)
+        if not state['holes']:
+            state.pop('holes')
+        save(state)
+    for name, args, start in jobs:
+        got = fetch(name, args, start, through, log)
+        if got is None:
+            failed.append(name)
+            continue
+        cache, rows = got
+        # 交易日整项一行都没有 = ThetaData 那天还没出（不是没数据）：那天起都不算下完，过一阵再取
+        upto = judge(state, name, start, through, rows, log)
+        if upto < through:
+            failed.append(name)
+        if upto < start:
+            save(state)
+            shutil.rmtree(WORK / name, ignore_errors=True)
+            continue
+        tag = f'{start:%m%d}-{upto:%m%d}'       # upto 之后那几天在这些文件里本来就没有行，下次从 upto 后一天重取，不会重复
         R.hf(['uvx', 'hf', 'buckets', 'sync', str(cache), f'hf://buckets/{R.BUCKET}/{REMOTE}/{name}/{tag}'])
         state['specs'][name] = upto.isoformat()
         state['through'] = overall(state, specs)
