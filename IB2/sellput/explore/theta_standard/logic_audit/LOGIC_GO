@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_k.py","note":"EOD 零成交日与盘中快照，对逐笔和分钟报价"}
+{"stage":"report","from":[51442887589],"script":"rep_l.py SPXW.20160408,SPXW.20160407,XLE.20160722,XLE.20160721,XLE.20170601,XLE.20220601,IWM.20160610,TSLA.20160722","note":"EOD 收盘报价取自哪一分钟"}
