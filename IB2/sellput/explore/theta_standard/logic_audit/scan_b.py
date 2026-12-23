@@ -72,7 +72,10 @@ def run(con, u, get):
     else:
         con.execute('create or replace table er (date int, exp int, strike double, cp varchar, volume bigint, cnt bigint, "open" double, high double, low double, "close" double, bid double, ask double)')
     con.execute('create or replace table px as ' + (f"select date::int date, mode(underlying_price) s from {rp(gf)} where underlying_price > 0 group by 1" if gf else 'select 0 date, 0.0::double s where false'))
-    con.execute('create or replace temp table ed as select distinct date from er')
+    # 没有 Greeks EOD 的日子，用 EOD 平价推标的价
+    con.execute("""insert into px with q as (select date, exp, strike, cp, (bid + ask) / 2 m from er where bid > 0 and ask > bid and d8(exp) - d8(date) between 1 and 60), j as (select c.date, c.exp, c.strike, c.m cm, p.m pm from q c join q p
+        on c.date = p.date and c.exp = p.exp and c.strike = p.strike and c.cp = 'C' and p.cp = 'P'), x as (select date, min(exp) exp from (select date, exp from j group by all having count(*) >= 3) group by 1)
+        select date, arg_min(strike + cm - pm, abs(cm - pm)) from j join x using (date, exp) where date not in (select date from px) group by date""")
     months = sorted({p['a'] for p in u['files'] if p.get('role') != 'ref'})
     for ym in months:
         ps = [p for p in u['files'] if p.get('role') != 'ref' and p['a'] == ym]
@@ -168,7 +171,7 @@ def quotes(con, sym, kind, src, spec, p, files, tb, ym):
     else:
         import re
         bd, nx = int(re.search(r'_b(\d+)', spec)[1]), int(re.search(r'_n(\d+)', spec)[1])
-        con.execute(f"""create or replace temp table wx as select date, exp from (select distinct date, exp from er where exp >= date and date // 100 = {ym}) qualify row_number() over (partition by date order by exp) <= {nx}""")
+        con.execute(f"""create or replace temp table wx as select date, exp from (select distinct date, exp from er where exp >= date and date // 100 = {ym} and d8(exp) - d8(date) <= {dte if dte is not None else 99999}) qualify row_number() over (partition by date order by exp) <= {nx}""")
         con.execute(f"""create or replace temp table bc as with e as (select date, exp, strike, cp, s, abs(strike / s - 1) d from er join wx using (date, exp) join px using (date) where s > 0),
             j as (select coalesce(q.date, e.date) date, q.date is null nq, e.date is null ne, e.d from (select date, exp, strike, cp from {tb}) q full join e on q.date = e.date and q.exp = e.exp and q.strike = e.strike and q.cp = e.cp)
             select date, count(*) filter (not ne and d <= {bd} / 100.0 - 0.004) be, count(*) filter (nq and d <= {bd} / 100.0 - 0.004) bm, count(*) filter (not nq and (ne or d > {bd} / 100.0 + 0.004)) bo from j group by 1""")

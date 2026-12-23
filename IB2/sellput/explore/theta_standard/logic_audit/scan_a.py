@@ -21,7 +21,7 @@ SCHEMA = {
     'bday_gk': 'sym varchar, spec varchar, src varchar, date int, n int, iv0 int, delta0 int, noquote int, und_n int, und_min double, und_max double, ums_min int, ums_max int, ms_min int, ms_max int, r_med double, r05 double, r95 double, nr int, tgap_med double, iverr int, dup int',
     'bday_x': 'sym varchar, date int, di int, s_par double, par_hs double, par_dte int, par_n int, und double, both_eg int, only_e_g int, only_g int, both_eo int, only_e_o int, only_e_o_new int, only_e_o_vol int, only_o int, hole1 int, holem int, nv2 int, ncopy int, nq2 int, nqcopy int',
     'bday_doi': 'sym varchar, date int, n int, nsame int, ninc int, nvol int, bad_same int, bad_next int, bad_prev int, exc_same bigint',
-    'xspec': 'sym varchar, kind varchar, narrow varchar, wide varchar, date int, n_narrow int, n_wide int, only_n int, only_w int, diff int',
+    'xspec': 'sym varchar, kind varchar, narrow varchar, wide varchar, date int, n_narrow int, n_wide int, only_n int, only_w int, diff int, d_trade int, d_quote int, d_size int, only_n_exp int',
     'bday_rm': 'sym varchar, kind varchar, date int, codes varchar, n int, official_n int, dup int, in_prev int, in_next int, und double, und_prev double, und_next double',
     'bday_cq': 'sym varchar, date int, n int, no_official int, official_quoted int, crossed int, ask0 int, still0 int, dup int',
 }
@@ -65,6 +65,7 @@ EOD_ITEMS = [
     ('vol_lt0', 'volume > 0 and lt <= 0', 'volume'),
     ('lt_early', 'volume > 0 and lt > 0 and lt < 34200000', '34200000 - lt'),
     ('lt_late', 'volume > 0 and lt > 58500000 + 60000', 'lt - 58500000'),
+    ('created_early', 'created < 46800000', '46800000 - created'),
     ('crossed', 'bid > ask and ask > 0', 'bid - ask'),
     ('bid_noask', 'bid > 0 and ask <= 0', 'bid'),
     ('bid_sz0', 'bid > 0 and bid_size = 0', 'bid'),
@@ -99,6 +100,8 @@ GK_ITEMS = [
     ('iv_neg', 'implied_volatility < 0', '-implied_volatility'),
     ('iv_hi', 'implied_volatility > 5', 'implied_volatility'),
     ('iv0_quoted', 'implied_volatility = 0 and bid > 0 and ask > 0 and exp > date', 'ask'),
+    ('iv0_otm', "implied_volatility = 0 and bid > 0 and ask > bid and exp > date and underlying_price > 0 and (bid + ask) / 2 > greatest(case when cp = 'C' then underlying_price - strike else strike - underlying_price end, 0) * 1.01 + 0.05", 'ask'),
+    ('ask_quoted_delta0', "delta = 0 and bid > 0.1 and exp > date", 'bid'),
     ('delta_d1', "implied_volatility > 0 and abs(delta - (case when cp = 'C' then ncdf(d1) else ncdf(d1) - 1 end)) > 0.01",
      "abs(delta - (case when cp = 'C' then ncdf(d1) else ncdf(d1) - 1 end))"),
     ('d1d2_t', 'implied_volatility > 0 and exp > date and abs(pow((d1 - d2) / implied_volatility, 2) * 365 - (d8(exp) - d8(date))) > greatest(2, 0.03 * (d8(exp) - d8(date)))',
@@ -240,6 +243,7 @@ def xspec(con, sym, tbl, kind, cols):
     if len(specs) < 2:
         return
     wide = specs[0][0]
+    t3 = 'hash("open", high, low, "close", volume, cnt) t, hash(bid, ask) q, hash(bid_size, ask_size) z' if kind == 'eod' else 'hash(oi) t, 0 q, 0 z'
     for narrow, nd in specs[1:]:
         con.execute(f"""create or replace temp table hn as select date, count(*) n, bit_xor(hash(exp, strike, cp, {cols})) h from {tbl} where not cov and src = 'extra' and spec = '{narrow}' group by 1""")
         con.execute(f"""create or replace temp table hw as select date, count(*) n, bit_xor(hash(exp, strike, cp, {cols})) h from {tbl} where not cov and src = 'extra' and spec = '{wide}' and d8(exp) - d8(date) <= {nd} group by 1""")
@@ -247,12 +251,12 @@ def xspec(con, sym, tbl, kind, cols):
             where a.n is distinct from b.n or a.h is distinct from b.h""")
         if con.execute('select count(*) from hb').fetchone()[0]:
             con.execute(f"""create or replace temp table jd as select coalesce(a.date, b.date) date, coalesce(a.exp, b.exp) exp, coalesce(a.strike, b.strike) strike, coalesce(a.cp, b.cp) cp,
-                a.date is null no_n, b.date is null no_w, a.h is distinct from b.h df from
-                (select date, exp, strike, cp, hash({cols}) h from {tbl} where not cov and src = 'extra' and spec = '{narrow}' and date in (select date from hb)) a full join
-                (select date, exp, strike, cp, hash({cols}) h from {tbl} where not cov and src = 'extra' and spec = '{wide}' and d8(exp) - d8(date) <= {nd} and date in (select date from hb)) b
+                a.date is null no_n, b.date is null no_w, a.h is distinct from b.h df, a.t is distinct from b.t dt, a.q is distinct from b.q dq, a.z is distinct from b.z dz from
+                (select date, exp, strike, cp, hash({cols}) h, {t3} from {tbl} where not cov and src = 'extra' and spec = '{narrow}' and date in (select date from hb)) a full join
+                (select date, exp, strike, cp, hash({cols}) h, {t3} from {tbl} where not cov and src = 'extra' and spec = '{wide}' and d8(exp) - d8(date) <= {nd} and date in (select date from hb)) b
                 on a.date = b.date and a.exp = b.exp and a.strike = b.strike and a.cp = b.cp""")
             con.execute(f"""insert into res.xspec select '{sym}', '{kind}', '{narrow}', '{wide}', date, any_value(nn), any_value(nw), count(*) filter (no_w), count(*) filter (no_n),
-                count(*) filter (df and not no_n and not no_w) from jd join hb using (date) group by date""")
+                count(*) filter (df and not no_n and not no_w), count(*) filter (dt and not no_n and not no_w), count(*) filter (dq and not no_n and not no_w), count(*) filter (dz and not no_n and not no_w), count(*) filter (no_w and exp < date) from jd join hb using (date) group by date""")
             con.execute(f"""insert into res.ex select '{sym}', 'x_{kind}', '{narrow}', case when no_w then 'xspec_only_narrow' when no_n then 'xspec_only_wide' else 'xspec_diff' end c, date, exp, strike, cp, 1
                 from jd where df qualify row_number() over (partition by c order by date) <= 4""")
 
@@ -293,6 +297,7 @@ def oi(con, sym, files):
 
 def cross(con, sym, has_g, has_o):
     e = 'eb'
+    years = [r[0] for r in con.execute('select distinct date // 10000 from (select date from dx' + (' union select date from gk' if has_g else '') + (' union select date from ob' if has_o else '') + ') order by 1').fetchall()]
     con.execute(f"""create or replace temp table arb as select 'x' spec, src, date, exp, strike, cp, bid, ask, lead(bid) over w nb, lead(ask) over w na, lead(strike) over w nk
         from {e} where bid > 0 and ask > 0 and exp > date window w as (partition by date, exp, cp order by strike)""")
     violations(con, sym, 'eod', 'select * from arb where nk is not null', [
@@ -311,44 +316,49 @@ def cross(con, sym, has_g, has_o):
         h as (select di, nx, nx - di - 1 g, exp, strike, cp from k where nx - di > 1)
         select unnest(generate_series(di + 1, nx - 1)) di, g, exp, strike, cp from h""")
     con.execute(f"insert into res.ex select '{sym}', 'eod', 'x', 'hole', date, exp, strike, cp, g from hole join dx using (di) where g = 1 limit 6")
-    con.execute(f"""create or replace temp table cp2 as with a as (select dx.di, {KEY5}, volume, cnt, "close", bid, ask, bid_size, ask_size from {e} join dx using (date))
-        select b.di, count(*) filter (a.volume > 0 and b.volume > 0) nv2, count(*) filter (a.volume > 0 and a.volume = b.volume and a.cnt = b.cnt and a."close" = b."close" and a.bid = b.bid and a.ask = b.ask) nc,
-        count(*) filter (a.bid > 0 and b.bid > 0) nq, count(*) filter (a.bid > 0 and a.bid = b.bid and a.ask = b.ask and a.bid_size = b.bid_size and a.ask_size = b.ask_size) nqc
-        from a join a b on b.di = a.di + 1 and a.exp = b.exp and a.strike = b.strike and a.cp = b.cp group by 1""")
+    con.execute(f"""create or replace temp table cp2 as with a as (select dx.di, exp, strike, cp, volume v, cnt c, "close" cl, bid, ask, bid_size bz, ask_size az from {e} join dx using (date)),
+        b as (select *, lag(di) over w pdi, lag(v) over w pv, lag(c) over w pc, lag(cl) over w pcl, lag(bid) over w pb, lag(ask) over w pa, lag(bz) over w pbz, lag(az) over w paz from a window w as (partition by exp, strike, cp order by di))
+        select di, count(*) filter (pv > 0 and v > 0) nv2, count(*) filter (pv > 0 and pv = v and pc = c and pcl = cl and pb = bid and pa = ask) nc,
+        count(*) filter (pb > 0 and bid > 0) nq, count(*) filter (pb > 0 and pb = bid and pa = ask and pbz = bz and paz = az) nqc from b where pdi = di - 1 group by 1""")
     if has_g:
-        con.execute(f"""create or replace temp table gj as select coalesce(a.date, b.date) date, coalesce(a.exp, b.exp) exp, coalesce(a.strike, b.strike) strike, coalesce(a.cp, b.cp) cp,
-            a.date is null no_e, b.date is null no_g, a.bid ab, b.bid bb, a.ask aa, b.ask ba, a.volume av, b.volume bv, a.cnt ac, b.cnt bc, a."close" acl, b."close" bcl,
-            a."open" ao, b."open" bo, a.high ah, b.high bh, a.low al, b.low bl, a.bid_size asz, b.bid_size bsz, a.ask_size asa, b.ask_size bsa
-            from {e} a full join (select distinct date, exp, strike, cp, "open", high, low, "close", volume, cnt, bid, ask, bid_size, ask_size from gk) b
-            on a.date = b.date and a.exp = b.exp and a.strike = b.strike and a.cp = b.cp""")
-        violations(con, sym, 'x_eg', "select 'x' spec, case when date >= 20261201 then 'partial' else 'extra' end src, * from gj", [
-            ('eg_bid', 'not no_e and not no_g and ab <> bb', 'abs(ab - bb)'), ('eg_ask', 'not no_e and not no_g and aa <> ba', 'abs(aa - ba)'),
-            ('eg_vol', 'not no_e and not no_g and av <> bv', 'abs(av - bv)'), ('eg_cnt', 'not no_e and not no_g and ac <> bc', 'abs(ac - bc)'),
-            ('eg_close', 'not no_e and not no_g and acl <> bcl', 'abs(acl - bcl)'), ('eg_ohl', 'not no_e and not no_g and (ao <> bo or ah <> bh or al <> bl)', 'abs(ah - bh)'),
-            ('eg_size', 'not no_e and not no_g and (asz <> bsz or asa <> bsa)', '1'), ('eg_only_e', 'no_g and exp > date', 'nz(av)'), ('eg_only_e_exp', 'no_g and exp = date', 'nz(av)'), ('eg_only_g', 'no_e', 'nz(bv)')])
-        con.execute('create or replace temp table gx as select date, count(*) filter (not no_e and not no_g) b, count(*) filter (no_g) oe, count(*) filter (no_e) og from gj group by 1')
-        con.execute('drop table gj')
+        con.execute('create or replace temp table gx (date int, b int, oe int, og int)')
+        for y in years:
+            con.execute(f"""create or replace temp table gj as select coalesce(a.date, b.date) date, coalesce(a.exp, b.exp) exp, coalesce(a.strike, b.strike) strike, coalesce(a.cp, b.cp) cp,
+                a.date is null no_e, b.date is null no_g, a.bid ab, b.bid bb, a.ask aa, b.ask ba, a.volume av, b.volume bv, a.cnt ac, b.cnt bc, a."close" acl, b."close" bcl,
+                a."open" ao, b."open" bo, a.high ah, b.high bh, a.low al, b.low bl, a.bid_size asz, b.bid_size bsz, a.ask_size asa, b.ask_size bsa
+                from (select * from {e} where date // 10000 = {y}) a full join (select distinct date, exp, strike, cp, "open", high, low, "close", volume, cnt, bid, ask, bid_size, ask_size from gk where date // 10000 = {y}) b
+                on a.date = b.date and a.exp = b.exp and a.strike = b.strike and a.cp = b.cp""")
+            violations(con, sym, 'x_eg', "select 'x' spec, case when date >= 20261201 then 'partial' else 'extra' end src, * from gj", [
+                ('eg_bid', 'not no_e and not no_g and ab <> bb', 'abs(ab - bb)'), ('eg_ask', 'not no_e and not no_g and aa <> ba', 'abs(aa - ba)'),
+                ('eg_vol', 'not no_e and not no_g and av <> bv', 'abs(av - bv)'), ('eg_cnt', 'not no_e and not no_g and ac <> bc', 'abs(ac - bc)'),
+                ('eg_close', 'not no_e and not no_g and acl <> bcl', 'abs(acl - bcl)'), ('eg_ohl', 'not no_e and not no_g and (ao <> bo or ah <> bh or al <> bl)', 'abs(ah - bh)'),
+                ('eg_size', 'not no_e and not no_g and (asz <> bsz or asa <> bsa)', '1'), ('eg_only_e', 'no_g and exp > date', 'nz(av)'), ('eg_only_e_exp', 'no_g and exp = date', 'nz(av)'), ('eg_only_g', 'no_e', 'nz(bv)')])
+            con.execute('insert into gx select date, count(*) filter (not no_e and not no_g) b, count(*) filter (no_g) oe, count(*) filter (no_e) og from gj group by 1')
+            con.execute('drop table gj')
     else:
         con.execute('create or replace temp table gx (date int, b int, oe int, og int)')
     if has_o:
         con.execute(f"""create or replace temp table fd as select exp, strike, cp, min(date) f from {e} group by all""")
-        con.execute(f"""create or replace temp table oj as select coalesce(a.date, b.date) date, coalesce(a.exp, b.exp) exp, coalesce(a.strike, b.strike) strike, coalesce(a.cp, b.cp) cp,
-            a.date is null no_e, b.date is null no_o, nz(a.volume) v, nz(b.oi) oi from {e} a full join ob b on a.date = b.date and a.exp = b.exp and a.strike = b.strike and a.cp = b.cp""")
-        con.execute("""create or replace temp table ox as select date, count(*) filter (not no_e and not no_o) b, count(*) filter (no_o) oe, count(*) filter (no_o and fd.f = date) oen,
-            count(*) filter (no_o and v > 0 and fd.f < date) oev, count(*) filter (no_e and exp >= date) oo from oj left join fd using (exp, strike, cp) group by 1""")
-        con.execute(f"""insert into res.ex select '{sym}', 'x_eo', 'x', case when no_o then 'eo_only_e' else 'eo_only_o' end c, date, exp, strike, cp, greatest(v, oi) from oj left join fd using (exp, strike, cp)
-            where (no_o and v > 0 and f < date) or (no_e and exp >= date and oi > 0) qualify row_number() over (partition by c order by greatest(v, oi) desc) <= 4""")
+        con.execute('create or replace temp table ox (date int, b int, oe int, oen int, oev int, oo int)')
+        for y in years:
+            con.execute(f"""create or replace temp table oj as select coalesce(a.date, b.date) date, coalesce(a.exp, b.exp) exp, coalesce(a.strike, b.strike) strike, coalesce(a.cp, b.cp) cp,
+                a.date is null no_e, b.date is null no_o, nz(a.volume) v, nz(b.oi) oi from (select * from {e} where date // 10000 = {y}) a full join (select * from ob where date // 10000 = {y}) b on a.date = b.date and a.exp = b.exp and a.strike = b.strike and a.cp = b.cp""")
+            con.execute("""insert into ox select date, count(*) filter (not no_e and not no_o) b, count(*) filter (no_o) oe, count(*) filter (no_o and fd.f = date) oen,
+                count(*) filter (no_o and v > 0 and fd.f < date) oev, count(*) filter (no_e and exp >= date) oo from oj left join fd using (exp, strike, cp) group by 1""")
+            con.execute(f"""insert into res.ex select '{sym}', 'x_eo', 'x', case when no_o then 'eo_only_e' else 'eo_only_o' end c, date, exp, strike, cp, greatest(v, oi) from oj left join fd using (exp, strike, cp)
+                where (no_o and v > 0 and f < date) or (no_e and exp >= date and oi > 0) qualify row_number() over (partition by c order by greatest(v, oi) desc) <= 4""")
+            con.execute('drop table oj')
         # 持仓增量不能超过当天成交量：三种日期假设各数一遍
         con.execute(f"""create or replace temp table oo as select di, exp, strike, cp, any_value(oi) oi from ob join dx using (date) group by all""")
         con.execute(f"""create or replace temp table vv as select di, exp, strike, cp, any_value(volume) v from {e} join dx using (date) group by all""")
-        con.execute("""create or replace temp table dj as select b.di, a.exp, a.strike, a.cp, b.oi - a.oi inc, v0.v v0, v1.v v1, v2.v v2 from oo a join oo b on b.di = a.di + 1 and a.exp = b.exp and a.strike = b.strike and a.cp = b.cp
-            join vv v0 on v0.di = a.di and v0.exp = a.exp and v0.strike = a.strike and v0.cp = a.cp
-            left join vv v1 on v1.di = b.di and v1.exp = a.exp and v1.strike = a.strike and v1.cp = a.cp
-            left join vv v2 on v2.di = a.di - 1 and v2.exp = a.exp and v2.strike = a.strike and v2.cp = a.cp""")
+        con.execute("""create or replace temp table zz as select di, exp, strike, cp, max(oi) oi, max(v) v from (select di, exp, strike, cp, oi, null::bigint v from oo union all select di, exp, strike, cp, null::int oi, v from vv) group by all""")
+        con.execute('drop table oo; drop table vv')
+        con.execute("""create or replace temp table dj as select di + 1 di, exp, strike, cp, noi - oi inc, v v0, nv v1, case when pdi = di - 1 then pv end v2 from (
+            select *, lead(di) over w ndi, lead(oi) over w noi, lead(v) over w nv, lag(di) over w pdi, lag(v) over w pv from zz window w as (partition by exp, strike, cp order by di)) where ndi = di + 1 and oi is not null and noi is not null and v is not null""")
         con.execute(f"""insert into res.bday_doi select '{sym}', date, count(*), count(*) filter (inc = 0), count(*) filter (inc > 0), count(*) filter (v0 > 0), count(*) filter (inc > 0 and inc > v0),
             count(*) filter (inc > 0 and inc > v1), count(*) filter (inc > 0 and inc > v2), nz(sum(inc - v0) filter (inc > 0 and inc > v0)) from dj join dx using (di) group by date""")
         con.execute(f"""insert into res.ex select '{sym}', 'x_eo', 'x', 'doi_gt_vol', date, exp, strike, cp, inc - v0 from dj join dx using (di) where inc > v0 and inc > 0 order by inc - v0 desc limit 6""")
-        for t in ('oj', 'oo', 'vv', 'dj', 'fd'):
+        for t in ('zz', 'dj', 'fd'):
             con.execute(f'drop table {t}')
     else:
         con.execute('create or replace temp table ox (date int, b int, oe int, oen int, oev int, oo int)')
