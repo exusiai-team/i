@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_ab.py AAPL.201811,AAPL.201812,AAPL.201904,XLE.201907,AAPL.201911,AAPL.202107,XLE.202107,AAPL.202208,AAPL.202212","note":"EOD 记成零成交的条件代码"}
+{"stage":"report","from":[51442887589],"script":"rep_ac.py AAPL.201803,SPX.201703,QQQ.201606,AMZN.201906,AMZN.201910,SPXW.201805,AAPL.202305","note":"逐笔成交的重复行"}
