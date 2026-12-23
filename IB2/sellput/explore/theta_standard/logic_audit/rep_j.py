@@ -18,8 +18,8 @@ if sec('zero'):
     con.execute("create table zq as select sym, date, n, nq, vol from ue where n >= 20 and nq > 0.5 * n and date <> 20190202")
     con.execute("create table cq as select distinct sym, date from bday_cq")
     show(con, '收盘报价过半为 0：按标的', "select zq.sym, count(*) d, count(cq.sym) rebuilt_d, sum(nq) nq, sum(n) n, min(zq.date), max(zq.date), sum(vol) vol from zq left join cq using (sym, date) group by 1 order by 2 desc", 60)
-    show(con, '收盘报价过半为 0：标的·年的天数', "select sym, date // 10000 y, count(*) d, sum(nq) nq, count(distinct date // 100) months, (select count(*) from ue where ue.sym = zq.sym and ue.date // 10000 = zq.date // 10000) of_d from zq where sym in (select sym from zq group by 1 having count(*) >= 3) group by all order by 1, 2", 120)
-    show(con, '收盘报价过半为 0：标的·月（≥ 3 天的标的，还没补的）', "select sym, string_agg(ym || ':' || d, ' ' order by ym) months from (select zq.sym, zq.date // 100 ym, count(*) d from zq left join cq using (sym, date) where cq.sym is null and zq.sym in (select sym from zq group by 1 having count(*) >= 3) group by all) group by 1 order by 1", 60)
+    show(con, '收盘报价过半为 0：标的·年的天数', "select sym, date // 10000 y, count(*) d, sum(nq) nq, count(distinct date // 100) mths, (select count(*) from ue where ue.sym = zq.sym and ue.date // 10000 = zq.date // 10000) of_d from zq where sym in (select sym from zq group by 1 having count(*) >= 3) group by all order by 1, 2", 120)
+    show(con, '收盘报价过半为 0：标的·月（≥ 3 天的标的，还没补的）', "select sym, string_agg(ym || ':' || d, ' ' order by ym) mths from (select zq.sym, zq.date // 100 ym, count(*) d from zq left join cq using (sym, date) where cq.sym is null and zq.sym in (select sym from zq group by 1 having count(*) >= 3) group by all) group by 1 order by 1", 60)
     show(con, '收盘报价过半为 0：零星的', "select sym, date, n, nq, vol from zq where sym in (select sym from zq group by 1 having count(*) < 3) order by date, sym", 200)
 if sec('novol'):
     show(con, '全市场成交量异常低的日子（各标的有成交合约数合计不到前后 5 日中位的四成）', """with a as (select date, count(*) syms, sum(n) n, sum(nvol) nvol, sum(vol) vol, min(c0) / 3600000.0 c0, median(c0) / 3600000.0 cm from ue join td using (date) group by 1), b as (select *, median(nvol) over (order by date rows between 5 preceding and 5 following) m, median(vol) over (order by date rows between 5 preceding and 5 following) mv from a)
@@ -36,3 +36,8 @@ if sec('exp'):
     show(con, '周末日期的 EOD：成交与报价', "select date, count(*) syms, sum(n) n, sum(nvol) nvol, sum(vol) vol, sum(nq) nq from ue where isodow(strptime(date::varchar, '%Y%m%d')) >= 6 group by 1 order by 1")
     show(con, '持仓量首次出现 0 的日子', "select date, count(*) syms, sum(oi0) z, sum(n) n from bday_oi where src = 'extra' and date between 20181115 and 20181215 group by 1 order by 1", 40)
     show(con, '标的价为 0', "select sym, date, sum(n) n from vday where kind = 'gk' and chk = 'und0' group by all order by 2, 1", 60)
+if sec('list'):
+    for r in con.execute("select zq.sym, zq.date, n, nq, vol from (select sym, date, n, nq, vol from ue where n >= 20 and nq > 0.5 * n and date <> 20190202) zq left join (select distinct sym, date from bday_cq) cq using (sym, date) where cq.sym is null order by 1, 2").fetchall():
+        print('ZQ', *r)
+    for r in con.execute("select sym, date, n, c0 / 3600000.0 h, vol from ue where c1 < 57500000 and isodow(strptime(date::varchar, '%Y%m%d')) < 6 order by 2, 1").fetchall():
+        print('EARLY', r[0], r[1], r[2], round(r[3], 2), r[4])
