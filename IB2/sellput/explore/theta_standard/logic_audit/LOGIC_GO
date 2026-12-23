@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_z.py AAPL.201811,AAPL.201812,AAPL.201904,XLE.201907,AAPL.201911,AAPL.202107,XLE.202107,AAPL.202212","note":"EOD 漏掉的成交是哪一种"}
+{"stage":"report","from":[51443319766],"script":"rep_b.py","note":"盘中扫描第一批结果（1/8）"}
