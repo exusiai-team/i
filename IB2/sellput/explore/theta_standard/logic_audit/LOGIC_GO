@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_s.py AAPL.20200504,XLE.20200504,IWM.20200504,BAC.20231208,BA.20231215,BABA.20231218,RUTW.20231030,SMCI.20231030,AAPL.20191011,JNJ.20190521,AAPL.20191028,BX.20200206","note":"持仓量部分合约没更新"}
+{"stage":"report","from":[51442887589],"script":"rep_t.py","note":"逐笔成交文件大小"}
