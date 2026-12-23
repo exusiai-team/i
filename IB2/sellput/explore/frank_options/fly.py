@@ -18,13 +18,13 @@ class Fly:
         self.bk = book(load(f'fly_{sym}_*.parquet'))
         sp = load(f'spot_{sym}_*.parquet')
         self.fwd = {(d, m, e): f for d, m, e, f in sp.select('date', 'ms_of_day', 'expiration', 'fwd').iter_rows()}
-        self.days = sorted(sp['date'].unique().to_list())
         self.exps = sorted({k[2] for k in self.bk if k[0] == k[2]})
         self.close = yf(settle)
         for d, m, e, f in sp.sort('expiration').select('date', 'ms_of_day', 'expiration', 'fwd').iter_rows():
             if m == hm(16) and e > d:
                 self.close.setdefault(d, f)          # 日线没更新到的尾巴用平价补
         self.vix = yf('_VIX')
+        self.days = [d for d in sorted(sp['date'].unique().to_list()) if d in self.close]   # 假日也有指数期权报价，不算交易日
         pr = load(f'prof_{root}_*.parquet')
         g = np.round(np.arange(-0.08, 0.0801, 0.0025), 4)
         self.prof = {d: (s, f, np.array(n)) for d, s, f, n in pr.select('date', 's_prev', 'flip', 'net').iter_rows()}
@@ -144,6 +144,25 @@ def mirror_test(tr, fl):
         a += abs(t['ST'] - t['K']) < t['w']
         b += abs(t['ST'] - (2 * t['S'] - t['K'])) < t['w']
     return n, a, b
+
+
+def replay(fl, T, K, w=20.0):
+    """重放他写过的中心：前一天 15:45 按全价差买，看到期日各时刻最多值几倍、结算值几倍。"""
+    d = fl.prev.get(T)
+    S = fl.fwd.get((d, hm(15, 45), T))
+    if S is None:
+        return None
+    r = 'C' if K >= S else 'P'
+    q = fl.legs(d, hm(15, 45), T, K, w, r)
+    if q is None:
+        return None
+    deb = q[0][1] - 2 * q[1][0] + q[2][1]
+    v = []
+    for c in CHK:
+        z = fl.legs(T, c, T, K, w, r)
+        if z:
+            v.append((z[0][0] - 2 * z[1][1] + z[2][0]) / deb)
+    return dict(S=round(S), K=K, 成本=round(deb, 1), 收盘=round(fl.close[T], 1), 盘中最高倍数=round(max(v), 1) if v else None, 结算倍数=round(max(0.0, w - abs(fl.close[T] - K)) / deb, 1))
 
 
 def flip_table(fl, rows):

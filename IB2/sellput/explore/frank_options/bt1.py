@@ -82,9 +82,20 @@ def fly():
     p('最长连亏', best)
     sr = [t['idx'] for t in tr]
     p('同期拿指数 均值', f'{np.mean(sr):+.4%}', 't', round(tstat(sr), 2))
-    for d in (20251231, 20260102, 20260115, 20260116, 20260122):
-        for t in f.run(gamma=None, event=False, vmax=None, a=d, b=d)[0]:
-            p('他的日子', d, {k: (round(v, 1) if isinstance(v, float) else v) for k, v in t.items() if k in ('S', 'K', 'w', 'deb', 'ST', 'ret')})
+    if B > 20260101:
+        for T, K in ((20251231, 6850.0), (20260102, 6900.0), (20260120, 6850.0), (20260911, 7665.0)):
+            p('重放他写过的中心', T, F.replay(f, T, K))
+        frow('他写盈利的这段 2025-10 起', [t for t in tr if t['d'] >= 20251001], [d for d in days if d >= 20251001])
+        t0 = f.run(fill=0, **kw)[0]
+        frow('   └中间价', [t for t in t0 if t['d'] >= 20251001], [d for d in days if d >= 20251001])
+    for nm, k in (('全部到期日', dict(gamma=None, event=False, vmax=None)), ('翻转位上方', dict(event=False, vmax=None)), ('全部 只看当天到期持仓', dict(gamma=None, event=False, vmax=None, src='exp')),
+                  ('全部 当天10点', dict(gamma=None, event=False, vmax=None, entry=hm(10))), ('全部 当天14点 当天到期持仓', dict(gamma=None, event=False, vmax=None, entry=hm(14), src='exp'))):
+        t0 = f.run(**{**kw, **k, 'fill': 0})[0]
+        n, x, y = F.mirror_test(t0, f)
+        p('吸引力检验', nm, '落在大持仓侧', x, '反方向', y, '共', n, 'z', round((x - y) / max(1, (x + y)) ** 0.5, 2))
+    for nm, k in (('现价中心 半价差', dict(how='atm', fill=0.5)), ('现价中心 不加条件 中间价', dict(how='atm', fill=0, gamma=None, event=False, vmax=None)), ('现价中心 翻转位上方 不限VIX 中间价', dict(how='atm', fill=0, vmax=None)),
+                  ('现价中心 翻转位下方 不限VIX 中间价', dict(how='atm', fill=0, vmax=None, gamma='neg')), ('现价中心 当天10点 中间价', dict(how='atm', fill=0, entry=hm(10))), ('现价中心 当天10点 全价差', dict(how='atm', entry=hm(10)))):
+        frow('探索 ' + nm, f.run(**{**kw, **k})[0], days)
 
 
 def put(s):
@@ -101,6 +112,10 @@ def put(s):
     for nm, t in (('止损版', tr), ('他的版本', t2)):
         p(nm, '逐年', ' '.join(f"{y}:{len(v)}笔/{sum(v) * W7:+.2%}" for y, v in by_year(t, 'pnl').items()))
         p(nm, '最差', [(x['d'], x['out'], f"{x['pnl']:+.1%}", x['how']) for x in sorted(t, key=lambda x: x['pnl'])[:4]])
+    for nm, t in (('止损版', tr), ('他的版本', t2)):
+        p(nm, '持有交易日 中位/最长', int(np.median([x['n'] for x in t] or [0])), max([x['n'] for x in t] or [0]), '占用天数比例', f"{sum(x['n'] for x in t) / len(days):.0%}", '途中最大浮亏', f"{min([x['low'] for x in t] or [0]):+.1%}")
+    p('他的版本 逐笔', [(x['d'], x['out'], f"{x['pnl']:+.1%}", f"{x['low']:+.0%}") for x in t2])
+    prow('止损=跌破前20天最低收盘', *q.run(**{**kw, 'stop': 'recent'}), days)
     u, du = q.run(trig=False, **kw)
     prow('对照 不等大跌一直卖 止损版', u, du, days)
     prow('对照 不等大跌一直卖 他的版本', *q.run(trig=False, stop=None, **kw), days)

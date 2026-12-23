@@ -106,7 +106,7 @@ class Put:
 
     def run(self, mult=1.0, vmin=20.0, up=True, earn=True, dte=(5, 12), deltas=(0.35, 0.25, 0.15), stop='low', tp=0.8, hold=None, fill=1.0, trig=True,
             a=20160101, b=20261031):
-        """trig=False：不看大跌，空了就卖（基准）。stop='low' = 跌破最低那档行权价就全平；None = 不止损。
+        """trig=False：不看大跌，空了就卖（基准）。stop='low' = 跌破最低那档行权价就全平；'recent' = 跌破进场前 20 天最低收盘就全平；None = 不止损。
         hold = 接货后最多拿几个交易日；None = 一直拿到价格回到接货价。
         返回逐笔（一次开仓的几档合成一笔）和按接货现金算的每日收益。"""
         tr, daily = [], {}
@@ -121,7 +121,7 @@ class Put:
                 if split:                                    # 拆股当天：按前一天的净值平掉，不猜调整后的合约
                     pos['legs'], pos['sh'] = [], []
                     pos['cash'] = nav0
-                if stop == 'low' and S < pos['kmin']:
+                if stop == 'low' and S < pos['kmin'] or stop == 'recent' and S / self.fac[d] < pos['rlow']:
                     risk = True
                 live = []
                 for L in pos['legs']:
@@ -171,6 +171,7 @@ class Put:
                 pos['days'] += 1
                 if not pos['legs'] and not pos['sh']:
                     pos['t']['pnl'], pos['t']['out'], pos['t']['how'], pos['t']['low'] = nav, d, '/'.join(pos['how']), pos['low']
+                    pos['t']['n'] = pos['days']
                     j = min(self.ix[d], len(self.arr) - 1)
                     pos['t']['stk'] = self.arr[j] / (pos['t']['S'] / self.fac[pos['d']]) - 1
                     tr.append(pos['t'])
@@ -205,10 +206,11 @@ class Put:
             nav = cash - sum(L['m'] * L['w'] for L in legs)
             daily[d] = daily.get(d, 0.0) + nav
             t = dict(d=d, S=S, e=e, ks=[k for k, *_ in leg], prem=cash, z=z, drop=x, vix=self.vix.get(self.prev.get(d)))
-            pos = dict(d=d, e=e, legs=legs, sh=[], cash=cash, nav=nav, kmin=min(k for k, *_ in leg), how=[], low=nav, days=0, t=t)
+            j = self.ix[d]
+            pos = dict(rlow=float(self.arr[j - 20:j].min()), d=d, e=e, legs=legs, sh=[], cash=cash, nav=nav, kmin=min(k for k, *_ in leg), how=[], low=nav, days=0, t=t)
         if pos:
             t = pos['t']
-            t.update(pnl=pos['nav'], out=self.days[-1], how='/'.join(pos['how'] + ['未了结']), low=pos['low'],
+            t.update(pnl=pos['nav'], out=self.days[-1], how='/'.join(pos['how'] + ['未了结']), low=pos['low'], n=pos['days'],
                      stk=self.arr[-1] / (t['S'] / self.fac[pos['d']]) - 1)
             tr.append(t)
         return tr, daily
