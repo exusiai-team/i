@@ -1,5 +1,6 @@
 # Frank Trading 两个期权打法的回测（只读 HF bucket silverwolf-x/i，不写、不删任何文件；不占 ThetaData 会话，不进 thetadata-session 并发组）。
-# 只在 frank-options 分支上、改动 STAGE 时跑。仓库是公开的：日志里只打印文件大小、列名和汇总结果，不打印原始报价。
+# 只在 frank-options 分支上、改动 STAGE 时跑。仓库是公开的，而报价是付费数据：日志里只打印大小、列名和汇总；
+# 抽样产物用研究会话的公钥（cert.pem）加密后再存成 artifact，别人下载了也读不出报价。
 name: frank-options
 on:
   push:
@@ -11,9 +12,27 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  probe:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      m: ${{ steps.p.outputs.m }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: IB2/sellput/explore/frank_options
+      - id: p
+        run: python3 IB2/sellput/explore/frank_options/plan.py >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 8          # 给每天补数和重压留出并发
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.m) }}
+    name: ${{ matrix.job }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,10 +43,23 @@ jobs:
       - name: 依赖
         run: |
           uv venv -q -p 3.12 .venv
-          uv pip install -q -p .venv polars==2.2.0 pyarrow huggingface_hub hf_xet tzdata
+          uv pip install -q -p .venv polars==2.2.0 pyarrow huggingface_hub hf_xet tzdata numpy
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: 探查
+      - name: 抽样 ${{ matrix.job }}
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           PYTHONUNBUFFERED: '1'
-        run: python -B IB2/sellput/explore/frank_options/probe.py
+          JOB: ${{ matrix.job }}
+        run: python -B IB2/sellput/explore/frank_options/$JOB
+      - name: 加密打包
+        run: |
+          tar -C out -cf out.tar .
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in out.tar -out out.cms IB2/sellput/explore/frank_options/cert.pem
+          rm -rf out out.tar
+          echo "NAME=$(echo '${{ matrix.job }}' | tr ' .' '__')" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: out.cms
+          retention-days: 5
+          compression-level: 0
