@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457,51443319766],"script":"rep_ah.py","note":"盘中数据按规格数缺的日子（先看已完成的几台）"}
+{"stage":"report","from":[51443286457],"script":"rep_ai.py","note":"成交漏记的单日：是不是提前停了"}
