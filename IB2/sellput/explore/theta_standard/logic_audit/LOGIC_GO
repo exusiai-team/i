@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_ae.py RUTW.20201123,RUTW.20240612,SPXW.20220425,SPXW.20250612","note":"EOD 收盘报价差在哪"}
+{"stage":"report","from":[51443286457],"script":"rep_af.py","note":"某一组标的长期漏成交的月份"}
