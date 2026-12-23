@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_v.py","note":"成交量缺一部分的日子，按首字母"}
+{"stage":"report","from":[51443286457],"script":"rep_w.py","note":"成交量持续缺一部分的月份"}
