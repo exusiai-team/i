@@ -3,6 +3,7 @@ import re
 import shutil
 import tempfile
 import time
+from datetime import date
 from pathlib import Path
 
 import polars as pl
@@ -58,6 +59,11 @@ def widest(files):
 def d2i(c):
     """yyyymmdd 整数列 → 日期。"""
     return pl.col(c).cast(pl.String).str.to_date('%Y%m%d')
+
+
+def date_of(i):
+    i = int(i)
+    return date(i // 10000, i // 100 % 100, i % 100)
 
 
 def spots(q):

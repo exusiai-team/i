@@ -10,6 +10,6 @@ A = {'SPXW-a': 'extract.py SPXW 2016 2017 2018', 'SPXW-b': 'extract.py SPXW 2019
      'gSPX-a': 'gex.py SPX 2016 2017 2018 2019 2020', 'gSPX-b': 'gex.py SPX 2021 2022 2023', 'gSPX-c': 'gex.py SPX 2024 2025 2026', 'gQQQ': 'gex.py QQQ ' + ' '.join(map(str, range(2016, 2027)))}
 if __name__ == '__main__':
     stage = (Path(__file__).resolve().parent / 'STAGE').read_text().split()[0]
-    print('m=' + json.dumps([{'name': k, 'cmd': v} for k, v in A.items() if stage == 'extract' or stage == 'extput' and not k.startswith('SPXW')]))
+    print('m=' + json.dumps([{'name': k, 'cmd': v} for k, v in A.items() if stage == 'extract' or stage == 'extput' and not k.startswith('SPXW') or stage == 'extgex' and k.startswith('g')]))
     print('extract=' + json.dumps(stage.startswith('ext')))
     print('bt=' + json.dumps(stage.startswith('bt')))

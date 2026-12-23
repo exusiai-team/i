@@ -86,7 +86,10 @@ class Fly:
                 no('VIX')
                 continue
             n = self.net(d, S)
-            if gamma and (n is None or (n > 0) != (gamma == 'pos')):
+            if gamma and n is None:
+                no('无伽马表')
+                continue
+            if gamma and (n > 0) != (gamma == 'pos'):
                 no('伽马')
                 continue
             K = self.center(d, T, S, how, step, rng, src)
