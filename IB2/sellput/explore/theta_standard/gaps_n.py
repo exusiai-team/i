@@ -14,7 +14,7 @@ import json
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path  # noqa: F401
 
 import repair
 import rebuild_tick as RB
@@ -23,7 +23,6 @@ R, T = repair.R, repair.T
 PROG = '_meta/repair/gaps_n_progress.json'
 REG_META = '_meta/repair/gaps_register.json'
 WORK = repair.WORK / 'gaps_n'
-CSV107 = Path(__file__).resolve().parent / 'audit' / 'unregistered_1m_107.json'
 
 
 def _now() -> str:
@@ -103,7 +102,7 @@ def register(api, log=print) -> dict:
     # 对照数据核查线程的 107 个
     chk = {}
     try:
-        lst = json.loads(CSV107.read_text(encoding='utf-8'))
+        from unregistered_1m_107 import ROWS as lst
         fk = {(g['rel'].rsplit('/', 1)[1], int(g['date'].replace('-', '')), int(str(g['expiration']).replace('-', '')),
                round(float(g['strike']), 4), {'call': 'C', 'put': 'P'}.get(g['right'], g['right'])) for g in found}
         sk = {(g['rel'].rsplit('/', 1)[1], int(g['date'].replace('-', '')), int(str(g.get('expiration') or 0).replace('-', '')),
