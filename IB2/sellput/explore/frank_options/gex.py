@@ -68,11 +68,17 @@ def run(year):
         prev = [x for x in days if x < d]
         if not prev:
             continue
-        q = eod[prev[-1]].filter((pl.col('bid') > 0) & (pl.col('ask') >= pl.col('bid')) & (pl.col('ask') < 1e6)).with_columns(mid=(pl.col('bid') + pl.col('ask')) / 2)
-        k = ['root', 'expiration', 'strike']
-        j = (q.filter(pl.col('right') == 'C').select(*k, c='mid').join(q.filter(pl.col('right') == 'P').select(*k, p='mid'), on=k)
-             .with_columns(f=pl.col('strike') + pl.col('c') - pl.col('p'), g=(pl.col('c') - pl.col('p')).abs()).sort('g')
-             .group_by('root', 'expiration', maintain_order=True).head(5).group_by('root', 'expiration').agg(F=pl.col('f').median()))
+        for pv in prev[:-6:-1]:                          # 前一天报价全空（供应商缺日）就再往前一天
+            q = eod[pv].filter((pl.col('bid') > 0) & (pl.col('ask') >= pl.col('bid')) & (pl.col('ask') < 1e6)).with_columns(mid=(pl.col('bid') + pl.col('ask')) / 2)
+            k = ['root', 'expiration', 'strike']
+            j = (q.filter(pl.col('right') == 'C').select(*k, c='mid').join(q.filter(pl.col('right') == 'P').select(*k, p='mid'), on=k)
+                 .with_columns(f=pl.col('strike') + pl.col('c') - pl.col('p'), g=(pl.col('c') - pl.col('p')).abs()).sort('g')
+                 .group_by('root', 'expiration', maintain_order=True).head(5).group_by('root', 'expiration').agg(F=pl.col('f').median()))
+            if j.height:
+                break
+        if not j.height:
+            print('跳过', d, flush=True)
+            continue
         # 只用价外合约反推波动率，同一行权价 call / put 共用
         m = q.join(j, on=['root', 'expiration']).with_columns(call=pl.col('right') == 'C')
         m = m.filter(pl.when(pl.col('call')).then(pl.col('strike') >= pl.col('F')).otherwise(pl.col('strike') < pl.col('F')))
@@ -91,7 +97,7 @@ def run(year):
         net = (g * n).sum(1) * 100 * (X[:, 0] ** 2) * 0.01 / 1e9           # 每 1% 波动的十亿美元
         z = [GRID[i] + (GRID[i + 1] - GRID[i]) * net[i] / (net[i] - net[i + 1]) for i in range(len(GRID) - 1) if net[i] * net[i + 1] < 0]
         flip = S * (1 + min(z, key=abs)) if z else None
-        prof.append({'date': d, 'prev': prev[-1], 's_prev': float(S), 'flip': flip, 'n_zero': len(z), 'net': net.tolist()})
+        prof.append({'date': d, 'prev': pv, 's_prev': float(S), 'flip': flip, 'n_zero': len(z), 'net': net.tolist()})
         w = oi[d].filter(pl.col('strike').is_between(S * 0.96, S * 1.04)).with_columns(c=pl.when(pl.col('right') == 'C').then(pl.col('open_interest')).otherwise(0), p=pl.when(pl.col('right') == 'P').then(pl.col('open_interest')).otherwise(0))
         tab.append(w.group_by('date', 'strike').agg(pl.col('c').sum(), pl.col('p').sum()).with_columns(expiration=pl.lit(0, dtype=pl.Int32)).select('date', 'expiration', 'strike', 'c', 'p'))
         tab.append(w.filter(pl.col('dte') <= 5).group_by('date', 'expiration', 'strike').agg(pl.col('c').sum(), pl.col('p').sum()).select('date', 'expiration', 'strike', 'c', 'p'))

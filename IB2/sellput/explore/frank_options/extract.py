@@ -1,6 +1,6 @@
 """抽样：<标的> <年>…。从 1 分钟买一卖一报价里只留研究要的几个时刻，写 out/。
 fly_*  ：今天和下一个到期日、现价 ±2.5% 的 call / put（蝶式用），多个时刻
-put_*  ：45 天内、行权价在现价 70%–103% 的 put（卖 put 用），15:45 一个时刻
+put_*  ：45 天内、行权价在现价 55%–145% 的 put（卖 put 用），15:45 一个时刻
 spot_* ：平价求出的标的价，多个时刻
 2026-11 起不读（留给别的研究当样本外）。"""
 import sys
@@ -44,7 +44,7 @@ def run(year):
             e = q.select('date', 'expiration').unique().filter(pl.col('expiration') > pl.col('date')).group_by('date').agg(nxt=pl.col('expiration').min())
             x = q.join(e, on='date', how='left').filter((m > 0.975) & (m < 1.025) & ((pl.col('expiration') == pl.col('date')) | (pl.col('expiration') == pl.col('nxt'))))
             fly.append(x.select(COLS))
-        put.append(q.filter((pl.col('ms_of_day') == C.hm(15, 45)) & (pl.col('right') == 'P') & (m > 0.70) & (m < 1.03) & (pl.col('ask') > 0)).select(COLS))
+        put.append(q.filter((pl.col('ms_of_day') == C.hm(15, 45)) & (pl.col('right') == 'P') & (m > 0.55) & (m < 1.45) & (pl.col('ask') > 0)).select(COLS))
         print(path.split('/')[-1], f'{size / 1e6:.0f}MB', 'days', q['date'].n_unique(), 'rows', q.height, f'{time.time() - t0:.0f}s', flush=True)
     kw = dict(compression='zstd', compression_level=12)
     if fly:
