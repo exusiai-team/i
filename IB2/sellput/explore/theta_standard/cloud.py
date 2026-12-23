@@ -1213,6 +1213,17 @@ def repair_round(report: bool, budget_s: float) -> int:
         budget_s = max(60, budget_s - (time.time() - t_d))
     except Exception as e:  # noqa: BLE001  诊断失败不影响本轮补缺
         print(f'DIAG 出错 {type(e).__name__}: {str(e)[:300]}', flush=True)
+    try:   # 部分缺失补登记（2026-12-24）：gaps.json 只在 12-10 建过一次，之后新文件的 .gaps.json 没人登记；每 6 小时全量对一遍
+        import gaps_n
+        from datetime import datetime as _dt
+        meta = gaps_n._jload(R.api(), gaps_n.REG_META, {})
+        last = _dt.fromisoformat(meta['at']).timestamp() if meta.get('at') else 0
+        if time.time() - last > 6 * 3600:
+            t_g = time.time()
+            gaps_n.register(R.api(), log=lambda s: print(s, flush=True))
+            budget_s = max(60, budget_s - (time.time() - t_g))
+    except Exception as e:  # noqa: BLE001  补登记失败不影响本轮补缺
+        print(f'GAPSN 补登记出错 {type(e).__name__}: {str(e)[:300]}', flush=True)
     if os.environ.get('REPAIR_VERIFY') == '1':
         # 一次性核实（2026-12-17）：先问 ThetaData 剩下的缺口为什么拿不到，只读；用掉的时间从本轮预算里扣
         import verify_gaps

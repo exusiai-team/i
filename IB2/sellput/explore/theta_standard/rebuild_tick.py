@@ -45,22 +45,43 @@ def grid(params: dict) -> list[int]:
     return list(range(a, b + 1, step))
 
 
-def asof(tick, ms: list[int], template):
+CONST = ('date', 'symbol', 'expiration', 'strike', 'right')
+
+
+def asof(tick, ms: list[int], template, fill_open: bool = True):
     """每个时刻点取 tick 里 ms_of_day ≤ 该时刻的最后一笔；按合约（right、strike、expiration）分别取；列和顺序照官方响应。
-    当天没有更早报价的时刻点（开盘前没有报价）按官方行为不能确定：留空行不收，记在 dropped。"""
+    当天在该时刻以前还没有报价的时刻点（多是 09:30 那一行）：官方 1 分钟照样出这一行，报价列全是 0（"没有价格"，
+    DOWNLOAD.md 四的超集核验：服务端在首笔报价前填空）。fill_open=True 照官方补这一行（合约列照抄、其余列 0），
+    记在 dropped 里（补了几行）；False 是旧行为，不收这一行（2026-12-22 第一批还原就是这样，43 个合约·日从 09:31 开始）。"""
     import polars as pl
     keys = [c for c in ('expiration', 'strike', 'right') if c in tick.columns]
     out = []
     groups = tick.partition_by(keys, maintain_order=True) if keys else [tick]
+    probe = next(c for c in ('bid', 'delta', 'implied_vol') + tuple(tick.columns) if c in tick.columns and c not in
+                 ('ms_of_day',) + CONST)
+    dropped = 0
     for g in groups:
         g = g.sort('ms_of_day', maintain_order=True)
         base = pl.DataFrame({'ms_of_day': ms}, schema={'ms_of_day': g.schema['ms_of_day']})
         j = base.join_asof(g, on='ms_of_day', strategy='backward')
+        miss = j[probe].is_null()
+        n = int(miss.sum())
+        if n:
+            dropped += n
+            if fill_open and g.height:
+                fills = []
+                for c in j.columns:
+                    if c == 'ms_of_day':
+                        continue
+                    if c in CONST:
+                        fills.append(pl.col(c).fill_null(g[c][0]))
+                    elif j.schema[c].is_numeric():
+                        fills.append(pl.col(c).fill_null(0))
+                j = j.with_columns(fills)
+            else:
+                j = j.filter(~miss)
         out.append(j)
     res = pl.concat(out) if out else tick.clear()
-    probe = next(c for c in ('bid', 'delta', 'implied_vol') + tuple(res.columns) if c in res.columns and c not in
-                 ('ms_of_day', 'date', 'symbol', 'expiration', 'strike', 'right'))
-    dropped = res.filter(pl.col(probe).is_null()).height
     res = res.filter(pl.col(probe).is_not_null())
     return res.select(template.columns).cast(template.schema), dropped
 
