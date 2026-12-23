@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_out.py FILES,UNITERR,FILEERR,CHK,ZQ,ZQOK,CROSS,OIDUP,EXPLT,UND0,UNDBAD,OIPART,REUSE,CREATED,ZEROVOL,NOTRADEDAY,XSPEC,RMDUP","note":"日线级全量：完整清单"}
+{"stage":"report","from":[51443286457],"script":"rep_a.py","note":"日线级全量归因"}
