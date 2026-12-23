@@ -339,6 +339,146 @@ def pool_closequote(api, client, log, st, eod, deadline) -> None:
             E._save(api, PROG, st)
 
 
+# ------------------------------------------------------------------ 成交列为 0 的两天：池标的用逐笔成交重算（订阅期内才能请求）
+TRADE_DAYS = {20161010: 20161007, 20170626: 20170623}     # 缺的那天 → 对照用的前一交易日
+AGG = ['open', 'high', 'low', 'close', 'volume', 'count']
+
+
+def _agg_trades(tq):
+    import polars as pl
+    if tq is None or not tq.height:
+        return None
+    tq = tq.sort([c for c in ('ms_of_day', 'sequence') if c in tq.columns])
+    return tq.group_by(E.KEYS).agg(pl.col('price').first().alias('open'), pl.col('price').max().alias('high'),
+                                   pl.col('price').min().alias('low'), pl.col('price').last().alias('close'),
+                                   pl.col('size').sum().cast(pl.Int64).alias('volume'), pl.len().cast(pl.Int64).alias('count'))
+
+
+def _trades(client, sym, d, dte, win):
+    r = client.option_history_trade_quote(symbol=sym, expiration='*', date=str(d), start_time=win[0], end_time=win[1],
+                                          max_dte=dte)
+    return r
+
+
+def _norm_tq(df):
+    import polars as pl
+    for c in ('date', 'expiration'):
+        if c in df.columns and df.schema[c] != pl.Int32:
+            df = df.with_columns(pl.col(c).cast(pl.String).str.replace_all('-', '').str.slice(0, 8).cast(pl.Int32))
+    return df.with_columns(pl.col('strike').cast(pl.Float64), pl.col('right').cast(pl.String).str.slice(0, 1).str.to_uppercase())
+
+
+def _agg_match(official, agg) -> dict:
+    import polars as pl
+    o = official.filter(pl.col('volume') > 0).select(*E.KEYS, *AGG)
+    if not o.height or agg is None:
+        return dict(n=o.height, cover=0.0, match=0.0)
+    j = o.join(agg, on=E.KEYS, how='inner', suffix='_a')
+    if not j.height:
+        return dict(n=o.height, cover=0.0, match=0.0)
+    eq = pl.lit(True)
+    for c in AGG:
+        eq = eq & ((pl.col(c).cast(pl.Float64) - pl.col(f'{c}_a').cast(pl.Float64)).abs() < 1e-9)
+    return dict(n=o.height, cover=round(j.height / o.height, 4), match=round(j.select(eq.mean()).item(), 4),
+                vol_match=round(j.select((pl.col('volume') == pl.col('volume_a')).mean()).item(), 4))
+
+
+def pool_trade_days(api, client, log, st, eod, deadline) -> None:
+    """服务端 EOD 这两天成交列仍为 0 时：核心 79 只以外的标的逐只请求当天全部逐笔成交，按合约汇总 OHLC、成交量、笔数。
+    先在前一交易日上拿同样的汇总和官方 EOD 逐值对照（两种时间窗选一致率高的），一致率达标才写。
+    另存 rebuilt/option_eod/underlying=<SYM>/year=<YYYY>/<SYM>_eod_tradeagg_<YYYYMMDD>.parquet（只含有成交的合约）。"""
+    import polars as pl
+    import manifest as M
+    core = set(M.ALL79)
+    val = st.setdefault('tradeagg_val', {})
+    done = st.setdefault('tradeagg_done', {})
+    syms = sorted({r.split('/')[1].split('=', 1)[1] for r in eod} - core)
+    # 对照：取几只池标的在前一交易日上选时间窗
+    if 'win' not in val:
+        res = {}
+        for win in (('09:30:00', '16:15:00'), ('00:00:00', '20:00:00')):
+            ms = []
+            big = sorted(((sz, r.split('/')[1].split('=', 1)[1]) for r, sz in eod.items()
+                          if 'year=2016/' in r and r.split('/')[1].split('=', 1)[1] in syms), reverse=True)
+            for sym in [x[1] for x in big[:8]]:
+                for d, prev in TRADE_DAYS.items():
+                    rel = _best_file(eod, 'option_eod', sym, prev // 10000, 'option-eod')
+                    if not rel:
+                        continue
+                    try:
+                        off = _read(api, rel).filter(pl.col('date') == prev)
+                        agg = _agg_trades(_norm_tq(_trades(client, sym, prev, _dte(sym, rel), win)))
+                        ms.append(_agg_match(off, agg))
+                    except Exception as e:  # noqa: BLE001
+                        ms.append(dict(err=f'{type(e).__name__}: {str(e)[:100]}'))
+                if len([m for m in ms if 'match' in m]) >= 6:
+                    break
+            ok = [m for m in ms if 'match' in m and m['n']]
+            res['-'.join(w[:5] for w in win)] = dict(samples=len(ok), n=sum(m['n'] for m in ok),
+                                                     match=round(sum(m['match'] * m['n'] for m in ok) / max(1, sum(m['n'] for m in ok)), 4),
+                                                     vol_match=round(sum(m.get('vol_match', 0) * m['n'] for m in ok) / max(1, sum(m['n'] for m in ok)), 4),
+                                                     cover=round(sum(m['cover'] * m['n'] for m in ok) / max(1, sum(m['n'] for m in ok)), 4))
+        best = max(res, key=lambda k: (res[k]['vol_match'], res[k]['match']))
+        val['check'] = res
+        val['win'] = best if res[best]['vol_match'] >= E.MIN_MATCH and res[best]['cover'] >= 0.8 else None
+        log('PHASEO 成交汇总对照 ' + json.dumps(val, ensure_ascii=False))
+        E._save(api, PROG, st)
+    if not val.get('win'):
+        return
+    a, b = val['win'].split('-')
+    win = (f'{a}:00', f'{b}:00')
+    jobs = [(s, d) for d in TRADE_DAYS for s in syms if f'{s}|{d}' not in done]
+
+    def one(job):
+        s, d = job
+        rel = _best_file(eod, 'option_eod', s, d // 10000, 'option-eod')
+        rec = dict(sym=s, day=d)
+        if not rel:
+            rec['status'] = '没有文件'
+            return rec
+        try:
+            off = _read(api, rel, ['date', 'volume']).filter(pl.col('date') == d)
+            if not off.height:
+                rec['status'] = '这天没有 EOD 行'
+                return rec
+            if float((off['volume'] > 0).mean()) > 0:
+                rec['status'] = '官方这天成交列不为 0，不用补'
+                return rec
+            agg = _agg_trades(_norm_tq(_trades(client, s, d, _dte(s, rel), win)))
+            if agg is None:
+                rec['status'] = '当天没有成交'
+                return rec
+            agg = agg.with_columns(pl.lit(f'trade_quote_{val["win"]}').alias('source'), pl.lit(s).alias('symbol'))
+            y = d // 10000
+            rrel = f'option_eod/underlying={s}/year={y}/{s}_eod_tradeagg_{d}.parquet'
+            p = WORK / 'out' / rrel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            agg.write_parquet(p, compression='zstd', compression_level=19)
+            pj = p.parent / (p.name + '.json')
+            pj.write_text(json.dumps(dict(
+                note='官方 EOD 这一天成交列（open/high/low/close/volume/count）全为 0、报价正常；本文件按同一天 ThetaData 逐笔成交'
+                     '（trade_quote）按合约汇总，只含有成交的合约。官方文件未改动。',
+                official_file=f'{R.REMOTE}/{rel}', window=val['win'], check=val.get('check'), rows=agg.height,
+                created=E._now(), keys=E.KEYS), ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+            api.batch_bucket_files(repair.BUCKET, add=[(str(p), f'{E.PREFIX}/{rrel}'), (str(pj), f'{E.PREFIX}/{rrel}.json')])
+            q = WORK / 'chk' / rrel
+            n = pl.read_parquet(E._dl(api, f'{E.PREFIX}/{rrel}', q)).height
+            q.unlink(missing_ok=True)
+            p.unlink(missing_ok=True)
+            rec.update(rows=agg.height, file=f'{E.PREFIX}/{rrel}', status='已补' if n == agg.height else f'读回不一致 {n}')
+        except Exception as e:  # noqa: BLE001
+            rec['status'] = f'出错 {type(e).__name__}: {str(e)[:120]}'
+        return rec
+    for i in range(0, len(jobs), 16):
+        if time.time() > deadline:
+            return
+        with ThreadPoolExecutor(4) as ex:
+            for rec in ex.map(one, jobs[i:i + 16]):
+                if not str(rec.get('status', '')).startswith('出错'):
+                    done[f'{rec["sym"]}|{rec["day"]}'] = rec
+        E._save(api, PROG, st)
+
+
 def faults(api, st) -> list[dict]:
     fl = []
     for k, v in st.get('partial_done', {}).items():
@@ -351,8 +491,11 @@ def faults(api, st) -> list[dict]:
             fl.append(dict(kind='持仓量与前一天相同', ds='option_oi', sym=k.split()[-1], day=20191010,
                            reason='重新请求仍与 2019-10-09 相同', evidence=v))
     if not st.get('trade_fixed'):
+        tv = st.get('tradeagg_val', {})
+        nd = sum(1 for v in st.get('tradeagg_done', {}).values() if v.get('status') == '已补')
         fl.append(dict(kind='EOD 成交列为 0', ds='option_eod', sym='全部', day=[20161010, 20170626],
-                       reason='重新请求成交列仍为 0；核心标的订阅后可从已存 trade_quote 重算，其余要逐笔成交请求',
+                       reason='重新请求成交列仍为 0；核心 79 只订阅后从已存 trade_quote 重算；其余标的'
+                              + (f'已按逐笔成交汇总另存 {nd} 个标的·日' if tv.get('win') else '逐笔成交汇总对照不达标或还没做'),
                        evidence={k: v for k, v in pr.items() if k.startswith('EOD 成交列')}))
     for s, v in st.get('pool_val', {}).items():
         if not v.get('source'):
@@ -382,6 +525,8 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     refetch_partial(api, client, log, st, dl)
     if st.get('trade_fixed'):
         refetch_trade_days(api, client, log, st, eod, dl)
+    if not st.get('trade_fixed'):
+        pool_trade_days(api, client, log, st, eod, dl)
     pool_closequote(api, client, log, st, eod, dl)
     from eodq_pool_list import ROWS
     syms = {r[0] for r in ROWS}
@@ -398,11 +543,17 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     lines = ['### 第二批缺口（池标的收盘报价、成交列为 0、持仓量不全）2026-12-22o', '',
              '- 探针：' + '；'.join(f'{k} {json.dumps(v, ensure_ascii=False)}' for k, v in st['probes'].items()),
              f"- EOD 成交列为 0 的两天：服务端{'现在给了，按天另存 refetched/' if st.get('trade_fixed') else '重新请求仍为 0，登记已知故障'}",
+             f"- 成交列为 0 的两天、池标的按逐笔成交汇总：对照 {json.dumps(st.get('tradeagg_val', {}).get('check'), ensure_ascii=False)}；"
+             f"已补 {sum(1 for v in st.get('tradeagg_done', {}).values() if v.get('status') == '已补')} 个标的·日",
              f"- 持仓量 / EOD 只有一部分合约的天：查了 {len(pp)} / {len(st['partial'])} 个，重新请求拿到更多并另存的 "
              f"{sum(1 for v in pp.values() if str(v.get('status', '')).startswith('重新请求拿到更多'))} 个",
              f"- 池标的收盘报价为 0：{len(syms)} 只、{len(ROWS)} 个标的·日；对照通过的 {nval} / {len(st.get('pool_val', {}))} 只；"
              f"补了 {sum(1 for v in pd.values() if v.get('status') == '已补')} 个标的·月，{filled} / {hole} 行，读回一致",
              f"- 登记已知故障 {len(fl)} 条（_meta/repair/known_faults.json）；官方文件没动"]
+    if not st.get('trade_fixed') and st.get('tradeagg_val', {}).get('win'):
+        tdone = st.get('tradeagg_done', {})
+        nsy = len({r.split('/')[1].split('=', 1)[1] for r in eod})
+        left_partial = left_partial + ([0] if len(tdone) < 2 * (nsy - 79) * 0.9 else [])
     unfinished = bool(left or left_partial) and time.time() > dl
     if unfinished:
         lines.append(f'- 还没做完：持仓量 {len(left_partial)} 个、收盘报价 {len(left)} 个标的·月，下一轮接着做')
