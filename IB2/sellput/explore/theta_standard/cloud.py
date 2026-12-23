@@ -536,7 +536,7 @@ def dec_wait(rows, st: State, skip: Path, report: bool, every: float = DEC_EVERY
     """其它批都完成、只差 B15 时不收工（不写 ALL_DONE）：订阅 12 月底停、哪天停不知道，所以每过完一天就补一天，
     直到 12-31 下进来，或 dec.py 探到 ThetaData 明确拒绝访问记了 ended（manifest.b15 变空）。
     等的时候不起子进程、不占 ThetaData 会话；本轮时间到就留给下一轮（下一轮开头先跑一次 B15，再接着等）。"""
-    newest = newest or T.last_complete_day
+    newest = newest or T.ready_day          # 与 dec.py 同一判据：美东凌晨 4 点后才算前一个交易日已出
     repair = (not LOCAL) if repair is None else repair
     names = [n for n, _, a in rows if a[:1] == [M.DEC_STEP]]
     if not names or any(v[2] != '完成' for n, v in st.batches.items() if n not in names):

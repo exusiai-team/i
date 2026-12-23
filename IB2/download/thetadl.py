@@ -84,6 +84,20 @@ def last_complete_day() -> date:
     return today if today.weekday() >= 5 else today - timedelta(days=1)
 
 
+READY_LAG_H = 4   # 美东凌晨 4 点以后才算前一个交易日的数据已经发布
+
+
+def ready_day(lag_hours: float = READY_LAG_H, now: datetime | None = None) -> date:
+    """数据已经发布的最近交易日：美东时间往回推 lag_hours 小时取日期的前一天，再跳过周末（休市日不特判）。
+    2026-12-22 00:01 美东去要 12-21，全部标的 0 行（ThetaData 半夜还没出）；12-17 是凌晨 2 点后取的，正常。
+    所以按天补的地方用它，不用 last_complete_day（那个只按日历，半夜一过就把前一天当成已经走完）。"""
+    now = now or datetime.now(ZoneInfo("America/New_York"))
+    d = (now - timedelta(hours=lag_hours)).date() - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
 # ------------------------------------------------------------------ 锁
 
 @contextmanager

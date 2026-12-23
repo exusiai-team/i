@@ -29,6 +29,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(dec.M, 'dec_specs', lambda pool: SPECS)
     monkeypatch.setattr(dec.M, 'load_pool', lambda: None)
     monkeypatch.setattr(dec.T, 'last_complete_day', lambda: date(2026, 12, 16))
+    monkeypatch.setattr(dec.T, 'ready_day', lambda: date(2026, 12, 16))
+    monkeypatch.setattr(dec, 'day_rows', lambda cache: {int(f'202612{d:02d}'): 5 for d in range(1, 32)})
     monkeypatch.setattr(dec, 'probe', lambda log: None)
     monkeypatch.setattr(dec.T, 'SingleSession', lambda *a: contextlib.nullcontext())
     hf, calls = [], []
@@ -132,3 +134,72 @@ def test_probe_error_means_try_later(env, monkeypatch):
     monkeypatch.setattr(dec, 'probe', boom)
     monkeypatch.setattr(dec.T, 'main', lambda argv: pytest.fail('探失败这次不下'))
     assert dec.main([]) == 1 and not (tmp / 'dec.json').exists()
+
+
+def test_ready_day_waits_until_4am_et_and_skips_weekends():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo('America/New_York')
+    T = dec.T
+    assert T.ready_day(now=datetime(2026, 12, 22, 0, 1, tzinfo=ny)) == date(2026, 12, 18)    # 半夜刚过：12-21 还没出
+    assert T.ready_day(now=datetime(2026, 12, 22, 4, 0, tzinfo=ny)) == date(2026, 12, 21)
+    assert T.ready_day(now=datetime(2026, 12, 19, 0, 30, tzinfo=ny)) == date(2026, 12, 17)    # 周六半夜：周五还没出
+    assert T.ready_day(now=datetime(2026, 12, 20, 12, 0, tzinfo=ny)) == date(2026, 12, 18)    # 周日：周五
+    assert T.ready_day(now=datetime(2026, 12, 21, 3, 0, tzinfo=ny)) == date(2026, 12, 18)     # 周一凌晨 3 点：周五
+
+
+def test_empty_trading_day_is_not_done_and_not_uploaded(env, monkeypatch):
+    """2026-12-22 的事故：取到的交易日整项 0 行（还没出），以前照样记成已下完。现在不传、不记，返回 1 等下次。"""
+    tmp, hf, calls = env
+    (tmp / 'dec.json').write_text(json.dumps({'specs': {'eod': '2026-12-15', 'oi': '2026-12-15'}, 'through': '2026-12-15',
+                                              'runs': [], 'rewound': dec.REWIND_ID}), encoding='utf-8')
+    monkeypatch.setattr(dec.T, 'main', lambda argv: calls.append(argv) or 0)
+    monkeypatch.setattr(dec, 'day_rows', lambda cache: {})
+    assert dec.main([]) == 1
+    st = json.loads((tmp / 'dec.json').read_text(encoding='utf-8'))
+    assert st['specs'] == {'eod': '2026-12-15', 'oi': '2026-12-15'} and not any(h[3] == 'sync' and '/partial/' in h[-1] for h in hf)
+
+
+def test_trailing_empty_day_uploads_up_to_the_day_before(env, monkeypatch):
+    tmp, hf, calls = env
+    (tmp / 'dec.json').write_text(json.dumps({'specs': {'eod': '2026-12-13', 'oi': '2026-12-16'}, 'through': '2026-12-13',
+                                              'runs': [], 'rewound': dec.REWIND_ID}), encoding='utf-8')
+    monkeypatch.setattr(dec.T, 'main', lambda argv: calls.append(argv) or 0)
+    monkeypatch.setattr(dec, 'day_rows', lambda cache: {20261214: 9, 20261215: 9})      # 12-16 还没出
+    assert dec.main([]) == 1
+    st = json.loads((tmp / 'dec.json').read_text(encoding='utf-8'))
+    assert st['specs']['eod'] == '2026-12-15'
+    assert [h[-1] for h in hf if h[3] == 'sync' and '/partial/' in h[-1]] == \
+        [f'hf://buckets/{dec.R.BUCKET}/partial/2026-12/eod/1214-1215']
+
+
+def test_holiday_and_weekend_may_be_empty(env, monkeypatch):
+    tmp, hf, calls = env
+    monkeypatch.setattr(dec.T, 'ready_day', lambda: date(2026, 12, 28))
+    (tmp / 'dec.json').write_text(json.dumps({'specs': {'eod': '2026-12-23', 'oi': '2026-12-28'}, 'through': '2026-12-23',
+                                              'runs': [], 'rewound': dec.REWIND_ID}), encoding='utf-8')
+    monkeypatch.setattr(dec.T, 'main', lambda argv: calls.append(argv) or 0)
+    monkeypatch.setattr(dec, 'day_rows', lambda cache: {20261224: 3, 20261228: 3})      # 25 休市，26、27 周末
+    assert dec.main([]) == 0
+    assert json.loads((tmp / 'dec.json').read_text(encoding='utf-8'))['specs']['eod'] == '2026-12-28'
+
+
+def test_rewind_once_back_to_first_missing_day(env, monkeypatch):
+    tmp, hf, calls = env
+    st = {'specs': {'eod': '2026-12-22', 'ipo-eod': '2026-12-22', 'long13-oi': '2026-12-22', 'pool2-eod': '2026-12-19',
+                    'oi': '2026-12-10'}, 'runs': []}
+    assert dec.rewind(st, log=lambda s: None) is True
+    assert st['specs'] == {'eod': '2026-12-17', 'ipo-eod': '2026-12-18', 'long13-oi': '2026-12-18',
+                           'pool2-eod': '2026-12-19', 'oi': '2026-12-10'}
+    st['specs']['eod'] = '2026-12-22'
+    assert dec.rewind(st, log=lambda s: None) is False and st['specs']['eod'] == '2026-12-22'
+
+
+def test_day_rows_counts_real_parquet(tmp_path):
+    import polars as pl
+    (tmp_path / 'a').mkdir()
+    pl.DataFrame({'date': pl.Series([20261218, 20261218, 20261221], dtype=pl.Int32)}).write_parquet(tmp_path / 'a' / 'x.parquet')
+    pl.DataFrame({'date': [date(2026, 12, 21)], 'v': [1]}).write_parquet(tmp_path / 'y.parquet')
+    (tmp_path / 'z.nodata').write_text('')
+    assert dec.day_rows(tmp_path) == {20261218: 2, 20261221: 2}
+    assert dec.day_rows(tmp_path / 'a' / 'none') == {}

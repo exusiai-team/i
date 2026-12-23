@@ -35,6 +35,65 @@ META = '_meta/partial/dec.json'
 ZSTD = '3'      # 两三周的量，不进重压缩；用快的级别省 CPU
 
 
+HOLIDAYS = {date(2026, 12, 25)}   # 12 月里的美股休市日（12-24 提早收盘，照样有数据）
+
+# 2026-12-23 发现：12-18、12-21、12-22 是半夜刚过就去取的，ThetaData 还没出，全部 0 行却照样记成「已下到」。
+# 一次性把进度退回第一个缺的日子重补：核心与扩池各项退到 12-17；SPCX / ANT 与 13 只（ipo-*、long13-*）12-18 已有，退到 12-18。
+REWIND_ID = '2026-12-23'
+REWIND_TO = {'ipo-': '2026-12-18', 'long13-': '2026-12-18', '': '2026-12-17'}
+
+
+def rewind(state: dict, log=print) -> bool:
+    """按 REWIND_TO 把各项进度退回（只往回退，不往前推），每个 REWIND_ID 只做一次；做了返回 True。"""
+    if state.get('rewound') == REWIND_ID:
+        return False
+    for name, done in list(state['specs'].items()):
+        if name.startswith('pool2-'):          # 2,765 只那份 12-19 用户定不再补，原样留着
+            continue
+        to = next(v for k, v in REWIND_TO.items() if name.startswith(k))
+        if done > to:
+            log(f'B15 {name} 进度 {done} 退回 {to}（那几天当时取到的是空的）')
+            state['specs'][name] = to
+    state['rewound'] = REWIND_ID
+    return True
+
+
+def trading_days(a: date, b: date) -> list[date]:
+    out, d = [], a
+    while d <= b:
+        if d.weekday() < 5 and d not in HOLIDAYS:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def day_rows(cache: Path) -> dict[int, int] | None:
+    """cache 下全部 parquet 按 date 列（YYYYMMDD）数行数；一个都读不到 date 列时返回 None（判断不了，不拦）。"""
+    import polars as pl
+    out: dict[int, int] = {}
+    seen = False
+    for f in cache.rglob('*.parquet'):
+        try:
+            if 'date' not in pl.read_parquet_schema(f):
+                continue
+            df = pl.read_parquet(f, columns=['date'])
+        except Exception:  # noqa: BLE001
+            continue
+        seen = True
+        if df.height == 0:
+            continue
+        t, d = df.schema['date'], pl.col('date')
+        if t.is_integer() and df['date'].min() > 10_000_000:
+            key = d.cast(pl.Int64)
+        elif t == pl.String:
+            key = d.str.replace_all('-', '').str.slice(0, 8).cast(pl.Int64)
+        else:
+            key = d.cast(pl.Date).dt.strftime('%Y%m%d').cast(pl.Int64)
+        for k, n in df.group_by(key.alias('k')).len().iter_rows():
+            out[k] = out.get(k, 0) + n
+    return out if seen else (None if any(cache.rglob('*.parquet')) else {})
+
+
 def load(path: Path | None = None) -> dict:
     try:
         return json.loads((path or M.DEC_FILE).read_text(encoding='utf-8'))
@@ -117,9 +176,11 @@ def main(argv=None) -> int:
     ap.add_argument('--plan', action='store_true', help='只列每项规格这次要下的日子，不联网 ThetaData')
     a = ap.parse_args(argv)
     log = lambda s: print(s, flush=True)
-    through = min(T.last_complete_day(), LAST)
+    through = min(T.ready_day(), LAST)
     specs = M.dec_specs(M.load_pool())
     state = load()
+    if not a.plan and rewind(state, log):       # 只改内存：下完第一项保存时一起写回（探订阅失败就下次再退，结果一样）
+        state['through'] = overall(state, specs)
     jobs = todo(state, specs, through)
     log(f'B15 补 12 月：{len(specs)} 项规格，最近完整交易日 {through}，这次要下 {len(jobs)} 项'
         + ''.join(f'\n  {n}：{s} → {through}' for n, _, s in jobs))
@@ -148,10 +209,22 @@ def main(argv=None) -> int:
             failed.append(name)
             log(f'B15 {name} 失败（返回码 {rc}），这一项下一轮重下')
             continue
+        # 交易日整项一行都没有 = ThetaData 那天还没出（不是没数据）：那天起都不算下完，过一阵再取
+        rows = day_rows(cache)
+        empty = [d for d in trading_days(start, through) if rows is not None and not rows.get(int(f'{d:%Y%m%d}'))]
+        upto = through
+        if empty:
+            upto = empty[0] - timedelta(days=1)
+            log(f'B15 {name} 这些交易日一行都没有，当作还没出、不算下完：{" ".join(f"{d:%m-%d}" for d in empty)}')
+            failed.append(name)
+            if upto < start:
+                shutil.rmtree(WORK / name, ignore_errors=True)
+                continue
+            tag = f'{start:%m%d}-{upto:%m%d}'       # 之后那几天在这些文件里本来就没有行，下次从 upto 后一天重取，不会重复
         R.hf(['uvx', 'hf', 'buckets', 'sync', str(cache), f'hf://buckets/{R.BUCKET}/{REMOTE}/{name}/{tag}'])
-        state['specs'][name] = through.isoformat()
+        state['specs'][name] = upto.isoformat()
         state['through'] = overall(state, specs)
-        state['runs'].append({'spec': name, 'start': start.isoformat(), 'through': through.isoformat(),
+        state['runs'].append({'spec': name, 'start': start.isoformat(), 'through': upto.isoformat(),
                               'at': datetime.now(timezone.utc).isoformat(timespec='seconds')})
         save(state)
         shutil.rmtree(WORK / name, ignore_errors=True)
