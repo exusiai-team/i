@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443319766],"script":"rep_out.py Q1EOD,FROZEN,TQEOD","note":"盘中完整清单（先看已完成的几台）"}
+{"stage":"report","from":[51443286457,51443319766],"script":"rep_ad.py","note":"指数期权 EOD 收盘时点"}
