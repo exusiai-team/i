@@ -81,7 +81,9 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_XET_HIGH_PERFORMANCE: '1'
           PYTHONUNBUFFERED: '1'
-        run: python -B $D/scan.py --units plan/units_${{ needs.plan.outputs.stage }}_${{ matrix.shard }}.json --budget-min 300
+        run: |
+          if [ "${{ needs.plan.outputs.stage }}" = c ]; then python -B $D/scan_c.py plan/listing.tsv; exit; fi
+          python -B $D/scan.py --units plan/units_${{ needs.plan.outputs.stage }}_${{ matrix.shard }}.json --budget-min 300
       - if: always()
         uses: actions/upload-artifact@v7
         with:
