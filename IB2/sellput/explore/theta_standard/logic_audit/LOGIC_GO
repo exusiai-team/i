@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443319766],"script":"rep_b.py","note":"盘中扫描第一批结果（1/8）"}
+{"stage":"report","from":[51442887589],"script":"rep_aa.py SPXW.20220401,SPXW.20220118,GLD.20191029,SPXW.20250407","note":"1 秒和 1 分钟不同的那一分钟"}
