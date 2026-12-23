@@ -1,0 +1,46 @@
+# 全面核查 bucket silverwolf-x/i 里数据的逻辑矛盾（issue #10，2026-12-23）。只读：只列目录、下载，不写、不删、不改 bucket。
+# 改动 LOGIC_GO 并推到本分支就跑一次（push 触发用的是本分支上的这个文件，不用改 main）。不连 ThetaData，用自己的并发组，和下载队列互不等待。
+# LOGIC_GO 第一个词是阶段：probe = 列清单、看列名；scan = 全量扫描。
+# 仓库公开、行情是付费数据：日志只打汇总，结果文件加密后才当产物上传。
+name: logic-audit
+on:
+  push:
+    branches: [i10/r1-thetadatadx]
+    paths: ['IB2/sellput/explore/theta_standard/logic_audit/LOGIC_GO']
+concurrency:
+  group: logic-audit
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: IB2/sellput/explore/theta_standard/logic_audit
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: false
+      - name: 依赖
+        run: |
+          uv venv -q -p 3.12 .venv
+          uv pip install -q -p .venv duckdb==2.0.1 huggingface_hub hf_xet tzdata numpy
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: 试探
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PYTHONUNBUFFERED: '1'
+        run: |
+          nproc; free -g; df -h .
+          python -B IB2/sellput/explore/theta_standard/logic_audit/probe.py
+          tar czf out.tgz out
+          cd IB2/sellput/explore/theta_standard/logic_audit
+          python -B -c "import common as C; C.seal('$GITHUB_WORKSPACE/out.tgz', '$GITHUB_WORKSPACE/out.tgz.cms')"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: probe
+          path: out.tgz.cms
+          retention-days: 7
+          compression-level: 0
