@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_a.py","note":"日线级归因：先看已完成的分片"}
+{"stage":"report","from":[51443286457],"script":"rep_j.py","note":"收盘报价为 0、没有成交量、盘中快照"}
