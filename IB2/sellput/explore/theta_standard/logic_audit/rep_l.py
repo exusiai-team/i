@@ -19,15 +19,16 @@ def files(ds, sym, ym, pick):
 
 
 for it in sys.argv[1].split(','):
-    s, d = it.split('.')
+    s, d, *o = it.split('.')
     d = int(d)
-    e, q = files('option_eod', s, d // 100, 'dte3650') or files('option_eod', s, d // 100, 'dte120'), files('option_quote_1m', s, d // 100, 'dte45')
+    o = int(o[0]) if o else d        # 第三段：拿另一天的 1 分钟报价来对（查 EOD 是不是写成了别的日子的）
+    e, q = files('option_eod', s, d // 100, 'dte3650') or files('option_eod', s, d // 100, 'dte120'), files('option_quote_1m', s, o // 100, 'dte45')
     if not e or not q:
         print('没有文件', it, e, q)
         continue
     g = C.fetch(e + q, Path('dl'))
     con.execute(f"create or replace temp table e as select expiration::int exp, strike, \"right\" cp, bid, ask from read_parquet('{g[e[0]][0]}', hive_partitioning = false) where date = {d}")
-    con.execute(f"create or replace temp table q as select expiration::int exp, strike, \"right\" cp, ms_of_day ms, bid, ask from read_parquet('{g[q[0]][0]}', hive_partitioning = false) where date = {d}")
+    con.execute(f"create or replace temp table q as select expiration::int exp, strike, \"right\" cp, ms_of_day ms, bid, ask from read_parquet('{g[q[0]][0]}', hive_partitioning = false) where date = {o}")
     n = con.execute('select count(*) from (select distinct exp, strike, cp from q) join e using (exp, strike, cp)').fetchone()[0]
     r = con.execute('select ms, count(*) filter (q.bid = e.bid and q.ask = e.ask) k, count(*) filter (q.bid <= e.bid + 1e-9 and q.ask >= e.ask - 1e-9) w from q join e using (exp, strike, cp) group by 1 order by k desc limit 6').fetchall()
     z = con.execute('select count(*) filter (ask = 0), count(*) filter (bid = ask), avg(ask - bid) from e join (select distinct exp, strike, cp from q) using (exp, strike, cp)').fetchone()
