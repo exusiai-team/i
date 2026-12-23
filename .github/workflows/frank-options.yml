@@ -170,4 +170,6 @@ jobs:
           PYTHONUNBUFFERED: '1'
         run: |
           ls out | wc -l; du -sh out
-          python -B IB2/sellput/explore/frank_options/$(cut -d' ' -f1 IB2/sellput/explore/frank_options/STAGE).py
+          read -r S A B _ < IB2/sellput/explore/frank_options/STAGE
+          for x in fly QQQ SPY IWM SMH SOXL; do echo $x; done | xargs -P 3 -I{} sh -c "python -B IB2/sellput/explore/frank_options/$S.py {} $A $B > {}.txt 2>&1 || echo 失败 {}"
+          cat fly.txt QQQ.txt SPY.txt IWM.txt SMH.txt SOXL.txt
