@@ -1,46 +1,112 @@
 # 全面核查 bucket silverwolf-x/i 里数据的逻辑矛盾（issue #10，2026-12-23）。只读：只列目录、下载，不写、不删、不改 bucket。
 # 改动 LOGIC_GO 并推到本分支就跑一次（push 触发用的是本分支上的这个文件，不用改 main）。不连 ThetaData，用自己的并发组，和下载队列互不等待。
-# LOGIC_GO 第一个词是阶段：probe = 列清单、看列名；scan = 全量扫描。
-# 仓库公开、行情是付费数据：日志只打汇总，结果文件加密后才当产物上传。
+# LOGIC_GO 是一行 JSON：stage = a（日线级，按标的）/ b（盘中，按标的·年）/ c（其余与清单）/ report（汇总已存结果）；n = 分片数；
+# syms / years 只跑一部分（试跑）；from = 接着某几次运行的结果（跳过扫完的单元，或供汇总用）；script = report 要跑的汇总脚本。
+# 仓库公开、行情是付费数据：日志与产物里只有计数、位置和幅度，不含报价行。
 name: logic-audit
 on:
   push:
     branches: [i10/r1-thetadatadx]
     paths: ['IB2/sellput/explore/theta_standard/logic_audit/LOGIC_GO']
 concurrency:
-  group: logic-audit
+  group: logic-audit-${{ github.sha }}
   cancel-in-progress: false
 permissions:
   contents: read
+  actions: read
+env:
+  D: IB2/sellput/explore/theta_standard/logic_audit
 jobs:
-  probe:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      stage: ${{ steps.p.outputs.stage }}
+      shards: ${{ steps.p.outputs.shards }}
+      par: ${{ steps.p.outputs.par }}
+      from: ${{ steps.p.outputs.from }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ${{ env.D }}
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: false
+      - run: |
+          uv venv -q -p 3.12 .venv && uv pip install -q -p .venv huggingface_hub hf_xet
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - id: p
+        run: python3 $D/go.py >> "$GITHUB_OUTPUT"
+      - if: steps.p.outputs.from != '' && steps.p.outputs.stage != 'report'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: for r in ${{ steps.p.outputs.from }}; do gh run download $r -R $GITHUB_REPOSITORY -p 'res-*' -D prev/$r; done; find prev -name '*.done.json' | wc -l
+      - if: steps.p.outputs.stage != 'report'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PYTHONUNBUFFERED: '1'
+        run: python -B $D/plan.py ${{ steps.p.outputs.args }}
+      - if: steps.p.outputs.stage != 'report'
+        uses: actions/upload-artifact@v7
+        with:
+          name: plan
+          path: plan
+          retention-days: 10
+  scan:
+    needs: plan
+    if: needs.plan.outputs.stage != 'report'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.par) }}
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ${{ env.D }}
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: false
+      - run: |
+          uv venv -q -p 3.12 .venv && uv pip install -q -p .venv duckdb==2.0.1 huggingface_hub hf_xet tzdata numpy pandas
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v8
+        with:
+          name: plan
+          path: plan
+      - name: 扫描 ${{ needs.plan.outputs.stage }} ${{ matrix.shard }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_XET_HIGH_PERFORMANCE: '1'
+          PYTHONUNBUFFERED: '1'
+        run: python -B $D/scan.py --units plan/units_${{ needs.plan.outputs.stage }}_${{ matrix.shard }}.json --budget-min 300
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: res-${{ needs.plan.outputs.stage }}-${{ matrix.shard }}
+          path: res
+          retention-days: 10
+  report:
+    needs: plan
+    if: needs.plan.outputs.stage == 'report'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: IB2/sellput/explore/theta_standard/logic_audit
+          sparse-checkout: ${{ env.D }}
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: false
-      - name: 依赖
-        run: |
-          uv venv -q -p 3.12 .venv
-          uv pip install -q -p .venv duckdb==2.0.1 huggingface_hub hf_xet tzdata numpy
+      - run: |
+          uv venv -q -p 3.12 .venv && uv pip install -q -p .venv duckdb==2.0.1 huggingface_hub hf_xet tzdata numpy pandas
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: 试探
-        env:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: for r in ${{ needs.plan.outputs.from }}; do gh run download $r -R $GITHUB_REPOSITORY -D prev/$r; done; du -sh prev; ls prev/*
+      - env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           PYTHONUNBUFFERED: '1'
-        run: |
-          nproc; free -g; df -h .
-          python -B IB2/sellput/explore/theta_standard/logic_audit/probe.py
-          tar czf out.tgz out
-          cd IB2/sellput/explore/theta_standard/logic_audit
-          python -B -c "import common as C; C.seal('$GITHUB_WORKSPACE/out.tgz', '$GITHUB_WORKSPACE/out.tgz.cms')"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: probe
-          path: out.tgz.cms
-          retention-days: 7
-          compression-level: 0
+        run: python -B $D/$(python3 $D/go.py script)

@@ -70,7 +70,51 @@ def fetch(paths, root: Path) -> dict[str, tuple[str, int, str]]:
     return retry(once, f'下载 {len(paths)} 个')
 
 
-def seal(src: Path, dst: Path):
-    """仓库公开、行情是付费数据：结果文件用公钥加密后才当产物上传。"""
-    subprocess.run(['openssl', 'cms', '-encrypt', '-binary', '-aes256', '-stream', '-outform', 'DER',
-                    '-in', str(src), '-out', str(dst), str(HERE / 'pub.pem')], check=True)
+# ---------------------------------------------------------------- 文件名
+
+_NAME = re.compile(r'(?P<kind>eod|oi|greekseod|quote_1m|greeks1_1m|tq|quoteb_1s)(?P<rest>(?:_.*?)?)_(?P<a>\d{6})(?:-(?P<b>\d{6}))?')
+
+
+def parse(path: str):
+    """bucket 路径 → dict(root 顶层, ds, sym, kind, spec, dte, a, b, ext, win)；不是 thetadl 命名的返回 None。"""
+    m = re.search(r'(?P<root>.*?)(?P<ds>[a-z0-9_]+)/underlying=(?P<sym>[^/]+)/(?:.*/)?(?P<name>[^/]+)$', path)
+    if not m:
+        return None
+    name, sym = m['name'], m['sym']
+    if not name.startswith(sym + '_'):
+        return None
+    stem, ext = name[len(sym) + 1:], ''
+    for e in ('.gaps.json', '.parquet', '.nodata', '.json'):
+        if stem.endswith(e):
+            stem, ext = stem[:-len(e)], e[1:]
+            break
+    n = _NAME.fullmatch(stem)
+    if not n:
+        return None
+    spec = n['kind'] + (n['rest'] or '')
+    d = re.search(r'_dte(\d+|None)', spec)
+    w = re.search(r'_(\d{4})-(\d{4})', spec)
+    a = int(n['a'])
+    return dict(root=m['root'], ds=m['ds'], sym=sym, kind=n['kind'], spec=spec, a=a, b=int(n['b'] or a), ext=ext,
+                dte=None if not d or d[1] == 'None' else int(d[1]), alldte=bool(d and d[1] == 'None'),
+                win=(w[1], w[2]) if w else None)
+
+
+def rank(p):
+    """同一类里规格的宽窄：dte 大、时间窗宽的在前。"""
+    return (10 ** 6 if p['alldte'] else (p['dte'] or 0), int(p['win'][1]) - int(p['win'][0]) if p['win'] else 0)
+
+
+def mark_covered(ps):
+    """同一规格里区间被别的文件完全盖住的（合并成年文件后留下的月文件）标 cover=盖住它的路径；其余是主文件。"""
+    by = {}
+    for p in ps:
+        by.setdefault((p['root'], p['spec']), []).append(p)
+    for xs in by.values():
+        for p in xs:
+            p['cover'] = None
+            for q in xs:
+                if q is not p and q['a'] <= p['a'] and p['b'] <= q['b'] and (q['a'], q['b']) != (p['a'], p['b']):
+                    p['cover'] = q['path']
+                    break
+    return ps
