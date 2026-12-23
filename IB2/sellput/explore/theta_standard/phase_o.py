@@ -618,6 +618,9 @@ def faults(api, st) -> list[dict]:
         if k.startswith('持仓量 2019-10-10') and v.get('live_same_as_prev') and v['live_same_as_prev'] > 0.95:
             fl.append(dict(kind='持仓量与前一天相同', ds='option_oi', sym=k.split()[-1], day=20191010,
                            reason='重新请求仍与 2019-10-09 相同', evidence=v))
+    if any(k.startswith('持仓量 2019-10-10') and v.get('live_same_as_prev') and v['live_same_as_prev'] > 0.95 for k, v in pr.items()):
+        fl.append(dict(kind='持仓量与前一天相同', ds='option_oi', sym='全部', day=20191010,
+                       reason='抽查的标的重新请求仍与 2019-10-09 相同；数据核查线程统计 706 只都这样，按服务端已知故障登记'))
     if not st.get('trade_fixed'):
         tv = st.get('tradeagg_val', {})
         nd = sum(1 for v in st.get('tradeagg_done', {}).values() if v.get('status') == '已补')
