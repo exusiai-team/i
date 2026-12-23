@@ -479,6 +479,134 @@ def pool_trade_days(api, client, log, st, eod, deadline) -> None:
         E._save(api, PROG, st)
 
 
+# ------------------------------------------------------------------ 核对 remapped/：每条换代码取来的数据是不是这只自己的链
+REMAP = 'remapped'
+QUAR = 'remapped/_quarantine'
+
+
+def _cont(cur, nb, ds: str) -> dict:
+    """同一批合约在相邻交易日的连续性：EOD 比中间价（或收盘价），Greeks EOD 比标的价，持仓量比数量。返回中位比值与配上的合约数。"""
+    import polars as pl
+    if not nb.height or not cur.height:
+        return dict(n=0)
+    if ds == 'option_greeks_eod' and 'underlying_price' in cur.columns:
+        a = cur.filter(pl.col('underlying_price') > 0)['underlying_price'].median()
+        b = nb.filter(pl.col('underlying_price') > 0)['underlying_price'].median()
+        return dict(n=cur.height, ratio=round(float(a) / float(b), 4) if a and b else None, what='标的价')
+    if ds == 'option_oi':
+        j = cur.select(*E.KEYS, 'open_interest').join(nb.select(*E.KEYS, pl.col('open_interest').alias('o2')), on=E.KEYS)
+        j = j.filter((pl.col('open_interest') > 0) & (pl.col('o2') > 0))
+        if not j.height:
+            return dict(n=0)
+        return dict(n=j.height, ratio=round(float((j['open_interest'] / j['o2']).median()), 4), what='持仓量')
+
+    def mid(x):
+        return x.with_columns(pl.when((pl.col('bid') > 0) & (pl.col('ask') > 0)).then((pl.col('bid') + pl.col('ask')) / 2)
+                              .otherwise(pl.col('close')).alias('m')).filter(pl.col('m') > 0).select(*E.KEYS, 'm')
+    j = mid(cur).join(mid(nb).rename({'m': 'm2'}), on=E.KEYS)
+    if not j.height:
+        return dict(n=0)
+    return dict(n=j.height, ratio=round(float((j['m'] / j['m2']).median()), 4), what='中间价')
+
+
+def remap_check(api, log, st) -> dict:
+    import re
+    import polars as pl
+    items = [it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=REMAP, recursive=True)
+             if getattr(it, 'type', 'file') == 'file' and it.path.endswith('.parquet') and '/_quarantine/' not in it.path]
+    syms_all = set()
+    for ds in ('option_eod', 'option_oi', 'option_greeks_eod'):
+        syms_all |= {r.split('/')[1].split('=', 1)[1] for r in E._list(api, ds)}
+    out, wrong = [], []
+    for path in sorted(items):
+        rel = path[len(REMAP) + 1:]
+        sym, ds = rel.split('/')[1].split('=', 1)[1], rel.split('/')[0]
+        try:
+            df = pl.read_parquet(E._dl(api, path, WORK / 'rm' / path))
+            meta = json.loads(E._dl(api, path + '.json', WORK / 'rm' / (path + '.json')).read_text(encoding='utf-8'))
+            off = _read(api, rel)
+        except Exception as e:  # noqa: BLE001
+            out.append(dict(rel=rel, status=f'读不了 {type(e).__name__}: {str(e)[:100]}'))
+            continue
+        offdays = sorted(off['date'].unique().to_list())
+        for en in meta.get('entries', []):
+            d = int(str(en['day']).replace('-', ''))
+            root = en.get('root')
+            cur = df.filter(pl.col('date') == d)
+            prev = max([x for x in offdays if x < d], default=None)
+            nxt = min([x for x in offdays if x > d], default=None)
+            cp = _cont(cur, off.filter(pl.col('date') == prev), ds) if prev else dict(n=0)
+            cn = _cont(cur, off.filter(pl.col('date') == nxt), ds) if nxt else dict(n=0)
+            adjusted = re.fullmatch(re.escape(sym) + r'\d+', root or '') is not None
+            other = (root in syms_all) and root != sym and not adjusted
+
+            def okr(c):
+                return c.get('ratio') is not None and 0.67 <= c['ratio'] <= 1.5
+            sides = [c for c in (cp, cn) if c.get('n', 0) >= 5 and c.get('ratio') is not None]
+            cont_ok = bool(sides) and all(okr(c) for c in sides)
+            prefix = bool(root) and root != sym and sym.startswith(root)
+            if adjusted and (cont_ok or not sides):
+                verdict = '对'
+            elif prefix:
+                verdict = '错：代码只是这只代码的前缀，是另一家公司自己的代码'
+            elif other and not cont_ok:
+                verdict = '错：取的是另一只在库标的自己的代码，价格也不连续'
+            elif other:
+                verdict = '存疑：代码是另一只在库标的（同一公司换股份类别也会这样），前后价格连续，先留着'
+            elif not sides:
+                verdict = '存疑：前后两天都配不上合约，不能核对'
+            elif cont_ok:
+                verdict = '对（代码不是加数字的调整代码，但前后两天价格连续）'
+            else:
+                verdict = '错：和这只前后交易日价格不连续'
+            rec = dict(rel=rel, day=d, root=root, rows=cur.height, prev=prev, next=nxt, prev_check=cp, next_check=cn,
+                       adjusted=adjusted, root_is_other_symbol=other, verdict=verdict)
+            out.append(rec)
+            if verdict.startswith('错'):
+                wrong.append(rec)
+    log(f'PHASEO remapped 核对：{len(out)} 条，错 {len(wrong)} 条：' + '；'.join(f"{w['rel'].rsplit('/', 1)[1]} {w['day']} → {w['root']}（{w['verdict']}）" for w in wrong))
+    # 拿掉错的：整文件先拷一份到 _quarantine，再把错的日子从 remapped 里去掉（去空了就删），那天放回整天缺口清单
+    moved = []
+    by = defaultdict(list)
+    for w in wrong:
+        by[w['rel']].append(w)
+    for rel, ws in by.items():
+        path = f'{REMAP}/{rel}'
+        try:
+            loc = WORK / 'rm' / path
+            locj = WORK / 'rm' / (path + '.json')
+            api.batch_bucket_files(repair.BUCKET, add=[(str(loc), f'{QUAR}/{rel}'), (str(locj), f'{QUAR}/{rel}.json')])
+            days = {w['day'] for w in ws}
+            df = pl.read_parquet(loc).filter(~pl.col('date').is_in(list(days)))
+            meta = json.loads(locj.read_text(encoding='utf-8'))
+            meta['entries'] = [e for e in meta.get('entries', []) if int(str(e['day']).replace('-', '')) not in days]
+            meta['removed'] = meta.get('removed', []) + [dict(day=w['day'], root=w['root'], why=w['verdict'], at=E._now(),
+                                                              copy=f'{QUAR}/{rel}') for w in ws]
+            if df.height:
+                df.write_parquet(loc, compression='zstd', compression_level=19)
+                locj.write_text(json.dumps(meta, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+                api.batch_bucket_files(repair.BUCKET, add=[(str(loc), path), (str(locj), path + '.json')])
+            else:
+                api.batch_bucket_files(repair.BUCKET, delete=[path, path + '.json'])
+            moved.append(dict(rel=rel, days=sorted(days), left_rows=df.height))
+        except Exception as e:  # noqa: BLE001
+            moved.append(dict(rel=rel, err=f'{type(e).__name__}: {str(e)[:120]}'))
+    if moved:
+        cur = repair.load_state(api, log)
+        have = {(t['rel'], t['days'][0]) for t in cur}
+        add = []
+        for w in wrong:
+            ds_ = f"{w['day'] // 10000}-{w['day'] // 100 % 100:02d}-{w['day'] % 100:02d}"
+            if (w['rel'], ds_) not in have:
+                add.append({'rel': w['rel'], 'days': [ds_], 'why': f"2026-12-24 放回：remapped 里取的是 {w['root']}，{w['verdict']}"})
+        if add:
+            repair.save_state(api, cur + add)
+    res = dict(checked=len(out), wrong=len(wrong), wrong_list=[{k: w[k] for k in ('rel', 'day', 'root', 'verdict')} for w in wrong],
+               suspect=[{k: r[k] for k in ('rel', 'day', 'root', 'verdict')} for r in out if r['verdict'].startswith('存疑')
+                        or '代码不是加数字' in r['verdict']], moved=moved, records=out)
+    return res
+
+
 def faults(api, st) -> list[dict]:
     fl = []
     for k, v in st.get('partial_done', {}).items():
@@ -514,6 +642,9 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     st = E._load(api, PROG, {})
     eod = E._list(api, 'option_eod')
     oi = E._list(api, 'option_oi')
+    if 'remap' not in st:
+        st['remap'] = remap_check(api, log, st)
+        E._save(api, PROG, st)
     if 'probes' not in st:
         st['probes'] = probes(api, client, log, eod, oi)
         lv = [v.get('live', {}).get('vol_share') for k, v in st['probes'].items() if k.startswith('EOD 成交列')]
@@ -541,6 +672,12 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     nval = sum(1 for v in st.get('pool_val', {}).values() if v.get('source'))
     pp = st.get('partial_done', {})
     lines = ['### 第二批缺口（池标的收盘报价、成交列为 0、持仓量不全）2026-12-22o', '',
+             f"- remapped 核对：{st['remap']['checked']} 条，错 {st['remap']['wrong']} 条"
+             + (('：' + '；'.join(f"{w['rel'].rsplit('/', 1)[1]} {w['day']} → {w['root']}（{w['verdict']}）" for w in st['remap']['wrong_list']))
+                if st['remap']['wrong'] else '')
+             + (f"；存疑或代码特殊但通过的 {len(st['remap']['suspect'])} 条：" + '；'.join(f"{w['rel'].rsplit('/', 1)[1]} {w['day']} → {w['root']}（{w['verdict']}）" for w in st['remap']['suspect'][:10])
+                if st['remap']['suspect'] else '')
+             + '；错的整文件先拷到 remapped/_quarantine/，再从 remapped 去掉那天，那天放回整天缺口清单',
              '- 探针：' + '；'.join(f'{k} {json.dumps(v, ensure_ascii=False)}' for k, v in st['probes'].items()),
              f"- EOD 成交列为 0 的两天：服务端{'现在给了，按天另存 refetched/' if st.get('trade_fixed') else '重新请求仍为 0，登记已知故障'}",
              f"- 成交列为 0 的两天、池标的按逐笔成交汇总：对照 {json.dumps(st.get('tradeagg_val', {}).get('check'), ensure_ascii=False)}；"

@@ -1033,7 +1033,7 @@ def run_j(api, client, log=print, deadline_s: float = 3 * 3600) -> dict:
             for b in best:          # 防止撞上不相干的代码（低价股的到期日、行权价常常一样）：要么代码同根（AA → AA1），
                 ov = b['len'] / ref.height      # 要么重合 ≥ 90% 且这个代码只在这一天出现（前后交易日都没有它的合约）
                 rt = b['symbol']
-                same_root = rt.startswith(sym) or sym.startswith(rt)
+                same_root = rt.startswith(sym)   # 2026-12-24：去掉 sym.startswith(rt)，SMAR 曾因此配上 SM Energy 的 SM
                 if same_root and ov >= 0.3:
                     pick = (rt, ov, '同根代码')
                     break
