@@ -20,8 +20,9 @@ class Fly:
         self.fwd = {(d, m, e): f for d, m, e, f in sp.select('date', 'ms_of_day', 'expiration', 'fwd').iter_rows()}
         self.exps = sorted({k[2] for k in self.bk if k[0] == k[2]})
         self.close = yf(settle)
+        last = max(self.close)
         for d, m, e, f in sp.sort('expiration').select('date', 'ms_of_day', 'expiration', 'fwd').iter_rows():
-            if m == hm(16) and e > d:
+            if m == hm(16) and e > d > last:
                 self.close.setdefault(d, f)          # 日线没更新到的尾巴用平价补
         self.vix = yf('_VIX')
         self.days = [d for d in sorted(sp['date'].unique().to_list()) if d in self.close]   # 假日也有指数期权报价，不算交易日

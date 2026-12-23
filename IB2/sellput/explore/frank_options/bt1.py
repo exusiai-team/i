@@ -96,6 +96,20 @@ def fly():
     for nm, k in (('现价中心 半价差', dict(how='atm', fill=0.5)), ('现价中心 不加条件 中间价', dict(how='atm', fill=0, gamma=None, event=False, vmax=None)), ('现价中心 翻转位上方 不限VIX 中间价', dict(how='atm', fill=0, vmax=None)),
                   ('现价中心 翻转位下方 不限VIX 中间价', dict(how='atm', fill=0, vmax=None, gamma='neg')), ('现价中心 当天10点 中间价', dict(how='atm', fill=0, entry=hm(10))), ('现价中心 当天10点 全价差', dict(how='atm', entry=hm(10)))):
         frow('探索 ' + nm, f.run(**{**kw, **k})[0], days)
+    del f
+    q = F.Fly('QQQ', 'QQQ', 'QQQ')
+    days = [d for d in q.days if A <= d <= B]
+    k0 = dict(step=5.0, close_ms=hm(15, 55), **kw)              # ETF 期权实物交割，到期日 15:55 前必须平掉
+    t0, _ = q.run(**k0)
+    frow('QQQ 同一套规则 全价差', t0, days)
+    fyear('QQQ 逐年 全价差', t0)
+    frow('QQQ 半价差', q.run(fill=0.5, **k0)[0], days)
+    t0 = q.run(fill=0, **k0)[0]
+    frow('QQQ 中间价', t0, days)
+    p('QQQ 吸引力检验', F.mirror_test(t0, q))
+    frow('QQQ 对照 中心=现价 全价差', q.run(how='atm', **k0)[0], days)
+    frow('QQQ 对照 中心=现价 中间价', q.run(how='atm', fill=0, **k0)[0], days)
+    frow('QQQ 不加条件 中间价', q.run(**{**k0, 'fill': 0, 'gamma': None, 'event': False, 'vmax': None})[0], days)
 
 
 def put(s):
