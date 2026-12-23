@@ -1,0 +1,33 @@
+# Frank Trading 两个期权打法的回测（只读 HF bucket silverwolf-x/i，不写、不删任何文件；不占 ThetaData 会话，不进 thetadata-session 并发组）。
+# 只在 frank-options 分支上、改动 STAGE 时跑。仓库是公开的：日志里只打印文件大小、列名和汇总结果，不打印原始报价。
+name: frank-options
+on:
+  push:
+    branches: [frank-options]
+    paths: ['IB2/sellput/explore/frank_options/STAGE']
+concurrency:
+  group: frank-options
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: IB2/sellput/explore/frank_options
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: false
+      - name: 依赖
+        run: |
+          uv venv -q -p 3.12 .venv
+          uv pip install -q -p .venv polars==2.2.0 pyarrow huggingface_hub hf_xet tzdata
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: 探查
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PYTHONUNBUFFERED: '1'
+        run: python -B IB2/sellput/explore/frank_options/probe.py
