@@ -1,1 +1,1 @@
-{"stage": "report", "from": [51442887589], "script": "rep_d.py", "note": "K 线异常行、未还原缺口"}
+{"stage": "report", "from": [51442391351], "script": "rep_e.py", "note": "指数假合约、Greeks、持仓量细查"}
