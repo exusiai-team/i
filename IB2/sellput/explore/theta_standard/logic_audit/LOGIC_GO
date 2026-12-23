@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_a.py","note":"日线级全量归因"}
+{"stage":"report","from":[51443286457,51442887589],"script":"rep_m.py","note":"日线级全量：标的价、持仓残缺、换公司、未登记缺日"}
