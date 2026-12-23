@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_w.py","note":"成交量持续缺一部分的月份"}
+{"stage":"report","from":[51442887589],"script":"rep_x.py AAPL.201809,AAPL.201904,AAPL.201907,AAPL.201911,AAPL.202003,AAPL.202107,AAPL.202405,SPY.201907,XLE.201907,BABA.201907,TSLA.201911,BA.202312,BAC.202312,XOM.202504","note":"持仓增量：EOD 量和逐笔量"}
