@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_a.py base,cov,jump,copy,und","note":"4/5 分片：覆盖、骤减、复制、标的价"}
+{"stage":"report","from":[51443286457,51442887589],"script":"rep_m.py","note":"标的价跳点、持仓量缺一部分、换公司、未登记的缺日"}
