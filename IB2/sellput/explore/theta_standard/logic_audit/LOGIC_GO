@@ -1,1 +1,1 @@
-{"stage": "b", "n": 8, "note": "全量：盘中数据"}
+{"stage": "report", "from": [51442887589], "script": "rep_d.py", "note": "K 线异常行、未还原缺口"}
