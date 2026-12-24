@@ -1,4 +1,5 @@
 """汇总脚本共用：把 prev/ 下各次运行的结果挂成视图，表格打印到日志（只有计数、位置、幅度）。"""
+import os
 from pathlib import Path
 
 import duckdb
@@ -9,7 +10,7 @@ import scan_b
 
 def db(root='prev'):
     con = duckdb.connect()
-    con.execute("set memory_limit='12GB'")
+    con.execute(f"set memory_limit='{os.environ.get('RMEM', '12GB')}'")
     for t in sorted(set(scan_a.SCHEMA) | set(scan_b.SCHEMA) | {'unit'}):
         fs = [str(p) for p in Path(root).rglob(f'{t}.units_*.parquet')]
         if fs:
