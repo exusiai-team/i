@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443319766],"script":"rep_b.py eod","note":"盘中结果 eod（部分）"}
+{"stage":"report","from":[51443319766],"script":"rep_b.py tq,topday,top","note":"盘中结果 tq,topday,top（部分）"}
