@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_aq.py TLT.20210624,XLF.20210929,TLT.20220517,GLD.20231019,AMZN.20220303,TLT.20210929","note":"买价高于卖价集中在哪几分钟"}
+{"stage":"report","from":[51442887589],"script":"rep_ar.py","note":"开扫以后新增改写的文件"}
