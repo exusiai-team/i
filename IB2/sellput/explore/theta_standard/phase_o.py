@@ -809,7 +809,7 @@ AUG30 = 20190830
 AUG_EOD = 'SVXY T TGT TLRY TSN TWTR UAL UBER VXX WFC WYNN X XOP XSP ZM'.split()
 AUG_OI = ('SQ SRPT STX STZ SVXY SWKS SWN SYK T TAL TBT TCO TDC TDOC TEAM TECL TEVA TGT TJX TLRD TLRY TMF TMO TMUS TNA TNDM TOL '
           'TPR TREE TROW TSN TTD TTWO TWLO TWTR TZA UA UAA UAL UBER UCO UEC ULTA UNG UNP UPRO UPS URI USAC USB UTX V VEEV VGK VIPS '
-          'VIXW VKTX VLO VMW VNQ VOD VOO VRTX VST VTNR VUZI VVV VXX VZ W WB WDAY WDC WEN WFC WHR WLL WMB WORK WPG WWE WYNN X XAU '
+          'VIXW VKTX VLO VMW VNQ VOD VOO VRTX VST VTNR VVV VXX VZ W WB WDAY WDC WEN WFC WHR WLL WMB WORK WPG WWE WYNN X XAU '
           'XEL XLI XLK XLP XLU XLV XLY XME XOP XRT XSP YUM YY Z ZEN ZM ZS').split()
 BAD_UNDER = ([('AAPL', 20190911), ('INTC', 20190912), ('NIO', 20200123), ('CRUS', 20180111), ('CRUS', 20180619),
               ('CRUS', 20180807), ('CRUS', 20181022)] +
@@ -927,6 +927,139 @@ def aug30_and_greeks(api, client, log, st, deadline) -> None:
     E._save(api, PROG, st)
 
 
+# ------------------------------------------------------------------ 1 分钟报价：合约行在、整天 bid / ask 都是 0（EOD 当天有报价）
+ZERO_DAYS = [('RUT', 20260209), ('RUT', 20260210), ('RUTW', 20260209), ('RUTW', 20260210), ('TSLA', 20200825),
+             ('AAPL', 20200825), ('ARKK', 20201229), ('VIX', 20251022)]
+CHUNK = 250
+
+
+def zero_quote_fix(api, client, log, st, deadline) -> None:
+    """每个标的·日：找出整天 bid、ask 都是 0 的合约；先整天重新请求官方 1 分钟，这些合约有报价了就只存它们的行到 refetched/；
+    还是 0 就逐笔还原（先在前一交易日抽 3 个正常合约对照，一致率达标才做），每 250 个合约一个文件存 rebuilt/、读回；
+    逐笔也没有的登记已知故障。文件名都是 <原文件名去掉 .parquet>.zerofix_<日期>[_partNN].parquet。"""
+    import polars as pl
+    from datetime import date as _date
+    import rebuild_tick as RB
+    files1m = E._list(api, 'option_quote_1m')
+    res = st.setdefault('zero', {})
+    for sym, d in ZERO_DAYS:
+        k = f'{sym}|{d}'
+        rec = res.setdefault(k, dict(sym=sym, day=d))
+        if rec.get('status') and not rec['status'].startswith('逐笔还原中'):
+            continue
+        if time.time() > deadline:
+            return
+        try:
+            y, m = d // 10000, d // 100 % 100
+            c = [r for r in files1m if f'underlying={sym}/' in r and f'year={y}/month={m:02d}/' in r]
+            rel = max(c, key=lambda r: int(T._parse_name(sym, r.rsplit('/', 1)[1][:-len('.parquet')])[1].get('max_dte') or 0))
+            ep, params, _ = T._parse_name(sym, rel.rsplit('/', 1)[1][:-len('.parquet')])
+            rec['file'] = rel
+            off = _read(api, rel)
+            day = off.filter(pl.col('date') == d)
+            g = day.group_by('expiration', 'strike', 'right').agg(pl.col('ask').max().alias('a'), pl.col('bid').max().alias('b'))
+            zero = g.filter((pl.col('a') == 0) & (pl.col('b') == 0)).select('expiration', 'strike', 'right').sort('expiration', 'right', 'strike')
+            rec.update(contracts=g.height, zero=zero.height,
+                       zero_by_right=dict(zero.group_by('right').len().iter_rows()))
+            if not zero.height:
+                rec['status'] = '文件里没有整天为 0 的合约'
+                continue
+            dd = _date(d // 10000, d // 100 % 100, d % 100)
+            st_, en_ = T._hms(params['start']), T._hms(params['end'])
+            stem = rel[:-len('.parquet')]
+            if 'official' not in rec:
+                try:
+                    lv = client.option_history_quote(symbol=sym, expiration='*', date=dd, interval='1m', start_time=st_,
+                                                     end_time=en_, max_dte=int(params.get('max_dte') or 45))
+                    lvz = lv.join(zero, on=['expiration', 'strike', 'right'], how='inner')
+                    ok = lvz.group_by('expiration', 'strike', 'right').agg(pl.col('ask').max().alias('a')).filter(pl.col('a') > 0)
+                    rec['official'] = dict(rows=lv.height, zero_contracts_now_quoted=ok.height)
+                    if ok.height:
+                        keep = lvz.join(ok.select('expiration', 'strike', 'right'), on=['expiration', 'strike', 'right'])
+                        rec['file_ref'] = _save_ref(api, keep, 'option_quote_1m', sym, d, 'quote1m_zerofix',
+                                                    dict(request=f'option_quote_1m {sym} {d} expiration=* interval=1m', official_file=rel,
+                                                         zero_contracts=zero.height, now_quoted=ok.height), log)
+                        zero = zero.join(ok.select('expiration', 'strike', 'right'), on=['expiration', 'strike', 'right'], how='anti')
+                except Exception as e:  # noqa: BLE001
+                    rec['official'] = dict(err=f'{T._kind(e)} {type(e).__name__}: {str(e)[:150]}')
+                E._save(api, PROG, st)
+            if not zero.height:
+                rec['status'] = '重新请求官方后都有报价了，已另存 refetched/'
+                continue
+            rb = RB.Rebuilder(client, log)
+            ms = RB.grid(params)
+            if 'check' not in rec:
+                prev = max([x for x in off['date'].unique().to_list() if x < d], default=None)
+                chk = []
+                if prev:
+                    po = off.filter(pl.col('date') == prev)
+                    good = po.group_by('expiration', 'strike', 'right').agg(pl.col('ask').max().alias('a')).filter(pl.col('a') > 0)
+                    samp = good.sample(n=min(3, good.height), seed=1) if good.height else good
+                    pd_ = _date(prev // 10000, prev // 100 % 100, prev % 100)
+                    for e, kk, rt, _a in samp.iter_rows():
+                        ed = _date(e // 10000, e // 100 % 100, e % 100)
+                        o = po.filter((pl.col('expiration') == e) & (pl.col('strike') == kk) & (pl.col('right') == rt))
+                        tk, _ = rb.tick(sym, ed, pd_, f'{kk:.3f}', 'call' if rt == 'C' else 'put', params)
+                        r_, _ = RB.asof(tk, ms, o.head(0))
+                        chk.append(RB.match(o, r_))
+                rec['check'] = chk
+                E._save(api, PROG, st)
+            if not rec['check'] or min(rec['check']) < RB.MIN_MATCH:
+                rec['status'] = f"逐笔对照不达标（{rec['check']}），登记已知故障"
+                continue
+            template = off.head(0)
+            rows = list(zero.iter_rows())
+            parts_done = rec.setdefault('parts', {})
+            got_total = rec.setdefault('rebuilt_contracts', 0)
+
+            def one(row):
+                e, kk, rt = row
+                ed = _date(e // 10000, e // 100 % 100, e % 100)
+                try:
+                    tk, _ = rb.tick(sym, ed, dd, f'{kk:.3f}', 'call' if rt == 'C' else 'put', params)
+                    r_, _ = RB.asof(tk, ms, template)
+                    return r_ if r_.height and float((r_['ask'] > 0).mean()) > 0 else None
+                except Exception:  # noqa: BLE001
+                    return None
+            for i in range(0, len(rows), CHUNK):
+                pn = f'{i // CHUNK:02d}'
+                if pn in parts_done:
+                    continue
+                if time.time() > deadline:
+                    rec['status'] = f'逐笔还原中（{len(parts_done)} / {(len(rows) + CHUNK - 1) // CHUNK} 块）'
+                    E._save(api, PROG, st)
+                    return
+                with ThreadPoolExecutor(4) as ex:
+                    got = [x for x in ex.map(one, rows[i:i + CHUNK]) if x is not None]
+                info = dict(contracts=len(rows[i:i + CHUNK]), rebuilt=len(got))
+                if got:
+                    df = pl.concat(got)
+                    rrel = f'{stem}.zerofix_{d}_part{pn}.parquet'
+                    p = WORK / 'out' / rrel
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    df.write_parquet(p, compression='zstd', compression_level=19)
+                    pj = p.parent / (p.name + '.json')
+                    pj.write_text(json.dumps(dict(
+                        note='官方 1 分钟文件里这些合约这一天 bid、ask 整天为 0（EOD 当天有报价），重新请求仍为 0；本文件由逐笔报价还原，'
+                             '不是官方汇总值。官方文件未改动。', rule='每个时刻点取 ms_of_day ≤ 该时刻的最后一笔；当天还没有报价的时刻照官方出 0 行',
+                        official_file=f'{R.REMOTE}/{rel}', day=d, check=rec['check'], **info, created=E._now()),
+                        ensure_ascii=False, indent=1), encoding='utf-8')
+                    api.batch_bucket_files(repair.BUCKET, add=[(str(p), f'{E.PREFIX}/{rrel}'), (str(pj), f'{E.PREFIX}/{rrel}.json')])
+                    n = pl.read_parquet(E._dl(api, f'{E.PREFIX}/{rrel}', WORK / 'chk' / rrel)).height
+                    (WORK / 'chk' / rrel).unlink(missing_ok=True)
+                    p.unlink(missing_ok=True)
+                    info.update(file=f'{E.PREFIX}/{rrel}', readback='ok' if n == df.height else f'远端 {n} ≠ {df.height}')
+                parts_done[pn] = info
+                got_total += len(got)
+                rec['rebuilt_contracts'] = got_total
+                E._save(api, PROG, st)
+            rec['status'] = f"逐笔还原 {rec['rebuilt_contracts']} / {zero.height} 个合约，其余逐笔也没有，登记已知故障"
+        except Exception as e:  # noqa: BLE001
+            rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
+        log('PHASEO 整天为 0 的合约 ' + json.dumps(rec, ensure_ascii=False, default=str)[:1500])
+        E._save(api, PROG, st)
+
+
 def faults(api, st) -> list[dict]:
     fl = []
     for k, v in st.get('partial_done', {}).items():
@@ -961,6 +1094,10 @@ def faults(api, st) -> list[dict]:
     for k, v in st.get('aug30', {}).items():
         if not str(v.get('status', '')).startswith('重新请求拿到了'):
             fl.append(dict(kind='整天缺失', ds=v['ds'], sym=v['sym'], day=AUG30, reason=v.get('status')))
+    for k, v in st.get('zero', {}).items():
+        if v.get('zero') and not str(v.get('status', '')).startswith('重新请求官方后都有报价'):
+            fl.append(dict(kind='1 分钟报价整天为 0', ds='option_quote_1m', sym=v['sym'], day=v['day'], reason=v.get('status'),
+                           zero_contracts=v.get('zero'), rebuilt=v.get('rebuilt_contracts')))
     E._save(api, FAULTS, dict(created=E._now(), entries=fl))
     return fl
 
@@ -991,6 +1128,7 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
         pool_trade_days(api, client, log, st, eod, dl)
     pool_closequote(api, client, log, st, eod, dl)
     aug30_and_greeks(api, client, log, st, dl)
+    zero_quote_fix(api, client, log, st, dl)
     from eodq_pool_list import ROWS
     syms = {r[0] for r in ROWS}
     months = {(r[0], r[1] // 100, _period(r[1])) for r in ROWS}
@@ -1027,11 +1165,16 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
              f"逐日扫漏掉的原因：{json.dumps(dict(__import__('collections').Counter(x for v in st.get('aug30', {}).values() for x in (v.get('why_missed') or {}).values())), ensure_ascii=False)}",
              f"- Greeks EOD 标的价取错的 {len(BAD_UNDER)} 天：重新请求后标的价变了并另存的 "
              f"{sum(1 for v in st.get('greeks_under', {}).values() if str(v.get('status', '')).startswith('重新请求标的价不一样'))} 天",
+             '- 1 分钟报价整天为 0 的合约：' + '；'.join(f"{v['sym']} {v['day']} {v.get('zero')}/{v.get('contracts')} 个（{v.get('zero_by_right')}）："
+                                                   f"{v.get('status')}" for v in st.get('zero', {}).values()),
              f"- 登记已知故障 {len(fl)} 条（_meta/repair/known_faults.json）；官方文件没动"]
     if not st.get('trade_fixed') and st.get('tradeagg_val', {}).get('win'):
         tdone = st.get('tradeagg_done', {})
         nsy = len({r.split('/')[1].split('=', 1)[1] for r in eod})
         left_partial = left_partial + ([0] if len(tdone) < 2 * (nsy - 79) * 0.9 else [])
+    if any(str(v.get('status', '')).startswith('逐笔还原中') or not v.get('status') for v in st.get('zero', {}).values()) \
+            or len(st.get('zero', {})) < len(ZERO_DAYS):
+        left_partial = left_partial + [0]
     unfinished = bool(left or left_partial) and time.time() > dl
     if unfinished:
         lines.append(f'- 还没做完：持仓量 {len(left_partial)} 个、收盘报价 {len(left)} 个标的·月，下一轮接着做')
