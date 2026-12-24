@@ -38,6 +38,7 @@ ADJ = [('BABA', 20240613, 'BABA1'), ('BABA', 20250612, 'BABA2'), ('DELL', 202111
        ('XLF', 20160919, 'XLF1')]
 INTRADAY = ('option-quote', 'option-trade-quote', 'option-quote-band')
 K3 = ['expiration', 'strike', 'right']
+ADJ_RULE = 'any-side-2026-12-24'
 
 
 def _ms(hhmm: str) -> int:
@@ -218,7 +219,8 @@ def _adj_one(api, client, log, st, files, sym, d, root):
                 (O.WORK / 'f' / rel).unlink(missing_ok=True)
                 sides = [c for c in (cp, cn) if c.get('n', 0) >= 5 and c.get('ratio') is not None]
                 # 同 remapped 核对：代码是 标的+数字，前后连续或前后都配不上合约（调整后行权价常常变了）都算对；配得上又不连续才不存
-                ok = (not sides) or all(0.67 <= c['ratio'] <= 1.5 for c in sides)
+                # 有一边接得上就算对：调整那天的合约是前一天旧合约改名，后一天官方代码下已是新合约（2026-12-24 起，原来要两边都接上）
+                ok = (not sides) or any(0.67 <= c['ratio'] <= 1.5 for c in sides)
                 cont = dict(prev=prev, next=nxt, prev_check=cp, next_check=cn, ok=ok, by=rel,
                             verdict='对' if sides and ok else ('对（前后两天配不上合约，按调整代码认）' if ok else '错：和前后交易日不连续'))
             fr['cont'] = cont
@@ -270,6 +272,14 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     WORK.mkdir(parents=True, exist_ok=True)
     O.WORK.mkdir(parents=True, exist_ok=True)
     st = E._load(api, PROG, {})
+    if st.get('adj_rule') != ADJ_RULE:          # 规则改过：按旧规则判成不连续没存的，清掉重做
+        for v in st.get('adj', {}).values():
+            if any('不连续' in str(fr.get('status')) for fr in v.get('files', {}).values()):
+                v['files'] = {r: fr for r, fr in v['files'].items() if '不连续' not in str(fr.get('status'))}
+                v.pop('status', None)
+                st.pop('done', None)
+        st['adj_rule'] = ADJ_RULE
+        E._save(api, PROG, st)
     if st.get('done'):
         return None
     files = {}

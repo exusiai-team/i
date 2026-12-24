@@ -577,8 +577,11 @@ def remap_check(api, log, st) -> dict:
                 return c.get('ratio') is not None and 0.67 <= c['ratio'] <= 1.5
             sides = [c for c in (cp, cn) if c.get('n', 0) >= 5 and c.get('ratio') is not None]
             cont_ok = bool(sides) and all(okr(c) for c in sides)
+            any_ok = any(okr(c) for c in sides)
             prefix = bool(root) and root != sym and sym.startswith(root)
-            if adjusted and (cont_ok or not sides):
+            # 调整代码（标的+数字）：调整那天的合约就是前一天的旧合约换了名字，后一天官方代码下已是新合约（行权价、每张股数都变了），
+            # Greeks EOD 的标的价则是调整后的价格，只和后一天接得上；所以前后有一边接得上就算对（2026-12-24 两边都要求，误判 211 条）
+            if adjusted and (any_ok or not sides):
                 verdict = '对'
             elif prefix:
                 verdict = '错：代码只是这只代码的前缀，是另一家公司自己的代码'
@@ -603,18 +606,20 @@ def remap_check(api, log, st) -> dict:
     by = defaultdict(list)
     for w in wrong:
         by[w['rel']].append(w)
+    qhave = {it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=QUAR + '/', recursive=True)} if by else set()
     for rel, ws in by.items():
         path = f'{REMAP}/{rel}'
         try:
             loc = WORK / 'rm' / path
             locj = WORK / 'rm' / (path + '.json')
-            api.batch_bucket_files(repair.BUCKET, add=[(str(loc), f'{QUAR}/{rel}'), (str(locj), f'{QUAR}/{rel}.json')])
+            qrel = rel if f'{QUAR}/{rel}' not in qhave else f"{rel[:-len('.parquet')]}.{E._now()[:19].replace(':', '')}.parquet"
+            api.batch_bucket_files(repair.BUCKET, add=[(str(loc), f'{QUAR}/{qrel}'), (str(locj), f'{QUAR}/{qrel}.json')])
             days = {w['day'] for w in ws}
             df = pl.read_parquet(loc).filter(~pl.col('date').is_in(list(days)))
             meta = json.loads(locj.read_text(encoding='utf-8'))
             meta['entries'] = [e for e in meta.get('entries', []) if int(str(e['day']).replace('-', '')) not in days]
             meta['removed'] = meta.get('removed', []) + [dict(day=w['day'], root=w['root'], why=w['verdict'], at=E._now(),
-                                                              copy=f'{QUAR}/{rel}') for w in ws]
+                                                              copy=f'{QUAR}/{qrel}') for w in ws]
             if df.height:
                 df.write_parquet(loc, compression='zstd', compression_level=19)
                 locj.write_text(json.dumps(meta, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
@@ -635,8 +640,107 @@ def remap_check(api, log, st) -> dict:
         if add:
             repair.save_state(api, cur + add)
     res = dict(checked=len(out), wrong=len(wrong), wrong_list=[{k: w[k] for k in ('rel', 'day', 'root', 'verdict')} for w in wrong],
-               suspect=[{k: r[k] for k in ('rel', 'day', 'root', 'verdict')} for r in out if r['verdict'].startswith('存疑')
-                        or '代码不是加数字' in r['verdict']], moved=moved, records=out)
+               suspect=[{k: r.get(k) for k in ('rel', 'day', 'root', 'verdict')} for r in out
+                        if str(r.get('verdict', '')).startswith('存疑') or '代码不是加数字' in str(r.get('verdict', ''))],
+               unreadable=[r for r in out if 'verdict' not in r], moved=moved, records=out)
+    return res
+
+
+# ------------------------------------------------------------------ 放回 2026-12-24 误拿掉的调整代码数据
+RESTORE_ID = '2026-12-24r'
+BAD_WHY = '错：和这只前后交易日价格不连续'
+
+
+def remap_restore(api, log, st) -> dict:
+    """12-24 那次 remapped 核对要求前后两天都接得上，把调整代码（标的+数字）的 211 条判成错拿掉了（整文件副本在 _quarantine/，
+    那天放回了整天缺口清单）。这里按改过的规则（前后有一边接得上，或两边都配不上合约）逐条重判：对的把那天的行从副本接回
+    remapped/<rel>、meta 的 entries 加回、removed 去掉这条，并把整天缺口清单里那条「2026-12-24 放回」拿掉；仍然两边都接不上的留在副本里不动。"""
+    import re
+    import polars as pl
+    if st.get('restore', {}).get('id') == RESTORE_ID:
+        return st['restore']
+    items = [it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=QUAR + '/', recursive=True)
+             if getattr(it, 'type', 'file') == 'file' and it.path.endswith('.parquet')]
+    back, keep, errs = [], [], []
+    undo = set()
+    # 拿掉了哪些、代码是什么：以整天缺口清单里「2026-12-24 放回」那些条目为准（整文件去空被删的，meta 里没留记录）
+    pref = '2026-12-24 放回：remapped 里取的是 '
+    cand = defaultdict(list)
+    for t in repair.load_state(api, log):
+        why = str(t.get('why', ''))
+        if why.startswith(pref) and why.endswith('，' + BAD_WHY):
+            cand[t['rel']].append((int(t['days'][0].replace('-', '')), why[len(pref):-len('，' + BAD_WHY)]))
+    for qpath in sorted(items):
+        rel = qpath[len(QUAR) + 1:]
+        sym, ds = rel.split('/')[1].split('=', 1)[1], rel.split('/')[0]
+        path = f'{REMAP}/{rel}'
+        if not T._parse_name(sym, rel.rsplit('/', 1)[1][:-len('.parquet')]):
+            continue
+        try:
+            qdf = pl.read_parquet(E._dl(api, qpath, WORK / 'rq' / qpath))
+            qmeta = json.loads(E._dl(api, qpath + '.json', WORK / 'rq' / (qpath + '.json')).read_text(encoding='utf-8'))
+            try:
+                cdf = pl.read_parquet(E._dl(api, path, WORK / 'rc' / path))
+                cmeta = json.loads(E._dl(api, path + '.json', WORK / 'rc' / (path + '.json')).read_text(encoding='utf-8'))
+            except Exception:  # noqa: BLE001  去空了被删掉的
+                cdf, cmeta = None, {k: v for k, v in qmeta.items() if k != 'entries'} | {'entries': [], 'removed': qmeta.get('removed', [])}
+            removed = [dict(day=d, root=rt) for d, rt in cand.get(rel, [])]
+            if not removed:
+                continue
+            off = _read(api, rel)
+            offdays = sorted(off['date'].unique().to_list())
+            ok_days = []
+            for r in removed:
+                d, root = int(r['day']), r.get('root') or ''
+                if re.fullmatch(re.escape(sym) + r'\d+', root) is None:
+                    keep.append(dict(rel=rel, day=d, root=root, why='不是 标的+数字 的调整代码'))
+                    continue
+                cur = qdf.filter(pl.col('date') == d)
+                prev = max([x for x in offdays if x < d], default=None)
+                nxt = min([x for x in offdays if x > d], default=None)
+                cp = _cont(cur, off.filter(pl.col('date') == prev), ds) if prev else dict(n=0)
+                cn = _cont(cur, off.filter(pl.col('date') == nxt), ds) if nxt else dict(n=0)
+                sides = [c for c in (cp, cn) if c.get('n', 0) >= 5 and c.get('ratio') is not None]
+                if (not sides) or any(0.67 <= c['ratio'] <= 1.5 for c in sides):
+                    ok_days.append(d)
+                    back.append(dict(rel=rel, day=d, root=root, rows=cur.height, prev_check=cp, next_check=cn))
+                else:
+                    keep.append(dict(rel=rel, day=d, root=root, prev_check=cp, next_check=cn, why='前后两天都接不上'))
+            if not ok_days:
+                continue
+            add_rows = qdf.filter(pl.col('date').is_in(ok_days))
+            df = add_rows if cdf is None else pl.concat([cdf.filter(~pl.col('date').is_in(ok_days)), add_rows], how='diagonal_relaxed')
+            df = df.sort([c for c in ('date', 'expiration', 'right', 'strike', 'ms_of_day') if c in df.columns])
+            ents = [e for e in cmeta.get('entries', []) if int(str(e['day']).replace('-', '')) not in ok_days]
+            ents += [e for e in qmeta.get('entries', []) if int(str(e['day']).replace('-', '')) in ok_days]
+            cmeta['entries'] = ents
+            cmeta['removed'] = [r for r in cmeta.get('removed', []) if int(r.get('day', 0)) not in ok_days]
+            cmeta.setdefault('restored', []).extend(dict(day=d, at=E._now(), why='2026-12-24 核对规则误判（要求前后两天都接得上），改规则后重判为对，放回')
+                                                    for d in ok_days)
+            loc, locj = WORK / 'ro' / path, WORK / 'ro' / (path + '.json')
+            loc.parent.mkdir(parents=True, exist_ok=True)
+            df.write_parquet(loc, compression='zstd', compression_level=19)
+            locj.write_text(json.dumps(cmeta, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+            api.batch_bucket_files(repair.BUCKET, add=[(str(loc), path), (str(locj), path + '.json')])
+            n = pl.read_parquet(E._dl(api, path, WORK / 'rk' / path)).height
+            if n != df.height:
+                errs.append(dict(rel=rel, err=f'读回 {n} ≠ {df.height}'))
+                continue
+            for d in ok_days:
+                undo.add((rel, f'{d // 10000}-{d // 100 % 100:02d}-{d % 100:02d}'))
+        except Exception as e:  # noqa: BLE001
+            errs.append(dict(rel=rel, err=f'{type(e).__name__}: {str(e)[:150]}'))
+    dropped = 0
+    if undo:
+        cur = repair.load_state(api, log)
+        left = [t for t in cur if not ((t['rel'], t['days'][0]) in undo and str(t.get('why', '')).startswith('2026-12-24 放回'))]
+        dropped = len(cur) - len(left)
+        repair.save_state(api, left)
+    res = dict(id=RESTORE_ID, restored=len(back), kept_out=len(keep), errors=errs, dropped_from_remaining=dropped,
+               back=back, keep=keep, at=E._now())
+    log(f'PHASEO 放回误拿掉的 remapped：放回 {len(back)} 条，仍拿掉 {len(keep)} 条，出错 {len(errs)}，整天缺口清单去掉 {dropped} 条'
+        + ''.join(f"\n  仍拿掉 {k['rel'].rsplit('/', 1)[1]} {k['day']} → {k['root']}：{k['why']}" for k in keep)
+        + ''.join(f"\n  出错 {x['rel']}：{x['err']}" for x in errs))
     return res
 
 
@@ -1223,6 +1327,10 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     st = E._load(api, PROG, {})
     eod = E._list(api, 'option_eod')
     oi = E._list(api, 'option_oi')
+    if st.get('restore', {}).get('id') != RESTORE_ID:
+        st['restore'] = remap_restore(api, log, st)
+        st.pop('remap', None)                # 放回以后按新规则重新核对一遍
+        E._save(api, PROG, st)
     if 'remap' not in st:
         st['remap'] = remap_check(api, log, st)
         E._save(api, PROG, st)
@@ -1256,6 +1364,9 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     nval = sum(1 for v in st.get('pool_val', {}).values() if v.get('source'))
     pp = st.get('partial_done', {})
     lines = ['### 第二批缺口（池标的收盘报价、成交列为 0、持仓量不全）2026-12-22o', '',
+             f"- 12-24 第一次核对要求前后两天都接得上，拿掉了 214 条（其中调整代码 211 条）；改成有一边接得上就算对后重判："
+             f"放回 {st.get('restore', {}).get('restored')} 条，仍拿掉 {st.get('restore', {}).get('kept_out')} 条"
+             f"（另 3 条代码是别家或前缀的照旧拿掉），整天缺口清单去掉 {st.get('restore', {}).get('dropped_from_remaining')} 条",
              f"- remapped 核对：{st['remap']['checked']} 条，错 {st['remap']['wrong']} 条"
              + (('：' + '；'.join(f"{w['rel'].rsplit('/', 1)[1]} {w['day']} → {w['root']}（{w['verdict']}）" for w in st['remap']['wrong_list']))
                 if st['remap']['wrong'] else '')
