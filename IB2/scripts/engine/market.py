@@ -2,6 +2,7 @@
   数据覆盖从 data/ 动态读，不写死起止；只读，不联网，不写 data/。
   分钟快照（策略声明要的几个时刻的整条链）按 (标的, 时刻, 月) 缓存到 scripts/_cache/minute/；派生缓存（快照、EOD 链、配腿）
   按原始文件的内容指纹判断失效：内容变了自动重建，只改修改时间（HF 下载、同步）不重建。
+  数据剔除名单（exclude.py）在读原始文件时就生效：名单里的部分跳过，补回的改读另存文件；名单一改，受影响的缓存自动重建。
   MarketView(now) 是给策略的视图：只能看到 now 以前的数据，越界抛 FutureDataError。
   EOD 盘口与日线收盘在 spec.MARKET_CLOSE 起可见。"""
 from __future__ import annotations
@@ -27,6 +28,7 @@ sys.path.insert(0, str(IB2 / "download"))
 from paths import EXTRA  # noqa: E402
 import hive  # noqa: E402
 import yfdata  # noqa: E402
+from scripts.engine import exclude  # noqa: E402
 
 CACHE = IB2 / "scripts" / "_cache"
 CAL_TICKER = "^GSPC"
@@ -421,7 +423,8 @@ def _eod_chain(sym: str, n: Need, start: date, end: date) -> pl.DataFrame:
     原始文件内容有变就重建；只改修改时间（HF 下载、同步、touch）不重建（_eod_fingerprint，#114）。
     几十个月文件的 concat 用内存引擎：各文件并行读、各自下推；polars 2.0 默认的流式引擎在这里慢 6–10 倍（RUTW 全段 0.34 s → 2.7 s，2026-10-15）。"""
     import thetadl
-    key = repr((EOD_VERSION, sym, n.raw_dte, n.eod_max_dte, n.extra, start, end, _eod_fingerprint(sym, start, end)))
+    cut = exclude.fingerprint("option_eod", sym, start, end)
+    key = repr((EOD_VERSION, sym, n.raw_dte, n.eod_max_dte, n.extra, start, end, _eod_fingerprint(sym, start, end)) + ((cut,) if cut else ()))
     head = f"{sym}_dte{n.raw_dte}-{n.eod_max_dte}_{start:%Y%m%d}-{end:%Y%m%d}_v{EOD_VERSION}_"
     f = CACHE / "eod" / f"{head}{hashlib.sha1(key.encode()).hexdigest()[:16]}.parquet"
     if f.exists():
@@ -429,7 +432,7 @@ def _eod_chain(sym: str, n: Need, start: date, end: date) -> pl.DataFrame:
             return pl.read_parquet(f).rechunk()
         except PermissionError:                          # Windows：别的进程正换同一文件，下面直接重建（内容相同）
             pass
-    q = (thetadl.load_cached("option-eod", sym, {"max_dte": n.raw_dte}, start, end, lazy=True)
+    q = (exclude.clean(thetadl.load_cached("option-eod", sym, {"max_dte": n.raw_dte}, start, end, lazy=True), "option-eod", sym, start, end)
          .filter((pl.col("date") >= start) & (pl.col("date") <= end)
                  & ((pl.col("expiration") - pl.col("date")).dt.total_days() <= n.eod_max_dte))
          .select("date", *_CHAIN_COLS, *n.extra).with_columns(pl.col("right").cast(RIGHT)))
@@ -509,8 +512,9 @@ def _day_leg_rows(sym: str, day: date, window, contracts) -> tuple:
     if not raws:
         return _leg_rows(_raw_day(sym, day, window), contracts)
     fp = tuple((r.name, thetadl.fingerprint(r)) for r in raws)
+    cut = exclude.fingerprint("option_quote_1m", sym, day, day)
     key = repr((LEGS_VERSION, sym, day, tuple(sorted(p.items())),
-                tuple((c.expiration, c.strike, c.right) for c in contracts), fp))
+                tuple((c.expiration, c.strike, c.right) for c in contracts), fp) + ((cut,) if cut else ()))
     f = CACHE / "legs" / sym / f"{day:%Y%m%d}" / f"{hashlib.sha1(key.encode()).hexdigest()[:20]}.npy"
     try:
         a = np.load(f)
@@ -533,7 +537,8 @@ def _raw_day(sym: str, day: date, window=()) -> pl.LazyFrame:
     （2026-10-22 实测 QQQ 一天 87.5 万行、两条腿：8 ms）。"""
     import thetadl
     p = _raw_params(sym, window)
-    return thetadl.load_cached("option-quote", sym, p, day, day, cache=EXTRA, lazy=True).filter(pl.col("date") == day)
+    raw = thetadl.load_cached("option-quote", sym, p, day, day, cache=EXTRA, lazy=True).filter(pl.col("date") == day)
+    return exclude.clean(raw, "option-quote", sym, day, day, p)
 
 
 def asof_snapshot_lazy(raw: pl.LazyFrame, minutes) -> pl.LazyFrame:
@@ -563,8 +568,9 @@ def _snapshot_month(sym: str, p: dict, minutes: tuple, a: date, z: date, files: 
     import thetadl
     # 月界经 load_cached 写进原始时间列才能下推到读文件；不要整段读一次再按派生的 date 列过滤
     # （推不下去，实测每月都读整段：SPY 一月 57 s、峰值 22 GB）
-    raw = thetadl.load_cached("option-quote", sym, p, a, z, cache=EXTRA, lazy=True).filter(pl.col("minute") <= max(minutes))
-    df = asof_snapshot_lazy(raw, minutes).collect(engine="streaming")
+    raw = exclude.clean(thetadl.load_cached("option-quote", sym, p, a, z, cache=EXTRA, lazy=True), "option-quote", sym, a, z, p)
+    df = asof_snapshot_lazy(raw.filter(pl.col("minute") <= max(minutes)), minutes).collect(engine="streaming")
+    df = exclude.cut_minutes(df, sym, a, z)
     for m, f in zip(minutes, files):
         for old in f.parent.glob(f"{f.name.rsplit('_', 1)[0]}_*.parquet"):
             if old.name != f.name:
@@ -586,7 +592,7 @@ def _snapshot_plan(sym: str, minutes, start: date, end: date) -> tuple[list[Path
     """(要读的快照文件, 要建的 _snapshot_month 参数)。一个文件 = (标的, 时刻, 月)：
     as-of 快照里各时刻的结果互不相干（都是截至该分钟的最后一笔有效报价），按单个时刻存，时刻组合有重叠的策略共用文件，
     新加一个时刻只建这一个时刻（#114）。
-    文件名带 (文件组, 该标的该月全部 1 分钟报价原始文件的内容指纹) 的哈希：原始文件内容一变就换名重建，只改修改时间（HF 下载、同步）不重建。
+    文件名带 (文件组, 该标的该月全部 1 分钟报价原始文件的内容指纹，有剔除名单条目时再加它们的指纹) 的哈希：原始文件内容一变就换名重建，只改修改时间（HF 下载、同步）不重建。
     指纹取该月各文件组的超集（load_cached 可能从别的组的超集文件读），不按 load_cached 实际读哪几个剪：挑来源要读每个文件的 schema
     （_is_raw，约 0.6 ms 一个），热跑 QQQW 要多约 0.35 s；指纹只读 footer（约 40 µs）。
     文件按 (月, 时刻) 排，各文件内按 (日, 合约) 排：(日, 时刻) 的行连续，_Chains 不用再排序，每条链内的行序同 _SNAP_ORDER。"""
@@ -610,7 +616,8 @@ def _snapshot_plan(sym: str, minutes, start: date, end: date) -> tuple[list[Path
         raws = by_month.get(f"{a:%Y%m}", [])
         if any(r.name.startswith(head) for r in raws):
             fp = tuple((r.name, thetadl.fingerprint(r)) for r in raws)
-            h = hashlib.sha1(repr((group, fp)).encode()).hexdigest()[:16]
+            cut = exclude.fingerprint("option_quote_1m", sym, a, z)
+            h = hashlib.sha1(repr((group, fp) + ((cut,) if cut else ())).encode()).hexdigest()[:16]
             fs = [out_dir / f"{sym}_{m:%H%M}_v{SNAP_VERSION}_{a:%Y%m}_{h}.parquet" for m in ms]
             miss = [(m, f) for m, f in zip(ms, fs) if not f.exists()]
             if miss:

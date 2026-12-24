@@ -4,6 +4,7 @@
   python -m scripts evaluate VS15 --vs VS1 [--status 默认] [--register --issue <链接>]
                                                     硬规矩 + 亮点，写 scripts/results.csv 与 RESULT.md 总览，可登记 trials
   python -m scripts result                          只按 results.csv 重写 RESULT.md 总览
+  python -m scripts exclude IWM RUTW                剔除名单里管到这些标的的条目数、本机还缺哪些补回文件
   python -m scripts bitcheck --base <引用> --only <代表档…>
                                                     逐位核对：所选变体 × (FULL, OOS, $1M) 与 base 逐表相同（见 bitcheck.py）"""
 from __future__ import annotations
@@ -45,6 +46,10 @@ def main(argv=None):
     if argv[:1] == ["bitcheck"]:
         from scripts import bitcheck
         sys.exit(bitcheck.main(argv[1:]))
+    if argv[:1] == ["exclude"]:
+        from scripts.engine import exclude
+        print(exclude.report(argv[1:]))
+        return
     ap = argparse.ArgumentParser(prog="python -m scripts")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")

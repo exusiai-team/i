@@ -84,7 +84,7 @@ def code_files(root: Path) -> list[Path]:
             if "/_cache/" in rel or rel.startswith("scripts/tests/") or "__pycache__" in rel or rel == "scripts/bitcheck.py":
                 continue
             out.append(p)
-    return out
+    return out + sorted((root / "scripts").glob("data_*.csv"))      # 数据剔除名单：改了名单，读到的数据就变
 
 
 def code_fingerprint(root: Path) -> str:
