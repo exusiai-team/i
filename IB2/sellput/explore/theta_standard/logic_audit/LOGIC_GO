@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bt.py eod","note":"exclusion list applied to EOD"}
+{"stage":"report","from":[51442887589],"script":"rep_bt.py min","note":"exclusion list applied to 1m quotes"}
