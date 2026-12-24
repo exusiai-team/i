@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443319766],"script":"rep_ax.py","note":"开盘后很晚才有报价的日子"}
+{"stage":"report","from":[51443319766],"script":"rep_ax.py","note":"盘中报价变 0 按月"}

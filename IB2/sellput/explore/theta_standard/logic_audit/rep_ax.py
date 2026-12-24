@@ -1,8 +1,9 @@
-"""开盘半小时后才有第一个报价的合约占比高的标的·日（整段没有报价，而不是报价停住）。只用扫描结果。"""
+"""盘中报价变 0 的情况：按标的、按月；2026-05-07 以后为什么没有了。只用扫描结果。"""
 from report_util import db, show
 
 con = db()
-con.execute("create table x as select kind, spec, sym, date, cds, late_first lf, novalid nov, allzero az from bday_q where kind in ('quote_1m', 'quoteb_1s') and cds >= 10 and late_first >= 0.2 * (cds - novalid) and late_first >= 5")
-show(con, '按天', "select date, kind, count(distinct sym) syms, string_agg(distinct sym || ':' || lf || '/' || cds, ' ') [1:200] eg, max(az) az from x group by 1, 2 order by 1, 2", 200)
-show(con, '按标的', "select sym, count(distinct date) d, min(date), max(date) from x group by 1 order by 2 desc", 80)
-show(con, '中途变 0 的合约占 20% 以上的标的·日', "select v.kind, v.date, count(distinct v.sym) syms, string_agg(distinct v.sym || ':' || v.cds || '/' || q.cds, ' ')[1:200] eg from vq v join bday_q q using (kind, spec, src, sym, date) where v.chk = 'zero_mid' and q.cds >= 10 and v.cds >= 0.2 * q.cds group by 1, 2 having count(distinct v.sym) >= 1 order by 3 desc, 2", 120)
+show(con, '1 分钟盘中为 0：按标的', "select v.sym, count(distinct date) d, sum(cds) cds, sum(nrows) nrows, min(date), max(date) from vq v where chk = 'zero_mid' and kind = 'quote_1m' and cds >= 20 group by 1 order by 2 desc", 30)
+show(con, '2025-10 起按月：NDX 类与 SPX 类', """select date // 100 ym, kind, case when sym in ('NDX', 'NDXP', 'XND') then 'NDX类' when sym in ('SPX', 'SPXW', 'VIX', 'RUT', 'RUTW') then 'SPX类' else '其他' end g, count(distinct sym || date) filter (chk = 'zero_mid') zd, sum(nrows) filter (chk = 'zero_mid') zr, sum(nrows) filter (chk = 'crossed') cr, sum(nrows) filter (chk = 'bid_noask') bn, sum(nrows) filter (chk = 'exp_lt_date') ex
+    from vq where date >= 20251001 and kind in ('quote_1m', 'quoteb_1s') group by all order by 2, 3, 1""", 120)
+show(con, '2026-04 到 06 按天：NDXP', "select q.date, q.kind, q.cds, q.novalid, q.frun, q.allzero, z.cds zc, z.nrows zr from bday_q q left join vq z on z.kind = q.kind and z.spec = q.spec and z.src = q.src and z.sym = q.sym and z.date = q.date and z.chk = 'zero_mid' where q.sym = 'NDXP' and q.kind = 'quote_1m' and q.date between 20260415 and 20260601 order by 1", 60)
+show(con, '1 分钟报价为 0 的全天合约按月', "select date // 100 ym, sum(novalid) nov, sum(cds) cds from bday_q where kind = 'quote_1m' and date >= 20260101 group by 1 order by 1")
