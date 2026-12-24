@@ -189,6 +189,21 @@ def minute():
     print(dict(snap))
 
 
+def speed(sym, months):
+    """一个月的分钟快照在 runner 上要多久（定回测能不能在时限内跑完）。"""
+    import resource
+    import time
+    from datetime import time as clk
+    get({r[0] for m in months for r in lst(f'extra/option_quote_1m/underlying={sym}/year={m[:4]}/month={m[4:]}/')})
+    for m in months:
+        a = date(int(m[:4]), int(m[4:]), 1)
+        t0 = time.perf_counter()
+        fs, todo = mk._snapshot_plan(sym, (clk(13, 30), clk(15, 50)), a, mk._month_end(a))
+        for x in todo:
+            mk._snapshot_month(*x)
+        print('SP', sym, m, f'{time.perf_counter() - t0:.0f} s', f'{resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB', len(fs), os.cpu_count(), sep='\t', flush=True)
+
+
 def run(names):
     from scripts.__main__ import load_market
     from scripts.engine.backtest import backtest
@@ -236,4 +251,9 @@ def run(names):
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    {'eod': eod, 'min': minute}[a[0]]() if a[0] != 'run' else run(a[1].split(','))
+    if a[0] == 'speed':
+        speed(a[1], a[2].split(','))
+    elif a[0] == 'run':
+        run(a[1].split(','))
+    else:
+        {'eod': eod, 'min': minute}[a[0]]()
