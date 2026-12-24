@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443319766,51479077897],"script":"rep_ba.py 51443319766,51479077897","note":"前后不同在哪"}
+{"stage":"report","from":[51443319766],"script":"rep_ax.py","note":"开盘后很晚才有报价的日子"}
