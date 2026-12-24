@@ -21,7 +21,7 @@ class Ahead:
     def __init__(self, units, root, cap=9e9, group=2e9, nfiles=800):
         self.root, self.cap, self.group, self.nfiles = Path(root), cap, group, nfiles
         self.q = [c for c in chunks(units) if c]
-        self.size = {p['path']: p['size'] for c in self.q for p in c}
+        self.size = {p['path']: 0 if p.get('role') == 'ref' else p['size'] for c in self.q for p in c}   # 对照文件小、要留到单元查完，不占名额
         self.refs = {p['path'] for c in self.q for p in c if p.get('role') == 'ref'}
         self.cv = threading.Condition()
         self.got, self.err, self.held, self.batches, self.wait, self.last = {}, None, 0, 0, 0.0, []
@@ -34,7 +34,7 @@ class Ahead:
                 b, size = [], 0
                 while i < len(self.q) and (not b or (size < self.group and len(b) + len(self.q[i]) <= self.nfiles)):
                     b += [p['path'] for p in self.q[i]]
-                    size += sum(p['size'] for p in self.q[i])
+                    size += sum(self.size[p['path']] for p in self.q[i])
                     i += 1
                 with self.cv:
                     self.cv.wait_for(lambda: self.held <= 0 or self.held + size <= self.cap)
