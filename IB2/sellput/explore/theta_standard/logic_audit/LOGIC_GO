@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443319766],"script":"rep_ax.py","note":"整天没有报价的合约列全"}
+{"stage":"report","from":[51442887589],"script":"rep_aq.py QQQ.20250407,QQQ.20250730,QQQ.20200205,NVDA.20210304,MSFT.20210723,QQQ.20200226,QQQ.20230705,QQQ.20200916,MSFT.20210917,QQQ.20220617,AMZN.20231025,QQQ.20251022,SPY.20261127","note":"买价高于卖价的连续时段"}
