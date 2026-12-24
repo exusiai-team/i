@@ -46,7 +46,9 @@ K3 = ['expiration', 'strike', 'right']
 ADJ_RULE = 'any-side-2026-12-24'
 REDO = '2026-12-24b'
 REDO2 = '2026-12-24c'      # 也用来让新加的 MISS 条目跑起来（done 去掉就会按清单补没做过的）
-REDO3 = '2026-12-24d'      # 窗口改到 11:35 重做 2022-02-22；SQQQ 2022-01-13 官方 1 分钟当天整天为 0，用调整代码重取
+REDO3 = '2026-12-24e'
+EP = {'option_eod': 'option-eod', 'option_oi': 'option-oi', 'option_greeks_eod': 'option-greeks-eod',
+      'option_quote_1m': 'option-quote', 'option_trade_quote': 'option-trade-quote'}      # 窗口改到 11:35 重做 2022-02-22；SQQQ 2022-01-13 官方 1 分钟当天整天为 0，用调整代码重取
 ZERO_SHARE = 0.5          # 官方文件当天有行，但整天 bid、ask 都是 0 的合约过半，也当作没有，用调整代码取
 
 
@@ -289,6 +291,157 @@ def _save_remap(api, rel, df, entry, log) -> bool:
     return n == df.height
 
 
+def _trading_days_near(d: int, n: int = 3) -> tuple[list[int], list[int]]:
+    """d 前后各 n 个工作日（不管假日，只用来探新上市 / 退市）。"""
+    from datetime import timedelta
+    dd = date(d // 10000, d // 100 % 100, d % 100)
+    before, after, k = [], [], 1
+    while len(before) < n or len(after) < n:
+        for lst, sg in ((before, -1), (after, 1)):
+            x = dd + timedelta(days=sg * k)
+            if len(lst) < n and x.weekday() < 5:
+                lst.append(int(f'{x:%Y%m%d}'))
+        k += 1
+    return before, after
+
+
+def unreg_check(api, client, log, st, files, deadline) -> bool:
+    """数据逻辑核查线程列的未登记整天缺口（unreg_681.ROWS）：
+    - 主数据（extra/）：找这只这天所在的文件（最大 dte），文件里其实有就跳过；已在整天缺口清单就跳过；
+      否则请求官方一次，记下官方有没有，再登记进整天缺口清单（官方有的，补漏下一遍照常并进官方文件）。
+    - 2026 年 12 月（partial/2026-12/ 短块，不进主数据）：请求官方一次，有就另存 refetched/；没有就再探前后 3 个工作日，
+      分新上市（之前都没有）、退市或停挂（之后都没有）、单日没有。
+    结果记在第三批进度的 unreg 里。"""
+    import polars as pl
+    import unreg_681 as U
+    res = st.setdefault('unreg', {})
+    cur = repair.load_state(api, log)
+    have = {(t['rel'], d) for t in cur for d in t['days']}
+    add = []
+    try:
+        for ds, sym, d, part in U.ROWS:
+            k = f'{ds}|{sym}|{d}'
+            if k in res:
+                continue
+            if time.time() > deadline:
+                return False
+            rec = dict(ds=ds, sym=sym, day=d, partial=part)
+            ep = EP.get(ds)
+            dd = date(d // 10000, d // 100 % 100, d % 100)
+            ds_ = f'{dd:%Y-%m-%d}'
+            try:
+                if d >= 20261201:
+                    params = {'max_dte': 120, 'right': 'both', 'strike_range': None}
+                    if ep in ('option-quote',):
+                        params.update(interval='1m', start='0930', end='1600', max_dte=45)
+                    if ep == 'option-trade-quote':
+                        params.update(start='0930', end='1615', max_dte=None)
+
+                    def ask(x):
+                        try:
+                            r_ = T.ENDPOINTS[ep](client, sym, x, x, dict(params))
+                            return r_.height if r_ is not None else 0, r_
+                        except Exception:  # noqa: BLE001
+                            return 0, None
+                    n, df = ask(dd)
+                    rec['live_rows'] = n
+                    if n:
+                        rec['file_ref'] = O._save_ref(api, df, ds, sym, d, ep.split('-', 1)[1].replace('-', ''),
+                                                      dict(request=f'{ds} {sym} {d} expiration=*', note='12 月短块这天没有'), log)
+                        rec['status'] = '官方有，已另存 refetched/'
+                    else:
+                        b, a = _trading_days_near(d)
+                        nb = [ask(date(x // 10000, x // 100 % 100, x % 100))[0] for x in b]
+                        na = [ask(date(x // 10000, x // 100 % 100, x % 100))[0] for x in a]
+                        rec.update(before=dict(zip(b, nb)), after=dict(zip(a, na)))
+                        if not any(nb) and any(na):
+                            rec['status'] = '官方也没有：之前都没有、之后有，多半是那天才开始挂期权（新上市）'
+                        elif any(nb) and not any(na):
+                            rec['status'] = '官方也没有：之前有、之后都没有，多半是退市或停挂'
+                        elif not any(nb) and not any(na):
+                            rec['status'] = '官方也没有：前后几天也都没有'
+                        else:
+                            rec['status'] = '官方也没有：只有这一天没有'
+                else:
+                    cand = []
+                    for r in files:
+                        if not r.startswith(ds + '/') or f'underlying={sym}/' not in r or f'year={dd.year}/' not in r:
+                            continue
+                        p = T._parse_name(sym, r.rsplit('/', 1)[1][:-len('.parquet')])
+                        if not p or p[0] != ep or p[1].get('strike_range') or p[1].get('right', 'both') != 'both':
+                            continue
+                        lo, hi = p[2]
+                        if lo <= dd <= hi:
+                            cand.append((int(p[1].get('max_dte') or 0), r, p[1]))
+                    if not cand:
+                        rec['status'] = '库里没有这只这段时间的文件，不登记'
+                    else:
+                        _, rel, params = max(cand, key=lambda x: (x[0], x[1]))
+                        rec['file'] = rel
+                        try:
+                            days = {int(f'{x:%Y%m%d}') for x in repair.remote_days(rel, files[rel])}
+                        except Exception:  # noqa: BLE001
+                            days = None
+                        if part:            # 只缺一部分合约：重新请求，比已存的多就另存 refetched/（不改官方文件）
+                            sto = O._read(api, rel, ['date', 'expiration', 'strike', 'right'])
+                            sday = sto.filter(pl.col('date') == d).select('expiration', 'strike', 'right').unique()
+                            (O.WORK / 'f' / rel).unlink(missing_ok=True)
+                            try:
+                                df = T.ENDPOINTS[ep](client, sym, dd, dd, dict(params))
+                            except Exception as e:  # noqa: BLE001
+                                df, rec['live_err'] = None, f'{T._kind(e)} {type(e).__name__}: {str(e)[:120]}'
+                            lv = df.select('expiration', 'strike', 'right').unique() if df is not None and df.height else None
+                            new = lv.join(sday, on=['expiration', 'strike', 'right'], how='anti') if lv is not None else None
+                            rec.update(stored_contracts=sday.height, live_contracts=lv.height if lv is not None else 0,
+                                       new_contracts=new.height if new is not None else 0)
+                            if new is not None and new.height:
+                                keep = df.join(new, on=['expiration', 'strike', 'right'])
+                                rec['file_ref'] = O._save_ref(api, keep, ds, sym, d, ep.split('-', 1)[1].replace('-', '') + '_partfix',
+                                                              dict(request=f'{ds} {sym} {d} expiration=*', official_file=rel,
+                                                                   stored_contracts=sday.height, new_contracts=new.height), log)
+                                rec['status'] = f'官方重新请求多出 {new.height} 个合约，已另存 refetched/'
+                            else:
+                                rec['status'] = '官方重新请求也只有这些合约，补不回'
+                        elif days and d in days:
+                            rec['status'] = '文件里其实有这天，不用补'
+                        elif (rel, ds_) in have:
+                            rec['status'] = '已在整天缺口清单，跳过'
+                        else:
+                            try:
+                                df = T.ENDPOINTS[ep](client, sym, dd, dd, dict(params))
+                                rec['live_rows'] = df.height if df is not None else 0
+                            except Exception as e:  # noqa: BLE001
+                                rec['live_rows'] = 0
+                                rec['live_err'] = f'{T._kind(e)} {type(e).__name__}: {str(e)[:120]}'
+                            rec['status'] = ('官方有，已登记整天缺口清单，补漏下一遍并进官方文件' if rec['live_rows']
+                                             else '官方也没有，已登记整天缺口清单（每轮照旧重试）')
+                            add.append({'rel': rel, 'days': [ds_], 'why': f"2026-12-24 补登记：数据逻辑核查线程列的未登记整天缺口；{rec['status']}"})
+                            have.add((rel, ds_))
+            except Exception as e:  # noqa: BLE001
+                rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
+            res[k] = rec
+            if len(res) % 50 == 0:
+                log(f'PHASEP 未登记整天缺口 {len(res)} / {len(U.ROWS)}')
+    finally:
+        if add:
+            cur2 = repair.load_state(api, log)
+            h2 = {(t['rel'], dd_) for t in cur2 for dd_ in t['days']}
+            repair.save_state(api, cur2 + [a for a in add if (a['rel'], a['days'][0]) not in h2])
+        E._save(api, PROG, st)
+    return True
+
+
+def unreg_md(st) -> list[str]:
+    from collections import Counter
+    import unreg_681 as U
+    res = st.get('unreg', {})
+    c = Counter(str(v.get('status', ''))[:40] for v in res.values())
+    dec = [v for v in res.values() if v['day'] >= 20261201]
+    return [f"- 未登记的整天缺口（数据逻辑核查线程列的 {len(U.ROWS)} 条）：查了 {len(res)} 条：" + '；'.join(f'{k} {n} 条' for k, n in c.most_common()),
+            '  - 只缺一部分合约的：' + '；'.join(f"{v['ds']} {v['sym']} {v['day']}：{v.get('status')}" for v in res.values() if v.get('partial')),
+            '  - 2026 年 12 月的：' + '；'.join(f"{v['ds']} {v['sym']} {v['day']}：{v.get('status')}" for v in dec)]
+
+
 def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     """做完返回 dict(md=..., elapsed=..., done=True)；没做完返回 dict(done=False)，下一轮接着做；之前已经做完返回 None。"""
     t0 = time.time()
@@ -370,13 +523,17 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
             break
         _adj_one(api, client, log, st, files, sym, d, root)
         E._save(api, PROG, st)
+    # 数据逻辑核查线程列的未登记整天缺口（要订阅，排在 2019-08-30 前）
+    unreg_done = time.time() < dl and unreg_check(api, client, log, st, files, dl)
+    st['unreg_md'] = unreg_md(st)
+    E._save(api, PROG, st)
     # 第二批没做完的：2019-08-30 漏登记、Greeks EOD 标的价取错的天（进度记在第二批自己的进度文件里）
     ost = E._load(api, O.PROG, {})
     aug_done = time.time() < dl and O.aug30_and_greeks(api, client, log, ost, dl)
     st['aug30_md'] = O.aug30_md(ost)
     E._save(api, PROG, st)
     # 再逐笔还原
-    finished = aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
+    finished = unreg_done and aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
                                                        for s, d, r in ADJ)
     E._save(api, PROG, st)
     if not finished:
@@ -417,6 +574,7 @@ def summary(st) -> str:
                  f"重新请求有报价 {(v.get('official') or {}).get('zero_contracts_now_quoted')} 个；{v.get('status')}{extra}")
     for k, v in st.get('trades', {}).items():
         L.append(f"- 逐笔成交 {k.replace('|', ' ')}：{v.get('status')}")
+    L += st.get('unreg_md', [])
     L += st.get('aug30_md', [])
     L.append(f"- 调整代码盘中 {len(st.get('adj', {}))} 个（标的·日）：")
     for k, v in st.get('adj', {}).items():
