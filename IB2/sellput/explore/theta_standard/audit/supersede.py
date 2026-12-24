@@ -89,6 +89,24 @@ def missing(old: pl.DataFrame, wide: pl.DataFrame) -> int | str:
     return int((j['count'] - j['count_w']).clip(lower_bound=0).sum())
 
 
+KEYS = ('date', 'ms_of_day', 'expiration', 'strike', 'right')
+
+
+def classify(old: pl.DataFrame, wide: pl.DataFrame) -> dict:
+    """缺的行分三类：宽文件同一合约·时刻有、只是别的列值不同（数据修订）；宽文件根本没有这个合约·时刻且未到期（真缺）；
+    已到期合约（expiration < date，持仓量第二天还会报一次）。真缺的按日期计数。"""
+    old = old.select(wide.columns).cast(dict(wide.schema))
+    miss = old.join(wide, on=old.columns, how='anti', nulls_equal=True)
+    keys = [c for c in KEYS if c in wide.columns]
+    absent = miss.join(wide.select(keys).unique(), on=keys, how='anti', nulls_equal=True)
+    expired = absent.filter(pl.col('expiration').cast(pl.Int64) < pl.col('date').cast(pl.Int64)) \
+        if {'expiration', 'date'} <= set(absent.columns) and absent.height else absent.head(0)
+    real = absent.join(expired, on=absent.columns, how='anti', nulls_equal=True) if expired.height else absent
+    days = {int(k): n for k, n in real.group_by('date').len().iter_rows()} if real.height and 'date' in real.columns else {}
+    return {'missing': miss.height, 'revised': miss.height - absent.height, 'expired': expired.height, 'absent': real.height,
+            'days': days}
+
+
 def protected() -> set[str]:
     """补漏清单里点到名的文件名（只比文件名，宁可多护）。"""
     names = set()
@@ -113,6 +131,8 @@ def main(argv=None) -> int:
     ap.add_argument('--budget-min', type=float, default=240)
     ap.add_argument('--dry-run', action='store_true', help='只核对不删')
     a = ap.parse_args(argv)
+    if a.classify:
+        a.dry_run = True
     deadline = time.time() + a.budget_min * 60
     api = R.api()
     rows = inv.listing()
@@ -131,6 +151,7 @@ def main(argv=None) -> int:
     (WORK / 'f').mkdir(parents=True)
     cache: dict[str, pl.DataFrame] = {}
     ok, bad, gone, freed = [], [], 0, 0
+    cls: list[dict] = []
     kinds = Counter()
 
     def flush():
@@ -173,6 +194,12 @@ def main(argv=None) -> int:
                     verdict = None
                     break
                 verdict = f'{w.rsplit("/", 1)[1]}：{m if isinstance(m, str) else f"缺 {m} 行（旧 {dfo.height} 行）"}'
+                if a.classify and not isinstance(m, str):
+                    c = classify(dfo, dw)
+                    cls.append({'old': old, 'wide': w, **c})
+                    say(f'分类 {old}：修订 {c["revised"]}，已到期 {c["expired"]}，真缺 {c["absent"]}'
+                        + (f'（{" ".join(f"{k}:{v}" for k, v in sorted(c["days"].items())[:8])}）' if c['days'] else ''))
+                    break
             po.unlink(missing_ok=True)
         except Exception as e:  # noqa: BLE001
             verdict = f'读不了：{type(e).__name__}: {str(e)[:120]}'
@@ -192,7 +219,13 @@ def main(argv=None) -> int:
         + ('（只核不删）' if a.dry_run else ''))
     say('通过的规格分布：' + '；'.join(f'{k} {v}' for k, v in kinds.most_common(12)))
     rec = {'at': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'shard': a.shard, 'checked': n, 'deleted': gone,
-           'freed_bytes': freed, 'bad': bad, 'protected': [x[0] for x in skip], 'dry_run': a.dry_run}
+           'freed_bytes': freed, 'bad': bad, 'protected': [x[0] for x in skip], 'dry_run': a.dry_run, 'classify': cls}
+    if a.classify:
+        real = [c for c in cls if c['absent']]
+        say(f'分类汇总：{len(cls)} 个；只有修订 / 已到期的 {len(cls) - len(real)} 个；宽文件真缺数据的 {len(real)} 个，'
+            f'共 {sum(c["absent"] for c in real)} 行、{len({(c["wide"], d) for c in real for d in c["days"]})} 个文件·日')
+        for c in real:
+            say(f'真缺 {c["wide"]}：' + ' '.join(f'{k}:{v}' for k, v in sorted(c['days'].items())))
     p = WORK / 'result.json'
     p.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding='utf-8')
     try:

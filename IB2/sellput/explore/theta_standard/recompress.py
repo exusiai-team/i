@@ -234,8 +234,9 @@ def main(argv=None) -> int:
     if os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and (HERE / 'audit' / 'SUPERSEDE_GO').exists():
         # 一次性：核对后删除被宽规格盖住的旧规格文件（用户 12-24 同意），按分片分着做，时间到下次接着做；用完删开关
         try:
+            extra = ['--classify'] if (HERE / 'audit' / 'SUPERSEDE_GO').read_text().strip() == 'classify' else []
             subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'supersede.py'), '--shard', str(a.shard),
-                            '--shards', str(a.shards), '--budget-min', '250'], timeout=280 * 60, check=False)
+                            '--shards', str(a.shards), '--budget-min', '250', *extra], timeout=280 * 60, check=False)
         except subprocess.TimeoutExpired:
             print('SUPER 出错：超过 280 分钟，停下', flush=True)
     todo = pending(reg, a.shard, a.shards, intents)
