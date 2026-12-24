@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_at.py RUT.20260210,SQQQ.20220113,SPX.20260825,XND.20210607","note":"几处整天不动的报价"}
+{"stage":"report","from":[51443286457,51443319766],"script":"rep_au.py","note":"盘中几处要列全的日子"}
