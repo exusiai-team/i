@@ -130,6 +130,7 @@ def main(argv=None) -> int:
     ap.add_argument('--shards', type=int, default=1)
     ap.add_argument('--budget-min', type=float, default=240)
     ap.add_argument('--dry-run', action='store_true', help='只核对不删')
+    ap.add_argument('--classify', action='store_true', help='只核不删，没通过的把缺的行分类（修订 / 已到期 / 真缺）')
     a = ap.parse_args(argv)
     if a.classify:
         a.dry_run = True
