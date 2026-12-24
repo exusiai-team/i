@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_ap.py SPXW.201806,SPXW.201911,IWM.201806","note":"分钟 Greeks 里 IV 为 0 的行"}
+{"stage":"report","from":[51442887589],"script":"rep_aq.py TLT.20210624,XLF.20210929,TLT.20220517,GLD.20231019,AMZN.20220303,TLT.20210929","note":"买价高于卖价集中在哪几分钟"}
