@@ -49,8 +49,51 @@ def listing(prefix=None):
     return retry(once, '列目录')
 
 
+KNOWN: dict[str, tuple[int, str]] = {}   # 路径 → (字节, 内容哈希)，来自已经列好的清单；有了它，下载前不用再逐批查一次路径信息
+
+
+def use_listing(tsv):
+    """读 plan/listing.tsv。之后 fetch 对清单里的文件直接按哈希下载：每批只有 1 次取令牌，没有路径查询。"""
+    for ln in open(tsv):
+        p, s, h, _ = ln.rstrip('\n').split('\t')
+        if p != 'path' and h:
+            KNOWN[p] = (int(s), h)
+
+
+def _quiet_meta(a):
+    """同一个 bucket 的取令牌地址都一样，只查一次。"""
+    if not getattr(a, '_meta_cached', None):
+        real, box = a.get_bucket_file_metadata, {}
+
+        def once(bucket, path, **k):
+            if bucket not in box:
+                box[bucket] = real(bucket, path, **k)
+            return box[bucket]
+        a.get_bucket_file_metadata = once
+        a._meta_cached = True
+    return a
+
+
 def fetch(paths, root: Path) -> dict[str, tuple[str, int, str]]:
     """下载一批文件到 root/<路径>；返回 {bucket 路径: (本地路径, 字节, 哈希)}，远端已不在的不在结果里。"""
+    paths = list(paths)
+    if paths and all(p in KNOWN for p in paths):
+        from huggingface_hub._buckets import BucketFile
+        pairs = []
+        for p in paths:
+            q = Path(root) / p
+            q.parent.mkdir(parents=True, exist_ok=True)
+            pairs.append((BucketFile(type='file', path=p, size=KNOWN[p][0], xetHash=KNOWN[p][1]), str(q)))
+        try:
+            retry(lambda: _quiet_meta(api()).download_bucket_files(BUCKET, pairs), f'按哈希下载 {len(paths)} 个')
+            if all(Path(d).stat().st_size == int(f.size) for f, d in pairs):
+                return {f.path: (d, int(f.size), f.xet_hash) for f, d in pairs}
+        except Exception as e:  # noqa: BLE001
+            print(f'按哈希下载失败（{type(e).__name__} {str(e)[:120]}），改按路径', flush=True)
+    return fetch_path(paths, root)
+
+
+def fetch_path(paths, root: Path) -> dict[str, tuple[str, int, str]]:
     root = Path(root)
     paths = list(paths)
     if not paths:

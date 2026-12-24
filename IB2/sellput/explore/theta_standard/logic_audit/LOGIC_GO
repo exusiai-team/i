@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443319766],"script":"rep_out.py FILES,UNITERR,FILEERR,Q1EOD,Q1BADDAY,GRID,FROZEN,TQEOD,IVQ","note":"盘中读完后的汇总 rep_out.py FILES,UNITERR,FILEERR,Q1EOD,Q1BADDAY,GRID,FROZEN,TQEOD,IVQ"}
+{"stage":"b","n":1,"syms":"SQQQ,MARA,SOXX,IBIT,XLF,GLD,NDXP","years":"2017,2021,2024","note":"提速版：在已查完的单元上重跑，和旧结果逐行比"}

@@ -6,6 +6,7 @@ import time
 import traceback
 from pathlib import Path
 
+import ahead
 import common as C
 import scan_a
 import scan_b
@@ -37,28 +38,38 @@ def main():
     con.execute('use w')
     done = []
     dl = Path('dl')
+    shutil.rmtree(dl, ignore_errors=True)
+    lt = Path(args.units).with_name('listing.tsv')
+    pre = None
+    if lt.exists() and not args.local:
+        C.use_listing(lt)
+        pre = ahead.Ahead(units, dl)
     nb = 0
     for i, u in enumerate(units):
         if (time.time() - t0) / 60 > args.budget_min:
             print(f'时间用完，剩 {len(units) - i} 个单元', flush=True)
             break
         t = time.time()
-        shutil.rmtree(dl, ignore_errors=True)
+        if not pre:
+            shutil.rmtree(dl, ignore_errors=True)
+        grab = pre.get if pre else (lambda ps: get(args, ps, dl))
         err = None
         sec_dl = 0.0
         try:
             if u['stage'] == 'a':
-                got = get(args, [p['path'] for p in u['files']], dl)
+                got = grab([p['path'] for p in u['files']])
                 sec_dl = time.time() - t
                 scan_a.run(con, u, got)
             else:
-                sec_dl = scan_b.run(con, u, lambda ps: get(args, ps, dl))
+                sec_dl = scan_b.run(con, u, grab)
             done.append(u['key'])
         except Exception as e:  # noqa: BLE001
             err = f'{type(e).__name__}: {str(e)[:400]}'
             print(f'出错 {u["key"]} {err}', flush=True)
             traceback.print_exc()
             con = reopen(con, dbf, work)
+        if pre:
+            pre.done(u)
         size = sum(p['size'] for p in u['files'])
         nb += size
         con.execute('insert into res.unit values (?,?,?,?,?,?)', [json.dumps(u['key']), len(u['files']), size, time.time() - t, sec_dl, err])
@@ -66,6 +77,8 @@ def main():
             con.execute(f'drop table if exists w.{n}')
         if i % 10 == 0 or time.time() - t > 120:
             print(f'{i + 1}/{len(units)} {u["key"]} {size / 1e6:.0f} MB 用 {time.time() - t:.0f}s（下载 {sec_dl:.0f}s），累计 {nb / 1e9:.1f} GB / {(time.time() - t0) / 60:.0f} 分', flush=True)
+    if pre:
+        print(f'成批下载 {pre.batches} 次，检查一共等下载 {pre.wait / 60:.1f} 分', flush=True)
     shutil.rmtree(dl, ignore_errors=True)
     for (n,) in con.execute("select table_name from duckdb_tables() where database_name = 'res'").fetchall():
         k = con.execute(f'select count(*) from res.{n}').fetchone()[0]
