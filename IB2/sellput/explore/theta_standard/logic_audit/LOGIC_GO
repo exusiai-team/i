@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457,51443319766],"script":"rep_bh.py","note":"剔除名单核对"}
+{"stage":"report","from":[51443286457],"script":"rep_bi.py","note":"refill paths for the exclusion list"}
