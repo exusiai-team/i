@@ -931,7 +931,7 @@ BAD_UNDER = ([('AAPL', 20190911), ('INTC', 20190912), ('NIO', 20200123), ('CRUS'
                                    20180123, 20180124, 20180125, 20180126)])
 
 
-def aug30_and_greeks(api, client, log, st, deadline) -> None:
+def aug30_and_greeks(api, client, log, st, deadline) -> bool:
     import polars as pl
     res = st.setdefault('aug30', {})
     eod, oi, ge = E._list(api, 'option_eod'), E._list(api, 'option_oi'), E._list(api, 'option_greeks_eod')
@@ -956,7 +956,8 @@ def aug30_and_greeks(api, client, log, st, deadline) -> None:
                 rels = [r for r in ge if f'underlying={sym}/' in r and 'year=2019/month=08/' in r]
             else:
                 files = eod if ds == 'option_eod' else oi
-                rels = [r for r in files if f'underlying={sym}/' in r and 'year=2019/' in r]
+                rels = [r for r in files if f'underlying={sym}/' in r and 'year=2019/' in r
+                        and ('_201908' in r or '201901-201912' in r or '-201908' in r)]   # 只看含 8 月的文件（原来 12 个月文件逐个读，太慢）
             rec['files'] = [r.rsplit('/', 1)[1] for r in rels]
             if not rels:
                 rec['status'] = '没有 2019 年的文件'
@@ -1039,6 +1040,19 @@ def aug30_and_greeks(api, client, log, st, deadline) -> None:
         gu[k] = rec
         log('PHASEO Greeks 标的价 ' + json.dumps(rec, ensure_ascii=False, default=str))
     E._save(api, PROG, st)
+    return len(res) >= len(jobs) and len(gu) >= len(BAD_UNDER)
+
+
+def aug30_md(st) -> list[str]:
+    res, gu = st.get('aug30', {}), st.get('greeks_under', {})
+    from collections import Counter
+    c = Counter(str(v.get('status', ''))[:30] for v in res.values())
+    g = Counter(str(v.get('status', ''))[:30] for v in gu.values())
+    return [f"- 2019-08-30（EOD {len(AUG_EOD)} 只、Greeks EOD {len(AUG_EOD)} 只、持仓量 {len(AUG_OI)} 只）：查了 {len(res)} 个："
+            + '；'.join(f'{k} {n} 个' for k, n in c.most_common()),
+            '  - 另存 refetched/ 的：' + ('、'.join(f"{v['sym']} {v['ds']}" for v in res.values() if v.get('file_ref')) or '无'),
+            f"- Greeks EOD 标的价取错的 {len(BAD_UNDER)} 天：查了 {len(gu)} 天：" + '；'.join(f'{k} {n} 天' for k, n in g.most_common()),
+            '  - 另存 refetched/ 的：' + ('、'.join(f"{v['sym']} {v['day']}" for v in gu.values() if v.get('file_ref')) or '无')]
 
 
 # ------------------------------------------------------------------ 1 分钟报价：合约行在、整天 bid / ask 都是 0（EOD 当天有报价）

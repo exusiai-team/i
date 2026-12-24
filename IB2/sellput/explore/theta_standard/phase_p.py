@@ -40,7 +40,8 @@ ADJ = [('BABA', 20240613, 'BABA1'), ('BABA', 20250612, 'BABA2'), ('DELL', 202111
 INTRADAY = ('option-quote', 'option-trade-quote', 'option-quote-band')
 K3 = ['expiration', 'strike', 'right']
 ADJ_RULE = 'any-side-2026-12-24'
-REDO = '2026-12-24b'      # 窗口改到 11:35 重做 2022-02-22；SQQQ 2022-01-13 官方 1 分钟当天整天为 0，用调整代码重取
+REDO = '2026-12-24b'
+REDO2 = '2026-12-24c'      # 窗口改到 11:35 重做 2022-02-22；SQQQ 2022-01-13 官方 1 分钟当天整天为 0，用调整代码重取
 ZERO_SHARE = 0.5          # 官方文件当天有行，但整天 bid、ask 都是 0 的合约过半，也当作没有，用调整代码取
 
 
@@ -303,6 +304,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
                 st.pop('done', None)
         st['adj_rule'] = ADJ_RULE
         E._save(api, PROG, st)
+    if st.get('redo2') != REDO2:     # 第二批 2019-08-30 与 Greeks 标的价没做完就被当成做完（只做了 7 / 130），在这里接着做
+        st.pop('done', None)
+        st['redo2'] = REDO2
+        E._save(api, PROG, st)
     if st.get('redo') != REDO:
         for k in [k for k in st.get('fix', {}) if k.startswith('win|')]:
             st['fix'].pop(k)
@@ -356,8 +361,13 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
             break
         _adj_one(api, client, log, st, files, sym, d, root)
         E._save(api, PROG, st)
+    # 第二批没做完的：2019-08-30 漏登记、Greeks EOD 标的价取错的天（进度记在第二批自己的进度文件里）
+    ost = E._load(api, O.PROG, {})
+    aug_done = time.time() < dl and O.aug30_and_greeks(api, client, log, ost, dl)
+    st['aug30_md'] = O.aug30_md(ost)
+    E._save(api, PROG, st)
     # 再逐笔还原
-    finished = go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
+    finished = aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
                                                        for s, d, r in ADJ)
     E._save(api, PROG, st)
     if not finished:
@@ -398,6 +408,7 @@ def summary(st) -> str:
                  f"重新请求有报价 {(v.get('official') or {}).get('zero_contracts_now_quoted')} 个；{v.get('status')}{extra}")
     for k, v in st.get('trades', {}).items():
         L.append(f"- 逐笔成交 {k.replace('|', ' ')}：{v.get('status')}")
+    L += st.get('aug30_md', [])
     L.append(f"- 调整代码盘中 {len(st.get('adj', {}))} 个（标的·日）：")
     for k, v in st.get('adj', {}).items():
         L.append(f"  - {k.replace('|', ' ')}：{v.get('status')}")
