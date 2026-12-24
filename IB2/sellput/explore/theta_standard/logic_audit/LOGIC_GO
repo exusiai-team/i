@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bd.py","note":"补回的数据复查，给剔除名单用"}
+{"stage":"report","from":[51443286457],"script":"rep_be.py","note":"剔除名单备料"}
