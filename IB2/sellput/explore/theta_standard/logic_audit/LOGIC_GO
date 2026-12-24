@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_ai.py","note":"成交漏记的单日：是不是提前停了"}
+{"stage":"report","from":[51443286457],"script":"rep_aj.py","note":"标的价单日取错"}
