@@ -223,6 +223,8 @@ def main(argv=None) -> int:
             subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'decrows.py')], timeout=110 * 60, check=False)
         if (HERE / 'audit' / 'SUPERDIAG_GO').exists():      # 一次性：没通过核对的旧规格文件缺的是什么（只读），用完删开关
             subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'superdiag.py')], timeout=30 * 60, check=False)
+        if (HERE / 'audit' / 'SUPERMERGE_GO').exists():     # 一次性：把宽规格文件真缺、旧规格文件里有的行补进宽文件（先备份），用完删开关
+            subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'supermerge.py')], timeout=90 * 60, check=False)
         if (HERE / 'audit' / 'POOLREPORT_GO').exists():     # 一次性：扩池名单明细（只读），用完删开关
             subprocess.run([sys.executable, '-B', str(HERE / 'audit' / 'poolreport.py')], timeout=30 * 60, check=False)
         if (HERE / 'audit' / 'CLEANUP_GO').exists():

@@ -1,0 +1,262 @@
+[
+ {
+  "old": "extra/option_eod/underlying=EWZ/year=2020/EWZ_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=EWZ/year=2020/EWZ_eod_dte3650_202001-202012.parquet",
+  "absent": 6
+ },
+ {
+  "old": "extra/option_eod/underlying=GME/year=2020/GME_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=GME/year=2020/GME_eod_dte3650_202001-202012.parquet",
+  "absent": 8
+ },
+ {
+  "old": "extra/option_eod/underlying=GOOGL/year=2020/GOOGL_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=GOOGL/year=2020/GOOGL_eod_dte3650_202001-202012.parquet",
+  "absent": 4
+ },
+ {
+  "old": "extra/option_eod/underlying=INTC/year=2020/INTC_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=INTC/year=2020/INTC_eod_dte3650_202001-202012.parquet",
+  "absent": 2
+ },
+ {
+  "old": "extra/option_eod/underlying=NFLX/year=2020/NFLX_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=NFLX/year=2020/NFLX_eod_dte3650_202001-202012.parquet",
+  "absent": 5
+ },
+ {
+  "old": "extra/option_eod/underlying=NVDA/year=2020/NVDA_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=NVDA/year=2020/NVDA_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=QQQ/year=2020/QQQ_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=QQQ/year=2020/QQQ_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=SPY/year=2022/SPY_eod_dte120_202201-202212.parquet",
+  "wide": "extra/option_eod/underlying=SPY/year=2022/SPY_eod_dte3650_202201-202212.parquet",
+  "absent": 36
+ },
+ {
+  "old": "extra/option_oi/underlying=AVGO/year=2020/AVGO_oi_dte120_202001-202012.parquet",
+  "wide": "extra/option_oi/underlying=AVGO/year=2020/AVGO_oi_dte3650_202001-202012.parquet",
+  "absent": 46
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=EWZ/year=2020/month=02/EWZ_quote_1m_0930-1600_dte10_202002.parquet",
+  "wide": "extra/option_quote_1m/underlying=EWZ/year=2020/month=02/EWZ_quote_1m_0930-1600_dte45_202002.parquet",
+  "absent": 1173
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=HYG/year=2020/month=05/HYG_quote_1m_0930-1600_dte10_202005.parquet",
+  "wide": "extra/option_quote_1m/underlying=HYG/year=2020/month=05/HYG_quote_1m_0930-1600_dte45_202005.parquet",
+  "absent": 391
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=PYPL/year=2020/month=05/PYPL_quote_1m_0930-1600_dte10_202005.parquet",
+  "wide": "extra/option_quote_1m/underlying=PYPL/year=2020/month=05/PYPL_quote_1m_0930-1600_dte45_202005.parquet",
+  "absent": 782
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=TQQQ/year=2020/month=05/TQQQ_quote_1m_0930-1600_dte10_202005.parquet",
+  "wide": "extra/option_quote_1m/underlying=TQQQ/year=2020/month=05/TQQQ_quote_1m_0930-1600_dte45_202005.parquet",
+  "absent": 391
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=UNH/year=2020/month=05/UNH_quote_1m_0930-1600_dte10_202005.parquet",
+  "wide": "extra/option_quote_1m/underlying=UNH/year=2020/month=05/UNH_quote_1m_0930-1600_dte45_202005.parquet",
+  "absent": 391
+ },
+ {
+  "old": "extra/option_eod/underlying=BAC/year=2020/BAC_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=BAC/year=2020/BAC_eod_dte3650_202001-202012.parquet",
+  "absent": 2
+ },
+ {
+  "old": "extra/option_eod/underlying=MARA/year=2020/MARA_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=MARA/year=2020/MARA_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=MSFT/year=2020/MSFT_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=MSFT/year=2020/MSFT_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=UNH/year=2020/UNH_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=UNH/year=2020/UNH_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=BA/year=2024/month=06/BA_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=BA/year=2024/month=06/BA_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 86802
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=EWZ/year=2022/month=06/EWZ_quote_1m_0930-1600_dte10_202206.parquet",
+  "wide": "extra/option_quote_1m/underlying=EWZ/year=2022/month=06/EWZ_quote_1m_0930-1600_dte45_202206.parquet",
+  "absent": 12512
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=TLT/year=2020/month=05/TLT_quote_1m_0930-1600_dte10_202005.parquet",
+  "wide": "extra/option_quote_1m/underlying=TLT/year=2020/month=05/TLT_quote_1m_0930-1600_dte45_202005.parquet",
+  "absent": 391
+ },
+ {
+  "old": "extra/option_eod/underlying=AVGO/year=2020/AVGO_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=AVGO/year=2020/AVGO_eod_dte3650_202001-202012.parquet",
+  "absent": 2
+ },
+ {
+  "old": "extra/option_eod/underlying=BABA/year=2020/BABA_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=BABA/year=2020/BABA_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=NIO/year=2020/NIO_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=NIO/year=2020/NIO_eod_dte3650_202001-202012.parquet",
+  "absent": 2
+ },
+ {
+  "old": "extra/option_eod/underlying=PYPL/year=2020/PYPL_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=PYPL/year=2020/PYPL_eod_dte3650_202001-202012.parquet",
+  "absent": 2
+ },
+ {
+  "old": "extra/option_eod/underlying=TLT/year=2020/TLT_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=TLT/year=2020/TLT_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=TSLA/year=2020/TSLA_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=TSLA/year=2020/TSLA_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=EWZ/year=2024/month=06/EWZ_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=EWZ/year=2024/month=06/EWZ_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 77418
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=XOM/year=2020/month=05/XOM_quote_1m_0930-1600_dte10_202005.parquet",
+  "wide": "extra/option_quote_1m/underlying=XOM/year=2020/month=05/XOM_quote_1m_0930-1600_dte45_202005.parquet",
+  "absent": 782
+ },
+ {
+  "old": "extra/option_eod/underlying=AAPL/year=2020/AAPL_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=AAPL/year=2020/AAPL_eod_dte3650_202001-202012.parquet",
+  "absent": 4
+ },
+ {
+  "old": "extra/option_eod/underlying=AMZN/year=2020/AMZN_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=AMZN/year=2020/AMZN_eod_dte3650_202001-202012.parquet",
+  "absent": 7
+ },
+ {
+  "old": "extra/option_eod/underlying=EEM/year=2020/EEM_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=EEM/year=2020/EEM_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=EWZ/year=2022/EWZ_eod_dte120_202201-202212.parquet",
+  "wide": "extra/option_eod/underlying=EWZ/year=2022/EWZ_eod_dte3650_202201-202212.parquet",
+  "absent": 32
+ },
+ {
+  "old": "extra/option_eod/underlying=FB/year=2020/FB_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=FB/year=2020/FB_eod_dte3650_202001-202012.parquet",
+  "absent": 2
+ },
+ {
+  "old": "extra/option_eod/underlying=HYG/year=2020/HYG_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=HYG/year=2020/HYG_eod_dte3650_202001-202012.parquet",
+  "absent": 2
+ },
+ {
+  "old": "extra/option_eod/underlying=JPM/year=2020/JPM_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=JPM/year=2020/JPM_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=NKE/year=2020/NKE_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=NKE/year=2020/NKE_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=PFE/year=2020/PFE_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=PFE/year=2020/PFE_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_eod/underlying=SNAP/year=2020/SNAP_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=SNAP/year=2020/SNAP_eod_dte3650_202001-202012.parquet",
+  "absent": 2
+ },
+ {
+  "old": "extra/option_eod/underlying=XOM/year=2020/XOM_eod_dte120_202001-202012.parquet",
+  "wide": "extra/option_eod/underlying=XOM/year=2020/XOM_eod_dte3650_202001-202012.parquet",
+  "absent": 1
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=COST/year=2024/month=06/COST_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=COST/year=2024/month=06/COST_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 208794
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=CRWD/year=2024/month=06/CRWD_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=CRWD/year=2024/month=06/CRWD_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 145452
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=GME/year=2020/month=05/GME_quote_1m_0930-1600_dte10_202005.parquet",
+  "wide": "extra/option_quote_1m/underlying=GME/year=2020/month=05/GME_quote_1m_0930-1600_dte45_202005.parquet",
+  "absent": 2346
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=JPM/year=2020/month=05/JPM_quote_1m_0930-1600_dte10_202005.parquet",
+  "wide": "extra/option_quote_1m/underlying=JPM/year=2020/month=05/JPM_quote_1m_0930-1600_dte45_202005.parquet",
+  "absent": 391
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=MARA/year=2024/month=06/MARA_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=MARA/year=2024/month=06/MARA_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 78982
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=NIO/year=2024/month=06/NIO_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=NIO/year=2024/month=06/NIO_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 38318
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=PANW/year=2024/month=06/PANW_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=PANW/year=2024/month=06/PANW_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 148580
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=SMCI/year=2024/month=06/SMCI_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=SMCI/year=2024/month=06/SMCI_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 327658
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=SOFI/year=2024/month=06/SOFI_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=SOFI/year=2024/month=06/SOFI_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 45356
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=SQQQ/year=2024/month=06/SQQQ_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=SQQQ/year=2024/month=06/SQQQ_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 93840
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=UVXY/year=2024/month=06/UVXY_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=UVXY/year=2024/month=06/UVXY_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 76636
+ },
+ {
+  "old": "extra/option_quote_1m/underlying=XBI/year=2024/month=06/XBI_quote_1m_0930-1600_dte10_202406.parquet",
+  "wide": "extra/option_quote_1m/underlying=XBI/year=2024/month=06/XBI_quote_1m_0930-1600_dte45_202406.parquet",
+  "absent": 103224
+ }
+]
