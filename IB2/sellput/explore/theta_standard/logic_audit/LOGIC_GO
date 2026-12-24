@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_at.py SQQQ.20220113,SPX.20260825,XND.20210607,ARKK.20260824,SMCI.20181101","note":"单点复查"}
+{"stage":"report","from":[51442887589],"script":"rep_av.py SPXW.20220222,VIX.20220222,SPX.20220222,SPX.20200318,VIX.20170202,XLF.20210510,RUT.20240719","note":"逐笔少于 EOD 的日子少在哪"}
