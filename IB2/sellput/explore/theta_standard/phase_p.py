@@ -46,7 +46,7 @@ K3 = ['expiration', 'strike', 'right']
 ADJ_RULE = 'any-side-2026-12-24'
 REDO = '2026-12-24b'
 REDO2 = '2026-12-24c'      # 也用来让新加的 MISS 条目跑起来（done 去掉就会按清单补没做过的）
-REDO3 = '2026-12-24e'
+REDO3 = '2026-12-25a'
 EP = {'option_eod': 'option-eod', 'option_oi': 'option-oi', 'option_greeks_eod': 'option-greeks-eod',
       'option_quote_1m': 'option-quote', 'option_trade_quote': 'option-trade-quote'}      # 窗口改到 11:35 重做 2022-02-22；SQQQ 2022-01-13 官方 1 分钟当天整天为 0，用调整代码重取
 ZERO_SHARE = 0.5          # 官方文件当天有行，但整天 bid、ask 都是 0 的合约过半，也当作没有，用调整代码取
@@ -442,6 +442,93 @@ def unreg_md(st) -> list[str]:
             '  - 2026 年 12 月的：' + '；'.join(f"{v['ds']} {v['sym']} {v['day']}：{v.get('status')}" for v in dec)]
 
 
+def _find_file(files, ds, sym, dd):
+    ep = EP.get(ds)
+    cand = []
+    for r in files:
+        if not r.startswith(ds + '/') or f'underlying={sym}/' not in r or f'year={dd.year}/' not in r:
+            continue
+        p = T._parse_name(sym, r.rsplit('/', 1)[1][:-len('.parquet')])
+        if not p or p[0] != ep or p[1].get('strike_range') or p[1].get('right', 'both') != 'both':
+            continue
+        lo, hi = p[2]
+        if lo <= dd <= hi:
+            cand.append((int(p[1].get('max_dte') or 0), r, p[1]))
+    return max(cand, key=lambda x: (x[0], x[1]))[1:] if cand else (None, None)
+
+
+def adj_left(api, client, log, st, files, deadline) -> bool:
+    """官方仍没有的 98 条：用 标的+1..4 的调整代码按原文件规格请求那天；取到的和官方前后交易日比连续性（有一边接得上，或两边都配不上合约），
+    对的存 remapped/<原文件路径>，并把这条从整天缺口清单拿掉；都取不到的照旧留在清单。"""
+    import polars as pl
+    import unreg_left98 as U
+    res = st.setdefault('adj_left', {})
+    undo = set()
+    try:
+        for ds, sym, d in U.ROWS:
+            k = f'{ds}|{sym}|{d}'
+            if k in res:
+                continue
+            if time.time() > deadline:
+                return False
+            rec = dict(ds=ds, sym=sym, day=d, tried={})
+            dd = date(d // 10000, d // 100 % 100, d % 100)
+            try:
+                rel, params = _find_file(files, ds, sym, dd)
+                if not rel:
+                    rec['status'] = '找不到官方文件'
+                else:
+                    ep = EP[ds]
+                    got = None
+                    for i in range(1, 5):
+                        root = f'{sym}{i}'
+                        try:
+                            df = T.ENDPOINTS[ep](client, root, dd, dd, dict(params))
+                            n = df.height if df is not None else 0
+                        except Exception as e:  # noqa: BLE001
+                            n, df = 0, None
+                            rec['tried'][root] = T._kind(e)
+                            continue
+                        rec['tried'][root] = n
+                        if n:
+                            got = (root, df)
+                            break
+                    if not got:
+                        rec['status'] = '调整代码 1–4 也都没有，补不回'
+                    else:
+                        root, df = got
+                        off = O._read(api, rel)
+                        ds_ = sorted(off['date'].unique().to_list())
+                        prev = max([x for x in ds_ if x < d], default=None)
+                        nxt = min([x for x in ds_ if x > d], default=None)
+                        kind = 'quote' if ds == 'option_quote_1m' else ds
+                        cp = O._cont(df, off.filter(pl.col('date') == prev), kind) if prev else dict(n=0)
+                        cn = O._cont(df, off.filter(pl.col('date') == nxt), kind) if nxt else dict(n=0)
+                        (O.WORK / 'f' / rel).unlink(missing_ok=True)
+                        sides = [c for c in (cp, cn) if c.get('n', 0) >= 5 and c.get('ratio') is not None]
+                        ok = (not sides) or any(0.67 <= c['ratio'] <= 1.5 for c in sides)
+                        rec.update(root=root, rows=df.height, prev_check=cp, next_check=cn, ok=ok)
+                        if not ok:
+                            rec['status'] = f'{root} 有数据，但和前后交易日都接不上，不存'
+                        elif _save_remap(api, rel, df, dict(day=d, root=root, rows=df.height, cont=dict(prev_check=cp, next_check=cn),
+                                                            source='phase_p 调整代码补整天缺口（2026-12-25）'), log):
+                            rec['status'] = f'用 {root} 取到，已存 remapped/'
+                            rec['file'] = f'{O.REMAP}/{rel}'
+                            undo.add((rel, f'{dd:%Y-%m-%d}'))
+                        else:
+                            rec['status'] = f'{root} 取到，存或读回失败'
+            except Exception as e:  # noqa: BLE001
+                rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
+            res[k] = rec
+            log('PHASEP 调整代码补整天 ' + json.dumps(rec, ensure_ascii=False, default=str)[:600])
+    finally:
+        if undo:
+            cur = repair.load_state(api, log)
+            repair.save_state(api, [t for t in cur if (t['rel'], t['days'][0]) not in undo])
+        E._save(api, PROG, st)
+    return True
+
+
 def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     """做完返回 dict(md=..., elapsed=..., done=True)；没做完返回 dict(done=False)，下一轮接着做；之前已经做完返回 None。"""
     t0 = time.time()
@@ -527,13 +614,15 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     unreg_done = time.time() < dl and unreg_check(api, client, log, st, files, dl)
     st['unreg_md'] = unreg_md(st)
     E._save(api, PROG, st)
+    adjl_done = time.time() < dl and adj_left(api, client, log, st, files, dl)
+    E._save(api, PROG, st)
     # 第二批没做完的：2019-08-30 漏登记、Greeks EOD 标的价取错的天（进度记在第二批自己的进度文件里）
     ost = E._load(api, O.PROG, {})
     aug_done = time.time() < dl and O.aug30_and_greeks(api, client, log, ost, dl)
     st['aug30_md'] = O.aug30_md(ost)
     E._save(api, PROG, st)
     # 再逐笔还原
-    finished = unreg_done and aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
+    finished = unreg_done and adjl_done and aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
                                                        for s, d, r in ADJ)
     E._save(api, PROG, st)
     if not finished:
@@ -575,6 +664,13 @@ def summary(st) -> str:
     for k, v in st.get('trades', {}).items():
         L.append(f"- 逐笔成交 {k.replace('|', ' ')}：{v.get('status')}")
     L += st.get('unreg_md', [])
+    al = st.get('adj_left', {})
+    if al:
+        from collections import Counter
+        L.append(f"- 官方仍没有的 98 条用调整代码再试：查了 {len(al)} 条：" + '；'.join(
+            f'{k} {n} 条' for k, n in Counter(str(v.get('status', ''))[:24] for v in al.values()).most_common()))
+        L.append('  - 取到并存进 remapped/ 的：' + ('；'.join(f"{v['ds']} {v['sym']} {v['day']} → {v.get('root')}" for v in al.values()
+                                                       if str(v.get('status', '')).startswith('用 ')) or '无'))
     L += st.get('aug30_md', [])
     L.append(f"- 调整代码盘中 {len(st.get('adj', {}))} 个（标的·日）：")
     for k, v in st.get('adj', {}).items():
