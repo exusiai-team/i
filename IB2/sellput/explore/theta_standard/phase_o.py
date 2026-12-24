@@ -406,7 +406,7 @@ def _agg_match(official, agg) -> dict:
                 vol_match=round(j.select((pl.col('volume') == pl.col('volume_a')).mean()).item(), 4))
 
 
-def pool_trade_days(api, client, log, st, eod, deadline) -> None:
+def pool_trade_days(api, client, log, st, eod, deadline, include_core=False) -> None:
     """服务端 EOD 这两天成交列仍为 0 时：核心 79 只以外的标的逐只请求当天全部逐笔成交，按合约汇总 OHLC、成交量、笔数。
     先在前一交易日上拿同样的汇总和官方 EOD 逐值对照（两种时间窗选一致率高的），一致率达标才写。
     另存 rebuilt/option_eod/underlying=<SYM>/year=<YYYY>/<SYM>_eod_tradeagg_<YYYYMMDD>.parquet（只含有成交的合约）。"""
@@ -415,7 +415,8 @@ def pool_trade_days(api, client, log, st, eod, deadline) -> None:
     core = set(M.ALL79)
     val = st.setdefault('tradeagg_val', {})
     done = st.setdefault('tradeagg_done', {})
-    syms = sorted({r.split('/')[1].split('=', 1)[1] for r in eod} - core)
+    allsyms = {r.split('/')[1].split('=', 1)[1] for r in eod}
+    syms = sorted(allsyms - core)
     # 对照：取几只池标的在前一交易日上选时间窗
     if 'win' not in val:
         res = {}
@@ -450,7 +451,9 @@ def pool_trade_days(api, client, log, st, eod, deadline) -> None:
         return
     a, b = val['win'].split('-')
     win = (f'{a}:00', f'{b}:00')
-    jobs = [(s, d) for d in TRADE_DAYS for s in syms if f'{s}|{d}' not in done]
+    # 2026-12-25 起核心 79 只也在订阅期内直接请求（原定订阅结束后用已存逐笔成交重算；同一来源，现在请求更快）
+    js = sorted(allsyms) if include_core else syms
+    jobs = [(s, d) for d in TRADE_DAYS for s in js if f'{s}|{d}' not in done]
 
     def one(job):
         s, d = job

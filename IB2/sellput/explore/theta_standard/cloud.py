@@ -1206,7 +1206,7 @@ def repair_round(report: bool, budget_s: float) -> int:
     try:   # 第三批（2026-12-24 数据核查线程改过的清单）：要订阅的重新请求排在第二批前面；做完就不再跑
         import phase_p
         t_p = time.time()
-        pres = phase_p.run(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True), deadline_s=1200)
+        pres = phase_p.run(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True), deadline_s=3600)   # 12-25 加快：每轮多做
         if pres and pres.get('done') and report:
             log_append(pres['md'] + f"\n\n（用时 {pres['elapsed']}s；逐条结果在 bucket {phase_p.PROG}）",
                        PHASEP_LOG_MARK, '补漏缺口 · 第三批（只另存，不改官方文件）', replace=True)
