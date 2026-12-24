@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457,51442887589],"script":"rep_an.py","note":"大面积缺数那几天登记了没有"}
+{"stage":"report","from":[51443319766],"script":"rep_b.py base,grid,frozen,x","note":"盘中结果 base,grid,frozen,x（部分）"}
