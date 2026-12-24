@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bt.py run SOXLF,QQQW","note":"backtests with and without the exclusion list"}
+{"stage":"report","from":[51442887589],"script":"rep_bt.py eod","note":"exclusion list applied to EOD, again"}
