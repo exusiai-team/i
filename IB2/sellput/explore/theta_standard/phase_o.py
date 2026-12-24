@@ -1140,10 +1140,13 @@ def _zero_fix_one(api, client, log, st, prog, rec, sym, d, remote, deadline, tar
             return True
         rb = RB.Rebuilder(client, log)
         if 'check' not in rec:
-            prev = max([x for x in off['date'].unique().to_list() if x < d], default=None)
-            cd = prev or d
-            po = off.filter(pl.col('date') == cd)
-            good = po.group_by('expiration', 'strike', 'right').agg(pl.col('ask').max().alias('a')).filter(pl.col('a') > 0)
+            # 对照日：往前找最近一个有正常报价合约的交易日（前一天也整天为 0 时，如 RUT 2026-02-09 / 10），都没有就用当天
+            cd, good = d, None
+            for cd in sorted([x for x in off['date'].unique().to_list() if x < d], reverse=True) + [d]:
+                po = off.filter(pl.col('date') == cd)
+                good = po.group_by('expiration', 'strike', 'right').agg(pl.col('ask').max().alias('a')).filter(pl.col('a') > 0)
+                if good.height >= 3:
+                    break
             samp = good.sample(n=min(3, good.height), seed=1) if good.height else good
             pd_ = _date(cd // 10000, cd // 100 % 100, cd % 100)
             chk = []

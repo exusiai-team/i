@@ -278,6 +278,11 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
                 v['files'] = {r: fr for r, fr in v['files'].items() if '不连续' not in str(fr.get('status'))}
                 v.pop('status', None)
                 st.pop('done', None)
+        for v in st.get('fix', {}).values():     # 前一天也整天为 0 时没找到对照合约（RUT 2026-02-10），对照日改成往前找，重做
+            if str(v.get('status', '')).startswith('逐笔对照不达标（[]）'):
+                for k in ('status', 'check', 'check_day'):
+                    v.pop(k, None)
+                st.pop('done', None)
         st['adj_rule'] = ADJ_RULE
         E._save(api, PROG, st)
     if st.get('done'):
