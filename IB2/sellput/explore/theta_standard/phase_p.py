@@ -30,6 +30,10 @@ ZERO = [('RUT', 20260209), ('RUT', 20260210), ('RUTW', 20260209), ('RUTW', 20260
 # 窗口到 11:35（含）：报价正好从 11:36 恢复，含 11:36 时每个合约都有一个非 0 值，全被当成正常（2026-12-24 逻辑核查线程指出）
 WIN_DAY, WIN, WIN_SYMS = 20220222, ('0930', '1135'), ['SPX', 'SPXW', 'VIX']
 MISS = [('ARKK', 20260824)]
+# 2026-12-24 盘点线程把旧规格（dte10）文件的行并进了 dte45 宽文件：这些天 10 天内到期的有了，11–45 天到期的可能仍缺。
+# 按合约判断（EOD 当天有、1 分钟没有），只补缺的合约，另存，不碰刚并进去的行。2024-06-21 那 12 只 repair 记录里是 still。
+MISS += [(s_, 20240621) for s_ in ('BA', 'COST', 'CRWD', 'EWZ', 'MARA', 'NIO', 'PANW', 'SMCI', 'SOFI', 'SQQQ', 'UVXY', 'XBI')]
+MISS += [('EWZ', 20200219), ('EWZ', 20220624)] + [(s_, 20200501) for s_ in ('HYG', 'PYPL', 'TQQQ', 'UNH', 'TLT', 'XOM')]
 ADJ = [('BABA', 20240613, 'BABA1'), ('BABA', 20250612, 'BABA2'), ('DELL', 20211102, 'DELL1'), ('GME', 20251003, 'GME1'),
        ('MARA', 20190408, 'MARA1'), ('PFE', 20201117, 'PFE1'),
        ('SQQQ', 20170112, 'SQQQ1'), ('SQQQ', 20190524, 'SQQQ1'), ('SQQQ', 20220113, 'SQQQ1'), ('SQQQ', 20241107, 'SQQQ1'),
@@ -41,7 +45,8 @@ INTRADAY = ('option-quote', 'option-trade-quote', 'option-quote-band')
 K3 = ['expiration', 'strike', 'right']
 ADJ_RULE = 'any-side-2026-12-24'
 REDO = '2026-12-24b'
-REDO2 = '2026-12-24c'      # 窗口改到 11:35 重做 2022-02-22；SQQQ 2022-01-13 官方 1 分钟当天整天为 0，用调整代码重取
+REDO2 = '2026-12-24c'      # 也用来让新加的 MISS 条目跑起来（done 去掉就会按清单补没做过的）
+REDO3 = '2026-12-24d'      # 窗口改到 11:35 重做 2022-02-22；SQQQ 2022-01-13 官方 1 分钟当天整天为 0，用调整代码重取
 ZERO_SHARE = 0.5          # 官方文件当天有行，但整天 bid、ask 都是 0 的合约过半，也当作没有，用调整代码取
 
 
@@ -303,6 +308,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
                     v.pop(k, None)
                 st.pop('done', None)
         st['adj_rule'] = ADJ_RULE
+        E._save(api, PROG, st)
+    if st.get('redo3') != REDO3:
+        st.pop('done', None)
+        st['redo3'] = REDO3
         E._save(api, PROG, st)
     if st.get('redo2') != REDO2:     # 第二批 2019-08-30 与 Greeks 标的价没做完就被当成做完（只做了 7 / 130），在这里接着做
         st.pop('done', None)
