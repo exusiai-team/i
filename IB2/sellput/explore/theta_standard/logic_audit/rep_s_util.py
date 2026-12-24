@@ -8,6 +8,24 @@ if not C.KNOWN:
         C.use_listing(_p)
 
 
+def cands(ds, sym, ym):
+    """这个月的所有候选文件，最宽的在前；旧规格被删掉时由长期规格 dte3650 顶上。"""
+    pre = f'extra/{ds}/underlying={sym}/year={ym // 100}/'
+    ps = [dict(q, path=p) for p in C.KNOWN if p.startswith(pre) for q in [C.parse(p)] if q and q['ext'] == 'parquet' and q['a'] <= ym <= q['b']]
+    return [r['path'] for r in sorted(ps, key=lambda r: ('dte3650' in r['path'], [-x if isinstance(x, (int, float)) else x for x in C.rank(r)] if isinstance(C.rank(r), (tuple, list)) else -C.rank(r)))]
+
+
+def grab(want, root):
+    """{键: (数据集, 标的, 月)} → {键: 本地文件}。清单之后被删掉的文件，自动换下一个候选。"""
+    left, out = {k: cands(*v) for k, v in want.items()}, {}
+    while any(left.values()):
+        now = {k: v[0] for k, v in left.items() if v}
+        got = C.fetch(sorted(set(now.values())), Path(root))
+        out |= {k: got[p][0] for k, p in now.items() if p in got}
+        left = {k: v[1:] for k, v in left.items() if v and k not in out}
+    return out
+
+
 def pick(ds, sym, ym):
     pre = f'extra/{ds}/underlying={sym}/year={ym // 100}/'
     ps = []

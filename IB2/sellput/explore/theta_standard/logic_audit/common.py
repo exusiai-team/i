@@ -30,7 +30,7 @@ def retry(call, what='HF', tries=6):
         except Exception as e:  # noqa: BLE001
             t = f'{type(e).__name__} {e}'
             limited = bool(re.search(r'429|Too Many Requests|[Rr]ate limit', t))
-            if n == tries:
+            if n == tries or ('404' in t and 'econstruction' in t):   # 内容已被换掉或删掉：再试也没用，马上改按路径
                 raise
             wait = 300 + random.uniform(5, 60) if limited else 10 * n + random.uniform(0, 10)
             print(f'{what} 第 {n} 次失败（{t[:160]}），等 {wait:.0f}s', flush=True)
