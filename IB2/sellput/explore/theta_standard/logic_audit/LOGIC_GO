@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443319766,51479077897],"script":"rep_cmp.py 51443319766,51479077897","note":"提速前后结果对比"}
+{"stage":"report","from":[51443319766],"script":"rep_ax.py","note":"调整当天的盘中数据有没有"}
