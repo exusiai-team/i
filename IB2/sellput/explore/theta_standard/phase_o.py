@@ -229,7 +229,10 @@ TIMES = ('16:15:00', '16:00:00', '17:00:00', '17:15:00')
 
 
 def _period(d: int) -> str:
-    return 'post' if d >= CUTOFF else 'pre'
+    """对照分组：按季度（各标的取价时点换过不止一次：SPX 等 2022-04-25、XSP 2023 年初、VIXW / RUTW 2026 年初，见 #133），
+    2022 年二季度再以 CUTOFF 分前后。每组在离它最近、同组的正常日上对照。"""
+    q = f'{d // 10000}Q{(d // 100 % 100 - 1) // 3 + 1}'
+    return q + ('b' if q == '2022Q2' and d >= CUTOFF else '')
 
 
 def pool_closequote(api, client, log, st, eod, deadline) -> None:
@@ -259,23 +262,29 @@ def pool_closequote(api, client, log, st, eod, deadline) -> None:
                         continue
                     x = _read(api, rel, ['date', 'ask'])
                     g = x.group_by('date').agg((pl.col('ask') > 0).mean().alias('s'), pl.len().alias('n'))
-                    pool += [(r[0], rel) for r in g.filter((pl.col('s') >= 0.8) & (pl.col('n') >= 4)).iter_rows()
-                             if _period(r[0]) == per]
-                pool.sort(key=lambda t: abs(t[0] - days[0]))
+                    pool += [(r[0], rel) for r in g.filter((pl.col('s') >= 0.8) & (pl.col('n') >= 4)).iter_rows()]
+                same = [t for t in pool if _period(t[0]) == per]
+                mid = days[len(days) // 2]
+                dist = lambda t: abs((date(t[0] // 10000, t[0] // 100 % 100, t[0] % 100) - date(mid // 10000, mid // 100 % 100, mid % 100)).days)  # noqa: E731
+                pool = sorted(same, key=dist) or [t for t in sorted(pool, key=dist) if dist(t) <= 45
+                                                  and not ((t[0] >= CUTOFF) != (mid >= CUTOFF))]
                 vd = pool[:3]
                 rec['check_days'] = [v[0] for v in vd]
                 if not vd:
                     rec['source'] = None
-                    rec['why'] = '同一时段里这只的 EOD 没有收盘报价正常的日子，无从对照，不补'
+                    rec['why'] = '同一季度和前后 45 天里这只的 EOD 都没有收盘报价正常的日子，无从对照，不补'
                 else:
                     ev = pl.concat([_read(api, rel).filter(pl.col('date') == d) for d, rel in vd])
                     cand = {}
-                    for hm in TIMES:
+
+                    def one_t(hm):
                         try:
                             src = pl.concat([E._at_time(client, sym, d, hm, _dte(sym, rel)) for d, rel in vd])
-                            cand[hm] = E._match(ev, src)
+                            return hm, E._match(ev, src)
                         except Exception as e:  # noqa: BLE001
-                            cand[hm] = dict(err=f'{type(e).__name__}: {str(e)[:120]}')
+                            return hm, dict(err=f'{type(e).__name__}: {str(e)[:120]}')
+                    with ThreadPoolExecutor(4) as ex:
+                        cand = dict(ex.map(one_t, TIMES))
                     rec['check'] = cand
                     best = max((k for k in cand if 'match' in cand[k]), key=lambda k: cand[k]['match'], default=None)
                     if best and cand[best]['match'] >= E.MIN_MATCH and cand[best].get('cover', 0) >= 0.8:
@@ -795,6 +804,129 @@ def still_check(api, client, log, st, deadline) -> dict:
     return res
 
 
+# ------------------------------------------------------------------ 2019-08-30 漏登记的整天缺；Greeks EOD 标的价取错的天
+AUG30 = 20190830
+AUG_EOD = 'SVXY T TGT TLRY TSN TWTR UAL UBER VXX WFC WYNN X XOP XSP ZM'.split()
+AUG_OI = ('SQ SRPT STX STZ SVXY SWKS SWN SYK T TAL TBT TCO TDC TDOC TEAM TECL TEVA TGT TJX TLRD TLRY TMF TMO TMUS TNA TNDM TOL '
+          'TPR TREE TROW TSN TTD TTWO TWLO TWTR TZA UA UAA UAL UBER UCO UEC ULTA UNG UNP UPRO UPS URI USAC USB UTX V VEEV VGK VIPS '
+          'VIXW VKTX VLO VMW VNQ VOD VOO VRTX VST VTNR VUZI VVV VXX VZ W WB WDAY WDC WEN WFC WHR WLL WMB WORK WPG WWE WYNN X XAU '
+          'XEL XLI XLK XLP XLU XLV XLY XME XOP XRT XSP YUM YY Z ZEN ZM ZS').split()
+BAD_UNDER = ([('AAPL', 20190911), ('INTC', 20190912), ('NIO', 20200123), ('CRUS', 20180111), ('CRUS', 20180619),
+              ('CRUS', 20180807), ('CRUS', 20181022)] +
+             [('DJX', d) for d in (20180109, 20180110, 20180111, 20180112, 20180116, 20180117, 20180118, 20180119, 20180122,
+                                   20180123, 20180124, 20180125, 20180126)])
+
+
+def aug30_and_greeks(api, client, log, st, deadline) -> None:
+    import polars as pl
+    res = st.setdefault('aug30', {})
+    eod, oi, ge = E._list(api, 'option_eod'), E._list(api, 'option_oi'), E._list(api, 'option_greeks_eod')
+    cur = repair.load_state(api, log)
+    have = {(t['rel'], d) for t in cur for d in t['days']}
+    hist = {}
+    for tag in ('g', 'i', 'j', 'k'):     # 各阶段改清单前的备份：看这些条目以前在不在清单里、什么时候被拿掉
+        bk = E._load(api, f'_meta/repair/remaining_before_2026-12-22{tag}.json', None)
+        if bk is not None:
+            hist[tag] = {(t['rel'], d) for t in bk for d in t['days']}
+    add = []
+    jobs = ([('option_eod', s) for s in AUG_EOD] + [('option_greeks_eod', s) for s in AUG_EOD] + [('option_oi', s) for s in AUG_OI])
+    for ds, sym in jobs:
+        k = f'{ds}|{sym}'
+        if k in res:
+            continue
+        if time.time() > deadline:
+            break
+        rec = dict(ds=ds, sym=sym)
+        try:
+            if ds == 'option_greeks_eod':
+                rels = [r for r in ge if f'underlying={sym}/' in r and 'year=2019/month=08/' in r]
+            else:
+                files = eod if ds == 'option_eod' else oi
+                rels = [r for r in files if f'underlying={sym}/' in r and 'year=2019/' in r]
+            rec['files'] = [r.rsplit('/', 1)[1] for r in rels]
+            if not rels:
+                rec['status'] = '没有 2019 年的文件'
+            else:
+                per = {}
+                for rel in rels:
+                    dd = sorted(_read(api, rel, ['date'])['date'].unique().to_list())
+                    near = [x for x in dd if 20190820 <= x <= 20190910]
+                    per[rel] = dict(has=AUG30 in dd, near=near)
+                rec['per_file'] = {r.rsplit('/', 1)[1]: v for r, v in per.items()}
+                miss = [r for r, v in per.items() if not v['has']]
+                rec['in_list'] = [r.rsplit('/', 1)[1] for r in miss if (r, '2019-08-30') in have]
+                rec['in_backups'] = {tag: [r.rsplit('/', 1)[1] for r in miss if (r, '2019-08-30') in h] for tag, h in hist.items()}
+                # 逐日扫为什么漏：缺日是否连成超过 10 个交易日的一段（当成上市前后），或文件只有一边
+                rec['why_missed'] = {r.rsplit('/', 1)[1]: ('前后都有日子' if any(x < AUG30 for x in per[r]['near']) and any(x > AUG30 for x in per[r]['near'])
+                                                            else '8-30 前后有一边整段没有（逐日扫当成文件起止或长段缺失跳过）') for r in miss}
+                if not miss:
+                    rec['status'] = '文件里其实有 2019-08-30'
+                else:
+                    sel = max(miss)
+                    dte = _dte(sym, sel) if ds != 'option_greeks_eod' else 3650
+                    try:
+                        if ds == 'option_eod':
+                            lv = _live_eod(client, sym, AUG30, dte)
+                        elif ds == 'option_oi':
+                            lv = _live_oi(client, sym, AUG30, dte)
+                        else:
+                            lv = client.option_history_greeks_eod(symbol=sym, expiration='*', start_date='20190830',
+                                                                  end_date='20190830', max_dte=dte)
+                        rec['live_rows'] = lv.height
+                    except Exception as e:  # noqa: BLE001
+                        rec['live_rows'] = 0
+                        rec['live_err'] = f'{T._kind(e)} {type(e).__name__}: {str(e)[:150]}'
+                    if rec['live_rows']:
+                        kind = {'option_eod': 'eod', 'option_oi': 'oi', 'option_greeks_eod': 'greekseod'}[ds]
+                        rec['file_ref'] = _save_ref(api, lv, ds, sym, AUG30, kind,
+                                                    dict(request=f'{ds} {sym} 2019-08-30 expiration=*', official_file=sel,
+                                                         stored_rows=0, live_rows=lv.height), log)
+                        rec['status'] = '重新请求拿到了，已另存 refetched/'
+                    else:
+                        rec['status'] = '重新请求仍没有，登记进整天缺口清单'
+                    for r in miss:
+                        if (r, '2019-08-30') not in have:
+                            add.append({'rel': r, 'days': ['2019-08-30'],
+                                        'why': f"2026-12-24 补登记：数据核查线程报 2019-08-30 缺，逐日扫漏了；{rec['status']}"})
+                            have.add((r, '2019-08-30'))
+        except Exception as e:  # noqa: BLE001
+            rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
+        res[k] = rec
+        log('PHASEO 2019-08-30 ' + json.dumps(rec, ensure_ascii=False, default=str))
+    if add:
+        cur2 = repair.load_state(api, log)
+        h2 = {(t['rel'], d) for t in cur2 for d in t['days']}
+        repair.save_state(api, cur2 + [a for a in add if (a['rel'], a['days'][0]) not in h2])
+    E._save(api, PROG, st)
+    # Greeks EOD 标的价：每天重新请求一次，和已存的比
+    gu = st.setdefault('greeks_under', {})
+    for sym, d in BAD_UNDER:
+        k = f'{sym}|{d}'
+        if k in gu or time.time() > deadline:
+            continue
+        rec = dict(sym=sym, day=d)
+        try:
+            y, m = d // 10000, d // 100 % 100
+            rels = [r for r in ge if f'underlying={sym}/' in r and f'year={y}/month={m:02d}/' in r]
+            s0 = _read(api, rels[0]).filter(pl.col('date') == d) if rels else None
+            rec['stored_under'] = float(s0['underlying_price'].median()) if s0 is not None and s0.height else None
+            lv = client.option_history_greeks_eod(symbol=sym, expiration='*', start_date=str(d), end_date=str(d),
+                                                  max_dte=_dte(sym, rels[0]) if rels else 3650)
+            rec['live_under'] = float(lv['underlying_price'].median()) if lv.height else None
+            if rec['stored_under'] and rec['live_under'] and abs(rec['live_under'] / rec['stored_under'] - 1) > 0.01:
+                rec['file_ref'] = _save_ref(api, lv, 'option_greeks_eod', sym, d, 'greekseod',
+                                            dict(request=f'option_greeks_eod {sym} {d}', official_file=rels[0],
+                                                 stored_under=rec['stored_under'], live_under=rec['live_under']), log)
+                rec['status'] = '重新请求标的价不一样，已另存 refetched/'
+            else:
+                rec['status'] = '重新请求标的价一样，登记已知故障'
+        except Exception as e:  # noqa: BLE001
+            rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
+        gu[k] = rec
+        log('PHASEO Greeks 标的价 ' + json.dumps(rec, ensure_ascii=False, default=str))
+    E._save(api, PROG, st)
+
+
 def faults(api, st) -> list[dict]:
     fl = []
     for k, v in st.get('partial_done', {}).items():
@@ -822,6 +954,13 @@ def faults(api, st) -> list[dict]:
     for k, v in st.get('pool_done', {}).items():
         if v.get('status') != '已补':
             fl.append(dict(kind='EOD 收盘报价为 0', ds='option_eod', sym=v['sym'], month=v['month'], reason=v.get('status')))
+    for k, v in st.get('greeks_under', {}).items():
+        if not str(v.get('status', '')).startswith('重新请求标的价不一样'):
+            fl.append(dict(kind='Greeks EOD 标的价取错', ds='option_greeks_eod', sym=v['sym'], day=v['day'], reason=v.get('status'),
+                           stored_under=v.get('stored_under'), live_under=v.get('live_under')))
+    for k, v in st.get('aug30', {}).items():
+        if not str(v.get('status', '')).startswith('重新请求拿到了'):
+            fl.append(dict(kind='整天缺失', ds=v['ds'], sym=v['sym'], day=AUG30, reason=v.get('status')))
     E._save(api, FAULTS, dict(created=E._now(), entries=fl))
     return fl
 
@@ -851,6 +990,7 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
     if not st.get('trade_fixed'):
         pool_trade_days(api, client, log, st, eod, dl)
     pool_closequote(api, client, log, st, eod, dl)
+    aug30_and_greeks(api, client, log, st, dl)
     from eodq_pool_list import ROWS
     syms = {r[0] for r in ROWS}
     months = {(r[0], r[1] // 100, _period(r[1])) for r in ROWS}
@@ -879,8 +1019,14 @@ def run(api, client, log=print, deadline_s: float = 1500) -> dict:
              f"已补 {sum(1 for v in st.get('tradeagg_done', {}).values() if v.get('status') == '已补')} 个标的·日",
              f"- 持仓量 / EOD 只有一部分合约的天：查了 {len(pp)} / {len(st['partial'])} 个，重新请求拿到更多并另存的 "
              f"{sum(1 for v in pp.values() if str(v.get('status', '')).startswith('重新请求拿到更多'))} 个",
-             f"- 池标的收盘报价为 0：{len(syms)} 只、{len(ROWS)} 个标的·日；对照通过的 {nval} / {len(st.get('pool_val', {}))} 组（标的×时段，以 2022-04-25 为界）；时点用到 {sorted({v.get('time') for v in st.get('pool_val', {}).values() if v.get('time')})}；"
+             f"- 池标的收盘报价为 0：{len(syms)} 只、{len(ROWS)} 个标的·日；对照通过的 {nval} / {len(st.get('pool_val', {}))} 组（标的×季度，2022Q2 以 04-25 分前后）；时点用到 {sorted({v.get('time') for v in st.get('pool_val', {}).values() if v.get('time')})}；"
              f"补了 {sum(1 for v in pd.values() if v.get('status') == '已补')} 个标的·月，{filled} / {hole} 行，读回一致",
+             f"- 2019-08-30：查了 {len(st.get('aug30', {}))} 个（数据集·标的），重新请求拿到并另存的 "
+             f"{sum(1 for v in st.get('aug30', {}).values() if str(v.get('status', '')).startswith('重新请求拿到了'))} 个，"
+             f"文件里其实有的 {sum(1 for v in st.get('aug30', {}).values() if v.get('status') == '文件里其实有 2019-08-30')} 个；"
+             f"逐日扫漏掉的原因：{json.dumps(dict(__import__('collections').Counter(x for v in st.get('aug30', {}).values() for x in (v.get('why_missed') or {}).values())), ensure_ascii=False)}",
+             f"- Greeks EOD 标的价取错的 {len(BAD_UNDER)} 天：重新请求后标的价变了并另存的 "
+             f"{sum(1 for v in st.get('greeks_under', {}).values() if str(v.get('status', '')).startswith('重新请求标的价不一样'))} 天",
              f"- 登记已知故障 {len(fl)} 条（_meta/repair/known_faults.json）；官方文件没动"]
     if not st.get('trade_fixed') and st.get('tradeagg_val', {}).get('win'):
         tdone = st.get('tradeagg_done', {})
