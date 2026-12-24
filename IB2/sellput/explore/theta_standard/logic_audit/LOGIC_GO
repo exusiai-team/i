@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bt.py eod","note":"exclusion list applied to EOD, again"}
+{"stage":"report","from":[51442887589],"script":"rep_bt.py eod","note":"EOD check, star entries apply to every symbol"}

@@ -95,7 +95,7 @@ def check(ds, endpoint, frames):
     c, by_code, wrong, hit = Counter(), defaultdict(Counter), [], set()
     keys = KEY + (['minute'] if endpoint == 'option-quote' else [])
     for sym, p, a, b, df in frames:
-        es = [(e.cut(a, b), sw, star, e) for e, sw, star in by[sym] if e.cut(a, b) is not None]
+        es = [(e.cut(a, b), sw, star, e) for e, sw, star in by[sym] + ([x for x in by[SAMPLE[0]] if x[2]] if sym not in SAMPLE else []) if e.cut(a, b) is not None]     # 「*」条目管所有标的
         if not es:
             continue
         on = X.clean(df.lazy(), endpoint, sym, a, b, p).collect()
@@ -125,7 +125,7 @@ def check(ds, endpoint, frames):
     print('名单以外的行', f"{c['名单以外的行']:,}", '条目', len(hit))
     for k, v in sorted(by_code.items()):
         print('BT', *k, *(f'{n}={v[n]:,}' for n in ('条', '不加名单读到', '加名单读到', '没有补回文件时读到')), sep='\t')
-    print('不对的', len(wrong))
+    print('不对的', len(wrong), Counter(w[2] if len(w) == 3 else w[-1] if isinstance(w[-1], str) else '剔除后仍读到' for w in wrong))
     for w in wrong[:60]:
         print('WR', *w, sep='\t')
 
