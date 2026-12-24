@@ -40,7 +40,7 @@ jobs:
       - if: steps.p.outputs.from != '' && steps.p.outputs.stage != 'report'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: for r in ${{ steps.p.outputs.from }}; do gh run download $r -R $GITHUB_REPOSITORY -p 'res-*' -D prev/$r; done; find prev -name '*.done.json' | wc -l
+        run: for r in ${{ steps.p.outputs.from }}; do gh run download $r -R $GITHUB_REPOSITORY -p 'res-*' -p plan -D prev/$r; done; find prev -name '*.done.json' | wc -l
       - if: steps.p.outputs.stage != 'report'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}

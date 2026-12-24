@@ -18,7 +18,9 @@ for k in ('syms', 'years'):
         v = str(g[k])
         assert re.fullmatch(r'[A-Z0-9,_.]+', v), v
         args += f' --{k} {v}'
-if frm:
+if g.get('listing'):          # 用以前某次运行列好的清单，不再列整个 bucket（一次要 285 个请求）
+    args += f" --listing prev/{int(g['listing'])}/plan/listing.tsv"
+if frm and not g.get('redo'):
     args += ' --done prev'
 print(f"stage={g['stage']}")
 print(f'shards={json.dumps(list(range(n)))}')

@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_aq.py NVDA.20261120,TSLA.20261120,QQQ.20201019,NVDA.20260310","note":"买价高于卖价集中在哪几分钟（用清单，不再列目录）"}
+{"stage":"b","n":1,"syms":"SQQQ,MARA,SOXX,IBIT,XLF,GLD,NDXP","years":"2017,2021,2024","from":[51442887589],"listing":51442887589,"redo":1,"note":"提速版：用现成清单，在已查完的单元上重跑，和旧结果逐行比"}
