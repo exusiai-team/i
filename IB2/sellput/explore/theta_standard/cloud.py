@@ -1157,6 +1157,7 @@ def repair_mem_guard(stop: threading.Event, on_low, floor: float = REPAIR_MEM_FL
 
 DIAG_LOG_MARK = '<!-- theta-repair-diag -->'
 OFFICIAL_LOG_MARK = '<!-- theta-repair-official -->'
+PHASEP_LOG_MARK = '<!-- theta-repair-phase-p -->'
 
 
 def repair_round(report: bool, budget_s: float) -> int:
@@ -1202,6 +1203,16 @@ def repair_round(report: bool, budget_s: float) -> int:
         budget_s = max(60, budget_s - (time.time() - t_o))
     except Exception as e:  # noqa: BLE001
         print(f'OFFICIAL 出错 {type(e).__name__}: {str(e)[:300]}', flush=True)
+    try:   # 第三批（2026-12-24 数据核查线程改过的清单）：要订阅的重新请求排在第二批前面；做完就不再跑
+        import phase_p
+        t_p = time.time()
+        pres = phase_p.run(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True), deadline_s=1200)
+        if pres and pres.get('done') and report:
+            log_append(pres['md'] + f"\n\n（用时 {pres['elapsed']}s；逐条结果在 bucket {phase_p.PROG}）",
+                       PHASEP_LOG_MARK, '补漏缺口 · 第三批（只另存，不改官方文件）', replace=True)
+        budget_s = max(60, budget_s - (time.time() - t_p))
+    except Exception as e:  # noqa: BLE001  不影响本轮补缺
+        print(f'PHASEP 出错 {type(e).__name__}: {str(e)[:300]}', flush=True)
     try:   # 一次性原始返回诊断（2026-12-22 用户要查根因）：只读；存过结果就跳过；用掉的时间从本轮预算里扣
         import diag_gaps
         t_d = time.time()
@@ -1224,6 +1235,13 @@ def repair_round(report: bool, budget_s: float) -> int:
             budget_s = max(60, budget_s - (time.time() - t_g))
     except Exception as e:  # noqa: BLE001  补登记失败不影响本轮补缺
         print(f'GAPSN 补登记出错 {type(e).__name__}: {str(e)[:300]}', flush=True)
+    try:   # 12 月每天新补的 1 分钟短块（2026-12-24）：查合约行在、bid / ask 整天为 0 的，有就重新请求、逐笔还原另存；排在 B15 补完之后
+        import phase_o
+        t_z = time.time()
+        phase_o.dec_zero(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True), deadline_s=900)
+        budget_s = max(60, budget_s - (time.time() - t_z))
+    except Exception as e:  # noqa: BLE001  不影响本轮补缺
+        print(f'DECZERO 出错 {type(e).__name__}: {str(e)[:300]}', flush=True)
     if os.environ.get('REPAIR_VERIFY') == '1':
         # 一次性核实（2026-12-17）：先问 ThetaData 剩下的缺口为什么拿不到，只读；用掉的时间从本轮预算里扣
         import verify_gaps

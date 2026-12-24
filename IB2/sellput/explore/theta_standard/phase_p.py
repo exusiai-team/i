@@ -1,0 +1,359 @@
+"""第三批（2026-12-24 数据核查线程读过原文件后改过的清单，协调线程转来）。订阅到期前做；先把要订阅的重新请求全部做完，再逐笔还原。
+
+1. RUT 2026-02-09 / 02-10 全部合约、RUTW 02-10 全部 call、RUTW 02-09 几乎全部 call：1 分钟报价整天 bid / ask 为 0（put 正常）。
+2. SPX、SPXW、VIX 2022-02-22 09:30–11:36：1 分钟报价是 0（SPXW 约 430 个合约除外），逐笔成交几乎没有，EOD 却有很多合约在这段成交。
+   重新请求当天官方 1 分钟和逐笔成交（option_trade_quote）。
+3. ARKK 2026-08-24 1 分钟报价：482 个合约，比前后几天少约 114 个，缺的里有 54 个当天有成交。
+4. 拆股、分红调整日核心标的盘中整天没数据（1 分钟、逐笔成交、有的话 1 秒）：日线在加数字的调整代码下找到过，盘中没去找。
+   用调整代码（只认 标的+数字）按原文件规格请求那天，和官方前后交易日比连续性（同 remapped 核对），对的存 remapped/<原文件路径>。
+
+1–3 的流程是 phase_o._zero_fix_one：先整天重新请求官方，要补的合约有报价了只存这些行到 refetched/；还是没有的逐笔还原
+（抽 3 个正常合约对照，达标才做），每 250 个合约一个文件存 rebuilt/、读回；逐笔也没有的登记已知故障。官方文件都不改。
+进度在 bucket _meta/repair/phase_p_progress.json，可以跨轮接着做；做完写 done。
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+from datetime import date
+
+import repair
+import eod_quote_fill as E
+import phase_o as O
+
+R, T = repair.R, repair.T
+PROG = '_meta/repair/phase_p_progress.json'
+WORK = repair.WORK / 'phase_p'
+
+ZERO = [('RUT', 20260209), ('RUT', 20260210), ('RUTW', 20260209), ('RUTW', 20260210)]
+WIN_DAY, WIN, WIN_SYMS = 20220222, ('0930', '1136'), ['SPX', 'SPXW', 'VIX']
+MISS = [('ARKK', 20260824)]
+ADJ = [('BABA', 20240613, 'BABA1'), ('BABA', 20250612, 'BABA2'), ('DELL', 20211102, 'DELL1'), ('GME', 20251003, 'GME1'),
+       ('MARA', 20190408, 'MARA1'), ('PFE', 20201117, 'PFE1'),
+       ('SQQQ', 20170112, 'SQQQ1'), ('SQQQ', 20190524, 'SQQQ1'), ('SQQQ', 20220113, 'SQQQ1'), ('SQQQ', 20241107, 'SQQQ1'),
+       ('SQQQ', 20200818, 'SQQQ2'), ('SQQQ', 20251120, 'SQQQ2'), ('TSLL', 20251210, 'TSLL1'), ('USO', 20200429, 'USO1'),
+       ('UVXY', 20160725, 'UVXY2'), ('UVXY', 20180918, 'UVXY2'), ('UVXY', 20240411, 'UVXY2'), ('UVXY', 20170112, 'UVXY3'),
+       ('UVXY', 20170717, 'UVXY1'), ('UVXY', 20210526, 'UVXY1'), ('UVXY', 20230623, 'UVXY1'), ('UVXY', 20251120, 'UVXY1'),
+       ('XLF', 20160919, 'XLF1')]
+INTRADAY = ('option-quote', 'option-trade-quote', 'option-quote-band')
+K3 = ['expiration', 'strike', 'right']
+
+
+def _ms(hhmm: str) -> int:
+    return (int(hhmm[:2]) * 3600 + int(hhmm[2:]) * 60) * 1000
+
+
+def _month_files(files: dict, sym: str, d: int, eps=('option-quote',)) -> list[tuple[str, str, dict]]:
+    """这只这个月的文件（不分 call / put、不带行权价范围的），返回 (rel, 端点, 参数)。"""
+    out = []
+    tagm = f'_{d // 100}'
+    for r in files:
+        if f'underlying={sym}/' not in r or f'year={d // 10000}/' not in r:
+            continue
+        stem = r.rsplit('/', 1)[1][:-len('.parquet')]
+        if not stem.endswith(tagm) and f'{tagm}-' not in stem:
+            continue
+        p = T._parse_name(sym, stem)
+        if not p or p[0] not in eps:
+            continue
+        prm = p[1]
+        if prm.get('strike_range') or prm.get('right', 'both') != 'both':
+            continue
+        out.append((r, p[0], prm))
+    return out
+
+
+def _best_1m(files: dict, sym: str, d: int) -> str | None:
+    c = [(int(p.get('max_dte') or 0), p.get('interval') == '1m', r) for r, _, p in _month_files(files, sym, d)]
+    c = [x for x in c if x[1]]
+    return max(c)[2] if c else None
+
+
+def _window_targets(d: int, win):
+    import polars as pl
+    a, b = _ms(win[0]), _ms(win[1])
+
+    def f(off):
+        day = off.filter((pl.col('date') == d) & pl.col('ms_of_day').is_between(a, b))
+        g = day.group_by(K3).agg(pl.col('ask').max().alias('a'), pl.col('bid').max().alias('b'))
+        z = g.filter((pl.col('a') == 0) & (pl.col('b') == 0)).select(K3).sort('expiration', 'right', 'strike')
+        return g.height, z
+    return f
+
+
+def _missing_targets(api, sym: str, d: int, dte: int, eod_files: dict, info: dict):
+    """EOD 当天有、1 分钟当天没有的合约（到期日在 dte 天内）；info 里记 EOD 合约数、其中当天有成交的。"""
+    import polars as pl
+
+    def f(off):
+        rel = O._best_file(eod_files, 'option_eod', sym, d // 10000, 'option-eod')
+        if not rel:
+            raise LookupError(f'库里找不到 {sym} {d // 10000} 年的 EOD 文件')
+        eod = O._read(api, rel).filter(pl.col('date') == d)
+        dd = date(d // 10000, d // 100 % 100, d % 100)
+        eod = eod.filter(pl.col('expiration').map_elements(
+            lambda e: (date(e // 10000, e // 100 % 100, e % 100) - dd).days <= dte, return_dtype=pl.Boolean))
+        have = off.filter(pl.col('date') == d).select(K3).unique()
+        miss = eod.join(have, on=K3, how='anti')
+        info.update(eod_file=rel, eod_contracts=eod.select(K3).unique().height, have_1m=have.height,
+                    missing=miss.select(K3).unique().height,
+                    missing_traded=miss.filter(pl.col('volume') > 0).select(K3).unique().height if 'volume' in miss.columns else None)
+        return have.height, miss.select(K3).unique().sort('expiration', 'right', 'strike')
+    return f
+
+
+def _fix_list(api, eod_files, files1m):
+    """1–3 项：(键, 标的, 日, 文件, 选合约的函数, 时间窗, 文件名标记, 说明)。"""
+    out = []
+    for sym, d in ZERO:
+        rel = _best_1m(files1m, sym, d)
+        out.append((f'zero|{sym}|{d}', sym, d, rel, None, None, 'zerofix',
+                    '官方 1 分钟文件里这些合约这一天 bid、ask 整天为 0（EOD 当天有报价），重新请求仍为 0；本文件由逐笔报价还原，不是官方汇总值。官方文件未改动。'))
+    for sym in WIN_SYMS:
+        rel = _best_1m(files1m, sym, WIN_DAY)
+        out.append((f'win|{sym}|{WIN_DAY}', sym, WIN_DAY, rel, _window_targets(WIN_DAY, WIN), WIN, 'winfix',
+                    f'官方 1 分钟文件里这些合约 {WIN_DAY} {WIN[0]}–{WIN[1]} bid、ask 都是 0，重新请求仍为 0；本文件只有这段时间，由逐笔报价还原，不是官方汇总值。官方文件未改动。'))
+    for sym, d in MISS:
+        rel = _best_1m(files1m, sym, d)
+        out.append((f'miss|{sym}|{d}', sym, d, rel, 'miss', None, 'missfix',
+                    '官方 1 分钟文件这一天没有这些合约（EOD 当天有），重新请求也没有；本文件由逐笔报价还原，不是官方汇总值。官方文件未改动。'))
+    return out
+
+
+def _trades_window(api, client, log, st, files, sym):
+    """2022-02-22 上午逐笔成交：重新请求当天，09:30–11:36 的成交比已存的多就另存 refetched/。"""
+    import polars as pl
+    res = st.setdefault('trades', {})
+    k = f'{sym}|{WIN_DAY}'
+    if k in res and not str(res[k].get('status', '')).startswith('出错'):
+        return
+    rec = res[k] = dict(sym=sym, day=WIN_DAY)
+    try:
+        cand = _month_files(files, sym, WIN_DAY, ('option-trade-quote',))
+        if not cand:
+            rec['status'] = '库里这个月没有逐笔成交文件'
+            return
+        rel, ep, params = max(cand, key=lambda x: int(x[2].get('max_dte') or 0))
+        a, b = _ms(WIN[0]), _ms(WIN[1])
+        q = WORK / 'f' / rel
+        if not q.exists():
+            E._dl(api, f'{R.REMOTE}/{rel}', q)
+        have = (pl.scan_parquet(q).filter((pl.col('date') == WIN_DAY) & pl.col('ms_of_day').is_between(a, b))
+                .select(pl.len(), pl.col('size').sum()).collect().row(0))
+        q.unlink(missing_ok=True)
+        dd = date(WIN_DAY // 10000, WIN_DAY // 100 % 100, WIN_DAY % 100)
+        lv = T.ENDPOINTS[ep](client, sym, dd, dd, dict(params))
+        lw = lv.filter(pl.col('ms_of_day').is_between(a, b))
+        rec.update(file=rel, stored_rows=have[0], stored_size=have[1], live_rows=lv.height, live_window_rows=lw.height,
+                   live_window_size=int(lw['size'].sum()) if lw.height else 0)
+        if lw.height > max(1.2 * have[0], have[0] + 50):
+            rec['file_ref'] = O._save_ref(api, lw, 'option_trade_quote', sym, WIN_DAY, 'tq_0930-1136_refetch',
+                                          dict(request=f'option_trade_quote {sym} {WIN_DAY} expiration=*', window=WIN,
+                                               official_file=f'{R.REMOTE}/{rel}', stored_window_rows=have[0]), log)
+            rec['status'] = f'重新请求有 {lw.height} 笔（已存 {have[0]} 笔），已另存 refetched/'
+        else:
+            rec['status'] = f'重新请求这段也只有 {lw.height} 笔（已存 {have[0]} 笔），登记已知故障'
+    except Exception as e:  # noqa: BLE001
+        rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
+    log('PHASEP 逐笔成交 ' + json.dumps(rec, ensure_ascii=False, default=str))
+
+
+def _adj_one(api, client, log, st, files, sym, d, root):
+    """4 项的一个（标的, 日, 调整代码）：这只这个月的每个盘中文件，那天没有就用调整代码请求，和官方前后交易日比连续性。"""
+    import polars as pl
+    res = st.setdefault('adj', {})
+    k = f'{sym}|{d}|{root}'
+    rec = res.setdefault(k, dict(sym=sym, day=d, root=root, files={}))
+    if rec.get('status'):
+        return
+    if re.fullmatch(re.escape(sym) + r'\d+', root) is None:
+        rec['status'] = '代码不是 标的+数字 的调整代码，不取'
+        return
+    try:
+        cand = _month_files(files, sym, d, INTRADAY)
+        dd = date(d // 10000, d // 100 % 100, d % 100)
+        sizes = {r: files[r] for r, _, _ in cand}
+        remapped = {it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=f'{O.REMAP}/', recursive=True)
+                    if getattr(it, 'type', 'file') == 'file' and it.path.endswith('.parquet.json') and f'underlying={sym}/' in it.path}
+        cont = None
+        for rel, ep, params in sorted(cand, key=lambda x: (x[1] != 'option-quote', x[0])):
+            fr = rec['files'].setdefault(rel, {})
+            if fr.get('status'):
+                continue
+            try:
+                days = {int(f'{x:%Y%m%d}') for x in repair.remote_days(rel, sizes[rel])}
+            except Exception as e:  # noqa: BLE001
+                days = None
+                fr['days_err'] = f'{type(e).__name__}: {str(e)[:100]}'
+            if days and d in days:
+                fr['status'] = '官方文件这天有数据，不用补'
+                continue
+            mp = f'{O.REMAP}/{rel}.json'
+            if mp in remapped:
+                try:
+                    meta = json.loads(E._dl(api, mp, WORK / 'rm' / mp).read_text(encoding='utf-8'))
+                    if any(int(str(x.get('day')).replace('-', '')) == d for x in meta.get('entries', [])):
+                        fr['status'] = 'remapped/ 里已经有这天，跳过'
+                        continue
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                df = T.ENDPOINTS[ep](client, root, dd, dd, dict(params))
+            except Exception as e:  # noqa: BLE001
+                fr['status'] = f'调整代码那天也没有（{T._kind(e)} {type(e).__name__}: {str(e)[:100]}）'
+                continue
+            if df is None or not df.height:
+                fr['status'] = '调整代码那天也没有'
+                continue
+            fr['rows'] = df.height
+            if ep == 'option-quote' or cont is None:      # 连续性：先用 1 分钟比（中间价），没有 1 分钟才用逐笔成交价
+                off = O._read(api, rel)
+                ds_ = sorted(off['date'].unique().to_list())
+                prev = max([x for x in ds_ if x < d], default=None)
+                nxt = min([x for x in ds_ if x > d], default=None)
+                kind = 'option_trade_quote' if ep == 'option-trade-quote' else 'quote'
+                cp = O._cont(df, off.filter(pl.col('date') == prev), kind) if prev else dict(n=0)
+                cn = O._cont(df, off.filter(pl.col('date') == nxt), kind) if nxt else dict(n=0)
+                (O.WORK / 'f' / rel).unlink(missing_ok=True)
+                sides = [c for c in (cp, cn) if c.get('n', 0) >= 5 and c.get('ratio') is not None]
+                # 同 remapped 核对：代码是 标的+数字，前后连续或前后都配不上合约（调整后行权价常常变了）都算对；配得上又不连续才不存
+                ok = (not sides) or all(0.67 <= c['ratio'] <= 1.5 for c in sides)
+                cont = dict(prev=prev, next=nxt, prev_check=cp, next_check=cn, ok=ok, by=rel,
+                            verdict='对' if sides and ok else ('对（前后两天配不上合约，按调整代码认）' if ok else '错：和前后交易日不连续'))
+            fr['cont'] = cont
+            if not cont['ok']:
+                fr['status'] = '和官方前后交易日不连续，不存，登记已知故障'
+                continue
+            fr['saved'] = _save_remap(api, rel, df, dict(day=d, root=root, rows=df.height, cont=cont,
+                                                         source='phase_p 调整代码盘中补取（2026-12-24）'), log)
+            fr['status'] = '已存 remapped/' if fr['saved'] else '已取，存或读回失败'
+        rec['status'] = '；'.join(f"{r.rsplit('/', 1)[1]}：{v.get('status')}" for r, v in rec['files'].items()) or '这个月库里没有盘中文件'
+    except Exception as e:  # noqa: BLE001
+        rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
+    log('PHASEP 调整代码 ' + json.dumps(rec, ensure_ascii=False, default=str)[:1500])
+
+
+def _save_remap(api, rel, df, entry, log) -> bool:
+    """存 remapped/<rel>：已经有这个文件就把这天的行接上去（别的日子留着），meta 的 entries 加一条；读回核对行数。"""
+    import polars as pl
+    path = f'{O.REMAP}/{rel}'
+    loc, locj = WORK / 'out' / path, WORK / 'out' / (path + '.json')
+    loc.parent.mkdir(parents=True, exist_ok=True)
+    meta = dict(note='调整代码（拆股、分红后加数字的代码）取来的官方原样数据；官方文件这一天没有。官方文件未改动。', entries=[])
+    old = None
+    try:
+        E._dl(api, path, loc)
+        old = pl.read_parquet(loc)
+        meta = json.loads(E._dl(api, path + '.json', locj).read_text(encoding='utf-8'))
+    except Exception:  # noqa: BLE001
+        old = None
+    if old is not None:
+        old = old.filter(pl.col('date') != entry['day'])
+        df = pl.concat([old, df], how='diagonal_relaxed')
+    meta.setdefault('entries', []).append({**entry, 'created': E._now()})
+    df.write_parquet(loc, compression='zstd', compression_level=19)
+    locj.write_text(json.dumps(meta, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+    api.batch_bucket_files(repair.BUCKET, add=[(str(loc), path), (str(locj), path + '.json')])
+    chk = WORK / 'chk' / path
+    n = pl.read_parquet(E._dl(api, path, chk)).height
+    chk.unlink(missing_ok=True)
+    loc.unlink(missing_ok=True)
+    log(f'PHASEP 存 {path} {df.height} 行，读回 {"一致" if n == df.height else f"不一致 {n}"}')
+    return n == df.height
+
+
+def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
+    """做完返回 dict(md=..., elapsed=..., done=True)；没做完返回 dict(done=False)，下一轮接着做；之前已经做完返回 None。"""
+    t0 = time.time()
+    dl = t0 + deadline_s
+    WORK.mkdir(parents=True, exist_ok=True)
+    O.WORK.mkdir(parents=True, exist_ok=True)
+    st = E._load(api, PROG, {})
+    if st.get('done'):
+        return None
+    files = {}
+    for it in api.list_bucket_tree(repair.BUCKET, prefix=f'{R.REMOTE}/', recursive=True):
+        if getattr(it, 'type', 'file') == 'file' and it.path.endswith('.parquet'):
+            files[it.path[len(R.REMOTE) + 1:]] = int(it.size or 0)
+    files1m = {r: z for r, z in files.items() if r.startswith('option_quote_1m/')}
+    eod_files = {r: z for r, z in files.items() if r.startswith('option_eod/')}
+    fixes = _fix_list(api, eod_files, files1m)
+    recs = st.setdefault('fix', {})
+
+    def go(official_only):
+        for key, sym, d, rel, tf, win, tag, note in fixes:
+            rec = recs.setdefault(key, dict(sym=sym, day=d, note=note))
+            if rec.get('status') and not rec['status'].startswith('逐笔还原中'):
+                continue
+            if official_only and 'official' in rec:
+                continue
+            if time.time() > dl:
+                return False
+            if not rel:
+                rec['status'] = '库里找不到这个月的 1 分钟文件'
+                continue
+            if tf == 'miss':
+                info = rec.setdefault('miss_info', {})
+                tf = _missing_targets(api, sym, d, O._dte(sym, rel), eod_files, info)
+            if not O._zero_fix_one(api, client, log, st, PROG, rec, sym, d, f'{R.REMOTE}/{rel}', dl, targets_fn=tf, win=win,
+                                   official_only=official_only, tag=tag):
+                return False
+        return True
+    # 先做要订阅、又快的：重新请求官方（1–3 项）、逐笔成交、调整代码
+    go(True)
+    for sym in WIN_SYMS:
+        if time.time() < dl:
+            _trades_window(api, client, log, st, files, sym)
+    E._save(api, PROG, st)
+    for sym, d, root in ADJ:
+        if time.time() > dl:
+            break
+        _adj_one(api, client, log, st, files, sym, d, root)
+        E._save(api, PROG, st)
+    # 再逐笔还原
+    finished = go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
+                                                       for s, d, r in ADJ)
+    E._save(api, PROG, st)
+    if not finished:
+        return dict(done=False)
+    md = summary(st)
+    st.update(done=E._now(), md=md)
+    _faults(api, st)
+    E._save(api, PROG, st)
+    return dict(md=md, elapsed=round(time.time() - t0), done=True)
+
+
+def _faults(api, st):
+    kf = E._load(api, O.FAULTS, dict(entries=[]))
+    fl = kf.setdefault('entries', [])
+    for k, v in st.get('fix', {}).items():
+        if v.get('zero') and not str(v.get('status', '')).startswith('重新请求官方后都有报价') \
+                and (v.get('rebuilt_contracts') or 0) < v['zero']:
+            fl.append(dict(kind=f"1 分钟报价（{k.split('|')[0]}）", ds='option_quote_1m', sym=v['sym'], day=v['day'],
+                           reason=v.get('status'), targets=v.get('zero'), rebuilt=v.get('rebuilt_contracts')))
+    for k, v in st.get('trades', {}).items():
+        if '已知故障' in str(v.get('status')):
+            fl.append(dict(kind='逐笔成交 09:30–11:36 几乎没有', ds='option_trade_quote', sym=v['sym'], day=v['day'], reason=v['status']))
+    for k, v in st.get('adj', {}).items():
+        for rel, fr in v.get('files', {}).items():
+            if '已知故障' in str(fr.get('status')) or '也没有' in str(fr.get('status')):
+                fl.append(dict(kind='调整日盘中没有', ds=rel.split('/', 1)[0], sym=v['sym'], day=v['day'], root=v['root'],
+                               reason=fr['status']))
+    kf['updated'] = E._now()
+    E._save(api, O.FAULTS, kf)
+
+
+def summary(st) -> str:
+    L = ['### 第三批（核查线程改过的清单，2026-12-24）', '']
+    for k, v in st.get('fix', {}).items():
+        extra = f"；EOD 合约 {v['miss_info'].get('eod_contracts')}、缺的里当天有成交 {v['miss_info'].get('missing_traded')}" \
+            if v.get('miss_info') else ''
+        L.append(f"- {k.replace('|', ' ')}：要补 {v.get('zero')} / {v.get('contracts')} 个合约（{v.get('zero_by_right')}）；"
+                 f"重新请求有报价 {(v.get('official') or {}).get('zero_contracts_now_quoted')} 个；{v.get('status')}{extra}")
+    for k, v in st.get('trades', {}).items():
+        L.append(f"- 逐笔成交 {k.replace('|', ' ')}：{v.get('status')}")
+    L.append(f"- 调整代码盘中 {len(st.get('adj', {}))} 个（标的·日）：")
+    for k, v in st.get('adj', {}).items():
+        L.append(f"  - {k.replace('|', ' ')}：{v.get('status')}")
+    return '\n'.join(L)
