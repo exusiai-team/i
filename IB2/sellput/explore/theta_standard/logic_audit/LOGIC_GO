@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443319766],"script":"rep_b.py tq,topday,top,years","note":"盘中读完后的汇总 rep_b.py tq,topday,top,years"}
+{"stage":"report","from":[51443319766],"script":"rep_out.py FILES,UNITERR,FILEERR,Q1EOD,Q1BADDAY,GRID,FROZEN,TQEOD,IVQ","note":"盘中读完后的汇总 rep_out.py FILES,UNITERR,FILEERR,Q1EOD,Q1BADDAY,GRID,FROZEN,TQEOD,IVQ"}
