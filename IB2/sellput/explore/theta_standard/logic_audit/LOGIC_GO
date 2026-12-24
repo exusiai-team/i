@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_al.py","note":"EOD 与持仓量整天整月只有一边"}
+{"stage":"report","from":[51443286457,51442887589],"script":"rep_am.py","note":"整天没有的标的日完整清单"}
