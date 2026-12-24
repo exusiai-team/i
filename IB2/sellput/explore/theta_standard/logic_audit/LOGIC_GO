@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457],"script":"rep_aj.py","note":"标的价单日取错"}
+{"stage":"report","from":[51443286457,51443319766,51442887589],"script":"rep_ak.py","note":"对账：每个文件有没有打开过"}
