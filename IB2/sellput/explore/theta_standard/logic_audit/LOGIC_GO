@@ -1,1 +1,1 @@
-{"stage":"report","from":[51443286457,51443319766],"script":"rep_au.py","note":"盘中几处要列全的日子"}
+{"stage":"report","from":[51442887589],"script":"rep_av.py SPXW.20220222,VIX.20220222,SPX.20200318,VIX.20170202,RUT.20240719","note":"逐笔少于 EOD 的日子少在哪"}
