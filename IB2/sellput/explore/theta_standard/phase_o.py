@@ -1143,7 +1143,7 @@ def _zero_fix_one(api, client, log, st, prog, rec, sym, d, remote, deadline, tar
             # 对照日：往前找最近一个有正常报价合约的交易日（前一天也整天为 0 时，如 RUT 2026-02-09 / 10），都没有就用当天
             cd, good = d, None
             for cd in sorted([x for x in off['date'].unique().to_list() if x < d], reverse=True) + [d]:
-                po = off.filter(pl.col('date') == cd)
+                po = off.filter((pl.col('date') == cd) & pl.col('ms_of_day').is_in(list(msset)))   # 对照合约要在时间窗里有报价
                 good = po.group_by('expiration', 'strike', 'right').agg(pl.col('ask').max().alias('a')).filter(pl.col('a') > 0)
                 if good.height >= 3:
                     break

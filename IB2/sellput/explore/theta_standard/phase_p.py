@@ -27,7 +27,8 @@ PROG = '_meta/repair/phase_p_progress.json'
 WORK = repair.WORK / 'phase_p'
 
 ZERO = [('RUT', 20260209), ('RUT', 20260210), ('RUTW', 20260209), ('RUTW', 20260210)]
-WIN_DAY, WIN, WIN_SYMS = 20220222, ('0930', '1136'), ['SPX', 'SPXW', 'VIX']
+# 窗口到 11:35（含）：报价正好从 11:36 恢复，含 11:36 时每个合约都有一个非 0 值，全被当成正常（2026-12-24 逻辑核查线程指出）
+WIN_DAY, WIN, WIN_SYMS = 20220222, ('0930', '1135'), ['SPX', 'SPXW', 'VIX']
 MISS = [('ARKK', 20260824)]
 ADJ = [('BABA', 20240613, 'BABA1'), ('BABA', 20250612, 'BABA2'), ('DELL', 20211102, 'DELL1'), ('GME', 20251003, 'GME1'),
        ('MARA', 20190408, 'MARA1'), ('PFE', 20201117, 'PFE1'),
@@ -39,6 +40,8 @@ ADJ = [('BABA', 20240613, 'BABA1'), ('BABA', 20250612, 'BABA2'), ('DELL', 202111
 INTRADAY = ('option-quote', 'option-trade-quote', 'option-quote-band')
 K3 = ['expiration', 'strike', 'right']
 ADJ_RULE = 'any-side-2026-12-24'
+REDO = '2026-12-24b'      # 窗口改到 11:35 重做 2022-02-22；SQQQ 2022-01-13 官方 1 分钟当天整天为 0，用调整代码重取
+ZERO_SHARE = 0.5          # 官方文件当天有行，但整天 bid、ask 都是 0 的合约过半，也当作没有，用调整代码取
 
 
 def _ms(hhmm: str) -> int:
@@ -188,8 +191,11 @@ def _adj_one(api, client, log, st, files, sym, d, root):
                 days = None
                 fr['days_err'] = f'{type(e).__name__}: {str(e)[:100]}'
             if days and d in days:
-                fr['status'] = '官方文件这天有数据，不用补'
-                continue
+                zs = _zero_share(api, rel, d) if ep == 'option-quote' else None
+                fr['official_zero_share'] = zs
+                if zs is None or zs < ZERO_SHARE:
+                    fr['status'] = '官方文件这天有数据，不用补' + (f'（整天为 0 的合约占 {zs:.0%}）' if zs is not None else '')
+                    continue
             mp = f'{O.REMAP}/{rel}.json'
             if mp in remapped:
                 try:
@@ -234,6 +240,18 @@ def _adj_one(api, client, log, st, files, sym, d, root):
     except Exception as e:  # noqa: BLE001
         rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
     log('PHASEP 调整代码 ' + json.dumps(rec, ensure_ascii=False, default=str)[:1500])
+
+
+def _zero_share(api, rel, d) -> float | None:
+    """官方 1 分钟文件这一天整天 bid、ask 都是 0 的合约占几成。"""
+    import polars as pl
+    try:
+        off = O._read(api, rel, cols=['date', 'expiration', 'strike', 'right', 'bid', 'ask'])
+        g = off.filter(pl.col('date') == d).group_by(K3).agg(pl.col('ask').max().alias('a'), pl.col('bid').max().alias('b'))
+        (O.WORK / 'f' / rel).unlink(missing_ok=True)
+        return float(((g['a'] == 0) & (g['b'] == 0)).mean()) if g.height else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _save_remap(api, rel, df, entry, log) -> bool:
@@ -284,6 +302,18 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
                     v.pop(k, None)
                 st.pop('done', None)
         st['adj_rule'] = ADJ_RULE
+        E._save(api, PROG, st)
+    if st.get('redo') != REDO:
+        for k in [k for k in st.get('fix', {}) if k.startswith('win|')]:
+            st['fix'].pop(k)
+        for k in [k for k in st.get('trades', {})]:
+            st['trades'].pop(k)
+        for v in st.get('adj', {}).values():
+            if any('官方文件这天有数据' in str(fr.get('status')) for fr in v.get('files', {}).values()):
+                v['files'] = {r: fr for r, fr in v['files'].items() if '官方文件这天有数据' not in str(fr.get('status'))}
+                v.pop('status', None)
+        st.pop('done', None)
+        st['redo'] = REDO
         E._save(api, PROG, st)
     if st.get('done'):
         return None
