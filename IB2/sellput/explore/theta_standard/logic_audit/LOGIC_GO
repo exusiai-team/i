@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bt.py min","note":"exclusion list applied to 1m quotes"}
+{"stage":"report","from":[51442887589],"script":"rep_bt.py run IWMWG60,VS15","note":"backtests with and without the exclusion list"}
