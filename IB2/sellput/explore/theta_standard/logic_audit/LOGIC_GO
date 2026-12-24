@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589,51443286457],"script":"rep_as.py","note":"补查开扫以后新写的文件（12 月补回来的几天）"}
+{"stage":"report","from":[51443319766],"script":"rep_b.py tq,topday,top,years","note":"盘中读完后的汇总 rep_b.py tq,topday,top,years"}
