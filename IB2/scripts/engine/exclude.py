@@ -177,14 +177,13 @@ def _swap(lf: pl.LazyFrame, endpoint: str, scope: str, es: list[tuple[Entry, lis
     if scope in ("close_quote", "trade"):                 # 只补列：按合约覆盖；补回文件里没有的合约，报价照旧（仍是 0），成交 = 当天没有
         files = sorted({f for _, x in es for f in x})
         cols = ("bid", "ask") if scope == "close_quote" else ("close", "volume")
-        new = (pl.scan_parquet(files).select(thetadl._ymd_date("date").alias("date"), thetadl._ymd_date("expiration").alias("expiration"),
-                                             pl.col("strike").cast(pl.Float64), pl.col("right").cast(pl.String),
-                                             pl.col(cols[0]).cast(pl.Float64).alias("_0"), pl.col(cols[1]).alias("_1"))
-               .filter(on).unique(_CONTRACT, keep="any"))
+        t1 = pl.Float64 if scope == "close_quote" else pl.Int64
+        want = (thetadl._ymd_date("date").alias("date"), thetadl._ymd_date("expiration").alias("expiration"), pl.col("strike").cast(pl.Float64),
+                pl.col("right").cast(pl.String), pl.col(cols[0]).cast(pl.Float64).alias("_0"), pl.col(cols[1]).cast(t1).alias("_1"))
+        new = pl.concat([pl.scan_parquet(f).select(want) for f in files]).filter(on).unique(_CONTRACT, keep="any")     # 逐个文件扫：各批补回文件的列不全相同
         lf = lf.join(new, on=_CONTRACT, how="left", maintain_order="left")
         put = pl.col("_1") > 0 if scope == "close_quote" else on
-        lf = lf.with_columns(pl.when(put).then(pl.col(x).fill_null(0)).otherwise(pl.col(c)).cast(t).alias(c)
-                             for x, c, t in zip(("_0", "_1"), cols, (pl.Float64, pl.Float64 if scope == "close_quote" else pl.Int64)))
+        lf = lf.with_columns(pl.when(put).then(pl.col(x).fill_null(0)).otherwise(pl.col(c)).alias(c) for x, c in zip(("_0", "_1"), cols))
         return lf.drop("_0", "_1")
     files = set()
     for _, x in es:                                       # 有同规格（时段、dte）的补回文件就只用那份，没有就全用、按口径裁

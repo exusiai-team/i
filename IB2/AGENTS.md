@@ -87,6 +87,7 @@ Git 约定：
 | 指标 | 年化、最大回撤（逐日净值）、Calmar、Sharpe（逐日净值，rf = 0、一年 252 天，没有持仓的日子记 0 收益）、最差一天、最差月；尾部情景报同跌 3% / 12% 的在场亏损 |
 
 数据纪律：
+- 核查认定不能用的数据写在 `scripts/data_exclude.csv`，已补回的写在 `scripts/data_replace.csv`（#133），框架读数据时自动跳过或改读，见 [scripts/README.md](scripts/README.md#数据剔除名单)；不在策略里另写日期黑名单。
 - **只用真实报价。**不用合成或模型定价的期权数据；"长历史压力测试"（真实标的涨跌 + 样本中位数的行权价、宽度、权利金）也算合成，禁用。尾部只能分开报"到期损益公式"和"标的真实跌幅次数"，不合成净值。
 - 回测更好的原因如果是数据缺失，就不算改进。先查数据覆盖。
 - 下载规则：
@@ -181,7 +182,7 @@ IB2/
   DOWNLOAD.md          ThetaData 下载清单的唯一正本：订阅期总目标、队列、实测、原始格式迁移（进度写在 #10 评论）
   trials.csv           试验登记表（DSR 打折用的变体数）
   scripts/             统一回测框架与评估流水线（engine/ plugin/ evaluate/ tests/，见 scripts/README.md）；
-                       results.csv 是 RESULT.md 总览的来源；_cache/（分钟快照、回测结果）不入库
+                       results.csv 是 RESULT.md 总览的来源；data_exclude.csv / data_replace.csv 是数据剔除名单与补回文件表；_cache/（分钟快照、回测结果）不入库
   strategy/            策略，一个策略一个 py 文件，框架自动发现：按星期几价差各系 iwmw.py（IWMW：IWM 周末溢价）vs15.py vsc15.py vc2.py v.py l.py i.py r.py e1.py
                        c80g.py b4g.py planc.py（只给参数，机制在 scripts/plugin/weekday.py）；soxl.py（SOXLF / SOXLCW1）
   download/            全部下载代码（脚本可直接运行，也被研究库导入）
@@ -195,6 +196,7 @@ IB2/
     yfdata.py          yfinance 日线（唯一的日线来源）；daily() 按 SPLITS 还原真实成交价         → yf_daily
     earn.py            按固定事件表（explore/earn/_events.parquet）下原始事件期权盘口（经 thetadl events）→ option_events
   data/extra/          只放从数据源下载的原始数据，全部按 hive 分区（见下；不入库，同步到 HF bucket 的 extra/）
+  data/rebuilt/ refetched/ remapped/   补回的期权数据，同 HF bucket 根下的同名目录；只经 scripts/engine/exclude.py 按 data_replace.csv 读
   data/local/          只留本机的原始数据（ib_<bar>），同样的 hive 布局，不同步 bucket
   live/                IB 实盘下单（README.md 给人：运行、报错、发布；AGENTS.md 给改代码的 agent：分层、验证）；runs/ 不入库
   temp/                本地临时 worktree 与草稿（不入库，见二.5）

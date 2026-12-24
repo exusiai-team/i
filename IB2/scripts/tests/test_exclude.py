@@ -136,6 +136,14 @@ class Replace(Base):
         self.assertEqual(got["volume"].to_list(), [7, 7])
         self.assertEqual(got.columns, eod().columns)
 
+    def test_refill_files_may_have_different_columns(self):
+        v = raw(eod((D1, D2), 2.0).select("date", "expiration", "strike", "right", "bid", "ask"))
+        a = self.store("rebuilt/a.parquet", v.filter(pl.col("date") == ymd(D1)))
+        b = self.store("rebuilt/b.parquet", v.filter(pl.col("date") == ymd(D2)).with_columns(quote_time=pl.lit("16:15")))
+        self.lists(rp=[["A2", "option_eod", "AAA", d, d, "", "", "close_quote", f, ""] for d, f in ((D1, a), (D2, b))])
+        got = self.eod(eod(bid=0.0).with_columns(pl.lit(0.0).alias("ask")))
+        self.assertEqual(got.group_by("date").agg(pl.col("bid").max()).sort("date")["bid"].to_list(), [2.0, 2.0, 0.0])
+
     def test_trade_columns_are_overlaid(self):
         f = self.store("rebuilt/agg.parquet", raw(eod((D1,), 1.0, ((E1, 100.0, "C"),)).with_columns(pl.lit(99, pl.Int64).alias("volume"))
                                                   .select("date", "expiration", "strike", "right", "close", "volume")))
