@@ -168,6 +168,16 @@ class Replace(Base):
         got = self.quote(quotes(bid=0.0)).filter(pl.col("date") == D1).sort("minute")
         self.assertEqual(got["bid"].to_list(), [5.0] * 4 + [0.0] * 4)
 
+    def test_far_expiries_are_added_or_stay_dropped(self):
+        rows = [["C7", "option_quote_1m", "AAA", D1, D1, "", "", "dte>=11", "refetched/far.parquet", ""]]
+        near = quotes((D1,), rows=((E1, 100.0, "C"),))
+        self.lists(rp=rows)
+        self.assertEqual(self.quote().filter(pl.col("date") == D1)["expiration"].unique().to_list(), [E1])     # 本机没有补回文件
+        self.store("refetched/far.parquet", raw(quotes((D1,), 6.0, rows=((E2, 101.0, "P"),))))
+        got = self.quote(near)
+        self.assertEqual(dict(got.group_by("expiration").agg(pl.col("bid").max()).iter_rows()), {E1: 1.0, E2: 6.0})
+        self.assertEqual(got.height, 8)
+
     def test_whole_day_is_added(self):
         f = self.store("remapped/d.parquet", raw(eod((D2,), 4.0)))
         self.lists(rp=[["C3", "option_eod", "AAA", D2, D2, "", "", "day", f, ""]])
