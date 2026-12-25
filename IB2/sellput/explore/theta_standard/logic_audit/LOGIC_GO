@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bt.py speed IWM 202101,202308,202510","note":"how long a month of snapshots takes"}
+{"stage":"report","from":[51442887589],"script":"rep_bt.py run IWMWG60","note":"IWMWG60 with and without the exclusion list"}

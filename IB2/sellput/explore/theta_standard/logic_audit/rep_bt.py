@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -17,8 +18,9 @@ import common as C
 
 TOP = Path(__file__).resolve().parents[5]
 IB2 = TOP / 'IB2'
-subprocess.run(['git', '-C', str(TOP), 'sparse-checkout', 'disable'], check=True)
-subprocess.run(['uv', 'pip', 'install', '-q', '-p', sys.executable, 'polars==2.2.0', 'numpy', 'scipy', 'tzdata', 'pyarrow'], check=True)
+if __name__ == '__main__':          # 子进程（建快照的进程池）会再导入本文件，不重复装
+    subprocess.run(['git', '-C', str(TOP), 'sparse-checkout', 'disable'], check=True)
+    subprocess.run(['uv', 'pip', 'install', '-q', '-p', sys.executable, 'polars==2.2.0', 'numpy', 'scipy', 'tzdata', 'pyarrow'], check=True)
 sys.path[:0] = [str(IB2), str(IB2 / 'download')]
 import polars as pl  # noqa: E402
 import thetadl  # noqa: E402
@@ -30,7 +32,6 @@ from scripts.engine import market as mk  # noqa: E402
 DATA, NONE = IB2 / 'data', IB2 / 'data' / 'none'
 SAMPLE = 'IWM SPY QQQ RUTW SOXL TQQQ'.split()
 KEY = ['date', 'expiration', 'strike', 'right']
-print(subprocess.run(['df', '-h', '/'], capture_output=True, text=True).stdout)
 
 
 def lst(prefix):
@@ -192,7 +193,6 @@ def minute():
 def speed(sym, months):
     """一个月的分钟快照在 runner 上要多久（定回测能不能在时限内跑完）。"""
     import resource
-    import time
     from datetime import time as clk
     get({r[0] for m in months for r in lst(f'extra/option_quote_1m/underlying={sym}/year={m[:4]}/month={m[4:]}/')})
     for m in months:
@@ -226,6 +226,18 @@ def run(names):
     print('回测数据 %d 个文件，%.1f GB' % get(ps), sorted(need), flush=True)
     for s in need:
         print(X.report([s]))
+    for st in sts:                    # 先按平常的用法跑一遍命令行（快照由框架自己的子进程建）
+        t0 = time.perf_counter()
+        try:
+            r = subprocess.run([sys.executable, '-B', '-m', 'scripts', 'run', st.name], cwd=IB2, timeout=600, capture_output=True, text=True)
+            print('CLI', st.name, r.returncode, f'{time.perf_counter() - t0:.0f} s', r.stdout[:300].replace('\n', ' '), r.stderr[-600:], sep='\t', flush=True)
+        except subprocess.TimeoutExpired as e:
+            print('CLI', st.name, '超过 600 秒没跑完', str(e.stdout)[-300:], str(e.stderr)[-600:], sep='\t', flush=True)
+
+    def build(todo):                  # 在本进程里逐月建（一个月约 1 秒、0.6 GB）：runner 上的 spawn 进程池卡住过
+        for x in todo:
+            mk._snapshot_month(*x)
+    mk._build_snapshots = build
     out = {}
     for on in ('1', '0'):
         os.environ['IB2_EXCLUDE'] = on
