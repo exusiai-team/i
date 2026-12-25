@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bt.py eod","note":"run the third version of the exclusion list on the real daily data"}
+{"stage":"report","from":[51442887589],"script":"rep_bt.py min","note":"third version of the exclusion list on the real one-minute quotes"}
