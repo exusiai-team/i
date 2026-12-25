@@ -531,6 +531,7 @@ def adj_left(api, client, log, st, files, deadline) -> bool:
 
 # ------------------------------------------------------------------ EOD 收盘报价仍为 0 的池标的·月：收盘时点报价里也没有的，试收盘前几个时点
 PRE_TIMES = ('16:00:00', '15:59:00', '15:55:00', '15:45:00', '15:30:00')
+EARLY_TIMES = ('13:15:00', '13:00:00', '12:59:00', '12:55:00', '12:45:00', '12:30:00')   # 13:00 提前收盘的日子
 
 
 def preclose(api, client, log, st, deadline) -> bool:
@@ -693,7 +694,7 @@ def _eod_file_for(api, eod, sym, ds_):
     return None, None
 
 
-def refix667(api, client, log, st, deadline) -> bool:
+def refix667(api, client, log, st, deadline, rows=None, key='refix', tag='refix', early=frozenset()) -> bool:
     """漏补的 667 处收盘买卖价：按月份挑对原文件，先用这只同季度对照过的收盘时点（第二批的结果），没有或拿不到再试收盘前时点
     （同 preclose：在同季度正常日子上和官方收盘报价对照，对不上不补；没有正常日子可对照的标 validated=false）。
     另存 rebuilt/option_eod/underlying=S/year=Y/S_eod_refix_YYYYMM.parquet（带 source、quote_time、validated）。"""
@@ -705,11 +706,14 @@ def refix667(api, client, log, st, deadline) -> bool:
     pval = ost.get('pool_val', {})
     eod = E._list(api, 'option_eod')
     months = defaultdict(list)
-    for sym, d in RF.ROWS:
-        months[(sym, d // 100)].append(d)
-    res = st.setdefault('refix', {})
-    for (sym, ym), ds_ in sorted(months.items(), key=lambda kv: -len(kv[1])):
-        k = f'{sym}|{ym}'
+    for row in (rows if rows is not None else RF.ROWS):
+        sym, d = row[0], row[1]
+        months[(sym, d // 100, d in early)].append(d)
+    res = st.setdefault(key, {})
+    reb = {it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=f'{E.PREFIX}/option_eod/', recursive=True)
+           if getattr(it, 'type', 'file') == 'file' and it.path.endswith('.parquet')}
+    for (sym, ym, is_early), ds_ in sorted(months.items(), key=lambda kv: -len(kv[1])):
+        k = f'{sym}|{ym}' + ('|early' if is_early else '')
         if k in res:
             continue
         if time.time() > deadline:
@@ -725,8 +729,28 @@ def refix667(api, client, log, st, deadline) -> bool:
             else:
                 rec['file'] = rel.rsplit('/', 1)[1]
                 hole = off.filter((pl.col('bid') == 0) & (pl.col('ask') == 0)).select(*E.KEYS)
+                # 已经另存补过的行（closequote / preclose / refix 文件）不再补，免得重复
+                have = []
+                for pth in reb:
+                    nm = pth.rsplit('/', 1)[1]
+                    if f'underlying={sym}/' in pth and str(ym) in nm and ('closequote' in nm or 'preclose' in nm or 'refix' in nm):
+                        try:
+                            have.append(pl.read_parquet(E._dl(api, pth, WORK / 'have' / pth), columns=E.KEYS))
+                        except Exception:  # noqa: BLE001
+                            pass
+                if have:
+                    hole = hole.join(pl.concat(have).unique(), on=E.KEYS, how='anti')
+                rec['already_filled_skipped'] = sum(h.height for h in have)
                 dte = O._dte(sym, rel)
-                times = ([v['time']] if v.get('source') and v.get('time') else []) + [t for t in PRE_TIMES if t != v.get('time')]
+                if is_early:      # 13:00 提前收盘的那天（指数期权 13:15）：只试 13:15 到 12:30
+                    times = list(EARLY_TIMES)
+                else:
+                    times = ([v['time']] if v.get('source') and v.get('time') else []) + [t for t in PRE_TIMES if t != v.get('time')]
+                if not hole.height:
+                    rec['status'] = '这几天的缺口行都已经另存补过了'
+                    res[k] = rec
+                    continue
+                ds_ = sorted(set(hole['date'].to_list()))
                 h0 = hole.filter(pl.col('date') == ds_[0])
                 t_ok = None
                 for t in times:
@@ -739,9 +763,9 @@ def refix667(api, client, log, st, deadline) -> bool:
                 if not t_ok:
                     rec['status'] = '收盘和收盘前这几个时点都没有报价，补不回'
                 else:
-                    is_close = bool(v.get('source')) and t_ok == v.get('time')
+                    is_close = bool(v.get('source')) and t_ok == v.get('time') and not is_early
                     validated = True if is_close else None
-                    if not is_close and v.get('check_days'):
+                    if not is_close and not is_early and v.get('check_days'):
                         cd = v['check_days'][0]
                         cands = [r for r in eod if f'underlying={sym}/' in r and f'year={cd // 10000}/' in r]
                         ev = None
@@ -770,7 +794,7 @@ def refix667(api, client, log, st, deadline) -> bool:
                             f = f.with_columns(pl.lit(('close_' if is_close else 'at_') + t_ok[:5].replace(':', '')).alias('source'),
                                                pl.lit(t_ok).alias('quote_time'), pl.lit(bool(validated)).alias('validated'),
                                                pl.lit(sym).alias('symbol'))
-                            rrel = f'option_eod/underlying={sym}/year={ym // 100}/{sym}_eod_refix_{ym}.parquet'
+                            rrel = f'option_eod/underlying={sym}/year={ym // 100}/{sym}_eod_{tag}_{ym}{"_early" if is_early else ""}.parquet'
                             p = WORK / 'out' / rrel
                             p.parent.mkdir(parents=True, exist_ok=True)
                             f.write_parquet(p, compression='zstd', compression_level=19)
@@ -864,6 +888,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     if st.get('rereg', {}).get('id') != REREG_ID:
         st['rereg'] = reregister_remapped(api, log, st)
         E._save(api, PROG, st)
+    if st.get('redo7') != '2026-12-25g':
+        st.pop('done', None)
+        st['redo7'] = '2026-12-25g'
+        E._save(api, PROG, st)
     if st.get('redo6') != '2026-12-25f':
         st.pop('done', None)
         st['redo6'] = '2026-12-25f'
@@ -945,6 +973,11 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     adjl_done = True      # 2026-12-25 停掉：调整代码取回的是旧合约，不算补好（数据逻辑核查线程复查）；省下的请求先补收盘价
     # 漏补的 667 处收盘买卖价（挑错原文件），排在最前
     rf_done = time.time() < dl and refix667(api, client, log, st, dl)
+    E._save(api, PROG, st)
+    # 11:18 更新的漏补清单（533 行）：只试过收盘那一刻的、13:00 提前收盘的、请求出错的
+    import eodq_refix533 as R533
+    rf_done = rf_done and time.time() < dl and refix667(api, client, log, st, dl, rows=R533.ROWS, key='refix2', tag='refix2',
+                                                          early=frozenset(d for _, d, e in R533.ROWS if e))
     E._save(api, PROG, st)
     # EOD 收盘报价仍为 0 的池标的·月：试收盘前的时点
     pre_done = rf_done and time.time() < dl and preclose(api, client, log, st, dl)
@@ -1029,6 +1062,12 @@ def summary(st) -> str:
         L.append(f"- 漏补的 667 处收盘买卖价（按月份挑对原文件重做）：查了 {len(rf)} 个标的·月：" + '；'.join(
             f'{k} {n} 个' for k, n in Counter(str(v.get('status', ''))[:16] for v in rf.values()).most_common())
             + f"；补上 {sum(v.get('filled_rows', 0) for v in rf.values() if str(v.get('status', '')).startswith('已补'))} 行")
+    rf2 = st.get('refix2', {})
+    if rf2:
+        from collections import Counter
+        L.append(f"- 11:18 更新的漏补清单（533 行）：查了 {len(rf2)} 组：" + '；'.join(
+            f'{k} {n} 组' for k, n in Counter(str(v.get('status', ''))[:16] for v in rf2.values()).most_common())
+            + f"；补上 {sum(v.get('filled_rows', 0) for v in rf2.values() if str(v.get('status', '')).startswith('已补'))} 行")
     pc = st.get('preclose', {})
     if pc:
         from collections import Counter
