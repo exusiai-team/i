@@ -206,15 +206,17 @@ def speed(sym, months):
 
 def one(sym, d):
     """只看一个标的一天的 1 分钟报价：加名单前后各有多少合约（「add」条目：原文件只是少了合约）。"""
-    refill()
     d = date(int(d[:4]), int(d[4:6]), int(d[6:]))
-    get({r[0] for r in lst(f'extra/option_quote_1m/underlying={sym}/year={d.year}/month={d.month:02d}/')})
-    p = mk._quote_params(sym, ())
-    a = thetadl.load_cached('option-quote', sym, p, d, d)
-    b = X.clean(a.lazy(), 'option-quote', sym, d, d, p).collect()
+    names = [r[0] for r in lst(f'extra/option_quote_1m/underlying={sym}/year={d.year}/month={d.month:02d}/')]
+    get(set(names))
     k = KEY + ['minute']
-    print('ON', sym, d, '合约', a.select(KEY).n_unique(), '→', b.select(KEY).n_unique(), '行', a.height, '→', b.height, '重复', int(b.select(k).is_duplicated().sum()),
-          '原来的行都在', a.join(b, on=k, how='anti').height == 0, sep='\t')
+    for g in sorted({m.groups() for m in (re.search(r'_1m_(\d{4})-(\d{4})_dte(\d+)_\d{6}\.parquet$', n) for n in names) if m}):     # 每种规格各看一遍
+        p = {'interval': '1m', 'start': g[0], 'end': g[1], 'max_dte': int(g[2])}
+        a = thetadl.load_cached('option-quote', sym, p, d, d)
+        b = X.clean(a.lazy(), 'option-quote', sym, d, d, p).collect()
+        t = ((b['expiration'] - b['date']).dt.total_days())
+        print('ON', sym, d, '规格', '-'.join(g), '合约', a.select(KEY).n_unique(), '→', b.select(KEY).n_unique(), '行', a.height, '→', b.height, '到期天数', t.min(), t.max(),
+              '重复', int(b.select(k).is_duplicated().sum()), '原来的行都在', a.join(b, on=k, how='anti').height == 0, sep='\t', flush=True)
 
 
 def run(names):
@@ -279,6 +281,7 @@ if __name__ == '__main__':
     if a[0] == 'speed':
         speed(a[1], a[2].split(','))
     elif a[0] == 'one':
+        refill()
         [one(x, a[2]) for x in a[1].split(',')]
     elif a[0] == 'run':
         run(a[1].split(','))
