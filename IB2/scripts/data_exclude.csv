@@ -3,13 +3,9 @@ A1,drop,option_eod,ABX,2019-01-02,2019-01-02,,,close_quote,278 / 278 个合约�
 A1,drop,option_eod,ACAD,2016-03-29,2016-03-29,,,close_quote,212 / 212 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,ACAD,2022-06-17,2022-06-17,,,close_quote,550 / 550 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,ADI,2016-07-26,2016-07-26,,,close_quote,76 / 76 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,AFI,2016-05-06,2016-05-06,,,close_quote,17 / 24 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,AFI,2016-05-09,2016-05-09,,,close_quote,15 / 24 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,AFI,2016-06-13,2016-06-13,,,close_quote,14 / 24 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,AFI,2016-07-07,2016-07-07,,,close_quote,38 / 38 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,AFI,2016-07-08,2016-07-08,,,close_quote,34 / 38 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,AFI,2016-07-28,2016-07-28,,,close_quote,40 / 40 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,AFI,2016-08-11,2016-08-11,,,close_quote,21 / 40 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,ALNY,2018-08-10,2018-08-10,,,close_quote,148 / 148 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,ALNY,2025-03-20,2025-03-20,,,close_quote,286 / 286 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,ALR,2016-07-27,2016-07-27,,,close_quote,208 / 208 个合约的收盘买价和卖价都是 0
@@ -73,8 +69,6 @@ A1,drop,option_eod,DVMT,2018-12-28,2018-12-28,,,close_quote,750 / 750 个合约�
 A1,drop,option_eod,DVMT,2018-12-31,2018-12-31,,,close_quote,688 / 688 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,DXCM,2016-07-21,2016-07-21,,,close_quote,60 / 60 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,EDIT,2016-06-16,2016-06-16,,,close_quote,30 / 30 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,ELF,2017-03-08,2017-03-08,,,close_quote,20 / 20 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,ELF,2017-03-10,2017-03-10,,,close_quote,20 / 20 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,EMES,2019-06-03,2019-06-03,,,close_quote,52 / 52 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,ETP,2017-04-28,2017-04-28,,,close_quote,112 / 112 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,EXAS,2026-03-23,2026-03-23,,,close_quote,216 / 216 个合约的收盘买价和卖价都是 0
@@ -202,7 +196,6 @@ A1,drop,option_eod,MXEA,2016-03-03,2016-03-03,,,close_quote,504 / 504 个合约�
 A1,drop,option_eod,MXEA,2016-04-08,2016-04-08,,,close_quote,504 / 504 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2016-06-02,2016-06-02,,,close_quote,772 / 772 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2016-06-24,2016-06-24,,,close_quote,715 / 716 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2016-08-03,2016-08-03,,,close_quote,591 / 686 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2016-11-28,2016-11-28,,,close_quote,846 / 846 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2017-09-06,2017-09-06,,,close_quote,1006 / 1006 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2017-12-18,2017-12-18,,,close_quote,728 / 728 个合约的收盘买价和卖价都是 0
@@ -210,7 +203,6 @@ A1,drop,option_eod,MXEA,2018-02-13,2018-02-13,,,close_quote,885 / 886 个合约�
 A1,drop,option_eod,MXEA,2019-06-21,2019-06-21,,,close_quote,988 / 988 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2020-08-14,2020-08-14,,,close_quote,1022 / 1022 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2020-09-22,2020-09-22,,,close_quote,968 / 968 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2020-10-02,2020-10-02,,,close_quote,1036 / 1036 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2020-10-16,2020-10-16,,,close_quote,1043 / 1044 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2020-12-03,2020-12-03,,,close_quote,1256 / 1256 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2020-12-07,2020-12-07,,,close_quote,1138 / 1138 个合约的收盘买价和卖价都是 0
@@ -220,51 +212,9 @@ A1,drop,option_eod,MXEA,2020-12-22,2020-12-22,,,close_quote,1070 / 1070 个合�
 A1,drop,option_eod,MXEA,2020-12-23,2020-12-23,,,close_quote,1070 / 1070 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2020-12-24,2020-12-24,,,close_quote,948 / 1076 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2020-12-31,2020-12-31,,,close_quote,1082 / 1082 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-06,2021-01-06,,,close_quote,638 / 1082 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-07,2021-01-07,,,close_quote,1224 / 1224 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-08,2021-01-08,,,close_quote,582 / 1086 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-11,2021-01-11,,,close_quote,922 / 1086 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-12,2021-01-12,,,close_quote,958 / 1086 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-13,2021-01-13,,,close_quote,922 / 1086 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-14,2021-01-14,,,close_quote,1128 / 1256 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-15,2021-01-15,,,close_quote,668 / 1096 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-19,2021-01-19,,,close_quote,927 / 1096 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-21,2021-01-21,,,close_quote,1238 / 1238 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-25,2021-01-25,,,close_quote,810 / 1102 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-26,2021-01-26,,,close_quote,974 / 1102 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-27,2021-01-27,,,close_quote,974 / 1102 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-01-29,2021-01-29,,,close_quote,980 / 1108 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-02,2021-02-02,,,close_quote,727 / 1108 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-03,2021-02-03,,,close_quote,980 / 1108 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-04,2021-02-04,,,close_quote,1122 / 1250 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-08,2021-02-08,,,close_quote,742 / 1110 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-10,2021-02-10,,,close_quote,982 / 1110 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-11,2021-02-11,,,close_quote,1126 / 1254 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-12,2021-02-12,,,close_quote,984 / 1112 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-16,2021-02-16,,,close_quote,1112 / 1112 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-18,2021-02-18,,,close_quote,1270 / 1504 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-19,2021-02-19,,,close_quote,844 / 1344 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-22,2021-02-22,,,close_quote,702 / 1344 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-23,2021-02-23,,,close_quote,1216 / 1344 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-02-24,2021-02-24,,,close_quote,1110 / 1344 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2021-02-25,2021-02-25,,,close_quote,1488 / 1488 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2021-02-26,2021-02-26,,,close_quote,1346 / 1346 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-03,2021-03-03,,,close_quote,1016 / 1346 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2021-03-04,2021-03-04,,,close_quote,1486 / 1486 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-05,2021-03-05,,,close_quote,884 / 1388 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-08,2021-03-08,,,close_quote,1058 / 1388 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-09,2021-03-09,,,close_quote,888 / 1388 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-10,2021-03-10,,,close_quote,808 / 1388 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-11,2021-03-11,,,close_quote,1146 / 1530 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-15,2021-03-15,,,close_quote,1226 / 1460 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-17,2021-03-17,,,close_quote,1226 / 1460 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-18,2021-03-18,,,close_quote,1332 / 1460 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-19,2021-03-19,,,close_quote,1220 / 1220 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-23,2021-03-23,,,close_quote,1003 / 1220 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-24,2021-03-24,,,close_quote,1217 / 1220 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-26,2021-03-26,,,close_quote,861 / 1220 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-30,2021-03-30,,,close_quote,1114 / 1220 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-03-31,2021-03-31,,,close_quote,1114 / 1220 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2021-04-01,2021-04-01,,,close_quote,744 / 1202 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2021-05-04,2021-05-04,,,close_quote,734 / 1198 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2021-05-06,2021-05-06,,,close_quote,882 / 1346 个合约的收盘买价和卖价都是 0
@@ -281,257 +231,7 @@ A1,drop,option_eod,MXEA,2021-05-24,2021-05-24,,,close_quote,996 / 1238 个合约
 A1,drop,option_eod,MXEA,2021-05-26,2021-05-26,,,close_quote,931 / 1238 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2021-05-27,2021-05-27,,,close_quote,1048 / 1392 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2021-05-28,2021-05-28,,,close_quote,752 / 1244 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-02,2021-07-02,,,close_quote,1010 / 1134 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-06,2021-07-06,,,close_quote,836 / 1134 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-07,2021-07-07,,,close_quote,966 / 1134 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-08,2021-07-08,,,close_quote,832 / 1284 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-09,2021-07-09,,,close_quote,992 / 1128 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-12,2021-07-12,,,close_quote,669 / 1128 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-13,2021-07-13,,,close_quote,992 / 1128 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-14,2021-07-14,,,close_quote,992 / 1128 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-15,2021-07-15,,,close_quote,1152 / 1302 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-16,2021-07-16,,,close_quote,1018 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-19,2021-07-19,,,close_quote,1004 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-20,2021-07-20,,,close_quote,850 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-21,2021-07-21,,,close_quote,850 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-22,2021-07-22,,,close_quote,1152 / 1302 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-23,2021-07-23,,,close_quote,1012 / 1148 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-26,2021-07-26,,,close_quote,998 / 1148 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-27,2021-07-27,,,close_quote,998 / 1148 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-28,2021-07-28,,,close_quote,672 / 1148 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-29,2021-07-29,,,close_quote,1012 / 1298 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-07-30,2021-07-30,,,close_quote,770 / 1148 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-02,2021-08-02,,,close_quote,844 / 1148 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-03,2021-08-03,,,close_quote,770 / 1148 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-04,2021-08-04,,,close_quote,1012 / 1148 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-05,2021-08-05,,,close_quote,998 / 1302 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-06,2021-08-06,,,close_quote,1119 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-09,2021-08-09,,,close_quote,1018 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-10,2021-08-10,,,close_quote,850 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-11,2021-08-11,,,close_quote,1154 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-12,2021-08-12,,,close_quote,933 / 1308 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-13,2021-08-13,,,close_quote,780 / 1158 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-16,2021-08-16,,,close_quote,1008 / 1158 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-17,2021-08-17,,,close_quote,1022 / 1158 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-18,2021-08-18,,,close_quote,1008 / 1158 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-19,2021-08-19,,,close_quote,1208 / 1504 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-20,2021-08-20,,,close_quote,741 / 1350 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-23,2021-08-23,,,close_quote,1205 / 1350 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-24,2021-08-24,,,close_quote,936 / 1350 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-25,2021-08-25,,,close_quote,875 / 1350 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-26,2021-08-26,,,close_quote,1206 / 1502 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-27,2021-08-27,,,close_quote,940 / 1354 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-30,2021-08-30,,,close_quote,1082 / 1354 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-08-31,2021-08-31,,,close_quote,1072 / 1354 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-01,2021-09-01,,,close_quote,940 / 1354 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-02,2021-09-02,,,close_quote,1224 / 1506 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-03,2021-09-03,,,close_quote,942 / 1356 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-07,2021-09-07,,,close_quote,942 / 1356 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-08,2021-09-08,,,close_quote,1084 / 1356 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-09,2021-09-09,,,close_quote,1031 / 1512 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-10,2021-09-10,,,close_quote,770 / 1358 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-13,2021-09-13,,,close_quote,1062 / 1358 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-14,2021-09-14,,,close_quote,770 / 1358 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-15,2021-09-15,,,close_quote,1380 / 1380 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-16,2021-09-16,,,close_quote,1108 / 1380 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-17,2021-09-17,,,close_quote,1010 / 1156 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-20,2021-09-20,,,close_quote,638 / 1156 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-21,2021-09-21,,,close_quote,1010 / 1156 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-23,2021-09-23,,,close_quote,1118 / 1308 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-27,2021-09-27,,,close_quote,790 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-28,2021-09-28,,,close_quote,733 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-29,2021-09-29,,,close_quote,1008 / 1154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-09-30,2021-09-30,,,close_quote,1068 / 1302 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-01,2021-10-01,,,close_quote,786 / 1150 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-04,2021-10-04,,,close_quote,1004 / 1150 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-05,2021-10-05,,,close_quote,630 / 1150 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-06,2021-10-06,,,close_quote,976 / 1150 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-07,2021-10-07,,,close_quote,932 / 1296 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-08,2021-10-08,,,close_quote,998 / 1144 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-11,2021-10-11,,,close_quote,954 / 1144 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-12,2021-10-12,,,close_quote,1109 / 1144 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-13,2021-10-13,,,close_quote,954 / 1144 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-15,2021-10-15,,,close_quote,773 / 1116 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-18,2021-10-18,,,close_quote,926 / 1116 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-19,2021-10-19,,,close_quote,980 / 1116 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-20,2021-10-20,,,close_quote,970 / 1116 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-21,2021-10-21,,,close_quote,1120 / 1266 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-22,2021-10-22,,,close_quote,964 / 1110 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-25,2021-10-25,,,close_quote,840 / 1110 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-26,2021-10-26,,,close_quote,764 / 1110 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-27,2021-10-27,,,close_quote,920 / 1110 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-28,2021-10-28,,,close_quote,1118 / 1264 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-10-29,2021-10-29,,,close_quote,952 / 1112 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-01,2021-11-01,,,close_quote,596 / 1112 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-02,2021-11-02,,,close_quote,922 / 1112 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-03,2021-11-03,,,close_quote,744 / 1112 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-04,2021-11-04,,,close_quote,1120 / 1266 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-05,2021-11-05,,,close_quote,980 / 1118 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-08,2021-11-08,,,close_quote,928 / 1118 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-09,2021-11-09,,,close_quote,928 / 1118 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-10,2021-11-10,,,close_quote,972 / 1118 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-11,2021-11-11,,,close_quote,1126 / 1272 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-12,2021-11-12,,,close_quote,612 / 1126 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-15,2021-11-15,,,close_quote,980 / 1126 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-16,2021-11-16,,,close_quote,936 / 1126 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-17,2021-11-17,,,close_quote,936 / 1126 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-18,2021-11-18,,,close_quote,1154 / 1424 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-19,2021-11-19,,,close_quote,1132 / 1268 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-22,2021-11-22,,,close_quote,1122 / 1268 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-23,2021-11-23,,,close_quote,908 / 1268 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-24,2021-11-24,,,close_quote,1206 / 1418 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-26,2021-11-26,,,close_quote,1122 / 1268 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-29,2021-11-29,,,close_quote,1122 / 1268 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-11-30,2021-11-30,,,close_quote,1268 / 1268 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-01,2021-12-01,,,close_quote,1056 / 1268 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-02,2021-12-02,,,close_quote,1123 / 1416 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-03,2021-12-03,,,close_quote,1074 / 1262 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-06,2021-12-06,,,close_quote,963 / 1262 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-07,2021-12-07,,,close_quote,1126 / 1262 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-08,2021-12-08,,,close_quote,902 / 1262 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-09,2021-12-09,,,close_quote,750 / 1410 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-10,2021-12-10,,,close_quote,918 / 1256 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-13,2021-12-13,,,close_quote,896 / 1256 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-14,2021-12-14,,,close_quote,734 / 1256 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-15,2021-12-15,,,close_quote,918 / 1256 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-16,2021-12-16,,,close_quote,750 / 1256 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-17,2021-12-17,,,close_quote,1044 / 1044 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-20,2021-12-20,,,close_quote,896 / 1044 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-21,2021-12-21,,,close_quote,896 / 1044 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-22,2021-12-22,,,close_quote,896 / 1044 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-23,2021-12-23,,,close_quote,890 / 1038 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-27,2021-12-27,,,close_quote,890 / 1038 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-28,2021-12-28,,,close_quote,890 / 1038 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-30,2021-12-30,,,close_quote,596 / 1190 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2021-12-31,2021-12-31,,,close_quote,596 / 1040 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2022-06-17,2022-06-17,,,close_quote,2526 / 2526 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-01,2024-04-01,,,close_quote,1632 / 1632 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-02,2024-04-02,,,close_quote,1516 / 1632 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-03,2024-04-03,,,close_quote,1632 / 1632 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-04,2024-04-04,,,close_quote,1818 / 1818 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-05,2024-04-05,,,close_quote,1634 / 1634 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-08,2024-04-08,,,close_quote,1634 / 1634 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-09,2024-04-09,,,close_quote,1634 / 1634 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-10,2024-04-10,,,close_quote,1634 / 1634 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-11,2024-04-11,,,close_quote,1820 / 1820 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-12,2024-04-12,,,close_quote,1644 / 1644 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-15,2024-04-15,,,close_quote,1644 / 1644 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-16,2024-04-16,,,close_quote,1550 / 1644 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-17,2024-04-17,,,close_quote,1644 / 1644 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-18,2024-04-18,,,close_quote,1794 / 1794 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-19,2024-04-19,,,close_quote,1598 / 1622 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-22,2024-04-22,,,close_quote,1622 / 1622 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-23,2024-04-23,,,close_quote,1558 / 1622 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-24,2024-04-24,,,close_quote,1576 / 1622 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-25,2024-04-25,,,close_quote,1606 / 1622 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-26,2024-04-26,,,close_quote,1442 / 1442 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-29,2024-04-29,,,close_quote,1442 / 1442 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-04-30,2024-04-30,,,close_quote,1300 / 1300 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-01,2024-05-01,,,close_quote,1442 / 1442 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-02,2024-05-02,,,close_quote,1626 / 1626 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-03,2024-05-03,,,close_quote,1430 / 1430 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-06,2024-05-06,,,close_quote,1430 / 1430 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-07,2024-05-07,,,close_quote,1430 / 1430 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-08,2024-05-08,,,close_quote,1430 / 1430 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-09,2024-05-09,,,close_quote,1616 / 1616 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-10,2024-05-10,,,close_quote,1436 / 1436 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-13,2024-05-13,,,close_quote,1436 / 1436 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-14,2024-05-14,,,close_quote,1436 / 1436 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-15,2024-05-15,,,close_quote,1436 / 1436 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-16,2024-05-16,,,close_quote,1584 / 1584 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-17,2024-05-17,,,close_quote,1444 / 1444 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-20,2024-05-20,,,close_quote,1310 / 1444 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-21,2024-05-21,,,close_quote,1444 / 1444 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-22,2024-05-22,,,close_quote,1328 / 1444 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-23,2024-05-23,,,close_quote,1492 / 1576 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-24,2024-05-24,,,close_quote,1392 / 1392 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-28,2024-05-28,,,close_quote,1258 / 1392 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-29,2024-05-29,,,close_quote,1370 / 1392 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-30,2024-05-30,,,close_quote,1682 / 1682 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-05-31,2024-05-31,,,close_quote,1352 / 1486 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-03,2024-06-03,,,close_quote,1542 / 1636 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-04,2024-06-04,,,close_quote,1558 / 1636 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-05,2024-06-05,,,close_quote,1618 / 1636 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-06,2024-06-06,,,close_quote,1754 / 1888 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-07,2024-06-07,,,close_quote,1536 / 1664 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-10,2024-06-10,,,close_quote,1664 / 1664 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-11,2024-06-11,,,close_quote,1664 / 1664 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-12,2024-06-12,,,close_quote,1664 / 1664 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-13,2024-06-13,,,close_quote,1862 / 1862 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-14,2024-06-14,,,close_quote,1636 / 1740 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-17,2024-06-17,,,close_quote,1740 / 1740 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-18,2024-06-18,,,close_quote,1740 / 1740 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-20,2024-06-20,,,close_quote,1740 / 1740 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-21,2024-06-21,,,close_quote,1606 / 1606 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-24,2024-06-24,,,close_quote,1606 / 1606 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-25,2024-06-25,,,close_quote,1856 / 1856 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-26,2024-06-26,,,close_quote,1856 / 1856 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-27,2024-06-27,,,close_quote,2014 / 2096 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-06-28,2024-06-28,,,close_quote,1790 / 1888 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-01,2024-07-01,,,close_quote,1856 / 1888 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-02,2024-07-02,,,close_quote,1886 / 1888 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-03,2024-07-03,,,close_quote,1978 / 2076 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-05,2024-07-05,,,close_quote,1860 / 1868 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-08,2024-07-08,,,close_quote,1868 / 1868 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-09,2024-07-09,,,close_quote,1770 / 1868 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-10,2024-07-10,,,close_quote,1782 / 1868 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-11,2024-07-11,,,close_quote,2098 / 2098 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-12,2024-07-12,,,close_quote,1842 / 1896 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-15,2024-07-15,,,close_quote,1798 / 1896 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-16,2024-07-16,,,close_quote,1896 / 1896 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-17,2024-07-17,,,close_quote,1896 / 1896 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-18,2024-07-18,,,close_quote,2050 / 2124 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-19,2024-07-19,,,close_quote,1850 / 1948 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-22,2024-07-22,,,close_quote,1770 / 1948 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-23,2024-07-23,,,close_quote,1942 / 1948 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-24,2024-07-24,,,close_quote,1850 / 1948 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-25,2024-07-25,,,close_quote,1900 / 1998 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-26,2024-07-26,,,close_quote,1620 / 1772 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-29,2024-07-29,,,close_quote,1674 / 1772 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-30,2024-07-30,,,close_quote,1624 / 1772 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-07-31,2024-07-31,,,close_quote,1588 / 1630 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-01,2024-08-01,,,close_quote,1906 / 1978 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-02,2024-08-02,,,close_quote,1730 / 1752 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-05,2024-08-05,,,close_quote,1740 / 1752 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-06,2024-08-06,,,close_quote,1570 / 1752 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-07,2024-08-07,,,close_quote,1654 / 1752 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-08,2024-08-08,,,close_quote,1950 / 2048 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-09,2024-08-09,,,close_quote,1714 / 1812 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-12,2024-08-12,,,close_quote,1758 / 1812 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-13,2024-08-13,,,close_quote,1636 / 1812 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-14,2024-08-14,,,close_quote,1808 / 1812 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-15,2024-08-15,,,close_quote,1918 / 1958 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-16,2024-08-16,,,close_quote,1806 / 1806 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-19,2024-08-19,,,close_quote,1806 / 1806 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-20,2024-08-20,,,close_quote,1834 / 1834 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-21,2024-08-21,,,close_quote,1838 / 1838 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-22,2024-08-22,,,close_quote,2205 / 2284 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-23,2024-08-23,,,close_quote,2038 / 2038 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-26,2024-08-26,,,close_quote,2050 / 2050 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-27,2024-08-27,,,close_quote,1918 / 2050 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-28,2024-08-28,,,close_quote,1922 / 2054 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-29,2024-08-29,,,close_quote,2292 / 2292 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-08-30,2024-08-30,,,close_quote,1900 / 2032 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-03,2024-09-03,,,close_quote,2165 / 2188 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-04,2024-09-04,,,close_quote,2172 / 2190 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-05,2024-09-05,,,close_quote,2334 / 2410 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-06,2024-09-06,,,close_quote,2076 / 2150 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-09,2024-09-09,,,close_quote,2090 / 2154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-10,2024-09-10,,,close_quote,2022 / 2154 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-11,2024-09-11,,,close_quote,2116 / 2158 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-12,2024-09-12,,,close_quote,2334 / 2392 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-13,2024-09-13,,,close_quote,2124 / 2134 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-16,2024-09-16,,,close_quote,2142 / 2142 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-17,2024-09-17,,,close_quote,2118 / 2146 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-18,2024-09-18,,,close_quote,2146 / 2146 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-19,2024-09-19,,,close_quote,2158 / 2158 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-20,2024-09-20,,,close_quote,1966 / 1966 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-23,2024-09-23,,,close_quote,1966 / 1966 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-24,2024-09-24,,,close_quote,1905 / 1966 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-25,2024-09-25,,,close_quote,2070 / 2120 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-26,2024-09-26,,,close_quote,2275 / 2332 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-27,2024-09-27,,,close_quote,2112 / 2112 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2024-09-30,2024-09-30,,,close_quote,1864 / 1864 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2025-04-08,2025-04-08,,,close_quote,2350 / 2350 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2025-04-09,2025-04-09,,,close_quote,2350 / 2350 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2025-04-10,2025-04-10,,,close_quote,2652 / 2652 个合约的收盘买价和卖价都是 0
@@ -544,106 +244,6 @@ A1,drop,option_eod,MXEA,2025-04-28,2025-04-28,,,close_quote,2140 / 2140 个合�
 A1,drop,option_eod,MXEA,2025-04-29,2025-04-29,,,close_quote,2150 / 2150 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2025-09-15,2025-09-15,,,close_quote,2220 / 2264 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEA,2025-09-25,2025-09-25,,,close_quote,2318 / 2318 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-01,2025-10-01,,,close_quote,1910 / 1910 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-02,2025-10-02,,,close_quote,2176 / 2176 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-03,2025-10-03,,,close_quote,1926 / 1926 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-06,2025-10-06,,,close_quote,1934 / 1934 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-07,2025-10-07,,,close_quote,1938 / 1938 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-08,2025-10-08,,,close_quote,1938 / 1938 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-09,2025-10-09,,,close_quote,2202 / 2202 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-10,2025-10-10,,,close_quote,1942 / 1942 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-13,2025-10-13,,,close_quote,1950 / 1950 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-14,2025-10-14,,,close_quote,1950 / 1950 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-15,2025-10-15,,,close_quote,1954 / 1954 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-16,2025-10-16,,,close_quote,2196 / 2196 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-17,2025-10-17,,,close_quote,1956 / 2006 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-20,2025-10-20,,,close_quote,2006 / 2006 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-21,2025-10-21,,,close_quote,1957 / 2006 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-22,2025-10-22,,,close_quote,2006 / 2006 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-23,2025-10-23,,,close_quote,2016 / 2016 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-24,2025-10-24,,,close_quote,1744 / 1784 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-27,2025-10-27,,,close_quote,1786 / 1786 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-28,2025-10-28,,,close_quote,1794 / 1794 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-29,2025-10-29,,,close_quote,1794 / 1794 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-30,2025-10-30,,,close_quote,2018 / 2032 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-10-31,2025-10-31,,,close_quote,1739 / 1754 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-03,2025-11-03,,,close_quote,1932 / 1932 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-04,2025-11-04,,,close_quote,1932 / 1932 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-05,2025-11-05,,,close_quote,1936 / 1936 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-06,2025-11-06,,,close_quote,2108 / 2166 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-07,2025-11-07,,,close_quote,1920 / 1920 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-10,2025-11-10,,,close_quote,1920 / 1920 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-11,2025-11-11,,,close_quote,1897 / 1924 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-12,2025-11-12,,,close_quote,1932 / 1932 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-13,2025-11-13,,,close_quote,2078 / 2222 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-14,2025-11-14,,,close_quote,1932 / 1966 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-17,2025-11-17,,,close_quote,1972 / 1972 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-18,2025-11-18,,,close_quote,1974 / 1974 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-19,2025-11-19,,,close_quote,1866 / 1994 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-20,2025-11-20,,,close_quote,2422 / 2422 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-21,2025-11-21,,,close_quote,2150 / 2278 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-24,2025-11-24,,,close_quote,2278 / 2278 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-25,2025-11-25,,,close_quote,2234 / 2278 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-26,2025-11-26,,,close_quote,2488 / 2500 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-11-28,2025-11-28,,,close_quote,2189 / 2222 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-01,2025-12-01,,,close_quote,2410 / 2410 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-02,2025-12-02,,,close_quote,2386 / 2410 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-03,2025-12-03,,,close_quote,2108 / 2410 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-04,2025-12-04,,,close_quote,2652 / 2658 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-05,2025-12-05,,,close_quote,2382 / 2382 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-08,2025-12-08,,,close_quote,2354 / 2384 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-09,2025-12-09,,,close_quote,2356 / 2384 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-10,2025-12-10,,,close_quote,2240 / 2384 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-11,2025-12-11,,,close_quote,2620 / 2620 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-12,2025-12-12,,,close_quote,2300 / 2346 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-15,2025-12-15,,,close_quote,2338 / 2352 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-16,2025-12-16,,,close_quote,2344 / 2356 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-17,2025-12-17,,,close_quote,2254 / 2356 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-18,2025-12-18,,,close_quote,2246 / 2362 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-19,2025-12-19,,,close_quote,2076 / 2076 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-22,2025-12-22,,,close_quote,2076 / 2076 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-23,2025-12-23,,,close_quote,2260 / 2260 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-24,2025-12-24,,,close_quote,2272 / 2272 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-26,2025-12-26,,,close_quote,2120 / 2120 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-29,2025-12-29,,,close_quote,2120 / 2120 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-30,2025-12-30,,,close_quote,2120 / 2120 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2025-12-31,2025-12-31,,,close_quote,2182 / 2182 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-02,2026-01-02,,,close_quote,1898 / 1898 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-05,2026-01-05,,,close_quote,1902 / 1902 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-06,2026-01-06,,,close_quote,1922 / 1922 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-07,2026-01-07,,,close_quote,1934 / 1934 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-08,2026-01-08,,,close_quote,2240 / 2240 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-09,2026-01-09,,,close_quote,1960 / 1960 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-12,2026-01-12,,,close_quote,1960 / 1960 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-13,2026-01-13,,,close_quote,1962 / 1962 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-14,2026-01-14,,,close_quote,1966 / 1966 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-15,2026-01-15,,,close_quote,2208 / 2208 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-16,2026-01-16,,,close_quote,1963 / 2050 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-20,2026-01-20,,,close_quote,2066 / 2066 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-21,2026-01-21,,,close_quote,2066 / 2066 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-22,2026-01-22,,,close_quote,2156 / 2156 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-23,2026-01-23,,,close_quote,1860 / 1860 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-26,2026-01-26,,,close_quote,1843 / 1878 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-27,2026-01-27,,,close_quote,1882 / 1882 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-28,2026-01-28,,,close_quote,1922 / 1922 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-29,2026-01-29,,,close_quote,2074 / 2232 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-01-30,2026-01-30,,,close_quote,1754 / 1912 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-02,2026-02-02,,,close_quote,2240 / 2240 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-03,2026-02-03,,,close_quote,2115 / 2240 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-04,2026-02-04,,,close_quote,2086 / 2244 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-05,2026-02-05,,,close_quote,2350 / 2508 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-06,2026-02-06,,,close_quote,2044 / 2202 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-09,2026-02-09,,,close_quote,2202 / 2202 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-10,2026-02-10,,,close_quote,2222 / 2222 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-11,2026-02-11,,,close_quote,2234 / 2234 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-12,2026-02-12,,,close_quote,2430 / 2588 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-13,2026-02-13,,,close_quote,2264 / 2264 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-17,2026-02-17,,,close_quote,2266 / 2266 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-18,2026-02-18,,,close_quote,2383 / 2436 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-19,2026-02-19,,,close_quote,2642 / 2642 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-20,2026-02-20,,,close_quote,2418 / 2418 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-23,2026-02-23,,,close_quote,2418 / 2418 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEA,2026-02-24,2026-02-24,,,close_quote,2418 / 2418 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2016-01-04,2016-01-04,,,close_quote,284 / 284 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2016-01-08,2016-01-08,,,close_quote,154 / 284 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2016-01-14,2016-01-14,,,close_quote,284 / 284 个合约的收盘买价和卖价都是 0
@@ -659,9 +259,6 @@ A1,drop,option_eod,MXEF,2018-01-11,2018-01-11,,,close_quote,406 / 408 个合约�
 A1,drop,option_eod,MXEF,2018-10-31,2018-10-31,,,close_quote,749 / 750 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2020-08-14,2020-08-14,,,close_quote,647 / 648 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2020-09-22,2020-09-22,,,close_quote,613 / 614 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2020-10-02,2020-10-02,,,close_quote,610 / 610 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2020-10-16,2020-10-16,,,close_quote,610 / 610 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2020-10-28,2020-10-28,,,close_quote,612 / 612 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2020-12-03,2020-12-03,,,close_quote,694 / 862 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2020-12-09,2020-12-09,,,close_quote,780 / 780 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2020-12-24,2020-12-24,,,close_quote,604 / 686 个合约的收盘买价和卖价都是 0
@@ -850,26 +447,6 @@ A1,drop,option_eod,MXEF,2021-11-24,2021-11-24,,,close_quote,606 / 712 个合约�
 A1,drop,option_eod,MXEF,2021-11-26,2021-11-26,,,close_quote,524 / 622 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2021-11-29,2021-11-29,,,close_quote,404 / 622 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2021-11-30,2021-11-30,,,close_quote,524 / 622 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-01,2021-12-01,,,close_quote,516 / 622 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-02,2021-12-02,,,close_quote,484 / 710 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-03,2021-12-03,,,close_quote,400 / 618 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-06,2021-12-06,,,close_quote,512 / 618 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-07,2021-12-07,,,close_quote,585 / 618 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-08,2021-12-08,,,close_quote,392 / 618 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-09,2021-12-09,,,close_quote,354 / 704 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-10,2021-12-10,,,close_quote,390 / 616 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-13,2021-12-13,,,close_quote,390 / 616 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-14,2021-12-14,,,close_quote,354 / 616 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-15,2021-12-15,,,close_quote,390 / 708 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-17,2021-12-17,,,close_quote,482 / 602 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-20,2021-12-20,,,close_quote,390 / 602 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-21,2021-12-21,,,close_quote,390 / 602 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-22,2021-12-22,,,close_quote,390 / 602 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-23,2021-12-23,,,close_quote,388 / 600 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-27,2021-12-27,,,close_quote,388 / 600 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-28,2021-12-28,,,close_quote,388 / 600 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-30,2021-12-30,,,close_quote,348 / 686 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2021-12-31,2021-12-31,,,close_quote,348 / 596 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2022-06-17,2022-06-17,,,close_quote,1426 / 1426 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2024-01-02,2024-01-02,,,close_quote,792 / 792 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2024-01-16,2024-01-16,,,close_quote,780 / 780 个合约的收盘买价和卖价都是 0
@@ -1107,70 +684,6 @@ A1,drop,option_eod,MXEF,2025-04-25,2025-04-25,,,close_quote,883 / 984 个合约�
 A1,drop,option_eod,MXEF,2025-04-28,2025-04-28,,,close_quote,948 / 1006 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2025-04-29,2025-04-29,,,close_quote,973 / 1010 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2025-04-30,2025-04-30,,,close_quote,914 / 914 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-01,2025-10-01,,,close_quote,1156 / 1328 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-02,2025-10-02,,,close_quote,1224 / 1426 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-03,2025-10-03,,,close_quote,1166 / 1292 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-06,2025-10-06,,,close_quote,1194 / 1322 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-07,2025-10-07,,,close_quote,1188 / 1322 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-08,2025-10-08,,,close_quote,1249 / 1322 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-09,2025-10-09,,,close_quote,1211 / 1422 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-10,2025-10-10,,,close_quote,1188 / 1270 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-13,2025-10-13,,,close_quote,1098 / 1298 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-14,2025-10-14,,,close_quote,1082 / 1298 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-15,2025-10-15,,,close_quote,1078 / 1302 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-16,2025-10-16,,,close_quote,1251 / 1338 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-17,2025-10-17,,,close_quote,1110 / 1184 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-20,2025-10-20,,,close_quote,1040 / 1184 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-21,2025-10-21,,,close_quote,1114 / 1188 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-22,2025-10-22,,,close_quote,1136 / 1188 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-23,2025-10-23,,,close_quote,1302 / 1316 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-24,2025-10-24,,,close_quote,1202 / 1256 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-27,2025-10-27,,,close_quote,1208 / 1282 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-28,2025-10-28,,,close_quote,1194 / 1288 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-29,2025-10-29,,,close_quote,1143 / 1288 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-30,2025-10-30,,,close_quote,1212 / 1434 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-10-31,2025-10-31,,,close_quote,1105 / 1258 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-03,2025-11-03,,,close_quote,1338 / 1376 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-04,2025-11-04,,,close_quote,1336 / 1378 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-05,2025-11-05,,,close_quote,1311 / 1380 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-06,2025-11-06,,,close_quote,1400 / 1484 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-07,2025-11-07,,,close_quote,1130 / 1336 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-10,2025-11-10,,,close_quote,1150 / 1364 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-11,2025-11-11,,,close_quote,1340 / 1364 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-12,2025-11-12,,,close_quote,1152 / 1366 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-13,2025-11-13,,,close_quote,1328 / 1472 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-14,2025-11-14,,,close_quote,1286 / 1326 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-17,2025-11-17,,,close_quote,1196 / 1352 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-18,2025-11-18,,,close_quote,1140 / 1354 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-19,2025-11-19,,,close_quote,1218 / 1362 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-20,2025-11-20,,,close_quote,1438 / 1490 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-21,2025-11-21,,,close_quote,1354 / 1354 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-24,2025-11-24,,,close_quote,1225 / 1362 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-25,2025-11-25,,,close_quote,1192 / 1362 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-26,2025-11-26,,,close_quote,1399 / 1474 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-11-28,2025-11-28,,,close_quote,1211 / 1312 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-01,2025-12-01,,,close_quote,1356 / 1426 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-02,2025-12-02,,,close_quote,1324 / 1426 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-03,2025-12-03,,,close_quote,1142 / 1428 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-04,2025-12-04,,,close_quote,1352 / 1524 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-05,2025-12-05,,,close_quote,1322 / 1378 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-08,2025-12-08,,,close_quote,1312 / 1408 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-09,2025-12-09,,,close_quote,1314 / 1408 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-10,2025-12-10,,,close_quote,1266 / 1408 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-11,2025-12-11,,,close_quote,1342 / 1506 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-12,2025-12-12,,,close_quote,1178 / 1358 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-15,2025-12-15,,,close_quote,1308 / 1386 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-16,2025-12-16,,,close_quote,1314 / 1390 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-17,2025-12-17,,,close_quote,1330 / 1394 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-18,2025-12-18,,,close_quote,1438 / 1508 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-19,2025-12-19,,,close_quote,1216 / 1294 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-22,2025-12-22,,,close_quote,1214 / 1294 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-23,2025-12-23,,,close_quote,1384 / 1384 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-24,2025-12-24,,,close_quote,1312 / 1384 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-26,2025-12-26,,,close_quote,1229 / 1264 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-29,2025-12-29,,,close_quote,1148 / 1290 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-30,2025-12-30,,,close_quote,1156 / 1294 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,MXEF,2025-12-31,2025-12-31,,,close_quote,1312 / 1312 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2026-01-02,2026-01-02,,,close_quote,1013 / 1170 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2026-01-05,2026-01-05,,,close_quote,1104 / 1212 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,MXEF,2026-01-06,2026-01-06,,,close_quote,1224 / 1224 个合约的收盘买价和卖价都是 0
@@ -1230,39 +743,7 @@ A1,drop,option_eod,OEX,2020-08-24,2020-08-24,,,close_quote,1871 / 1900 个合约
 A1,drop,option_eod,OEX,2020-09-23,2020-09-23,,,close_quote,1870 / 1894 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,OEX,2020-10-27,2020-10-27,,,close_quote,1616 / 1624 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,OEX,2020-11-20,2020-11-20,,,close_quote,1211 / 1792 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-04,2021-01-04,,,close_quote,1646 / 1646 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-06,2021-01-06,,,close_quote,1646 / 1646 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,OEX,2021-01-08,2021-01-08,,,close_quote,1728 / 1818 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-12,2021-01-12,,,close_quote,1170 / 1648 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-14,2021-01-14,,,close_quote,859 / 1648 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-15,2021-01-15,,,close_quote,1029 / 1648 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-19,2021-01-19,,,close_quote,1028 / 1450 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-20,2021-01-20,,,close_quote,1042 / 1450 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-21,2021-01-21,,,close_quote,2248 / 2482 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-22,2021-01-22,,,close_quote,2312 / 2482 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-25,2021-01-25,,,close_quote,1992 / 2312 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-26,2021-01-26,,,close_quote,1378 / 2312 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-27,2021-01-27,,,close_quote,2312 / 2312 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-28,2021-01-28,,,close_quote,2318 / 2490 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-01-29,2021-01-29,,,close_quote,2318 / 2490 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-01,2021-02-01,,,close_quote,1998 / 2318 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-02,2021-02-02,,,close_quote,1486 / 2318 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-03,2021-02-03,,,close_quote,1923 / 2318 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-04,2021-02-04,,,close_quote,1656 / 2498 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-05,2021-02-05,,,close_quote,2168 / 2498 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-08,2021-02-08,,,close_quote,2004 / 2324 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-09,2021-02-09,,,close_quote,1390 / 2324 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-10,2021-02-10,,,close_quote,1390 / 2324 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-11,2021-02-11,,,close_quote,1572 / 2506 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-12,2021-02-12,,,close_quote,1570 / 2506 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-17,2021-02-17,,,close_quote,2014 / 2334 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-18,2021-02-18,,,close_quote,2014 / 2710 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-19,2021-02-19,,,close_quote,1390 / 2710 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-22,2021-02-22,,,close_quote,1390 / 2260 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-23,2021-02-23,,,close_quote,1421 / 2260 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-24,2021-02-24,,,close_quote,1728 / 2260 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-25,2021-02-25,,,close_quote,1572 / 2442 个合约的收盘买价和卖价都是 0
-A1,drop,option_eod,OEX,2021-02-26,2021-02-26,,,close_quote,1932 / 2442 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,OEX,2021-03-01,2021-03-01,,,close_quote,1665 / 2266 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,OEX,2021-03-02,2021-03-02,,,close_quote,1932 / 2266 个合约的收盘买价和卖价都是 0
 A1,drop,option_eod,OEX,2021-03-03,2021-03-03,,,close_quote,1212 / 2266 个合约的收盘买价和卖价都是 0
@@ -5422,49 +4903,33 @@ A2,drop,option_greeks_eod,SPX,2020-08-01,2021-12-31,,,greeks,这段时间多数�
 A2,drop,option_greeks_eod,SPXW,2020-09-01,2021-12-31,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A2,drop,option_greeks_eod,VIX,2020-11-01,2021-12-31,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A3,drop,option_eod,AAPL,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,AAPL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,AFI,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,AFI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,AHT,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,AMAT,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,AMAT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,AMD,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,AMD,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,AMZN,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,AMZN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,APPS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,ARES,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,ASML,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,ASML,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,AVGO,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,AVGO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,AXTI,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,BA,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,BA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,BABA,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,BABA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,BAC,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,BAC,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,BKLN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,BOOM,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,CAL,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,CLS,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,COST,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,COST,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,CVCO,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,CVCO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,CXRX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,DQ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,EEM,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,EEM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,ENPH,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,ENPH,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,ERI,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,EWC,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,EWZ,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,EWZ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,FB,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,FB,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,FHN,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,FICO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,FIG,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5475,10 +4940,8 @@ A3,drop,option_eod,FRO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,FSLR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,FXE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,FXI,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,FXI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GBT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GDX,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,GDX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GDXJ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GEO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5487,21 +4950,18 @@ A3,drop,option_eod,GGAL,2017-06-26,2017-06-26,,,trade,当天所有合约的成�
 A3,drop,option_eod,GILD,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GIS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GLD,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,GLD,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GLL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GLNG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GLPI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GLW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GME,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,GME,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GMLP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GNRC,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GOGO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GOLD,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GOOG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GOOGL,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,GOOGL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GOOS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GPS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,GRMN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5532,7 +4992,6 @@ A3,drop,option_eod,HUM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,HUSA,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,HUSA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,HYG,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,HYG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,HZNP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,I,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,I,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5551,7 +5010,6 @@ A3,drop,option_eod,INCY,2017-06-26,2017-06-26,,,trade,当天所有合约的成�
 A3,drop,option_eod,INO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,INSM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,INTC,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,INTC,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,INTU,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,IP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,IPCC,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5566,7 +5024,6 @@ A3,drop,option_eod,ITW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,IVR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,IVV,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,IWM,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,IWM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,IWN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,IYR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,IYT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5583,7 +5040,6 @@ A3,drop,option_eod,JNK,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,JNUG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,JNUG1,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,JPM,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,JPM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,JWN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,K,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,KANG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5603,7 +5059,6 @@ A3,drop,option_eod,KOLD,2017-06-26,2017-06-26,,,trade,当天所有合约的成�
 A3,drop,option_eod,KORS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,KR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,KRE,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,KRE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,KSS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,KSU,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,KWEB,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5615,7 +5070,6 @@ A3,drop,option_eod,LEN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,LII,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LITE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LLY,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,LLY,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LMT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LNG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LOW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5623,8 +5077,6 @@ A3,drop,option_eod,LOXO,2017-06-26,2017-06-26,,,trade,当天所有合约的成�
 A3,drop,option_eod,LPI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LPX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LQD,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,LRCX,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,LRCX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LSXMA,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LSXMA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,LULU,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5679,10 +5131,8 @@ A3,drop,option_eod,MRTX,2017-06-26,2017-06-26,,,trade,当天所有合约的成�
 A3,drop,option_eod,MRVL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MSFT,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,MSFT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MSI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MSTR,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,MSTR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MTB,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MTCH,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5691,7 +5141,6 @@ A3,drop,option_eod,MTN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,MTUM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MTZ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MU,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,MU,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MUR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MUSA,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,MUSA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5707,14 +5156,10 @@ A3,drop,option_eod,NCLH,2017-06-26,2017-06-26,,,trade,当天所有合约的成�
 A3,drop,option_eod,NCTY,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NCTY,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NDAQ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,NDX,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,NDX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NEE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NEM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NFLX,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,NFLX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NKE,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,NKE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NKTR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NOC,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NOG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5729,7 +5174,6 @@ A3,drop,option_eod,NUGT,2017-06-26,2017-06-26,,,trade,当天所有合约的成�
 A3,drop,option_eod,NVAX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NVCR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NVDA,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,NVDA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NVO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NWL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,NXPI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5745,7 +5189,6 @@ A3,drop,option_eod,OMC,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,OMER,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,ON,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,ORCL,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,ORCL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,ORLY,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,OSTK,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,OSTK,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5753,8 +5196,6 @@ A3,drop,option_eod,OXY,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,PAA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PACW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PAGP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,PANW,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,PANW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PAY,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PAYC,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PAYX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5764,8 +5205,6 @@ A3,drop,option_eod,PCG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,PCLN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PENN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PEP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,PFE,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,PFE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PFPT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PGR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5793,12 +5232,9 @@ A3,drop,option_eod,PVG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,PVH,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PWR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PXD,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,PYPL,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,PYPL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,PZZA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,QCOM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,QQQ,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,QQQ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,QRVO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,QURE,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,QURE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5819,9 +5255,7 @@ A3,drop,option_eod,RSP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,RTN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,RUN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,RUT,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,RUT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,RUTW,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,RUTW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,S,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SAGE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SAIA,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5851,21 +5285,14 @@ A3,drop,option_eod,SKX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,SLB,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SLCA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SLV,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SLV,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SMCI,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SMCI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SMH,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SMH,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SNAP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SNE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SNOW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SOXL,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SOXL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SOXS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SOXX,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SOXX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SPG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SPLK,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SPN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5873,16 +5300,12 @@ A3,drop,option_eod,SPR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,SPTN,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SPTN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SPX,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SPX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SPXL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SPXS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SPXW,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SPXW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SPY,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SPY,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SQ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SQQQ,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,SQQQ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SRG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SRPT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,SSO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5917,7 +5340,6 @@ A3,drop,option_eod,TJX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,TLN,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TLRD,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TLT,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,TLT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TMF,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TMO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TMUS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5928,17 +5350,12 @@ A3,drop,option_eod,TNDM,2017-06-26,2017-06-26,,,trade,当天所有合约的成�
 A3,drop,option_eod,TOL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TPX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TQQQ,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,TQQQ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TREE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TRIP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TROW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TRUP,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TRUP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TRV,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,TSLA,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,TSLA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,TSM,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,TSM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TSN,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TSO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,TSRO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5961,8 +5378,6 @@ A3,drop,option_eod,UEC,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,ULTA,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,UNFI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,UNG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,UNH,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,UNH,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,UNP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,UPRO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,UPS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5972,11 +5387,9 @@ A3,drop,option_eod,URI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,USAC,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,USB,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,USO,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,USO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,UTHR,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,UTX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,UVXY,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,UVXY,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,V,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,VALE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,VEEV,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -5984,7 +5397,6 @@ A3,drop,option_eod,VGK,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,VIAB,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,VIPS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,VIX,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,VIX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,VLO,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,VMW,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,VNQ,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -6022,8 +5434,6 @@ A3,drop,option_eod,WLL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,WMB,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,WMS,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,WMS,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,WMT,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,WMT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,WNRL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,WOOF,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,WPG,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -6035,14 +5445,11 @@ A3,drop,option_eod,WYNN,2017-06-26,2017-06-26,,,trade,当天所有合约的成�
 A3,drop,option_eod,X,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XAU,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XBI,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,XBI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XEL,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XEL,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XHB,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XLE,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,XLE,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XLF,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,XLF,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XLI,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XLK,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XLNX,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -6051,8 +5458,6 @@ A3,drop,option_eod,XLU,2017-06-26,2017-06-26,,,trade,当天所有合约的成交
 A3,drop,option_eod,XLV,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XLY,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XME,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,XOM,2016-10-10,2016-10-10,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
-A3,drop,option_eod,XOM,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XON,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XOP,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
 A3,drop,option_eod,XRT,2017-06-26,2017-06-26,,,trade,当天所有合约的成交量、笔数、开高低收都是 0，其实有成交
@@ -6539,9 +5944,11 @@ B2,drop,option_greeks_eod,SDGR,2023-10-27,2023-10-27,,,greeks,用的是断档前
 B2,drop,option_greeks_eod,SDRL,2023-10-27,2023-10-27,,,greeks,用的是断档前的旧报价
 B2,drop,option_greeks_eod,SE,2023-10-27,2023-10-27,,,greeks,用的是断档前的旧报价
 B2,drop,option_greeks_eod,SEDG,2023-10-27,2023-10-27,,,greeks,用的是断档前的旧报价
+C3,drop,option_eod,AA,2016-10-06,2016-10-06,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,AA,2016-11-01,2016-11-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,AA,2019-10-24,2019-10-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,AA,2019-10-25,2019-10-25,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,AABA,2019-09-24,2019-09-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,AAL,2019-10-24,2019-10-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,AAL,2019-10-25,2019-10-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,AAOI,2019-10-24,2019-10-24,,,day,日线整天没有数据，前后几天都有
@@ -6579,6 +5986,7 @@ C3,drop,option_eod,ADP,2019-10-24,2019-10-24,,,day,日线整天没有数据，�
 C3,drop,option_eod,ADP,2019-10-25,2019-10-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ADS,2019-10-24,2019-10-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ADS,2019-10-25,2019-10-25,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,ADS,2021-11-08,2021-11-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ADSK,2019-10-24,2019-10-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ADSK,2019-10-25,2019-10-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,AEM,2019-10-24,2019-10-24,,,day,日线整天没有数据，前后几天都有
@@ -6607,24 +6015,64 @@ C3,drop,option_eod,AI,2019-10-25,2019-10-25,,,day,日线整天没有数据，前
 C3,drop,option_eod,AIG,2019-10-24,2019-10-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,AIG,2019-10-25,2019-10-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ALNY,2023-09-13,2023-09-13,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,AMC,2022-08-22,2022-08-22,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,AMC,2023-08-23,2023-08-23,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,AMC,2023-08-24,2023-08-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,AMJ,2024-05-22,2024-05-22,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,APD,2016-10-03,2016-10-03,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ARVL,2023-04-14,2023-04-14,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ASH,2017-05-15,2017-05-15,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ASTX,2026-12-02,2026-12-02,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ATOS,2026-02-02,2026-02-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,AZN,2026-02-02,2026-02-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BABA,2024-06-13,2024-06-13,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BABA,2025-06-12,2025-06-12,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BBBY,2025-10-02,2025-10-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BBIG,2022-06-30,2022-06-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,BBIG,2022-08-05,2022-08-05,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,BBIG,2022-08-08,2022-08-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,BBIG,2022-08-09,2022-08-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,BBIG,2022-08-12,2022-08-12,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,BBIG,2022-08-15,2022-08-15,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,BBIG,2023-05-11,2023-05-11,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BDX,2022-04-01,2022-04-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BDX,2026-02-10,2026-02-10,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BHP,2022-06-02,2022-06-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BHVN,2022-10-04,2022-10-04,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BHVN,2022-10-05,2022-10-05,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BHVN,2022-10-06,2022-10-06,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BHVN,2022-10-07,2022-10-07,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BHVN,2022-10-10,2022-10-10,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BHVN,2022-10-11,2022-10-11,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BIIB,2017-02-02,2017-02-02,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,BIIB,2023-06-09,2023-06-09,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BITO,2026-11-19,2026-11-19,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BLUE,2021-11-05,2021-11-05,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,BLUE,2022-06-09,2022-06-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,BLUE,2022-06-10,2022-06-10,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BLUE,2024-12-13,2024-12-13,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BMA,2024-01-05,2024-01-05,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BNGO,2023-08-07,2023-08-07,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BOIL,2018-03-20,2018-03-20,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BOIL,2020-04-21,2020-04-21,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BOIL,2023-06-23,2023-06-23,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BOIL,2024-11-07,2024-11-07,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BOIL,2026-05-28,2026-05-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BRZU,2016-03-24,2016-03-24,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BRZU,2020-04-23,2020-04-23,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,BYND,2026-08-14,2026-08-14,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,CAN,2026-12-04,2026-12-04,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,CB,2016-01-15,2016-01-15,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,CGC,2023-12-20,2023-12-20,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,CHK,2020-04-15,2020-04-15,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,CHPT,2025-07-28,2025-07-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,CHTR,2016-05-18,2016-05-18,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,CIM,2024-05-22,2024-05-22,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,CMCSA,2026-01-05,2026-01-05,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,CNQ,2016-06-01,2016-06-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,CNQ,2022-08-22,2022-08-22,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,CNX,2017-11-29,2017-11-29,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,CPE,2020-08-10,2020-08-10,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,CRDU,2026-12-08,2026-12-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,CRSP,2023-10-31,2023-10-31,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,CVCO,2016-12-09,2016-12-09,,,day,日线整天没有数据，前后几天都有
@@ -6634,17 +6082,41 @@ C3,drop,option_eod,CVCO,2017-03-16,2017-03-16,,,day,日线整天没有数据，�
 C3,drop,option_eod,CVCO,2017-04-07,2017-04-07,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,CVCO,2017-04-10,2017-04-10,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,CVCO,2020-07-31,2020-07-31,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DB,2017-03-21,2017-03-21,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DD,2025-11-03,2025-11-03,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,DD,2026-06-24,2026-06-24,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DELL,2021-11-02,2021-11-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DHR,2016-07-05,2016-07-05,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DHR,2023-10-02,2023-10-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DISH,2019-11-25,2019-11-25,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DKS,2021-09-09,2021-09-09,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DOV,2018-05-09,2018-05-09,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DPST,2023-06-05,2023-06-05,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,DTE,2021-07-01,2021-07-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DUST,2016-05-18,2016-05-18,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DUST,2016-08-25,2016-08-25,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DUST,2020-04-23,2020-04-23,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,DUST,2024-11-04,2024-11-04,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,DUST,2026-03-05,2026-03-05,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,E,2026-12-08,2026-12-08,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,EDU,2022-04-08,2022-04-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,EH,2023-10-09,2023-10-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,EH,2023-10-10,2023-10-10,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,EH,2023-10-11,2023-10-11,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,EH,2023-10-12,2023-10-12,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,ENVX,2025-07-17,2025-07-17,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,ENVX,2026-11-13,2026-11-13,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,EQT,2018-11-13,2018-11-13,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,ERX,2020-03-24,2020-03-24,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,ETHA,2026-10-06,2026-10-06,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,ETHU,2025-04-09,2025-04-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ETP,2017-05-01,2017-05-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,EWJ,2016-11-07,2016-11-07,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,EWU,2016-11-07,2016-11-07,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,FCEL,2019-05-09,2019-05-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,FCEL,2024-11-11,2024-11-11,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,FDX,2026-06-01,2026-06-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,FOX,2019-03-19,2019-03-19,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,FOX,2019-03-20,2019-03-20,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,FOX,2019-03-21,2019-03-21,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,FOX,2019-03-22,2019-03-22,,,day,日线整天没有数据，前后几天都有
@@ -6692,44 +6164,84 @@ C3,drop,option_eod,FOX,2020-06-12,2020-06-12,,,day,日线整天没有数据，�
 C3,drop,option_eod,FOX,2020-06-15,2020-06-15,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,FOX,2020-06-16,2020-06-16,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,FOXA,2019-03-19,2019-03-19,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,FRO,2016-02-03,2016-02-03,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,FUBO,2026-03-24,2026-03-24,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GE,2019-02-26,2019-02-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,GE,2021-08-02,2021-08-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GE,2023-01-04,2023-01-04,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GE,2024-04-02,2024-04-02,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,GEO,2017-04-25,2017-04-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,GLL,2025-06-13,2025-06-13,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GLL,2025-11-20,2025-11-20,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GME,2025-10-03,2025-10-03,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,GNUS,2023-02-13,2023-02-13,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,GOEV,2024-03-08,2024-03-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,GOLD,2019-01-02,2019-01-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GSAT,2025-02-11,2025-02-11,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GSK,2016-02-17,2016-02-17,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GSK,2022-07-19,2022-07-19,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,GSK,2022-07-20,2022-07-20,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,GSK,2022-07-21,2022-07-21,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,GUSH,2016-03-24,2016-03-24,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GUSH,2019-11-22,2019-11-22,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,GUSH,2020-03-24,2020-03-24,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,HCP,2016-11-01,2016-11-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,HON,2016-10-03,2016-10-03,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,HON,2018-10-01,2018-10-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,HON,2018-10-29,2018-10-29,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,HON,2025-10-30,2025-10-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,HON,2026-06-29,2026-06-29,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,HPE,2017-04-03,2017-04-03,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,HPE,2017-09-01,2017-09-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,HPP,2025-12-02,2025-12-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,HSBC,2024-05-09,2024-05-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,HTZ,2016-07-01,2016-07-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,HTZ,2019-06-21,2019-06-21,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,HUT,2023-12-04,2023-12-04,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,HZNP,2019-12-13,2019-12-13,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,IBM,2021-11-04,2021-11-04,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ICPT,2023-05-19,2023-05-19,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,IDEX,2023-08-25,2023-08-25,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,IEP,2017-02-10,2017-02-10,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,ILMN,2024-06-25,2024-06-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,IMPP,2023-04-28,2023-04-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,IMPP,2023-06-22,2023-06-22,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,INO,2024-01-25,2024-01-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,INVZ,2026-12-04,2026-12-04,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,IP,2021-10-01,2021-10-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,IP,2026-12-07,2026-12-07,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,IVR,2022-06-06,2022-06-06,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,JCI,2016-09-06,2016-09-06,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,JCI,2016-10-31,2016-10-31,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,JDST,2016-05-18,2016-05-18,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,JDST,2016-08-25,2016-08-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,JDST,2017-05-01,2017-05-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,JDST,2020-04-23,2020-04-23,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,JDST,2024-07-01,2024-07-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,JDST,2026-03-05,2026-03-05,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,JNK,2019-05-06,2019-05-06,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,JNUG,2017-05-01,2017-05-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,JNUG,2019-06-28,2019-06-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,JNUG,2020-04-23,2020-04-23,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,K,2023-10-02,2023-10-02,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,KOLD,2022-01-14,2022-01-14,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,KOLD,2022-05-26,2022-05-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,KORU,2025-02-10,2025-02-10,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LABU,2016-03-24,2016-03-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LABU,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,LABU,2023-12-04,2023-12-04,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LABX,2026-12-08,2026-12-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LAKE,2019-04-02,2019-04-02,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LAKE,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LAKE,2019-09-05,2019-09-05,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LAMR,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LB,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,LC,2019-07-08,2019-07-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LC,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,LCID,2025-09-02,2025-09-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,LEN,2017-11-09,2017-11-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LEN,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,LEN,2025-01-21,2025-01-21,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LII,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LITE,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,LK,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
@@ -6765,9 +6277,11 @@ C3,drop,option_eod,MA,2019-08-26,2019-08-26,,,day,日线整天没有数据，前
 C3,drop,option_eod,MANU,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MAR,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MARA,2017-10-30,2017-10-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MARA,2019-04-08,2019-04-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MARA,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MAS,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MAT,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MAXN,2024-10-09,2024-10-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MCD,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MCHP,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MCK,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
@@ -6776,19 +6290,25 @@ C3,drop,option_eod,MDB,2019-08-26,2019-08-26,,,day,日线整天没有数据，�
 C3,drop,option_eod,MDGL,2019-08-26,2019-08-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MDXG,2019-10-07,2019-10-07,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MDXG,2019-10-08,2019-10-08,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MET,2017-08-07,2017-08-07,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MFA,2022-04-05,2022-04-05,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MITT,2021-07-23,2021-07-23,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MMM,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MMM,2024-04-01,2024-04-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MNKD,2017-03-03,2017-03-03,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MNKD,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MNRO,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MNST,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MO,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MOMO,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MOMO,2024-04-11,2024-04-11,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MOS,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MPC,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MPLX,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MPWR,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MQ,2026-07-01,2026-07-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MRK,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MRK,2021-06-03,2021-06-03,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MRNA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MRO,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MRTX,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -6797,6 +6317,7 @@ C3,drop,option_eod,MS,2019-08-28,2019-08-28,,,day,日线整天没有数据，前
 C3,drop,option_eod,MSFT,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MSI,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MSTR,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MT,2016-03-14,2016-03-14,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MT,2017-05-22,2017-05-22,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MT,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MTB,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -6811,12 +6332,14 @@ C3,drop,option_eod,MU,2019-08-28,2019-08-28,,,day,日线整天没有数据，前
 C3,drop,option_eod,MUR,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MUSA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MVIS,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,MVIS,2026-08-03,2026-08-03,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MXEA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MXEF,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,MYL,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NAV,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NBIX,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NBR,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,NBR,2020-04-23,2020-04-23,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NCLH,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NCTY,2018-05-09,2018-05-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NCTY,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -6845,19 +6368,23 @@ C3,drop,option_eod,NTR,2019-08-28,2019-08-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,NUE,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NUGT,2017-05-01,2017-05-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NUGT,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,NUGT,2020-04-23,2020-04-23,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NVAX,2019-05-10,2019-05-10,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NVAX,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NVAX,2022-06-07,2022-06-07,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NVCR,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NVDA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,NVDX,2024-12-24,2024-12-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NVO,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NWL,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,NXPI,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,O,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,O,2021-11-15,2021-11-15,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ODFL,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ODFL,2020-03-25,2020-03-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,OEX,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,OIH,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,OIH,2020-04-15,2020-04-15,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,OKE,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,OKTA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,OLED,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -6865,11 +6392,15 @@ C3,drop,option_eod,OLLI,2019-08-28,2019-08-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,OMC,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,OMER,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ON,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,OPEN,2025-11-18,2025-11-18,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ORCL,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ORLY,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,OSTK,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,OSTK,2020-04-24,2020-04-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,OUST,2023-04-21,2023-04-21,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,OXY,2016-02-25,2016-02-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,OXY,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,OXY,2020-07-02,2020-07-02,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PAA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PACW,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PAGP,2016-11-16,2016-11-16,,,day,日线整天没有数据，前后几天都有
@@ -6879,6 +6410,7 @@ C3,drop,option_eod,PANW,2019-08-28,2019-08-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,PAYC,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PAYX,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PBR,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,PBR,2024-05-03,2024-05-03,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PBRA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PBRA,2024-05-03,2024-05-03,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PCG,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -6887,6 +6419,7 @@ C3,drop,option_eod,PDD,2019-08-28,2019-08-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,PENN,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PEP,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PFE,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,PFE,2020-11-17,2020-11-17,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PFPT,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PG,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,PGR,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -6933,8 +6466,10 @@ C3,drop,option_eod,REGN,2019-08-28,2019-08-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,RGLD,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,RGR,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,RH,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,RIDE,2023-05-24,2023-05-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,RIG,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,RILY,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,RIO,2019-03-07,2019-03-07,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,RIO,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,RIOT,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,RL,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -6952,7 +6487,9 @@ C3,drop,option_eod,SAGE,2019-08-28,2019-08-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,SAIA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SAM,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SAP,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SAP,2022-05-19,2022-05-19,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SATS,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SATS,2019-09-11,2019-09-11,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SAVE,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SBAC,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SBLK,2016-06-20,2016-06-20,,,day,日线整天没有数据，前后几天都有
@@ -6961,7 +6498,9 @@ C3,drop,option_eod,SBUX,2019-08-28,2019-08-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,SCCO,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SCHW,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SCO,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SCO,2021-05-26,2021-05-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SCO,2022-05-26,2022-05-26,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SCO,2026-05-28,2026-05-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SDRL,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SE,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SEDG,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -6978,6 +6517,7 @@ C3,drop,option_eod,SIG,2019-08-28,2019-08-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,SILJ,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SIRI,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SJM,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SKLZ,2023-06-26,2023-06-26,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SKX,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SLB,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SLCA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -7000,7 +6540,13 @@ C3,drop,option_eod,SOS,2020-07-28,2020-07-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,SOXL,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SOXS,2017-05-01,2017-05-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SOXS,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SOXS,2020-08-28,2020-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SOXS,2022-03-28,2022-03-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SOXS,2024-04-15,2024-04-15,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SOXS,2026-03-05,2026-03-05,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SOXS,2026-07-15,2026-07-15,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SOXX,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SPCE,2024-06-17,2024-06-17,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SPG,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SPLK,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SPN,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
@@ -7011,15 +6557,27 @@ C3,drop,option_eod,SPX,2019-08-28,2019-08-28,,,day,日线整天没有数据，�
 C3,drop,option_eod,SPXL,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SPXS,2017-05-01,2017-05-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SPXS,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SPXS,2021-01-11,2021-01-11,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SPXS,2025-09-29,2025-09-29,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SPXU,2018-05-24,2018-05-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SPXU,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SPXU,2021-01-21,2021-01-21,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SPXU,2024-04-10,2024-04-10,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SPXU,2025-11-20,2025-11-20,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SPXW,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SPY,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SQ,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SQ,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SQ,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SQQQ,2017-01-12,2017-01-12,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SQQQ,2019-05-24,2019-05-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SQQQ,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SQQQ,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SQQQ,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SQQQ,2020-08-18,2020-08-18,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SQQQ,2022-01-13,2022-01-13,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SQQQ,2024-11-07,2024-11-07,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SQQQ,2025-11-20,2025-11-20,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SRG,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SRG,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SRG,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
@@ -7053,6 +6611,8 @@ C3,drop,option_eod,STZ,2019-08-30,2019-08-30,,,day,日线整天没有数据，�
 C3,drop,option_eod,SU,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SU,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SU,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SVU,2017-08-02,2017-08-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,SVXY,2018-09-18,2018-09-18,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SVXY,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SVXY,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,SVXY,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
@@ -7071,6 +6631,7 @@ C3,drop,option_eod,SYNA,2019-08-30,2019-08-30,,,day,日线整天没有数据，�
 C3,drop,option_eod,T,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,T,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,T,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,T,2022-04-11,2022-04-11,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TAL,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TAL,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TAL,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
@@ -7130,15 +6691,18 @@ C3,drop,option_eod,TME,2019-08-30,2019-08-30,,,day,日线整天没有数据，�
 C3,drop,option_eod,TMF,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMF,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMF,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,TMF,2023-12-04,2023-12-04,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMO,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMO,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMO,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMUS,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMUS,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMUS,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,TMUS,2020-06-25,2020-06-25,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMV,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMV,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TMV,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,TMV,2020-04-23,2020-04-23,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TNA,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TNA,2019-08-28,2019-08-28,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TNA,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
@@ -7165,7 +6729,9 @@ C3,drop,option_eod,TRV,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,TRV,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TSLA,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TSLA,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,TSLL,2025-12-10,2025-12-10,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TSLY,2024-02-26,2024-02-26,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,TSLY,2025-12-01,2025-12-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TSM,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TSM,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TSN,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7188,6 +6754,9 @@ C3,drop,option_eod,TXN,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,TXN,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TZA,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,TZA,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,TZA,2021-03-02,2021-03-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,TZA,2026-07-15,2026-07-15,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UA,2016-04-08,2016-04-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UA,2016-12-07,2016-12-07,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UA,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UA,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
@@ -7197,8 +6766,10 @@ C3,drop,option_eod,UAL,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,UAL,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UBER,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UBER,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UCO,2017-01-12,2017-01-12,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UCO,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UCO,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UCO,2020-04-21,2020-04-21,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UDOW,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UDOW,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UEC,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7207,8 +6778,10 @@ C3,drop,option_eod,ULTA,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,ULTA,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UNFI,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UNFI,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UNG,2018-01-05,2018-01-05,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UNG,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UNG,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UNG,2024-01-24,2024-01-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UNH,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UNH,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UNP,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7229,12 +6802,26 @@ C3,drop,option_eod,USB,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,USB,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,USO,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,USO,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,USO,2020-04-29,2020-04-29,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UTHR,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UTHR,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UTX,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UTX,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVIX,2023-01-25,2023-01-25,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVIX,2023-10-11,2023-10-11,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVIX,2025-01-15,2025-01-15,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVIX,2026-07-01,2026-07-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVXY,2016-07-25,2016-07-25,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVXY,2017-01-12,2017-01-12,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVXY,2017-07-17,2017-07-17,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVXY,2018-09-18,2018-09-18,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UVXY,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,UVXY,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVXY,2021-05-26,2021-05-26,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVXY,2023-06-23,2023-06-23,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVXY,2024-04-11,2024-04-11,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UVXY,2025-11-20,2025-11-20,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,UWMC,2026-10-02,2026-10-02,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,V,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,V,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,VALE,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7280,8 +6867,13 @@ C3,drop,option_eod,VUZI,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,VUZI,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,VVV,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,VVV,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,VXX,2016-08-09,2016-08-09,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,VXX,2017-08-23,2017-08-23,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,VXX,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,VXX,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,VXX,2021-04-23,2021-04-23,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,VXX,2023-03-07,2023-03-07,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,VXX,2024-07-24,2024-07-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,VZ,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,VZ,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,W,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7300,6 +6892,7 @@ C3,drop,option_eod,WDAY,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,WDAY,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WDC,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WDC,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WDC,2025-02-24,2025-02-24,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WEN,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WEN,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WERN,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7310,9 +6903,11 @@ C3,drop,option_eod,WHR,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,WHR,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WING,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WING,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WISH,2023-04-12,2023-04-12,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WIX,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WIX,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WKHS,2024-06-17,2024-06-17,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WLL,2017-11-09,2017-11-09,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WLL,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WLL,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WMB,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7321,6 +6916,12 @@ C3,drop,option_eod,WMS,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,WMS,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WMT,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WMT,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WOLF,2025-09-29,2025-09-29,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WOLF,2025-09-30,2025-09-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WOLF,2025-10-01,2025-10-01,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WOLF,2025-10-02,2025-10-02,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WOLF,2025-10-03,2025-10-03,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WOLF,2025-10-06,2025-10-06,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WOLF,2025-10-07,2025-10-07,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WOLF,2025-10-08,2025-10-08,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WOLF,2025-10-09,2025-10-09,,,day,日线整天没有数据，前后几天都有
@@ -7328,6 +6929,7 @@ C3,drop,option_eod,WORK,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,WORK,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WPG,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WPG,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,WPG,2020-12-22,2020-12-22,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WPM,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WPM,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,WPP,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7350,6 +6952,7 @@ C3,drop,option_eod,XLB,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,XLB,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XLE,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XLE,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,XLF,2016-09-19,2016-09-19,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XLF,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XLF,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XLI,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7374,6 +6977,7 @@ C3,drop,option_eod,XON,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,XON,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XOP,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XOP,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,XOP,2020-03-30,2020-03-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XRT,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XRT,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,XSP,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7384,6 +6988,7 @@ C3,drop,option_eod,YEXT,2019-08-27,2019-08-27,,,day,日线整天没有数据，�
 C3,drop,option_eod,YEXT,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YINN,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YINN,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,YINN,2022-05-31,2022-05-31,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YNDX,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YNDX,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YNDX,2022-06-09,2022-06-09,,,day,日线整天没有数据，前后几天都有
@@ -7414,6 +7019,7 @@ C3,drop,option_eod,YNDX,2022-08-12,2022-08-12,,,day,日线整天没有数据，�
 C3,drop,option_eod,YNDX,2022-08-15,2022-08-15,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YNDX,2022-08-16,2022-08-16,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YNDX,2022-08-17,2022-08-17,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,YUM,2016-11-01,2016-11-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YUM,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YUM,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,YY,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7422,6 +7028,7 @@ C3,drop,option_eod,Z,2019-08-27,2019-08-27,,,day,日线整天没有数据，前�
 C3,drop,option_eod,Z,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ZBH,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ZBH,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
+C3,drop,option_eod,ZBH,2022-03-01,2022-03-01,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ZEN,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ZEN,2019-08-30,2019-08-30,,,day,日线整天没有数据，前后几天都有
 C3,drop,option_eod,ZM,2019-08-27,2019-08-27,,,day,日线整天没有数据，前后几天都有
@@ -7433,6 +7040,7 @@ C3,drop,option_greeks1_1m,SPXW,2019-08-28,2019-08-28,,,day,分钟 Greeks整天�
 C3,drop,option_greeks1_1m,SPY,2019-08-28,2019-08-28,,,day,分钟 Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,AA,2019-10-24,2019-10-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,AA,2019-10-25,2019-10-25,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,AABA,2019-09-24,2019-09-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,AAL,2019-10-24,2019-10-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,AAL,2019-10-25,2019-10-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,AAOI,2019-10-24,2019-10-24,,,day,Greeks整天没有数据，前后几天都有
@@ -7454,6 +7062,7 @@ C3,drop,option_greeks_eod,ACAD,2019-10-24,2019-10-24,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,ACAD,2019-10-25,2019-10-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ACB,2019-10-24,2019-10-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ACB,2019-10-25,2019-10-25,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ACB,2020-05-11,2020-05-11,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ACB,2024-02-20,2024-02-20,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ACN,2019-10-24,2019-10-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ACN,2019-10-25,2019-10-25,,,day,Greeks整天没有数据，前后几天都有
@@ -7469,6 +7078,7 @@ C3,drop,option_greeks_eod,ADP,2019-10-24,2019-10-24,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,ADP,2019-10-25,2019-10-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ADS,2019-10-24,2019-10-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ADS,2019-10-25,2019-10-25,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ADS,2021-11-08,2021-11-08,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ADSK,2019-10-24,2019-10-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ADSK,2019-10-25,2019-10-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,AEM,2019-10-24,2019-10-24,,,day,Greeks整天没有数据，前后几天都有
@@ -7497,24 +7107,60 @@ C3,drop,option_greeks_eod,AI,2019-10-25,2019-10-25,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,AIG,2019-10-24,2019-10-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,AIG,2019-10-25,2019-10-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ALNY,2023-09-13,2023-09-13,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,AMC,2022-08-22,2022-08-22,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,AMC,2023-08-23,2023-08-23,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,AMC,2023-08-24,2023-08-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,AMJ,2024-05-22,2024-05-22,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ARVL,2023-04-14,2023-04-14,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ASH,2017-05-15,2017-05-15,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ATOS,2026-02-02,2026-02-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,AZN,2026-02-02,2026-02-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BABA,2024-06-13,2024-06-13,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BABA,2025-06-12,2025-06-12,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BBBY,2025-10-02,2025-10-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BBIG,2022-06-30,2022-06-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,BBIG,2022-08-05,2022-08-05,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,BBIG,2022-08-08,2022-08-08,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,BBIG,2022-08-09,2022-08-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,BBIG,2022-08-12,2022-08-12,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,BBIG,2022-08-15,2022-08-15,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,BBIG,2023-05-11,2023-05-11,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BDX,2022-04-01,2022-04-01,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BDX,2026-02-10,2026-02-10,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BHP,2022-06-02,2022-06-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BHVN,2022-10-04,2022-10-04,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BHVN,2022-10-05,2022-10-05,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BHVN,2022-10-06,2022-10-06,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BHVN,2022-10-07,2022-10-07,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BHVN,2022-10-10,2022-10-10,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BHVN,2022-10-11,2022-10-11,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BIIB,2017-02-02,2017-02-02,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,BIIB,2023-06-09,2023-06-09,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BITO,2026-11-19,2026-11-19,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BLUE,2021-11-05,2021-11-05,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,BLUE,2022-06-09,2022-06-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,BLUE,2022-06-10,2022-06-10,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BLUE,2024-12-13,2024-12-13,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BMA,2024-01-05,2024-01-05,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BNGO,2023-08-07,2023-08-07,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BOIL,2018-03-20,2018-03-20,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BOIL,2020-04-21,2020-04-21,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BOIL,2023-06-23,2023-06-23,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BOIL,2024-11-07,2024-11-07,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BOIL,2026-05-28,2026-05-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BRZU,2020-04-23,2020-04-23,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,BYND,2026-08-14,2026-08-14,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CAN,2026-12-04,2026-12-04,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,CGC,2023-12-20,2023-12-20,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,CHK,2020-04-15,2020-04-15,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CHPT,2025-07-28,2025-07-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,CHTR,2016-05-18,2016-05-18,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CIM,2024-05-22,2024-05-22,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CLSK,2024-11-08,2024-11-08,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CMCSA,2026-01-05,2026-01-05,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,CNQ,2022-08-22,2022-08-22,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,CNX,2017-11-29,2017-11-29,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,CPE,2020-08-10,2020-08-10,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CRSP,2023-10-31,2023-10-31,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CVCO,2016-12-09,2016-12-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CVCO,2017-03-14,2017-03-14,,,day,Greeks整天没有数据，前后几天都有
@@ -7523,16 +7169,36 @@ C3,drop,option_greeks_eod,CVCO,2017-03-16,2017-03-16,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,CVCO,2017-04-07,2017-04-07,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CVCO,2017-04-10,2017-04-10,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,CVCO,2020-07-31,2020-07-31,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DB,2017-03-21,2017-03-21,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DD,2025-11-03,2025-11-03,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,DD,2026-06-24,2026-06-24,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DELL,2021-11-02,2021-11-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DHR,2023-10-02,2023-10-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DISH,2019-11-25,2019-11-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,DJX,2019-04-24,2019-04-24,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DKS,2021-09-09,2021-09-09,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DOV,2018-05-09,2018-05-09,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DPST,2023-06-05,2023-06-05,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,DTE,2021-07-01,2021-07-01,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DUST,2020-04-23,2020-04-23,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,DUST,2024-11-04,2024-11-04,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,DUST,2026-03-05,2026-03-05,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,EDU,2022-04-08,2022-04-08,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,EH,2023-10-09,2023-10-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,EH,2023-10-10,2023-10-10,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,EH,2023-10-11,2023-10-11,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,EH,2023-10-12,2023-10-12,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ENVX,2025-07-17,2025-07-17,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ENVX,2026-11-13,2026-11-13,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,EQT,2018-11-13,2018-11-13,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ERX,2020-03-24,2020-03-24,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ETHA,2026-10-06,2026-10-06,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ETHU,2025-04-09,2025-04-09,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ETP,2017-05-01,2017-05-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,FCEL,2019-05-09,2019-05-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,FCEL,2024-11-11,2024-11-11,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,FDX,2026-06-01,2026-06-01,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,FOX,2019-03-19,2019-03-19,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,FOX,2019-03-20,2019-03-20,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,FOX,2019-03-21,2019-03-21,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,FOX,2019-03-22,2019-03-22,,,day,Greeks整天没有数据，前后几天都有
@@ -7580,42 +7246,72 @@ C3,drop,option_greeks_eod,FOX,2020-06-12,2020-06-12,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,FOX,2020-06-15,2020-06-15,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,FOX,2020-06-16,2020-06-16,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,FOXA,2019-03-19,2019-03-19,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,FUBO,2026-03-24,2026-03-24,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,GE,2019-02-26,2019-02-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,GE,2021-08-02,2021-08-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,GE,2023-01-04,2023-01-04,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,GE,2024-04-02,2024-04-02,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,GEO,2017-04-25,2017-04-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,GLL,2025-06-13,2025-06-13,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,GLL,2025-11-20,2025-11-20,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,GME,2025-10-03,2025-10-03,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,GNUS,2023-02-13,2023-02-13,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,GOEV,2024-03-08,2024-03-08,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,GOLD,2019-01-02,2019-01-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,GSAT,2025-02-11,2025-02-11,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,GSK,2022-07-19,2022-07-19,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,GSK,2022-07-20,2022-07-20,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,GSK,2022-07-21,2022-07-21,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,GUSH,2019-11-22,2019-11-22,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,GUSH,2020-03-24,2020-03-24,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,HON,2018-10-01,2018-10-01,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,HON,2018-10-29,2018-10-29,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,HON,2025-10-30,2025-10-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,HON,2026-06-29,2026-06-29,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,HPE,2017-04-03,2017-04-03,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,HPE,2017-09-01,2017-09-01,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,HPP,2025-12-02,2025-12-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,HSBC,2024-05-09,2024-05-09,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,HTZ,2019-06-21,2019-06-21,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,HUT,2023-12-04,2023-12-04,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,HZNP,2019-12-13,2019-12-13,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,IBM,2021-11-04,2021-11-04,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ICPT,2023-05-19,2023-05-19,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,IDEX,2023-08-25,2023-08-25,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,IEP,2017-02-10,2017-02-10,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ILMN,2024-06-25,2024-06-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,IMPP,2023-04-28,2023-04-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,IMPP,2023-06-22,2023-06-22,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,INO,2024-01-25,2024-01-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,INVZ,2026-12-04,2026-12-04,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,IP,2021-10-01,2021-10-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,IP,2026-12-07,2026-12-07,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,IVR,2022-06-06,2022-06-06,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,JDST,2017-05-01,2017-05-01,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,JDST,2020-04-23,2020-04-23,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,JDST,2024-07-01,2024-07-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,JDST,2026-03-05,2026-03-05,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,JNK,2019-05-06,2019-05-06,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,JNUG,2017-05-01,2017-05-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,JNUG,2019-06-28,2019-06-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,JNUG,2020-04-23,2020-04-23,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,K,2023-10-02,2023-10-02,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,KOLD,2022-01-14,2022-01-14,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,KOLD,2022-05-26,2022-05-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,KORU,2025-02-10,2025-02-10,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LABU,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,LABU,2023-12-04,2023-12-04,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LAKE,2019-04-02,2019-04-02,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LAKE,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LAKE,2019-09-05,2019-09-05,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LAMR,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LB,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,LC,2019-07-08,2019-07-08,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LC,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,LCID,2025-09-02,2025-09-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,LEN,2017-11-09,2017-11-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LEN,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,LEN,2025-01-21,2025-01-21,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LII,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LITE,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,LK,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
@@ -7650,9 +7346,11 @@ C3,drop,option_greeks_eod,MA,2019-08-26,2019-08-26,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,MANU,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MAR,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MARA,2017-10-30,2017-10-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,MARA,2019-04-08,2019-04-08,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MARA,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MAS,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MAT,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,MAXN,2024-10-09,2024-10-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MCD,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MCHP,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MCK,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
@@ -7661,19 +7359,25 @@ C3,drop,option_greeks_eod,MDB,2019-08-26,2019-08-26,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,MDGL,2019-08-26,2019-08-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MDXG,2019-10-07,2019-10-07,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MDXG,2019-10-08,2019-10-08,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,MET,2017-08-07,2017-08-07,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,MFA,2022-04-05,2022-04-05,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,MITT,2021-07-23,2021-07-23,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MMM,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MMM,2024-04-01,2024-04-01,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,MNKD,2017-03-03,2017-03-03,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MNKD,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MNRO,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MNST,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MO,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MOMO,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,MOMO,2024-04-11,2024-04-11,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MOS,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MPC,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MPLX,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MPWR,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MQ,2026-07-01,2026-07-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MRK,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,MRK,2021-06-03,2021-06-03,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MRNA,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MRO,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MRTX,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
@@ -7696,6 +7400,7 @@ C3,drop,option_greeks_eod,MU,2019-08-28,2019-08-28,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,MUR,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MUSA,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MVIS,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,MVIS,2026-08-03,2026-08-03,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MXEA,2019-05-09,2019-05-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MXEA,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,MXEF,2019-04-15,2019-04-15,,,day,Greeks整天没有数据，前后几天都有
@@ -7705,6 +7410,7 @@ C3,drop,option_greeks_eod,MYL,2019-08-28,2019-08-28,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,NAV,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NBIX,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NBR,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,NBR,2020-04-23,2020-04-23,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NCLH,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NCTY,2018-05-09,2018-05-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NCTY,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
@@ -7730,19 +7436,23 @@ C3,drop,option_greeks_eod,NTR,2019-08-28,2019-08-28,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,NUE,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NUGT,2017-05-01,2017-05-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NUGT,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,NUGT,2020-04-23,2020-04-23,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NVAX,2019-05-10,2019-05-10,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NVAX,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NVAX,2022-06-07,2022-06-07,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NVCR,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NVDA,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,NVDX,2024-12-24,2024-12-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NVO,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NWL,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,NXPI,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,O,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,O,2021-11-15,2021-11-15,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ODFL,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ODFL,2020-03-25,2020-03-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,OEX,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,OIH,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,OIH,2020-04-15,2020-04-15,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,OKE,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,OKTA,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,OLED,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
@@ -7750,11 +7460,14 @@ C3,drop,option_greeks_eod,OLLI,2019-08-28,2019-08-28,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,OMC,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,OMER,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ON,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,OPEN,2025-11-18,2025-11-18,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ORCL,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ORLY,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,OSTK,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,OSTK,2020-04-24,2020-04-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,OUST,2023-04-21,2023-04-21,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,OXY,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,OXY,2020-07-02,2020-07-02,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PAA,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PACW,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PAGP,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
@@ -7763,12 +7476,14 @@ C3,drop,option_greeks_eod,PANW,2019-08-28,2019-08-28,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,PAYC,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PAYX,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PBR,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,PBR,2024-05-03,2024-05-03,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PCG,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PD,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PDD,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PENN,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PEP,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PFE,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,PFE,2020-11-17,2020-11-17,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PFPT,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PG,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,PGR,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
@@ -7814,8 +7529,10 @@ C3,drop,option_greeks_eod,REGN,2019-08-28,2019-08-28,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,RGLD,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,RGR,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,RH,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,RIDE,2023-05-24,2023-05-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,RIG,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,RILY,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,RIO,2019-03-07,2019-03-07,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,RIO,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,RIOT,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,RL,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
@@ -7887,7 +7604,9 @@ C3,drop,option_greeks_eod,SAGE,2019-08-28,2019-08-28,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,SAIA,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SAM,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SAP,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SAP,2022-05-19,2022-05-19,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SATS,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SATS,2019-09-11,2019-09-11,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SAVE,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SBAC,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SBLK,2016-06-20,2016-06-20,,,day,Greeks整天没有数据，前后几天都有
@@ -7896,7 +7615,9 @@ C3,drop,option_greeks_eod,SBUX,2019-08-28,2019-08-28,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,SCCO,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SCHW,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SCO,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SCO,2021-05-26,2021-05-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SCO,2022-05-26,2022-05-26,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SCO,2026-05-28,2026-05-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SDRL,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SE,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SEDG,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
@@ -7913,6 +7634,7 @@ C3,drop,option_greeks_eod,SIG,2019-08-28,2019-08-28,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,SILJ,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SIRI,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SJM,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SKLZ,2023-06-26,2023-06-26,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SKX,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SLB,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SLCA,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
@@ -7934,7 +7656,13 @@ C3,drop,option_greeks_eod,SOS,2020-07-28,2020-07-28,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,SOXL,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SOXS,2017-05-01,2017-05-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SOXS,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SOXS,2020-08-28,2020-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SOXS,2022-03-28,2022-03-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SOXS,2024-04-15,2024-04-15,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SOXS,2026-03-05,2026-03-05,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SOXS,2026-07-15,2026-07-15,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SOXX,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SPCE,2024-06-17,2024-06-17,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SPG,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SPLK,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SPN,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
@@ -7945,15 +7673,27 @@ C3,drop,option_greeks_eod,SPX,2019-08-28,2019-08-28,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,SPXL,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SPXS,2017-05-01,2017-05-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SPXS,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SPXS,2021-01-11,2021-01-11,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SPXS,2025-09-29,2025-09-29,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SPXU,2018-05-24,2018-05-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SPXU,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SPXU,2021-01-21,2021-01-21,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SPXU,2024-04-10,2024-04-10,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SPXU,2025-11-20,2025-11-20,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SPXW,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SPY,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SQ,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SQ,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SQ,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SQQQ,2017-01-12,2017-01-12,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SQQQ,2019-05-24,2019-05-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SQQQ,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SQQQ,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SQQQ,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SQQQ,2020-08-18,2020-08-18,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SQQQ,2022-01-13,2022-01-13,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SQQQ,2024-11-07,2024-11-07,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SQQQ,2025-11-20,2025-11-20,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SRG,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SRG,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SRG,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
@@ -7987,6 +7727,8 @@ C3,drop,option_greeks_eod,STZ,2019-08-30,2019-08-30,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,SU,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SU,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SU,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SVU,2017-08-02,2017-08-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,SVXY,2018-09-18,2018-09-18,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SVXY,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SVXY,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,SVXY,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
@@ -8005,6 +7747,7 @@ C3,drop,option_greeks_eod,SYNA,2019-08-30,2019-08-30,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,T,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,T,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,T,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,T,2022-04-11,2022-04-11,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TAL,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TAL,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TAL,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
@@ -8064,15 +7807,18 @@ C3,drop,option_greeks_eod,TME,2019-08-30,2019-08-30,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,TMF,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMF,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMF,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,TMF,2023-12-04,2023-12-04,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMO,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMO,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMO,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMUS,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMUS,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMUS,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,TMUS,2020-06-25,2020-06-25,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMV,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMV,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TMV,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,TMV,2020-04-23,2020-04-23,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TNA,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TNA,2019-08-28,2019-08-28,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TNA,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
@@ -8099,7 +7845,9 @@ C3,drop,option_greeks_eod,TRV,2019-08-27,2019-08-27,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,TRV,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TSLA,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TSLA,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,TSLL,2025-12-10,2025-12-10,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TSLY,2024-02-26,2024-02-26,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,TSLY,2025-12-01,2025-12-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TSM,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TSM,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TSN,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8122,6 +7870,8 @@ C3,drop,option_greeks_eod,TXN,2019-08-27,2019-08-27,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,TXN,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TZA,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,TZA,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,TZA,2021-03-02,2021-03-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,TZA,2026-07-15,2026-07-15,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UA,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UA,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UAA,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8130,8 +7880,10 @@ C3,drop,option_greeks_eod,UAL,2019-08-27,2019-08-27,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,UAL,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UBER,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UBER,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UCO,2017-01-12,2017-01-12,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UCO,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UCO,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UCO,2020-04-21,2020-04-21,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UDOW,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UDOW,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UEC,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8140,8 +7892,10 @@ C3,drop,option_greeks_eod,ULTA,2019-08-27,2019-08-27,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,ULTA,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UNFI,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UNFI,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UNG,2018-01-05,2018-01-05,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UNG,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UNG,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UNG,2024-01-24,2024-01-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UNH,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UNH,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UNP,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8162,12 +7916,25 @@ C3,drop,option_greeks_eod,USB,2019-08-27,2019-08-27,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,USB,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,USO,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,USO,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,USO,2020-04-29,2020-04-29,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UTHR,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UTHR,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UTX,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UTX,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVIX,2023-01-25,2023-01-25,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVIX,2023-10-11,2023-10-11,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVIX,2025-01-15,2025-01-15,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVIX,2026-07-01,2026-07-01,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVXY,2017-01-12,2017-01-12,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVXY,2017-07-17,2017-07-17,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVXY,2018-09-18,2018-09-18,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UVXY,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,UVXY,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVXY,2021-05-26,2021-05-26,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVXY,2023-06-23,2023-06-23,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVXY,2024-04-11,2024-04-11,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UVXY,2025-11-20,2025-11-20,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,UWMC,2026-10-02,2026-10-02,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,V,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,V,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,VALE,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8213,8 +7980,12 @@ C3,drop,option_greeks_eod,VUZI,2019-08-27,2019-08-27,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,VUZI,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,VVV,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,VVV,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,VXX,2017-08-23,2017-08-23,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,VXX,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,VXX,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,VXX,2021-04-23,2021-04-23,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,VXX,2023-03-07,2023-03-07,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,VXX,2024-07-24,2024-07-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,VZ,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,VZ,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,W,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8233,6 +8004,7 @@ C3,drop,option_greeks_eod,WDAY,2019-08-27,2019-08-27,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,WDAY,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WDC,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WDC,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,WDC,2025-02-24,2025-02-24,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WEN,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WEN,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WERN,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8243,9 +8015,11 @@ C3,drop,option_greeks_eod,WHR,2019-08-27,2019-08-27,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,WHR,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WING,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WING,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,WISH,2023-04-12,2023-04-12,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WIX,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WIX,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WKHS,2024-06-17,2024-06-17,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,WLL,2017-11-09,2017-11-09,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WLL,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WLL,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WMB,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8256,6 +8030,10 @@ C3,drop,option_greeks_eod,WMT,2019-08-27,2019-08-27,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,WMT,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WOLF,2025-09-29,2025-09-29,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WOLF,2025-09-30,2025-09-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,WOLF,2025-10-01,2025-10-01,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,WOLF,2025-10-02,2025-10-02,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,WOLF,2025-10-03,2025-10-03,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,WOLF,2025-10-06,2025-10-06,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WOLF,2025-10-07,2025-10-07,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WOLF,2025-10-08,2025-10-08,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WOLF,2025-10-09,2025-10-09,,,day,Greeks整天没有数据，前后几天都有
@@ -8263,6 +8041,7 @@ C3,drop,option_greeks_eod,WORK,2019-08-27,2019-08-27,,,day,Greeks整天没有数
 C3,drop,option_greeks_eod,WORK,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WPG,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WPG,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,WPG,2020-12-22,2020-12-22,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WPM,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WPM,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,WPP,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8307,6 +8086,7 @@ C3,drop,option_greeks_eod,XON,2019-08-27,2019-08-27,,,day,Greeks整天没有数�
 C3,drop,option_greeks_eod,XON,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,XOP,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,XOP,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,XOP,2020-03-30,2020-03-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,XRT,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,XRT,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,XSP,2019-04-11,2019-04-11,,,day,Greeks整天没有数据，前后几天都有
@@ -8329,6 +8109,7 @@ C3,drop,option_greeks_eod,Z,2019-08-27,2019-08-27,,,day,Greeks整天没有数据
 C3,drop,option_greeks_eod,Z,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ZBH,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ZBH,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
+C3,drop,option_greeks_eod,ZBH,2022-03-01,2022-03-01,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ZEN,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ZEN,2019-08-30,2019-08-30,,,day,Greeks整天没有数据，前后几天都有
 C3,drop,option_greeks_eod,ZM,2019-08-27,2019-08-27,,,day,Greeks整天没有数据，前后几天都有
@@ -8410,6 +8191,7 @@ C3,drop,option_oi,AI,2019-10-24,2019-10-24,,,day,持仓量整天没有数据，�
 C3,drop,option_oi,AI,2019-10-25,2019-10-25,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,AIG,2019-10-24,2019-10-24,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,AIG,2019-10-25,2019-10-25,,,day,持仓量整天没有数据，前后几天都有
+C3,drop,option_oi,AMC,2023-08-24,2023-08-24,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,AMC,2023-08-25,2023-08-25,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,APD,2016-10-04,2016-10-04,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,ARVL,2023-04-17,2023-04-17,,,day,持仓量整天没有数据，前后几天都有
@@ -8420,6 +8202,11 @@ C3,drop,option_oi,BABA,2024-06-14,2024-06-14,,,day,持仓量整天没有数据�
 C3,drop,option_oi,BBBY,2025-10-03,2025-10-03,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,BBIG,2023-05-12,2023-05-12,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,BDX,2026-02-11,2026-02-11,,,day,持仓量整天没有数据，前后几天都有
+C3,drop,option_oi,BHVN,2022-10-05,2022-10-05,,,day,持仓量整天没有数据，前后几天都有
+C3,drop,option_oi,BHVN,2022-10-06,2022-10-06,,,day,持仓量整天没有数据，前后几天都有
+C3,drop,option_oi,BHVN,2022-10-07,2022-10-07,,,day,持仓量整天没有数据，前后几天都有
+C3,drop,option_oi,BHVN,2022-10-10,2022-10-10,,,day,持仓量整天没有数据，前后几天都有
+C3,drop,option_oi,BHVN,2022-10-11,2022-10-11,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,BHVN,2022-10-12,2022-10-12,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,BIIB,2017-02-03,2017-02-03,,,day,持仓量整天没有数据，前后几天都有
 C3,drop,option_oi,BITO,2026-11-20,2026-11-20,,,day,持仓量整天没有数据，前后几天都有
@@ -9852,6 +9639,52 @@ C5,drop,option_oi,PAYX,2018-09-04,2018-09-04,,,day,只有 10 个合约，平时�
 C5,drop,option_oi,PBR,2018-09-04,2018-09-04,,,day,只有 36 个合约，平时约 255 个
 C5,drop,option_oi,PBRA,2018-09-04,2018-09-04,,,day,只有 2 个合约，平时约 16 个
 C5,drop,option_oi,PCG,2018-09-04,2018-09-04,,,day,只有 29 个合约，平时约 275 个
+C8,drop,option_quote_1m,BABA,2024-06-13,2024-06-13,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,BABA,2025-06-12,2025-06-12,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,DELL,2021-11-02,2021-11-02,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,GME,2025-10-03,2025-10-03,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,MARA,2019-04-08,2019-04-08,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,PFE,2020-11-17,2020-11-17,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,SQQQ,2017-01-12,2017-01-12,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,SQQQ,2019-05-24,2019-05-24,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,SQQQ,2020-08-18,2020-08-18,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,SQQQ,2022-01-13,2022-01-13,,,day,合股调整当天，分钟报价全是 0
+C8,drop,option_quote_1m,SQQQ,2024-11-07,2024-11-07,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,SQQQ,2025-11-20,2025-11-20,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,TSLL,2025-12-10,2025-12-10,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,USO,2020-04-29,2020-04-29,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,UVXY,2016-07-25,2016-07-25,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,UVXY,2017-01-12,2017-01-12,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,UVXY,2017-07-17,2017-07-17,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,UVXY,2018-09-18,2018-09-18,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,UVXY,2021-05-26,2021-05-26,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,UVXY,2023-06-23,2023-06-23,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,UVXY,2024-04-11,2024-04-11,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,UVXY,2025-11-20,2025-11-20,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_quote_1m,XLF,2016-09-19,2016-09-19,,,day,分红、拆股或合股调整当天，1 分钟报价整天没有
+C8,drop,option_trade_quote,BABA,2024-06-13,2024-06-13,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,BABA,2025-06-12,2025-06-12,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,DELL,2021-11-02,2021-11-02,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,GME,2025-10-03,2025-10-03,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,MARA,2019-04-08,2019-04-08,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,PFE,2020-11-17,2020-11-17,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,SQQQ,2017-01-12,2017-01-12,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,SQQQ,2019-05-24,2019-05-24,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,SQQQ,2020-08-18,2020-08-18,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,SQQQ,2022-01-13,2022-01-13,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,SQQQ,2024-11-07,2024-11-07,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,SQQQ,2025-11-20,2025-11-20,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,TSLL,2025-12-10,2025-12-10,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,USO,2020-04-29,2020-04-29,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,UVXY,2016-07-25,2016-07-25,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,UVXY,2017-01-12,2017-01-12,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,UVXY,2017-07-17,2017-07-17,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,UVXY,2018-09-18,2018-09-18,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,UVXY,2021-05-26,2021-05-26,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,UVXY,2023-06-23,2023-06-23,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,UVXY,2024-04-11,2024-04-11,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,UVXY,2025-11-20,2025-11-20,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
+C8,drop,option_trade_quote,XLF,2016-09-19,2016-09-19,,,day,分红、拆股或合股调整当天，逐笔成交整天没有
 D1,drop,option_oi,*,2019-10-10,2019-10-10,,,day,照抄前一天的持仓量；10-11 减 10-09 是两天合计的变化
 E1,drop,option_eod,SPXW,2024-07-09,2024-07-09,,,strike%5,混进只出现这一天的假合约；SPXW 去掉行权价不是 5 的倍数的，XSP 去掉前后一天都没有的
 E1,drop,option_eod,XSP,2024-07-09,2024-07-09,,,day,混进只出现这一天的假合约；SPXW 去掉行权价不是 5 的倍数的，XSP 去掉前后一天都没有的
