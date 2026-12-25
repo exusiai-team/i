@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_cc.py","note":"did the pre-close step open the right source file"}
+{"stage":"report","from":[51442887589],"script":"rep_bt.py eod","note":"run the fourth version of the exclusion list on the real daily data"}
