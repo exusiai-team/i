@@ -28,4 +28,4 @@ for p in F[1:]:
             if not str(v.get('status', '')).startswith('已'):
                 print('TS', k, str(v.get('status'))[:70], sep='\t')
 sys.stdout.flush()
-subprocess.run([sys.executable, '-B', str(Path(__file__).with_name('rep_by.py')), 'b4_files.csv'], check=True)
+subprocess.run([sys.executable, '-B', str(Path(__file__).with_name('rep_by.py')), sys.argv[1] if len(sys.argv) > 1 else 'b4_files.csv'], check=True)
