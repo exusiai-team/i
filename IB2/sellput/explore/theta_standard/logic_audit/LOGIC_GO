@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_ca.py b6_files.csv","note":"recheck the 667 missed close quotes"}
+{"stage":"report","from":[51442887589],"script":"rep_cf.py","note":"why are these close quotes still open"}
