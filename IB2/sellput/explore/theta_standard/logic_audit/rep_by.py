@@ -52,7 +52,7 @@ O = official(want)
 print('官方文件', len(O), '/', len(want), flush=True)
 c = Counter()
 # ---- 收盘前时点
-for p in sorted(x for x in got if 'preclose' in x):
+for p in sorted(x for x in got if 'preclose' in x or 'refix' in x):
     s = sym(p)
     con.execute(f'create or replace temp table q as select date::int d, {K}, bid, ask, quote_time qt, validated v from {ff(got[p])}')
     ym = D[p][0] // 100

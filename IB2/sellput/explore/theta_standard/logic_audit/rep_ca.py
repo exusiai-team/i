@@ -17,6 +17,10 @@ if F[0] in g:
     print('收盘前时点', len(pre), Counter(str(v.get('status', ''))[:14] for v in pre.values()).most_common(12))
     for k, v in sorted(pre.items()):
         print('PS', v.get('sym'), v.get('month'), v.get('days'), v.get('hole_rows'), v.get('filled_rows'), v.get('quote_time'), v.get('validated'), str(v.get('status'))[:60], sep='\t')
+    rf = s.get('refix', {})
+    print('漏补重做', len(rf), Counter(str(v.get('status', ''))[:22] for v in rf.values()).most_common(12))
+    for k, v in sorted(rf.items()):
+        print('RS', v.get('sym'), v.get('month'), v.get('days'), v.get('hole_rows'), v.get('filled_rows'), v.get('quote_time'), v.get('validated'), v.get('close_time'), str(v.get('status'))[:60], json.dumps(v.get('check'), ensure_ascii=False)[:120], sep='\t')
     for k in ('trade_md', 'aug30_md', 'unreg_md'):
         print('MD', k, str(s.get(k))[:900].replace('\n', ' '))
 for p in F[1:]:
