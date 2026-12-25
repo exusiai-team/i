@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bv.py","note":"recheck the second refill batch, again"}
+{"stage":"report","from":[51442887589],"script":"rep_bw.py DGLY,FOX,SPY","note":"three Greeks days that still look wrong"}

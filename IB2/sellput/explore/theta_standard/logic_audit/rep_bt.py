@@ -279,7 +279,7 @@ if __name__ == '__main__':
     if a[0] == 'speed':
         speed(a[1], a[2].split(','))
     elif a[0] == 'one':
-        one(a[1], a[2])
+        [one(x, a[2]) for x in a[1].split(',')]
     elif a[0] == 'run':
         run(a[1].split(','))
     else:
