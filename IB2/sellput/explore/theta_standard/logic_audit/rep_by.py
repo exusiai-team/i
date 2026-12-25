@@ -1,5 +1,5 @@
 """第三批补数复查：收盘前时点的报价（preclose）、成交汇总（tradeagg）、调整代码找回的整天（remapped）。逐个打开，和官方文件、前后一天对照，只打印计数和比例。
-清单默认 b3_files.txt，每行一个补回文件的位置。"""
+清单默认 b3_files.csv，每行一个补回文件的位置。"""
 import re
 import sys
 from collections import Counter, defaultdict
@@ -12,7 +12,7 @@ import common as C
 import rep_s_util as U
 
 con = duckdb.connect()
-P = Path(__file__).with_name(sys.argv[1] if len(sys.argv) > 1 else 'b3_files.txt').read_text().split()
+P = Path(__file__).with_name(sys.argv[1] if len(sys.argv) > 1 else 'b3_files.csv').read_text().split()
 got = {}
 for i in range(0, len(P), 100):
     got |= {k: v[0] for k, v in C.fetch_path(P[i:i + 100], Path('dl')).items()}
