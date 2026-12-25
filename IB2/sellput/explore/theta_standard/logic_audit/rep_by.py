@@ -46,7 +46,8 @@ for p, ds in D.items():
     for d in ds:
         want.add((d0, sym(p), d // 100))
         if p.startswith('remapped/'):
-            want |= {(d0, sym(p), nxt(d // 100)), (d0, sym(p), prv(d // 100))}
+            want |= {(d0, sym(p), prv(d // 100))} if d % 100 <= 5 else set()
+            want |= {(d0, sym(p), nxt(d // 100))} if d % 100 >= 25 else set()
 O = official(want)
 print('官方文件', len(O), '/', len(want), flush=True)
 c = Counter()
@@ -65,6 +66,8 @@ for p in sorted(x for x in got if 'preclose' in x):
         from q left join z using (d) left join t using (d) left join bad using (d) group by 1 order by 1""").fetchall():
         print('PC', s, *r[:15], round(r[15], 3) if r[15] is not None else None, sep='\t')
         c['PC'] += 1
+    r = con.execute('with d as (select distinct d from q), p as (select d, lag(d) over (order by d) e from d) select count(*), count(*) filter (a.bid = b.bid and a.ask = b.ask) from q a join p on a.d = p.d join q b on b.d = p.e and a.expiration = b.expiration and a.strike = b.strike and a.right = b.right').fetchone()
+    print('ST', s, ym, *r, sep='\t')
 # ---- 成交汇总
 T = defaultdict(list)
 for p in sorted(x for x in got if 'tradeagg' in x):
@@ -80,7 +83,8 @@ for p in sorted(x for x in got if x.startswith('remapped/')):
     for d in D[p]:
         cols = [x[0] for x in con.execute(f'describe select * from {ff(got[p])}').fetchall()]
         u = 'median(underlying_price)' if 'underlying_price' in cols else 'null'
-        a = con.execute(f'select count(*), count(distinct ({K})), count(*) filter (bid > ask and ask > 0), count(*) filter (ask > 0), {u} from {ff(got[p])} where date::int = {d}').fetchone()
+        bid, ask = ('bid', 'ask') if 'bid' in cols else ('open_interest', 'open_interest')
+        a = con.execute(f'select count(*), count(distinct ({K})), count(*) filter ({bid} > {ask} and {ask} > 0), count(*) filter ({ask} > 0), {u} from {ff(got[p])} where date::int = {d}').fetchone()
         out = []
         for side in ('前', '后'):
             fs = [O[k] for k in ((ds, s, d // 100), (ds, s, prv(d // 100) if side == '前' else nxt(d // 100))) if k in O]
@@ -94,8 +98,8 @@ for p in sorted(x for x in got if x.startswith('remapped/')):
                 out.append((side, None))
                 continue
             f, e = q
-            o = f'(select {K}, max(bid) bid, max(ask) ask from {ff(f)} where date::int = {e} group by all)'
-            n, hit, m = con.execute(f"""with a as (select {K}, max(bid) bid, max(ask) ask from {ff(got[p])} where date::int = {d} group by all) select (select count(*) from {o}), count(o.strike), median((a.bid + a.ask) / (o.bid + o.ask)) filter (a.bid > 0 and o.bid > 0) from a left join {o} o using ({K})""").fetchone()
+            o = f'(select {K}, max({bid}) bid, max({ask}) ask from {ff(f)} where date::int = {e} group by all)'
+            n, hit, m = con.execute(f"""with a as (select {K}, max({bid}) bid, max({ask}) ask from {ff(got[p])} where date::int = {d} group by all) select (select count(*) from {o}), count(o.strike), median((a.bid + a.ask) / (o.bid + o.ask)) filter (a.bid > 0 and o.bid > 0) from a left join {o} o using ({K})""").fetchone()
             uu = con.execute(f'select {u} from {ff(f)} where date::int = {e}').fetchone()[0] if u != 'null' else None
             here = con.execute(f'select count(*) from {ff(f)} where date::int = {d}').fetchone()[0]
             out.append((side, e, '合约', n, '同合约', hit, '价比', m and round(m, 3), '标的价比', uu and a[4] and round(a[4] / uu, 3), '原文件这天', here))
