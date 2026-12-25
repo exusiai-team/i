@@ -9597,7 +9597,7 @@ C4,note,option_greeks_eod,FOX,2019-07-08,2019-07-08,,,day,前后两天都有的 
 C4,note,option_greeks_eod,FOX,2019-07-24,2019-07-24,,,day,前后两天都有的 40 个合约，当天少了 12 个；多数是拆股、分拆、特别分红换了代码，没有逐个核对
 C4,note,option_greeks_eod,FOX,2019-07-29,2019-07-29,,,day,前后两天都有的 40 个合约，当天少了 12 个；多数是拆股、分拆、特别分红换了代码，没有逐个核对
 C4,drop,option_greeks_eod,FOX,2019-08-19,2019-08-19,,,day,前后两天都有的 24 个合约，当天少了 11 个
-C4,drop,option_greeks_eod,FOX,2019-08-27,2019-08-27,,,day,12-25 补回来的数据不对：合约 12，前后 24
+C4,drop,option_greeks_eod,FOX,2019-08-27,2019-08-27,,,day,12-25 补回来的只有平时一半合约（12，前后 24），日线同一天也是一半
 C4,drop,option_greeks_eod,FOX,2019-11-12,2019-11-12,,,day,前后两天都有的 50 个合约，当天少了 24 个
 C4,drop,option_greeks_eod,FOX,2019-11-21,2019-11-21,,,day,前后两天都有的 34 个合约，当天少了 21 个
 C4,note,option_greeks_eod,FOX,2019-12-13,2019-12-13,,,day,前后两天都有的 34 个合约，当天少了 8 个；多数是拆股、分拆、特别分红换了代码，没有逐个核对
@@ -9626,7 +9626,7 @@ C4,note,option_greeks_eod,ODFL,2020-03-26,2020-03-26,,,day,前后两天都有的
 C4,note,option_greeks_eod,OPEN,2025-11-19,2025-11-19,,,day,前后两天都有的 290 个合约，当天少了 170 个；多数是拆股、分拆、特别分红换了代码，没有逐个核对
 C4,note,option_greeks_eod,OXY,2020-07-06,2020-07-06,,,day,前后两天都有的 112 个合约，当天少了 40 个；多数是拆股、分拆、特别分红换了代码，没有逐个核对
 C4,note,option_greeks_eod,PFE,2020-11-18,2020-11-18,,,day,前后两天都有的 574 个合约，当天少了 318 个；多数是拆股、分拆、特别分红换了代码，没有逐个核对
-C4,drop,option_greeks_eod,SPY,2019-08-27,2019-08-27,,,day,12-25 补回来的数据不对：合约 3323，前后 6580
+C4,drop,option_greeks_eod,SPY,2019-08-27,2019-08-27,,,day,12-25 补回来的只有平时一半合约（3323，前后 6580），日线同一天也是一半
 C4,drop,option_greeks_eod,SPY,2019-08-30,2019-08-30,,,day,"前后两天都有的 6,324 个合约，当天少了 3,162 个"
 C4,note,option_greeks_eod,SQQQ,2022-01-14,2022-01-14,,,day,前后两天都有的 54 个合约，当天少了 14 个；多数是拆股、分拆、特别分红换了代码，没有逐个核对
 C4,note,option_greeks_eod,SQQQ,2024-11-08,2024-11-08,,,day,前后两天都有的 114 个合约，当天少了 72 个；多数是拆股、分拆、特别分红换了代码，没有逐个核对
@@ -10261,7 +10261,6 @@ G1,drop,option_greeks_eod,CRUS,2018-01-11,2018-01-11,,,greeks,标的价取错，
 G1,drop,option_greeks_eod,CRUS,2018-06-19,2018-06-19,,,greeks,标的价取错，IV 和 Greeks 跟着错
 G1,drop,option_greeks_eod,CRUS,2018-08-07,2018-08-07,,,greeks,标的价取错，IV 和 Greeks 跟着错
 G1,drop,option_greeks_eod,CRUS,2018-10-22,2018-10-22,,,greeks,标的价取错，IV 和 Greeks 跟着错
-G1,drop,option_greeks_eod,DGLY,2019-08-27,2019-08-27,,,greeks,12-25 补回来的数据不对：标的价和前后比 1.35
 G1,drop,option_greeks_eod,DJX,2018-01-09,2018-01-09,,,greeks,标的价取错，IV 和 Greeks 跟着错
 G1,drop,option_greeks_eod,DJX,2018-01-10,2018-01-10,,,greeks,标的价取错，IV 和 Greeks 跟着错
 G1,drop,option_greeks_eod,DJX,2018-01-11,2018-01-11,,,greeks,标的价取错，IV 和 Greeks 跟着错
