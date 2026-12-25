@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_cd.py","note":"are the extra traded contracts in the wide file"}
+{"stage":"report","from":[51442887589],"script":"rep_bt.py eod","note":"run the 13:50 exclusion list on the real daily data"}
