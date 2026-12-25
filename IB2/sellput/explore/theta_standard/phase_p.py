@@ -631,6 +631,44 @@ def preclose(api, client, log, st, deadline) -> bool:
     return True
 
 
+# ------------------------------------------------------------------ 2026-12-25 数据逻辑核查线程复查：调整代码取回的不算补好
+REREG_ID = '2026-12-25r'
+REREG_WHY = ('2026-12-25 放回：remapped/ 里是调整代码（拆股、合股、分拆、分红当天）的旧合约，行权价没换算，和当天标的价对不上，'
+             '不算补好（数据逻辑核查线程复查）；remapped/ 文件保留')
+
+
+def reregister_remapped(api, log, st) -> dict:
+    """remapped/ 里每个文件 meta 的 entries（每条一天），那天若不在整天缺口清单里就放回去并写明原因。remapped/ 文件不动、不删。"""
+    items = [it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=O.REMAP + '/', recursive=True)
+             if getattr(it, 'type', 'file') == 'file' and it.path.endswith('.parquet.json') and '/_quarantine/' not in it.path]
+    cur = repair.load_state(api, log)
+    have = {(t['rel'], d) for t in cur for d in t['days']}
+    add, n_ent, errs = [], 0, []
+    for mp in sorted(items):
+        rel = mp[len(O.REMAP) + 1:-len('.json')]
+        try:
+            meta = json.loads(E._dl(api, mp, WORK / 'rr' / mp).read_text(encoding='utf-8'))
+        except Exception as e:  # noqa: BLE001
+            errs.append(f'{mp}: {type(e).__name__}')
+            continue
+        for en in meta.get('entries', []):
+            n_ent += 1
+            dstr = str(en.get('day', '')).replace('-', '')
+            if len(dstr) != 8:
+                continue
+            ds_ = f'{dstr[:4]}-{dstr[4:6]}-{dstr[6:]}'
+            if (rel, ds_) not in have:
+                add.append({'rel': rel, 'days': [ds_], 'why': REREG_WHY + f"（代码 {en.get('root')}）"})
+                have.add((rel, ds_))
+    if add:
+        cur2 = repair.load_state(api, log)
+        h2 = {(t['rel'], d) for t in cur2 for d in t['days']}
+        repair.save_state(api, cur2 + [a for a in add if (a['rel'], a['days'][0]) not in h2])
+    res = dict(id=REREG_ID, files=len(items), entries=n_ent, added_back=len(add), errors=errs, at=E._now())
+    log(f'PHASEP 调整代码数据不算补好：remapped/ {len(items)} 个文件、{n_ent} 条，放回整天缺口清单 {len(add)} 条，出错 {len(errs)}')
+    return res
+
+
 def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     """做完返回 dict(md=..., elapsed=..., done=True)；没做完返回 dict(done=False)，下一轮接着做；之前已经做完返回 None。"""
     t0 = time.time()
@@ -650,6 +688,9 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
                     v.pop(k, None)
                 st.pop('done', None)
         st['adj_rule'] = ADJ_RULE
+        E._save(api, PROG, st)
+    if st.get('rereg', {}).get('id') != REREG_ID:
+        st['rereg'] = reregister_remapped(api, log, st)
         E._save(api, PROG, st)
     if st.get('redo3') != REDO3:
         st.pop('done', None)
@@ -716,7 +757,9 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     unreg_done = time.time() < dl and unreg_check(api, client, log, st, files, dl)
     st['unreg_md'] = unreg_md(st)
     E._save(api, PROG, st)
-    adjl_done = time.time() < dl and adj_left(api, client, log, st, files, dl)
+    adjl_done = True      # 2026-12-25 停掉：调整代码取回的是旧合约，不算补好（数据逻辑核查线程复查）；省下的请求先补收盘价
+    # EOD 收盘报价仍为 0 的池标的·月：试收盘前的时点（排在最前）
+    pre_done = time.time() < dl and preclose(api, client, log, st, dl)
     E._save(api, PROG, st)
     # 2016-10-10、2017-06-26 成交列：池标的没做完的接着做，核心 79 只也直接请求（第二批进度文件里接着记）
     ost2 = E._load(api, O.PROG, {})
@@ -727,9 +770,6 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     st['trade_md'] = (f"- 2016-10-10、2017-06-26 EOD 成交列（含核心 79 只）：{len(td)} 个标的·日：" +
                       '；'.join(f'{k} {n} 个' for k, n in _C(str(v.get('status', ''))[:16] for v in td.values()).most_common()))
     trade_done = time.time() < dl
-    # EOD 收盘报价仍为 0 的池标的·月：试收盘前的时点
-    pre_done = time.time() < dl and preclose(api, client, log, st, dl)
-    E._save(api, PROG, st)
     # 第二批没做完的：2019-08-30 漏登记、Greeks EOD 标的价取错的天（进度记在第二批自己的进度文件里）
     ost = E._load(api, O.PROG, {})
     aug_done = time.time() < dl and O.aug30_and_greeks(api, client, log, ost, dl)
@@ -777,6 +817,10 @@ def summary(st) -> str:
                  f"重新请求有报价 {(v.get('official') or {}).get('zero_contracts_now_quoted')} 个；{v.get('status')}{extra}")
     for k, v in st.get('trades', {}).items():
         L.append(f"- 逐笔成交 {k.replace('|', ' ')}：{v.get('status')}")
+    rr = st.get('rereg', {})
+    if rr:
+        L.append(f"- 调整代码取回的数据不算补好（2026-12-25 数据逻辑核查线程复查）：remapped/ {rr.get('files')} 个文件、{rr.get('entries')} 条，"
+                 f"放回整天缺口清单 {rr.get('added_back')} 条；remapped/ 文件保留")
     L += st.get('unreg_md', [])
     al = st.get('adj_left', {})
     if al:
