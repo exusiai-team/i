@@ -13,21 +13,28 @@ R = [r for r in csv.DictReader(open(Path(__file__).with_name('b2_greeks.csv')))]
 print('要查', len(R))
 W = {(r['underlying'], int(r['date'])): 0 for r in R}
 miss, bad, c = [], [], Counter()
-for s in sorted({k[0] for k in W}):
-    for r in C.listing(f'extra/option_greeks_eod/underlying={s}/'):
-        C.KNOWN[r[0]] = (r[1], r[2])
-for s in sorted({k[0] for k in W}):
-    for r in C.listing(f'extra/option_eod/underlying={s}/year=2019/') if any(k == (s, 20190827) for k in W) else []:
-        C.KNOWN[r[0]] = (r[1], r[2])
-g = U.grab({k: ('option_greeks_eod', k[0], k[1] // 100) for k in W}, 'dl')
-e = U.grab({k: ('option_eod', k[0], k[1] // 100) for k in W if k[1] == 20190827}, 'dl')
+
+
+def newest(ds, keys):
+    """按路径取现在的内容（不用旧清单里的哈希，那可能还指向补之前的版本）；宽规格在前，没有就换下一个候选。"""
+    left, out = {k: U.cands(ds, k[0], k[1] // 100) for k in keys}, {}
+    while any(left.values()):
+        now = {k: v[0] for k, v in left.items() if v}
+        got = C.fetch_path(sorted(set(now.values())), Path('dl'))
+        out |= {k: got[p][0] for k, p in now.items() if p in got}
+        left = {k: v[1:] for k, v in left.items() if v and k not in out}
+    return out
+
+
+g = newest('option_greeks_eod', W)
+e = newest('option_eod', [k for k in W if k[1] == 20190827])
 print('Greeks 文件', len(g), '日线文件', len(e), flush=True)
 for k in sorted(W):
     if k not in g:
         miss.append(k)
         continue
     s, d = k
-    n, u, z, iv, x, um, un, dl = con.execute(f"""select count(*), count(distinct (expiration, strike, "right")), count(*) filter (underlying_price <= 0), count(*) filter (implied_vol > 0), count(*) filter (bid > ask and ask > 0), median(underlying_price), count(distinct underlying_price), count(*) filter (abs(delta) > 1.0001) from read_parquet('{g[k]}', hive_partitioning = false) where date::int = {d}""").fetchone()
+    n, u, z, iv, x, um, un, dl = con.execute(f"""select count(*), count(distinct (expiration, strike, "right")), count(*) filter (underlying_price <= 0), count(*) filter (implied_volatility > 0), count(*) filter (bid > ask and ask > 0), median(underlying_price), count(distinct underlying_price), count(*) filter (abs(delta) > 1.0001) from read_parquet('{g[k]}', hive_partitioning = false) where date::int = {d}""").fetchone()
     p = con.execute(f"select median(underlying_price), count(distinct (expiration, strike, \"right\")) from read_parquet('{g[k]}', hive_partitioning = false) where date::int = (select max(date::int) from read_parquet('{g[k]}', hive_partitioning = false) where date::int < {d})").fetchone()
     q = con.execute(f"select median(underlying_price), count(distinct (expiration, strike, \"right\")) from read_parquet('{g[k]}', hive_partitioning = false) where date::int = (select min(date::int) from read_parquet('{g[k]}', hive_partitioning = false) where date::int > {d})").fetchone()
     en = con.execute(f"select count(distinct (expiration, strike, \"right\")) from read_parquet('{e[k]}', hive_partitioning = false) where date::int = {d}").fetchone()[0] if k in e else None
