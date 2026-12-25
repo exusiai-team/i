@@ -457,16 +457,29 @@ def pool_trade_days(api, client, log, st, eod, deadline, include_core=False) -> 
 
     def one(job):
         s, d = job
-        rel = _best_file(eod, 'option_eod', s, d // 10000, 'option-eod')
         rec = dict(sym=s, day=d)
-        if not rel:
+        # 2026-12-25：最大 dte 的文件这天没有行时，换同一年 dte 小一些的 EOD 文件（核心标的 2016 年 dte3650 文件常缺这天）
+        cands = []
+        for r_ in eod:
+            if f'underlying={s}/' not in r_ or f'year={d // 10000}/' not in r_:
+                continue
+            p_ = T._parse_name(s, r_.rsplit('/', 1)[1][:-len('.parquet')])
+            if p_ and p_[0] == 'option-eod' and not p_[1].get('strike_range') and p_[1].get('right', 'both') == 'both':
+                cands.append((int(p_[1].get('max_dte') or 0), r_))
+        if not cands:
             rec['status'] = '没有文件'
             return rec
         try:
-            off = _read(api, rel, ['date', 'volume']).filter(pl.col('date') == d)
-            if not off.height:
+            rel, off = None, None
+            for _, r_ in sorted(cands, reverse=True):
+                o_ = _read(api, r_, ['date', 'volume']).filter(pl.col('date') == d)
+                if o_.height:
+                    rel, off = r_, o_
+                    break
+            if rel is None:
                 rec['status'] = '这天没有 EOD 行'
                 return rec
+            rec['eod_file'] = rel.rsplit('/', 1)[1]
             if float((off['volume'] > 0).mean()) > 0:
                 rec['status'] = '官方这天成交列不为 0，不用补'
                 return rec

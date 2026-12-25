@@ -692,6 +692,15 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     if st.get('rereg', {}).get('id') != REREG_ID:
         st['rereg'] = reregister_remapped(api, log, st)
         E._save(api, PROG, st)
+    if st.get('redo5') != '2026-12-25t':      # 成交列：最大 dte 文件这天没行的（552 个）换小 dte 文件重做
+        ost_ = E._load(api, O.PROG, {})
+        td_ = ost_.get('tradeagg_done', {})
+        for k_ in [k_ for k_, v_ in td_.items() if v_.get('status') == '这天没有 EOD 行']:
+            td_.pop(k_)
+        E._save(api, O.PROG, ost_)
+        st.pop('done', None)
+        st['redo5'] = '2026-12-25t'
+        E._save(api, PROG, st)
     if st.get('redo3') != REDO3:
         st.pop('done', None)
         st['redo3'] = REDO3
