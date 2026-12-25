@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_cf.py","note":"why are these close quotes still open"}
+{"stage":"report","from":[51442887589],"script":"rep_bt.py eod","note":"run the 19:30 exclusion list on the real daily data"}
