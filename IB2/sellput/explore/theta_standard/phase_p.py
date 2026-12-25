@@ -797,6 +797,50 @@ def refix667(api, client, log, st, deadline) -> bool:
     return True
 
 
+GREEKS_PROBE = [('VIX', 20201026), ('VIX', 20210315), ('VIX', 20251205), ('SPXW', 20200813), ('SPXW', 20210604), ('SPX', 20200803),
+                ('OEX', 20210105), ('XSP', 20201102)]
+
+
+def greeks_probe(api, log, st) -> dict:
+    """Greeks EOD 重算之前先看清楚（只读，不请求 ThetaData）：这些天 Greeks EOD 文件有哪些列、标的价在不在、
+    官方 IV 为 0 的占几成；同一天收盘报价有没有补上（rebuilt/ 的 closequote、preclose、refix 文件）；前一交易日官方 Greeks 正常的行有多少。"""
+    import polars as pl
+    ge = E._list(api, 'option_greeks_eod')
+    reb = {it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=f'{E.PREFIX}/option_eod/', recursive=True)
+           if getattr(it, 'type', 'file') == 'file' and it.path.endswith('.parquet')}
+    out = {}
+    for sym, d in GREEKS_PROBE:
+        rec = {}
+        try:
+            y, m = d // 10000, d // 100 % 100
+            cands = [r for r in ge if f'underlying={sym}/' in r and f'year={y}/' in r]
+            rel = None
+            for r in sorted(cands, key=lambda r: -O._dte(sym, r)):
+                p = T._parse_name(sym, r.rsplit('/', 1)[1][:-len('.parquet')])
+                if p and p[2][0] <= date(y, m, d % 100) <= p[2][1]:
+                    rel = r
+                    break
+            if not rel:
+                rec['status'] = '没有 Greeks EOD 文件'
+            else:
+                g = O._read(api, rel)
+                day = g.filter(pl.col('date') == d)
+                prev = max([x for x in g['date'].unique().to_list() if x < d], default=None)
+                pd_ = g.filter(pl.col('date') == prev) if prev else g.head(0)
+                rec.update(file=rel.rsplit('/', 1)[1], columns=g.columns, rows=day.height,
+                           under=float(day['underlying_price'].median()) if 'underlying_price' in day.columns and day.height else None,
+                           iv_zero=float((day['implied_volatility'] <= 0).mean()) if 'implied_volatility' in day.columns and day.height else None,
+                           prev=prev, prev_iv_ok=int((pd_['implied_volatility'] > 0).sum()) if 'implied_volatility' in pd_.columns else None,
+                           sample=day.head(2).to_dicts())
+                (O.WORK / 'f' / rel).unlink(missing_ok=True)
+            rec['quote_files'] = sorted(p.rsplit('/', 1)[1] for p in reb if f'underlying={sym}/' in p and str(d // 100) in p)
+        except Exception as e:  # noqa: BLE001
+            rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
+        out[f'{sym}|{d}'] = rec
+        log('PHASEP Greeks 探查 ' + json.dumps({f'{sym}|{d}': rec}, ensure_ascii=False, default=str)[:3000])
+    return out
+
+
 def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     """做完返回 dict(md=..., elapsed=..., done=True)；没做完返回 dict(done=False)，下一轮接着做；之前已经做完返回 None。"""
     t0 = time.time()
@@ -919,6 +963,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     aug_done = time.time() < dl and O.aug30_and_greeks(api, client, log, ost, dl)
     st['aug30_md'] = O.aug30_md(ost)
     E._save(api, PROG, st)
+    # Greeks EOD 重算前的只读探查（不请求 ThetaData）
+    if 'greeks_probe' not in st and time.time() < dl:
+        st['greeks_probe'] = greeks_probe(api, log, st)
+        E._save(api, PROG, st)
     # 再逐笔还原
     finished = unreg_done and adjl_done and trade_done and pre_done and aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
                                                        for s, d, r in ADJ)
