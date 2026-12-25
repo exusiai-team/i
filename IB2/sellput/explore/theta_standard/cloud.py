@@ -499,7 +499,7 @@ def downloader(rows, plans, st: State, report: bool):
 
 
 DEC_EVERY, DEC_RETRY = 600, 1800      # 等新的一天时每 10 分钟看一次；补失败了隔 30 分钟再补
-IDLE_REPAIR_BUDGET, IDLE_REPAIR_GAP = 900, 120   # 空档补漏：每遍最多 15 分钟，两遍之间歇 2 分钟（2026-12-19 用户要不间断重跑）
+IDLE_REPAIR_BUDGET, IDLE_REPAIR_GAP = 900, 10    # 空档补漏：每遍最多 15 分钟；两遍之间只歇 10 秒（2026-12-25 用户要补完就接下一轮，原来歇 2 分钟）
 
 
 def idle_repair(st: State, report: bool, budget_s: float = IDLE_REPAIR_BUDGET) -> int | None:
@@ -507,6 +507,22 @@ def idle_repair(st: State, report: bool, budget_s: float = IDLE_REPAIR_BUDGET) -
     同一账户任何时候只有一个会话。本轮时间到就停（st.stop），返回码；出错只记不抛。"""
     cmd = [sys.executable, '-B', str(Path(__file__).resolve()), '--repair-round', str(int(budget_s)),
            *(['--report'] if report else [])]
+    ref = os.environ.get('CODE_REF')
+    if ref and not LOCAL:      # 2026-12-25：每遍补漏前拉一次分支最新代码，推上去的改动下一遍就用上，不用等下一轮队列
+        try:
+            root = R.IB2.parent
+            f = subprocess.run(['git', '-C', str(root), 'fetch', '-q', '--depth=1', 'origin', ref], timeout=90,
+                               capture_output=True, text=True)
+            if f.returncode == 0:
+                old = subprocess.run(['git', '-C', str(root), 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
+                subprocess.run(['git', '-C', str(root), 'reset', '-q', '--hard', 'FETCH_HEAD'], timeout=60, check=True)
+                new = subprocess.run(['git', '-C', str(root), 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
+                if new != old:
+                    print(f'REPAIR 代码更新 {old} → {new}', flush=True)
+            else:
+                print(f'REPAIR 拉最新代码失败（照旧用本地代码）：{f.stderr.strip()[:200]}', flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f'REPAIR 拉最新代码失败（照旧用本地代码）：{type(e).__name__}: {str(e)[:200]}', flush=True)
     try:
         p = subprocess.Popen(cmd, cwd=R.IB2, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                              encoding='utf-8', errors='replace', bufsize=1, env={**os.environ, 'PYTHONUNBUFFERED': '1'})

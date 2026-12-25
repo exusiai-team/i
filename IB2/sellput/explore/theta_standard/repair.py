@@ -374,7 +374,8 @@ def save_state(api, left: list[dict]) -> None:
 CRASH_STATE = '_meta/repair/inflight.json'    # 轮间状态：{"inflight": 正在修的 "文件 日" 或 null, "crashes": {"文件 日": 次数},
                                               #   "hot": [上一轮探到有数据、没来得及修的], "cold": [上一轮探过、服务端仍无数据的]}
 MAX_CRASH = 3                                 # 同一个目标修到一半整轮中断（runner 被杀、内存闸退出）满这么多次就跳过，等人处理
-PROBE_WORKERS = 4                             # 探测并发
+PROBE_WORKERS = 4                             # 探测并发（Standard 档账户并发上限就是 4）
+COLD_EVERY = 3 * 3600                         # 上一轮服务端仍无数据的（cold）隔 3 小时才再探、再读文件尾（2026-12-25 用户要别让它们占着会话空转）
 PROBE_SHARE = 0.5                             # 探测最多用整天缺失预算的一半，剩下的留给修（2026-12-11：探测 383 个用了 833s，
                                               #   73 个有数据的一个没修；之后每轮都从头再探一遍，永远修不到）
 
@@ -429,6 +430,16 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
     from concurrent.futures import ThreadPoolExecutor
     t0 = time.time()
     state = load_state(api, log)
+    crash0 = load_crashes(api, log)
+    cold_due = time.time() - float(crash0.get('cold_at') or 0) > COLD_EVERY
+    if not cold_due:                    # 冷门这轮不碰：不读文件尾、不探测，原样留在清单和 cold 里
+        cold0 = set(crash0['cold'])
+        held = [t for t in state if _crash_key(t) in cold0]
+        state = [t for t in state if _crash_key(t) not in cold0]
+        if held:
+            log(f'REPAIR 服务端仍无数据的 {len(held)} 条这轮不探（每 {COLD_EVERY // 3600} 小时探一遍）')
+    else:
+        held = []
     size = {x.path[len(R.REMOTE) + 1:]: x.size
             for x in api.get_bucket_paths_info(BUCKET, [f"{R.REMOTE}/{t['rel']}" for t in state])}
     name = lambda t: f"{t['rel'].rsplit('/', 1)[1]} {t['days'][0]}"   # noqa: E731
@@ -527,7 +538,8 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
     cold_next = [k for k, r in probed_now.items() if r == '无数据']
     cold_next += [k for k in crash['cold'] if unseen(k)]
     save_crashes(api, {'inflight': None, 'crashes': {k: n for k, n in seen.items() if k not in fixed_keys},
-                       'hot': hot_next, 'cold': cold_next}, log)
+                       'hot': hot_next, 'cold': cold_next,
+                       'cold_at': time.time() if cold_due else crash0.get('cold_at', 0)}, log)
     left = [t for t in targets if (t['rel'], t['days'][0]) not in fixed]
     save_err = None
     if len(left) != len(state):
@@ -541,11 +553,11 @@ def sweep_days(api, client, log=print, budget_s: float = 300) -> dict:
     log(f'REPAIR 插空：清单 {len(state)} 个，远端已补好 {len(done)} 个移出，探测 {len(targets)} 个：有数据 {len(hits)}、'
         f'无数据 {nodata}、探测出错 {len(probe_err)}、超时没探测或没修 {skipped}；文件尾读不出 {len(tail_err)}；'
         f"新补 {sum(1 for r in out if r.get('status') == '已补并上传')} 个，修复出错 {len(fix_err)}，"
-        f'多次中断跳过 {len(crashed)}，还剩 {len(left)}，用时 {time.time() - t0:.0f}s')
+        f'多次中断跳过 {len(crashed)}，还剩 {len(left) + len(held)}（其中这轮没探的冷门 {len(held)}），用时 {time.time() - t0:.0f}s')
     for s_ in crashed:
         log(f'REPAIR {s_}')
-    return dict(out=out, done=len(done), left=len(left), nodata=nodata, probe_err=probe_err, tail_err=tail_err,
-                fix_err=fix_err, skipped=skipped, save_err=save_err, crashed=crashed)
+    return dict(out=out, done=len(done), left=len(left) + len(held), nodata=nodata + len(held), probe_err=probe_err, tail_err=tail_err,
+                fix_err=fix_err, skipped=skipped, save_err=save_err, crashed=crashed, held_cold=len(held))
 
 
 # ------------------------------------------------------------------ 部分缺失：.gaps.json 里的单个合约·日（2026-12-10）
