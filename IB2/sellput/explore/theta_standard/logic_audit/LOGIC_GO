@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bt.py run QQQW","note":"QQQW with and without the exclusion list"}
+{"stage":"report","from":[51442887589],"script":"rep_bu.py","note":"why the normal command hangs on the runner"}
