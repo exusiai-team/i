@@ -204,6 +204,19 @@ def speed(sym, months):
         print('SP', sym, m, f'{time.perf_counter() - t0:.0f} s', f'{resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB', len(fs), os.cpu_count(), sep='\t', flush=True)
 
 
+def one(sym, d):
+    """只看一个标的一天的 1 分钟报价：加名单前后各有多少合约（「add」条目：原文件只是少了合约）。"""
+    refill()
+    d = date(int(d[:4]), int(d[4:6]), int(d[6:]))
+    get({r[0] for r in lst(f'extra/option_quote_1m/underlying={sym}/year={d.year}/month={d.month:02d}/')})
+    p = mk._quote_params(sym, ())
+    a = thetadl.load_cached('option-quote', sym, p, d, d)
+    b = X.clean(a.lazy(), 'option-quote', sym, d, d, p).collect()
+    k = KEY + ['minute']
+    print('ON', sym, d, '合约', a.select(KEY).n_unique(), '→', b.select(KEY).n_unique(), '行', a.height, '→', b.height, '重复', int(b.select(k).is_duplicated().sum()),
+          '原来的行都在', a.join(b, on=k, how='anti').height == 0, sep='\t')
+
+
 def run(names):
     from scripts.__main__ import load_market
     from scripts.engine.backtest import backtest
@@ -265,6 +278,8 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a[0] == 'speed':
         speed(a[1], a[2].split(','))
+    elif a[0] == 'one':
+        one(a[1], a[2])
     elif a[0] == 'run':
         run(a[1].split(','))
     else:
