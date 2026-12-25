@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bt.py one BA,COST,CRWD,EWZ,MARA,NIO,PANW,SMCI,SOFI,SQQQ,UVXY,XBI 20240621","note":"the twelve refilled quote days, every quote range"}
+{"stage":"report","from":[51442887589],"script":"rep_bi.py","note":"list the refilled files again"}
