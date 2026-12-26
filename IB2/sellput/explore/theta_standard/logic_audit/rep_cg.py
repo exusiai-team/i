@@ -1,5 +1,6 @@
 """重算的 Greeks EOD 复查：逐个打开，和官方文件、补回的收盘报价对照，用自己的公式把价格反算一遍，再和最近的正常日子比 IV。只打印计数和比例。"""
 import json
+import math
 import re
 from collections import Counter, defaultdict
 from datetime import date
@@ -7,7 +8,6 @@ from pathlib import Path
 
 import duckdb
 import numpy as np
-from scipy.special import ndtr
 
 import common as C
 import rep_s_util as U
@@ -40,6 +40,8 @@ while any(left.values()):
     off |= {k: g[p][0] for k, p in now.items() if p in g}
     left = {k: v[1:] for k, v in left.items() if v and k not in off}
 print('官方文件', len(off), '/', len(want), flush=True)
+_nd = np.vectorize(lambda x: 0.5 * (1 + math.erf(x / 1.4142135623730951)), otypes=[float])
+ndtr = lambda a: _nd(np.asarray(a, float))   # noqa: E731
 ymd = lambda d: date(d // 10000, d // 100 % 100, d % 100)   # noqa: E731
 COLS = 'delta theta vega rho epsilon lambda implied_volatility gamma vanna charm vomma veta d1 d2'.split()
 
