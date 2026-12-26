@@ -888,6 +888,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     if st.get('rereg', {}).get('id') != REREG_ID:
         st['rereg'] = reregister_remapped(api, log, st)
         E._save(api, PROG, st)
+    if st.get('redo8') != '2026-12-26g':      # 第三批 12-25 13:48 已做完；新加的 Greeks EOD 重算接在后面，重新打开
+        st.pop('done', None)
+        st['redo8'] = '2026-12-26g'
+        E._save(api, PROG, st)
     if st.get('redo7') != '2026-12-25g':
         st.pop('done', None)
         st['redo7'] = '2026-12-25g'
