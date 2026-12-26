@@ -6,7 +6,7 @@
      closequote / preclose / refix / refix2 文件里有这个合约·日的报价（bid、ask > 0）。
   2. 对照日：同一个月（不够再往前一个月）官方 Greeks EOD 正常的日子（bid、ask > 0 且官方 IV > 0 的行最多的一天）。
      在对照日上用官方 bid / ask、官方 underlying_price 找利率 r（0–8%，步长 0.01%）和到期时间口径（按 ms_of_day 或 underlying_ms_of_day），
-     再逐列和官方四位小数比；一致率 ≥ MIN_MATCH 的列才算得出来。IV 和 delta 都不达标就整组不收。
+     再逐列和官方比（相差 0.0002 或 1% 以内算一致）；一致率 ≥ MIN_MATCH 的列才收。IV 和 delta 都不达标就整组不收。
   3. 目标行按对照日定下的口径重算，只写达标的列（其余列留空），标的价用官方 Greeks EOD 当天的 underlying_price。
 另存 rebuilt/option_greeks_eod/underlying=S/year=Y/S_greekseod_rebuilt_YYYYMM.parquet（带 quote_source、quote_time），
 旁边 .json 写对照日、r、口径、逐列一致率、收了哪些列。官方文件不改。"""
@@ -30,6 +30,7 @@ FIRST = ('delta', 'theta', 'vega', 'rho', 'epsilon', 'lambda', 'implied_volatili
 SECOND = ('gamma', 'vanna', 'charm', 'vomma', 'veta', 'd1', 'd2')
 COLS = FIRST + SECOND
 QUOTE_KINDS = ('closequote', 'preclose', 'refix2', 'refix')
+MODEL = '2026-12-26 日历日/365、利率由官方 d1 反推、相差 0.0002 或 1% 内算一致'
 
 
 def _ncdf(x):
@@ -73,7 +74,7 @@ def bs(S, K, Tm, r, v, call):
 
 
 def iv(mid, S, K, Tm, r, call, tol=1e-7):
-    lo, hi = 1e-4, 5.0
+    lo, hi = 1e-4, 10.0
     try:
         f = lambda v: bs(S, K, Tm, r, v, call)['price'] - mid       # noqa: E731
         if f(lo) > 0 or f(hi) < 0:
@@ -91,22 +92,36 @@ def iv(mid, S, K, Tm, r, call, tol=1e-7):
     return (lo + hi) / 2
 
 
-def tau(exp_int, day_int, ms):
-    e = datetime.strptime(str(exp_int), '%Y%m%d').replace(hour=16)
-    d = datetime.strptime(str(day_int), '%Y%m%d') + timedelta(milliseconds=int(ms or 0))
-    return max((e - d).total_seconds() * 1000, 0) / YEAR_MS
+NY = None
+
+
+def tau(exp_int, day_int, ms=None):
+    """ThetaData 的口径（12-26 用官方 d1、d2、IV 反推）：按日历日数 / 365，不看当天几点；
+    跨过夏令时开始的那一小时会少算一天，所以按纽约时间两个午夜之间的实际秒数向下取整。"""
+    global NY
+    if NY is None:
+        from zoneinfo import ZoneInfo
+        NY = ZoneInfo('America/New_York')
+    a = datetime.strptime(str(day_int), '%Y%m%d').replace(tzinfo=NY).timestamp()
+    b = datetime.strptime(str(exp_int), '%Y%m%d').replace(tzinfo=NY).timestamp()
+    return max(math.floor((b - a) / 86400 + 1e-9), 0) / 365
+
+
+TOL_ABS, TOL_REL = 2e-4, 0.01
 
 
 def same(a, b, nd=4):
+    """官方 IV 是求解器到容差就停的近似值（常见 0.6250、0.5000 这种二分点），四位小数逐位相等做不到；
+    改为相差不超过 0.0002 或 1% 算一致。"""
     if a is None or b is None:
         return False
-    return abs(a - b) <= 0.5 * 10 ** -nd + 1e-12
+    return abs(a - b) <= max(TOL_ABS, TOL_REL * abs(b)) + 1e-12
 
 
 def compute(x, r, tcol):
     if x['bid'] <= 0 or x['ask'] <= 0 or x['underlying_price'] <= 0:
         return None
-    Tm = tau(x['expiration'], x['date'], x[tcol])
+    Tm = tau(x['expiration'], x['date'])
     call = x['right'] == 'C'
     v = iv((x['bid'] + x['ask']) / 2, x['underlying_price'], x['strike'], Tm, r, call)
     if v is None:
@@ -118,40 +133,39 @@ def compute(x, r, tcol):
     return g
 
 
-def calibrate(rows):
-    """用官方 bid / ask 中间价反推 IV，找让 IV 与 delta 同时和官方四位小数一致最多的 (r, 时间口径)。
-    官方 IV 只存四位小数，直接代回去会有舍入误差，所以不用它。"""
-    best = (0.0, 'ms_of_day', -1.0)
-    sample = [x for x in rows if x['implied_volatility'] > 0 and x['bid'] > 0 and x['ask'] > 0 and x['underlying_price'] > 0][:120]
+def _clean(x):
+    return x['implied_volatility'] > 0 and x['bid'] > 0 and x['ask'] > 0 and x['underlying_price'] > 0 \
+        and abs(x.get('iv_error') or 0) <= 1e-4 and tau(x['expiration'], x['date']) >= 2 / 365
 
-    def score(r, tcol):
-        ok = n = 0
-        for x in sample:
-            g = compute(x, r, tcol)
-            n += 1
-            ok += g is not None and same(g['implied_volatility'], x['implied_volatility']) and same(g['delta'], x['delta'])
-        return ok / n if n else -1.0
-    for tcol in ('ms_of_day', 'underlying_ms_of_day'):          # 先粗（0.25%）后细（0.01%），再到 0.001%
-        r0 = max(((i / 400, score(i / 400, tcol)) for i in range(0, 33)), key=lambda t: t[1])[0]
-        r1 = max(((r0 + j / 10000, score(r0 + j / 10000, tcol)) for j in range(-25, 26) if r0 + j / 10000 >= 0), key=lambda t: t[1])[0]
-        r2, sc = max(((r1 + j / 100000, score(r1 + j / 100000, tcol)) for j in range(-10, 11) if r1 + j / 100000 >= 0), key=lambda t: t[1])
-        if sc > best[2]:
-            best = (round(r2, 6), tcol, sc)
-    return best
+
+def calibrate(rows):
+    """利率：用官方 d1、d2、IV 反推（d1·σ√T − ln(S/K)）/ T − σ²/2，取到期 20 天以上的中位数；股息按 0（官方 d1 就是这么算的）。"""
+    bs_ = []
+    for x in rows:
+        v, Tm = x['implied_volatility'], tau(x['expiration'], x['date'])
+        if v <= 0 or Tm < 20 / 365 or x['underlying_price'] <= 0 or x['strike'] <= 0 or x.get('d1') is None:
+            continue
+        bs_.append((x['d1'] * v * math.sqrt(Tm) - math.log(x['underlying_price'] / x['strike'])) / Tm - v * v / 2)
+    if not bs_:
+        return 0.0, 'days', -1.0
+    bs_.sort()
+    r = bs_[len(bs_) // 2]
+    val, _ = validate(rows[:300], r, 'days')
+    return round(r, 6), 'days', val['implied_volatility']
 
 
 def validate(rows, r, tcol):
     ok = {c: 0 for c in COLS}
     n = 0
     for x in rows:
-        if x['implied_volatility'] <= 0 or x['bid'] <= 0 or x['ask'] <= 0:
+        if not _clean(x):
             continue
         g = compute(x, r, tcol)
         n += 1
         if g is None:
             continue
         for c in COLS:
-            ok[c] += same(g[c], x[c])
+            ok[c] += c in x and same(g[c], x[c])
     return {c: round(ok[c] / n, 4) if n else 0.0 for c in COLS}, n
 
 
@@ -160,6 +174,12 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
     t0 = time.time()
     WORK.mkdir(parents=True, exist_ok=True)
     st = E._load(api, PROG, {})
+    if st.get('model') != MODEL:      # 12-26 口径改过：按旧口径判成对不上的组重做
+        for k_ in [k_ for k_, v_ in st.get('groups', {}).items() if str(v_.get('status', '')).startswith('IV 和 delta')]:
+            st['groups'].pop(k_)
+        st.pop('done', None)
+        st['model'] = MODEL
+        E._save(api, PROG, st)
     if st.get('done'):
         return None
     reb = sorted(it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=f'{E.PREFIX}/option_eod/', recursive=True)
@@ -266,9 +286,10 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
                 pj = p.parent / (p.name + '.json')
                 pj.write_text(json.dumps(dict(
                     note='官方 Greeks EOD 这些合约·日收盘买卖价为 0、IV 与 Greeks 算不出；本文件用另存补上的收盘报价（quote_source / quote_time）、'
-                         '官方当天 underlying_price，按 Black-Scholes（股息 0）重算。只写在对照日上和官方四位小数一致率达标的列，其余列为空。官方文件未改动。',
+                         '官方当天 underlying_price，按 Black-Scholes（股息 0、到期时间按日历日数 / 365、利率用对照日官方 d1 反推）重算。'
+                         '只写在对照日上和官方相差 0.0002 或 1% 以内的行占 99% 以上的列，其余列为空。官方文件未改动。',
                     official_file=f'{R.REMOTE}/{rel}', check_day=cd, r=r, time_column=tcol, validate=val, cols_ok=okc,
-                    min_match=MIN_MATCH, rows=df.height, created=E._now()), ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+                    min_match=MIN_MATCH, tol_abs=TOL_ABS, tol_rel=TOL_REL, model=MODEL, rows=df.height, created=E._now()), ensure_ascii=False, indent=1, default=str), encoding='utf-8')
                 api.batch_bucket_files(repair.BUCKET, add=[(str(p), f'{E.PREFIX}/{rrel}'), (str(pj), f'{E.PREFIX}/{rrel}.json')])
                 nn = pl.read_parquet(E._dl(api, f'{E.PREFIX}/{rrel}', WORK / 'chk' / rrel)).height
                 (WORK / 'chk' / rrel).unlink(missing_ok=True)

@@ -888,6 +888,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     if st.get('rereg', {}).get('id') != REREG_ID:
         st['rereg'] = reregister_remapped(api, log, st)
         E._save(api, PROG, st)
+    if st.get('redo10') != '2026-12-26m':     # Greeks 重算改了口径（日历日、利率由官方 d1 反推、容差），对不上的组重做
+        st.pop('done', None)
+        st['redo10'] = '2026-12-26m'
+        E._save(api, PROG, st)
     if st.get('redo9') != '2026-12-26d':      # Greeks 重算一行都没对上：抽官方样本进日志，离线找口径
         st.pop('done', None)
         st['redo9'] = '2026-12-26d'
