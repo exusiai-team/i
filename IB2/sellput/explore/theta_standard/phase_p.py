@@ -1000,8 +1000,19 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     if 'greeks_probe' not in st and time.time() < dl:
         st['greeks_probe'] = greeks_probe(api, log, st)
         E._save(api, PROG, st)
+    # Greeks EOD 重算：用另存补上的收盘报价，对照官方达标的列才收（不请求 ThetaData）
+    gr_done = False
+    if time.time() < dl:
+        import greeks_eod_rebuild as GR
+        try:
+            gr = GR.run(api, log, deadline_s=max(dl - time.time(), 0))
+            gr_done = gr is None or gr.get('done', False)
+            st['greeks_md'] = GR.md(E._load(api, GR.PROG, {}))
+        except Exception as e:  # noqa: BLE001
+            log(f'PHASEP Greeks 重算出错 {type(e).__name__}: {str(e)[:200]}')
+        E._save(api, PROG, st)
     # 再逐笔还原
-    finished = unreg_done and adjl_done and trade_done and pre_done and aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
+    finished = gr_done and unreg_done and adjl_done and trade_done and pre_done and aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
                                                        for s, d, r in ADJ)
     E._save(api, PROG, st)
     if not finished:
@@ -1075,6 +1086,8 @@ def summary(st) -> str:
             f'{k} {n} 个' for k, n in Counter(str(v.get('status', ''))[:14] for v in pc.values()).most_common())
             + f"；补上 {sum(v.get('filled_rows', 0) for v in pc.values() if str(v.get('status', '')).startswith('已补'))} 行")
     L += st.get('aug30_md', [])
+    if st.get('greeks_md'):
+        L.append(st['greeks_md'])
     L.append(f"- 调整代码盘中 {len(st.get('adj', {}))} 个（标的·日）：")
     for k, v in st.get('adj', {}).items():
         L.append(f"  - {k.replace('|', ' ')}：{v.get('status')}")
