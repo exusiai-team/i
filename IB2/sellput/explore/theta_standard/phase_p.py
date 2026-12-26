@@ -751,15 +751,31 @@ def refix667(api, client, log, st, deadline, rows=None, key='refix', tag='refix'
                     res[k] = rec
                     continue
                 ds_ = sorted(set(hole['date'].to_list()))
-                h0 = hole.filter(pl.col('date') == ds_[0])
+                bad = {}
+
+                def _safe(d, t):      # 12-26：逐天请求；官方某天数据损坏（请求报错）只跳过那天，不连累整个月
+                    try:
+                        return E._at_time(client, sym, d, t, dte)
+                    except Exception as e_:  # noqa: BLE001
+                        bad[d] = f'{type(e_).__name__}: {str(e_)[:100]}'
+                        return pl.DataFrame()
                 t_ok = None
-                for t in times:
-                    src = E._at_time(client, sym, ds_[0], t, dte)
-                    n = h0.join(src.filter(pl.col('ask') > 0), on=E.KEYS, how='inner').height if src.height else 0
-                    rec.setdefault('probe', {})[t] = n
-                    if h0.height and n >= 0.2 * h0.height:
-                        t_ok = t
+                for d0 in ds_[:6]:            # 探时点：从第一个没报错的那天探
+                    h0 = hole.filter(pl.col('date') == d0)
+                    for t in times:
+                        src = _safe(d0, t)
+                        if d0 in bad:
+                            break
+                        n = h0.join(src.filter(pl.col('ask') > 0), on=E.KEYS, how='inner').height if src.height else 0
+                        rec.setdefault('probe', {})[f'{d0} {t}'] = n
+                        if h0.height and n >= 0.2 * h0.height:
+                            t_ok = t
+                            break
+                    if d0 not in bad:
                         break
+                if bad and len(bad) == len(ds_[:6]) and not t_ok:
+                    rec['bad_days'] = bad
+                    raise RuntimeError(f'前 {len(bad)} 天请求都报错')
                 if not t_ok:
                     rec['status'] = '收盘和收盘前这几个时点都没有报价，补不回'
                 else:
@@ -783,7 +799,7 @@ def refix667(api, client, log, st, deadline, rows=None, key='refix', tag='refix'
                         rec['status'] = f'{t_ok} 有报价，但和正常日子的官方收盘报价对不上，不补'
                     else:
                         with ThreadPoolExecutor(4) as ex:
-                            parts = list(ex.map(lambda d: E._at_time(client, sym, d, t_ok, dte), ds_))
+                            parts = list(ex.map(lambda d: _safe(d, t_ok), [d for d in ds_ if d not in bad]))
                         src = pl.concat([p_ for p_ in parts if p_.height]) if any(p_.height for p_ in parts) else None
                         f = hole.join(src.filter(pl.col('ask') > 0).unique(subset=E.KEYS, keep='last'), on=E.KEYS, how='inner') \
                             if src is not None else None
@@ -810,8 +826,11 @@ def refix667(api, client, log, st, deadline, rows=None, key='refix', tag='refix'
                             n = pl.read_parquet(E._dl(api, f'{E.PREFIX}/{rrel}', q)).height
                             q.unlink(missing_ok=True)
                             p.unlink(missing_ok=True)
+                            if bad:
+                                rec['bad_days'] = bad
                             rec.update(out_file=f'{E.PREFIX}/{rrel}',
-                                       status=f'已补（{t_ok}{"，收盘时点" if is_close else ""}）' if n == f.height else f'读回不一致 {n}')
+                                       status=(f'已补（{t_ok}{"，收盘时点" if is_close else ""}）' if n == f.height else f'读回不一致 {n}')
+                                       + (f'；{len(bad)} 天官方请求报错，跳过' if bad else ''))
         except Exception as e:  # noqa: BLE001
             rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
         if not rec['status'].startswith('出错'):
@@ -887,6 +906,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
         E._save(api, PROG, st)
     if st.get('rereg', {}).get('id') != REREG_ID:
         st['rereg'] = reregister_remapped(api, log, st)
+        E._save(api, PROG, st)
+    if st.get('redo12') != '2026-12-27a':     # 收盘价出错的组逐天重请求；Greeks 改对照日、借利率、买价 0 也算，全部重做
+        st.pop('done', None)
+        st['redo12'] = '2026-12-27a'
         E._save(api, PROG, st)
     if st.get('redo11') != '2026-12-26s':     # 摘要里列出 Greeks 重算了哪些标的·月（不重算）
         st.pop('done', None)

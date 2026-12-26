@@ -30,7 +30,8 @@ FIRST = ('delta', 'theta', 'vega', 'rho', 'epsilon', 'lambda', 'implied_volatili
 SECOND = ('gamma', 'vanna', 'charm', 'vomma', 'veta', 'd1', 'd2')
 COLS = FIRST + SECOND
 QUOTE_KINDS = ('closequote', 'preclose', 'refix2', 'refix')
-MODEL = '2026-12-26 日历日/365、利率由官方 d1 反推、相差 0.0002 或 1% 内算一致'
+MODEL = '2026-12-27 日历日/365、利率由官方 d1 反推（缺时借同月指数的）、对照日挑可比行最多的一天、买价 0 卖价 >0 也算、相差 0.0002 或 1% 内算一致'
+PEERS = ('OEX', 'SPXW', 'SPX', 'XSP')
 
 
 def _ncdf(x):
@@ -119,7 +120,7 @@ def same(a, b, nd=4):
 
 
 def compute(x, r, tcol):
-    if x['bid'] <= 0 or x['ask'] <= 0 or x['underlying_price'] <= 0:
+    if x['bid'] < 0 or x['ask'] <= 0 or x['underlying_price'] <= 0:      # 官方对买价 0、卖价 > 0 的合约照样用 (0+卖价)/2 算
         return None
     Tm = tau(x['expiration'], x['date'])
     call = x['right'] == 'C'
@@ -134,7 +135,7 @@ def compute(x, r, tcol):
 
 
 def _clean(x):
-    return x['implied_volatility'] > 0 and x['bid'] > 0 and x['ask'] > 0 and x['underlying_price'] > 0 \
+    return x['implied_volatility'] > 0 and x['bid'] >= 0 and x['ask'] > 0 and x['underlying_price'] > 0 \
         and abs(x.get('iv_error') or 0) <= 1e-4 and tau(x['expiration'], x['date']) >= 2 / 365
 
 
@@ -147,7 +148,7 @@ def calibrate(rows):
             continue
         bs_.append((x['d1'] * v * math.sqrt(Tm) - math.log(x['underlying_price'] / x['strike'])) / Tm - v * v / 2)
     if not bs_:
-        return 0.0, 'days', -1.0
+        return None, 'days', -1.0
     bs_.sort()
     r = bs_[len(bs_) // 2]
     val, _ = validate(rows[:300], r, 'days')
@@ -169,13 +170,47 @@ def validate(rows, r, tcol):
     return {c: round(ok[c] / n, 4) if n else 0.0 for c in COLS}, n
 
 
+def _gfile(ge, sym, ym):
+    y = ym // 100
+    cands = []
+    for r_ in ge:
+        if f'underlying={sym}/' not in r_ or f'year={y}/' not in r_:
+            continue
+        p_ = T._parse_name(sym, r_.rsplit('/', 1)[1][:-len('.parquet')])
+        if p_ and p_[0] == 'option-greeks-eod' and p_[2][0].year * 100 + p_[2][0].month <= ym <= p_[2][1].year * 100 + p_[2][1].month:
+            cands.append((int(p_[1].get('max_dte') or 0), r_))
+    return max(cands)[1] if cands else None
+
+
+def _pick_day(g, min_rows=30):
+    """挑到期 2 天以上、官方买卖价正常、IV 求解误差 ≤ 0.0001 的行最多的一天。"""
+    import polars as pl
+    if not g.height:
+        return None, None
+    ok = g.filter((pl.col('bid') >= 0) & (pl.col('ask') > 0) & (pl.col('implied_volatility') > 0) & (pl.col('underlying_price') > 0))
+    if 'iv_error' in ok.columns:
+        ok = ok.filter(pl.col('iv_error').abs() <= 1e-4)
+    if not ok.height:
+        return None, None
+    ok = ok.with_columns((pl.col('expiration').cast(pl.String).str.strptime(pl.Date, '%Y%m%d')
+                          - pl.col('date').cast(pl.String).str.strptime(pl.Date, '%Y%m%d')).dt.total_days().alias('_dte'))
+    ok = ok.filter(pl.col('_dte') >= 2)
+    if not ok.height:
+        return None, None
+    c = ok.group_by('date').len().sort('len', descending=True)
+    if c['len'][0] < min_rows:
+        return None, None
+    cd = c['date'][0]
+    return cd, ok.filter(pl.col('date') == cd).drop('_dte').to_dicts()
+
+
 def run(api, log=print, deadline_s: float = 900) -> dict | None:
     import polars as pl
     t0 = time.time()
     WORK.mkdir(parents=True, exist_ok=True)
     st = E._load(api, PROG, {})
     if st.get('model') != MODEL:      # 12-26 口径改过：按旧口径判成对不上的组重做
-        for k_ in [k_ for k_, v_ in st.get('groups', {}).items() if str(v_.get('status', '')).startswith('IV 和 delta')]:
+        for k_ in [k_ for k_, v_ in st.get('groups', {}).items() if not str(v_.get('status', '')).startswith('没有这个月的 Greeks EOD 文件')]:
             st['groups'].pop(k_)
         st.pop('done', None)
         st['model'] = MODEL
@@ -197,7 +232,8 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
                 break
     ge = E._list(api, 'option_greeks_eod')
     res = st.setdefault('groups', {})
-    for (sym, ym), qfiles in sorted(groups.items()):
+    order = sorted(groups.items(), key=lambda kv: (kv[0][0] not in PEERS, kv[0]))    # 先算指数，别的标的缺利率时借同月的
+    for (sym, ym), qfiles in order:
         k = f'{sym}|{ym}'
         if k in res:
             continue
@@ -207,18 +243,11 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
         rec = dict(sym=sym, month=ym, quote_files=[p.rsplit('/', 1)[1] for p in qfiles])
         try:
             y, m = ym // 100, ym % 100
-            cands = []
-            for r_ in ge:
-                if f'underlying={sym}/' not in r_ or f'year={y}/' not in r_:
-                    continue
-                p_ = T._parse_name(sym, r_.rsplit('/', 1)[1][:-len('.parquet')])
-                if p_ and p_[0] == 'option-greeks-eod' and p_[2][0].year * 100 + p_[2][0].month <= ym <= p_[2][1].year * 100 + p_[2][1].month:
-                    cands.append((int(p_[1].get('max_dte') or 0), r_))
-            if not cands:
+            rel = _gfile(ge, sym, ym)
+            if not rel:
                 rec['status'] = '没有这个月的 Greeks EOD 文件'
                 res[k] = rec
                 continue
-            rel = max(cands)[1]
             g = O._read(api, rel).filter((pl.col('date') // 100) == ym)
             qs = []
             for pth in qfiles:
@@ -227,7 +256,7 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
                     if c not in x.columns:
                         x = x.with_columns(pl.lit(None, dtype=dt).alias(c))
                 qs.append(x.select(*E.KEYS, 'bid', 'ask', pl.col('quote_time').cast(pl.String), pl.col('source').cast(pl.String)))
-            q = pl.concat(qs, how='vertical_relaxed').filter((pl.col('bid') > 0) & (pl.col('ask') > 0)).unique(subset=E.KEYS, keep='first')
+            q = pl.concat(qs, how='vertical_relaxed').filter((pl.col('bid') >= 0) & (pl.col('ask') > 0)).unique(subset=E.KEYS, keep='first')
             q = q.with_columns([pl.col(c).cast(g.schema[c]) for c in E.KEYS])
             tgt = g.filter((pl.col('bid') == 0) & (pl.col('ask') == 0)).join(
                 q.rename({'bid': 'qbid', 'ask': 'qask'}), on=E.KEYS, how='inner')
@@ -236,28 +265,45 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
                 rec['status'] = '没有能重算的合约·日（报价补上的合约在 Greeks EOD 里本来就有报价，或对不上）'
                 res[k] = rec
                 continue
-            good = g.filter((pl.col('bid') > 0) & (pl.col('ask') > 0) & (pl.col('implied_volatility') > 0))
-            if good.height < 50:
-                prev_rel = None
-                py, pm = (y, m - 1) if m > 1 else (y - 1, 12)
-                for r_ in ge:
-                    if f'underlying={sym}/' in r_ and f'year={py}/' in r_:
-                        p_ = T._parse_name(sym, r_.rsplit('/', 1)[1][:-len('.parquet')])
-                        if p_ and p_[2][0].year * 100 + p_[2][0].month <= py * 100 + pm <= p_[2][1].year * 100 + p_[2][1].month:
-                            prev_rel = r_
-                if prev_rel:
-                    gp = O._read(api, prev_rel).filter((pl.col('date') // 100) == py * 100 + pm)
-                    good = gp.filter((pl.col('bid') > 0) & (pl.col('ask') > 0) & (pl.col('implied_volatility') > 0))
-            if good.height < 50:
-                rec['status'] = '找不到官方 Greeks 正常的对照日，不重算'
+            # 对照日：本月起往前后各找 6 个月，挑到期 2 天以上、官方 IV 求解正常的行最多的一天（至少 30 行）
+            cd = crow = None
+            vym = None
+            for dm in (0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6):
+                mm = (y * 12 + m - 1) + dm
+                ym2 = (mm // 12) * 100 + mm % 12 + 1
+                rel2 = rel if dm == 0 else _gfile(ge, sym, ym2)
+                if not rel2:
+                    continue
+                g2 = g if dm == 0 else O._read(api, rel2).filter((pl.col('date') // 100) == ym2)
+                cd, crow = _pick_day(g2)
+                if dm != 0 and rel2 != rel:
+                    (O.WORK / 'f' / rel2).unlink(missing_ok=True)
+                if cd is not None:
+                    vym = ym2
+                    break
+            if cd is None:
+                rec['status'] = '前后 6 个月都找不到官方 Greeks 正常的对照日，不重算'
                 res[k] = rec
                 continue
-            cd = good.group_by('date').len().sort('len', descending=True)['date'][0]
-            crow = good.filter(pl.col('date') == cd).to_dicts()
-            r, tcol, cal = calibrate(crow)
-            val, n = validate(crow[:600], r, tcol)
+            r_own, tcol, cal = calibrate(crow)
+            peer = next((res[f'{p_}|{ym}'] for p_ in PEERS if p_ != sym and str(res.get(f'{p_}|{ym}', {}).get('status', '')).startswith('已重算')
+                         and res[f'{p_}|{ym}'].get('r') is not None and res[f'{p_}|{ym}'].get('check_month') == ym), None)
+            if r_own is None and peer is None:
+                rec['status'] = '对照日没有 20 天以上到期的合约，反推不出利率，同月指数也没有可借的，不重算'
+                res[k] = rec
+                continue
+            r_chk = r_own if r_own is not None else peer['r']
+            val, n = validate(crow[:600], r_chk, tcol)
+            # 算目标月用的利率：对照日就在本月且自己反推得出，用自己的；否则借同月指数的（没有就用对照日的）
+            if vym == ym and r_own is not None:
+                r, r_src = r_own, f'{sym} {cd} 官方 d1 反推'
+            elif peer is not None:
+                r, r_src = peer['r'], f"借同月 {peer['sym']} {peer['check_day']} 官方 d1 反推"
+            else:
+                r, r_src = r_own, f'{sym} {cd} 官方 d1 反推（对照日不在本月）'
+            rec.update(check_month=vym, r_source=r_src, r_check=r_chk)
             okc = [c for c in COLS if val[c] >= MIN_MATCH]
-            rec.update(check_day=cd, r=r, tcol=tcol, calib=round(cal, 4), validate=val, validate_rows=n, cols_ok=okc)
+            rec.update(check_day=cd, r=r, tcol=tcol, calib=round(cal, 4) if cal is not None else None, validate=val, validate_rows=n, cols_ok=okc)
             if 'implied_volatility' not in okc and 'delta' not in okc:
                 rec['status'] = 'IV 和 delta 都对不上官方，不收'
                 res[k] = rec
@@ -288,7 +334,7 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
                     note='官方 Greeks EOD 这些合约·日收盘买卖价为 0、IV 与 Greeks 算不出；本文件用另存补上的收盘报价（quote_source / quote_time）、'
                          '官方当天 underlying_price，按 Black-Scholes（股息 0、到期时间按日历日数 / 365、利率用对照日官方 d1 反推）重算。'
                          '只写在对照日上和官方相差 0.0002 或 1% 以内的行占 99% 以上的列，其余列为空。官方文件未改动。',
-                    official_file=f'{R.REMOTE}/{rel}', check_day=cd, r=r, time_column=tcol, validate=val, cols_ok=okc,
+                    official_file=f'{R.REMOTE}/{rel}', check_day=cd, check_month=vym, r=r, r_source=r_src, validate=val, cols_ok=okc,
                     min_match=MIN_MATCH, tol_abs=TOL_ABS, tol_rel=TOL_REL, model=MODEL, rows=df.height, created=E._now()), ensure_ascii=False, indent=1, default=str), encoding='utf-8')
                 api.batch_bucket_files(repair.BUCKET, add=[(str(p), f'{E.PREFIX}/{rrel}'), (str(pj), f'{E.PREFIX}/{rrel}.json')])
                 nn = pl.read_parquet(E._dl(api, f'{E.PREFIX}/{rrel}', WORK / 'chk' / rrel)).height
@@ -300,8 +346,16 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
             rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
         if not str(rec.get('status', '')).startswith('出错'):
             res[k] = rec
+        else:      # 出错的组下一轮再试，连错 3 次才记下来
+            ec = st.setdefault('errs', {})
+            ec[k] = ec.get(k, 0) + 1
+            if ec[k] >= 3:
+                res[k] = rec
         log('PHASEP Greeks 重算 ' + json.dumps(rec, ensure_ascii=False, default=str)[:900])
         E._save(api, PROG, st)
+    if any(k_ not in res for k_ in (f'{a}|{b}' for (a, b), _ in order)):
+        E._save(api, PROG, st)
+        return dict(done=False)
     st['done'] = E._now()
     E._save(api, PROG, st)
     return dict(done=True, md=md(st))
