@@ -3,8 +3,10 @@ import json
 import math
 import re
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import duckdb
 import numpy as np
@@ -43,12 +45,22 @@ print('官方文件', len(off), '/', len(want), flush=True)
 _nd = np.vectorize(lambda x: 0.5 * (1 + math.erf(x / 1.4142135623730951)), otypes=[float])
 ndtr = lambda a: _nd(np.asarray(a, float))   # noqa: E731
 ymd = lambda d: date(d // 10000, d // 100 % 100, d % 100)   # noqa: E731
+NY = ZoneInfo('America/New_York')
+
+
+@lru_cache(None)
+def days(d, e):
+    """官方的天数：两个纽约午夜之间的实际秒数向下取整，跨过 3 月拨快那天会少一天。"""
+    t = lambda v: datetime(v // 10000, v // 100 % 100, v % 100, tzinfo=NY).timestamp()   # noqa: E731
+    return max(math.floor((t(e) - t(d)) / 86400 + 1e-9), 0)
+
+
 COLS = 'delta theta vega rho epsilon lambda implied_volatility gamma vanna charm vomma veta d1 d2'.split()
 
 
 def reprice(x, r):
     """用 IV 反算价格和买卖中间价差多少（超过 1 分且超过 1% 算不合），再比 delta。"""
-    T = np.array([(ymd(int(e)) - ymd(int(d))).days for e, d in zip(x['expiration'], x['d'])]) / 365
+    T = np.array([days(int(d), int(e)) for e, d in zip(x['expiration'], x['d'])]) / 365
     S, X, v, call = x['s'].astype(float), x['strike'].astype(float), x['iv'].astype(float), np.char.startswith(x['r'].astype(str), 'C')
     with np.errstate(all='ignore'):
         d1 = (np.log(S / X) + (r + v * v / 2) * T) / (v * np.sqrt(T))
@@ -90,7 +102,7 @@ for (s, m), p in sorted(G.items()):
             pc = con.execute(f"""select median(abs(a.implied_volatility - b.implied_volatility)), count(*) from g a join g b on a.d = b.d and a.expiration = b.expiration and a.strike = b.strike and a."right"[1] = 'C' and b."right"[1] = 'P'
                 where a.d = {d} and a.strike between 0.95 * a.underlying_price and 1.05 * a.underlying_price""").fetchone()
             at = con.execute(f'select median(implied_volatility), count(*) from g where d = {d} and {ATM}').fetchone()
-            par = con.execute(f"""select median(((a.bid + a.ask) / 2 - (b.bid + b.ask) / 2 + a.strike * exp(-{J['r']} * dt / 365)) / a.underlying_price) from (select *, strptime(expiration::varchar, '%Y%m%d')::date - strptime(date::varchar, '%Y%m%d')::date dt from g where d = {d}) a
+            par = con.execute(f"""select median(((a.bid + a.ask) / 2 - (b.bid + b.ask) / 2 + a.strike * exp(-({J['r']}) * dt / 365)) / a.underlying_price) from (select *, strptime(expiration::varchar, '%Y%m%d')::date - strptime(date::varchar, '%Y%m%d')::date dt from g where d = {d}) a
                 join g b on a.d = b.d and a.expiration = b.expiration and a.strike = b.strike and a."right"[1] = 'C' and b."right"[1] = 'P' where dt between 1 and 45 and a.strike between 0.95 * a.underlying_price and 1.05 * a.underlying_price""").fetchone()[0]
             e = min((k for k in nm if k != d), key=lambda k: abs((ymd(k) - ymd(d)).days), default=None)
             f = lambda v: 'None' if v is None else f'{v:.4f}'   # noqa: E731

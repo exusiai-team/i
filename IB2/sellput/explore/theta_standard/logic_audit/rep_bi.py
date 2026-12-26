@@ -22,6 +22,7 @@ for i in range(0, len(ps), 300):
 for p in ps:
     print('PF', p, ','.join(map(str, sorted(D.get(p, [])))), sep='\t')
 for r in sorted(ls):
+    print('PZ', r[0], r[1], r[2][:12], sep='\t')
     if 'closequote' in r[0] or 'tradeagg' in r[0]:
         print('PQ', r[0], sep='\t')
 b = db()
