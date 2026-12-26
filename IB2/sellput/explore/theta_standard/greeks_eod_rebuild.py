@@ -310,11 +310,13 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
 def md(st) -> str:
     from collections import Counter
     g = st.get('groups', {})
-    c = Counter(str(v.get('status', ''))[:14] for v in g.values())
+    c = Counter('已重算' if str(v.get('status', '')).startswith('已重算') else str(v.get('status', ''))[:14] for v in g.values())
     rows = sum(v.get('rebuilt', 0) for v in g.values() if str(v.get('status', '')).startswith('已重算'))
     cols = Counter(c_ for v in g.values() if str(v.get('status', '')).startswith('已重算') for c_ in v.get('cols_ok', []))
     return (f"- Greeks EOD 重算（只用另存补上的收盘报价，和官方对照达标的列才收）：{len(g)} 个标的·月："
-            + '；'.join(f'{k} {n} 个' for k, n in c.most_common()) + f"；重算 {rows} 行；各列收了几个月：{dict(cols)}")
+            + '；'.join(f'{k} {n} 个' for k, n in c.most_common()) + f"；重算 {rows} 行；各列收了几个月：{dict(cols)}"
+            + '\n  - 已重算的：' + '；'.join(f"{k.replace('|', ' ')} {v.get('rebuilt')} 行（{len(v.get('cols_ok', []))} 列）"
+                                        for k, v in sorted(g.items()) if str(v.get('status', '')).startswith('已重算')))
 
 
 DUMP = (('SPX', 202106, 20210601), ('SPXW', 202107, None), ('OEX', 202108, None), ('XSP', 202101, None),
