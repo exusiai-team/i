@@ -29,7 +29,9 @@ for f, v in got.items():
     s, t = f.split('underlying=')[1].split('/')[0], f.split('_eod_')[1].split('_')[0]
     t += '_early' if f.endswith('_early.parquet') else ''
     A[t] = A.get(t, 0) + 1
-    for d, c, q in con.execute(f"select date::int, count(*) filter (ask > 0), min(quote_time) from read_parquet('{v[0]}', hive_partitioning = false) group by 1").fetchall():
+    cols = [x[0] for x in con.execute(f"describe select * from read_parquet('{v[0]}', hive_partitioning = false)").fetchall()]
+    Q = 'quote_time' if 'quote_time' in cols else 'source'
+    for d, c, q in con.execute(f"select date::int, count(*) filter (ask > 0), min({Q}) from read_parquet('{v[0]}', hive_partitioning = false) group by 1").fetchall():
         n[(s, d)][t] = (c, str(q))
     if (s, 0) or True:
         for d, *k in con.execute(f"select distinct date::int, expiration, strike, \"right\" from read_parquet('{v[0]}', hive_partitioning = false) where ask > 0").fetchall():
