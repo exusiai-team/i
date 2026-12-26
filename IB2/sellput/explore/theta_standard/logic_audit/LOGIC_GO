@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bi.py","note":"list refill files 12-26 21:15"}
+{"stage":"report","from":[51442887589],"script":"rep_cg.py","note":"recheck the recomputed greeks"}
