@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_cg.py","note":"recheck the recomputed greeks, 3"}
+{"stage":"report","from":[51442887589],"script":"rep_ch.py","note":"why some greeks months were not accepted"}
