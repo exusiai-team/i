@@ -294,3 +294,48 @@ def md(st) -> str:
     cols = Counter(c_ for v in g.values() if str(v.get('status', '')).startswith('已重算') for c_ in v.get('cols_ok', []))
     return (f"- Greeks EOD 重算（只用另存补上的收盘报价，和官方对照达标的列才收）：{len(g)} 个标的·月："
             + '；'.join(f'{k} {n} 个' for k, n in c.most_common()) + f"；重算 {rows} 行；各列收了几个月：{dict(cols)}")
+
+
+DUMP = (('SPX', 202106, 20210601), ('SPXW', 202107, None), ('OEX', 202108, None), ('XSP', 202101, None),
+        ('AMJ', 202401, 20240102), ('DWAC', 202112, 20211209), ('VIX', 202103, None))
+DUMP_COLS = ('date', 'expiration', 'strike', 'right', 'ms_of_day', 'underlying_ms_of_day', 'underlying_price', 'bid', 'ask',
+             'close', 'implied_volatility', 'iv_error', 'delta', 'gamma', 'vega', 'theta', 'rho', 'epsilon', 'lambda', 'd1', 'd2')
+
+
+def dump(api, log=print) -> dict:
+    """只读：把几个标的·月对照日的官方 Greeks EOD 行抽 40 行写进日志，离线找 ThetaData 的计算口径（对不上的原因）。"""
+    import polars as pl
+    st = E._load(api, PROG, {})
+    ge = E._list(api, 'option_greeks_eod')
+    out = {}
+    for sym, ym, cd in DUMP:
+        try:
+            cd = cd or (st.get('groups', {}).get(f'{sym}|{ym}', {}) or {}).get('check_day')
+            y = ym // 100
+            cands = []
+            for r_ in ge:
+                if f'underlying={sym}/' not in r_ or f'year={y}/' not in r_:
+                    continue
+                p_ = T._parse_name(sym, r_.rsplit('/', 1)[1][:-len('.parquet')])
+                if p_ and p_[0] == 'option-greeks-eod' and p_[2][0].year * 100 + p_[2][0].month <= ym <= p_[2][1].year * 100 + p_[2][1].month:
+                    cands.append((int(p_[1].get('max_dte') or 0), r_))
+            if not cands:
+                out[f'{sym}|{ym}'] = '没有文件'
+                continue
+            rel = max(cands)[1]
+            g = O._read(api, rel).filter((pl.col('date') // 100) == ym)
+            good = g.filter((pl.col('bid') > 0) & (pl.col('ask') > 0) & (pl.col('implied_volatility') > 0))
+            if cd is None and good.height:
+                cd = good.group_by('date').len().sort('len', descending=True)['date'][0]
+            d = good.filter(pl.col('date') == cd).sort(['expiration', 'strike', 'right'])
+            n = d.height
+            idx = sorted({int(i * (n - 1) / 39) for i in range(40)}) if n else []
+            rows = d[idx].select([c for c in DUMP_COLS if c in d.columns]).to_dicts()
+            out[f'{sym}|{ym}'] = dict(file=rel, check_day=cd, rows=len(rows))
+            for i in range(0, len(rows), 10):
+                log('PHASEP Greeks 样本 ' + json.dumps(dict(k=f'{sym}|{ym}', rows=rows[i:i + 10]), default=str))
+            (O.WORK / 'f' / rel).unlink(missing_ok=True)
+        except Exception as e:  # noqa: BLE001
+            out[f'{sym}|{ym}'] = f'出错 {type(e).__name__}: {str(e)[:120]}'
+    log('PHASEP Greeks 样本完 ' + json.dumps(out, ensure_ascii=False, default=str))
+    return out

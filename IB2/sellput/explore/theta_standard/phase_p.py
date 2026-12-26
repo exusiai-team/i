@@ -888,6 +888,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     if st.get('rereg', {}).get('id') != REREG_ID:
         st['rereg'] = reregister_remapped(api, log, st)
         E._save(api, PROG, st)
+    if st.get('redo9') != '2026-12-26d':      # Greeks 重算一行都没对上：抽官方样本进日志，离线找口径
+        st.pop('done', None)
+        st['redo9'] = '2026-12-26d'
+        E._save(api, PROG, st)
     if st.get('redo8') != '2026-12-26g':      # 第三批 12-25 13:48 已做完；新加的 Greeks EOD 重算接在后面，重新打开
         st.pop('done', None)
         st['redo8'] = '2026-12-26g'
@@ -1003,6 +1007,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     # Greeks EOD 重算前的只读探查（不请求 ThetaData）
     if 'greeks_probe' not in st and time.time() < dl:
         st['greeks_probe'] = greeks_probe(api, log, st)
+        E._save(api, PROG, st)
+    if st.get('greeks_dump') is None and time.time() < dl:
+        import greeks_eod_rebuild as GR0
+        st['greeks_dump'] = GR0.dump(api, log)
         E._save(api, PROG, st)
     # Greeks EOD 重算：用另存补上的收盘报价，对照官方达标的列才收（不请求 ThetaData）
     gr_done = False
