@@ -775,6 +775,13 @@ def refix667(api, client, log, st, deadline, rows=None, key='refix', tag='refix'
                         break
                 if bad and len(bad) == len(ds_[:6]) and not t_ok:
                     rec['bad_days'] = bad
+                    if len(ds_) <= 6:      # 剩下的天全是官方请求报错的：记下来，不再每轮重试
+                        nf = all('NotFound' in v_ for v_ in bad.values())
+                        rec['status'] = ('官方这几天没有数据，补不回' if nf else '官方这几天的数据损坏（请求报错），补不回')
+                        res[k] = rec
+                        log('PHASEP 漏补收盘报价 ' + json.dumps(rec, ensure_ascii=False, default=str)[:600])
+                        E._save(api, PROG, st)
+                        continue
                     raise RuntimeError(f'前 {len(bad)} 天请求都报错')
                 if not t_ok:
                     rec['status'] = '收盘和收盘前这几个时点都没有报价，补不回'

@@ -215,6 +215,13 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
         st.pop('done', None)
         st['model'] = MODEL
         E._save(api, PROG, st)
+    if st.get('fix1') != '2026-12-27':      # 建表推断类型出错的 3 组（SPX 2020-12、SPXW 2020-11/12）清掉计数重做
+        st.pop('errs', None)
+        for k_ in [k_ for k_, v_ in st.get('groups', {}).items() if str(v_.get('status', '')).startswith('出错')]:
+            st['groups'].pop(k_)
+        st.pop('done', None)
+        st['fix1'] = '2026-12-27'
+        E._save(api, PROG, st)
     if st.get('done'):
         return None
     reb = sorted(it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=f'{E.PREFIX}/option_eod/', recursive=True)
@@ -324,7 +331,7 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
             if not out:
                 rec['status'] = '目标合约都算不出 IV（报价在无套利范围外）'
             else:
-                df = pl.DataFrame(out)
+                df = pl.DataFrame(out, infer_schema_length=None)     # 有的列前面几千行都是空的，按全部行推断类型
                 rrel = f'option_greeks_eod/underlying={sym}/year={y}/{sym}_greekseod_rebuilt_{ym}.parquet'
                 p = WORK / 'out' / rrel
                 p.parent.mkdir(parents=True, exist_ok=True)
