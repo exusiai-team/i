@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_cg.py","note":"greeks second pass"}
+{"stage":"report","from":[51442887589],"script":"rep_by.py b9_files.csv","note":"recheck the 41 close quotes"}
