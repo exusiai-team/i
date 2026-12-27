@@ -2470,11 +2470,10 @@ A1,drop,option_greeks_eod,YNDX,2022-08-19,2022-08-19,,,greeks,同一天的收盘
 A2,drop,option_greeks_eod,SPX,2020-09-11,2020-09-11,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A2,drop,option_greeks_eod,SPX,2020-09-14,2020-09-14,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A2,drop,option_greeks_eod,SPX,2020-09-30,2020-09-30,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
-A2,drop,option_greeks_eod,SPX,2020-12-01,2020-12-31,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
+A2,drop,option_greeks_eod,SPX,2020-12-04,2020-12-04,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A2,drop,option_greeks_eod,SPX,2021-01-27,2021-01-27,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A2,drop,option_greeks_eod,SPX,2021-04-09,2021-04-09,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A2,drop,option_greeks_eod,SPXW,2020-09-30,2020-09-30,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
-A2,drop,option_greeks_eod,SPXW,2020-11-02,2020-12-31,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A2,drop,option_greeks_eod,SPXW,2021-01-04,2021-01-29,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A2,drop,option_greeks_eod,SPXW,2021-08-02,2021-09-30,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
 A2,drop,option_greeks_eod,VIX,2020-11-02,2021-09-30,,,greeks,这段时间多数收盘买卖价是 0，IV 和 Greeks 算不出来；bid、ask 不是 0 的行可以用
