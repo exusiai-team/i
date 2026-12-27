@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_bt.py eod","note":"run the 12-27 10:35 exclusion list on the real daily data"}
+{"stage":"report","from":[51442887589],"script":"rep_bi.py","note":"list refill files 12-27 13:15"}
