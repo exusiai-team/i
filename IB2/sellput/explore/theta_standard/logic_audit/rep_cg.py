@@ -86,7 +86,7 @@ for (s, m), p in sorted(G.items()):
         con.execute('create or replace temp table q as ' + ' union '.join(f'select date::int d, expiration::int expiration, strike::double strike, "right"::varchar r, max(bid) bid, max(ask) ask from {ff(f)} where ask > 0 group by all' for f in Q[(s, m)]))
         nul = [c for c in COLS if con.execute(f'select count("{c}") from g').fetchone()[0] == 0]
         nb = con.execute('select count(*) filter (bid = 0 and ask > 0), count(*) filter (bid = 0 and ask > 0 and implied_volatility > 0), count(*) filter (bid > 0), count(*) filter (bid > 0 and implied_volatility > 0) from o').fetchone()
-        print('GF', s, m, J['check_day'], J['r'], '没收的列', nul, 'IV', J['validate']['implied_volatility'], 'delta', J['validate']['delta'], '官方 bid=0', *nb, '买价大于0对照行', sep='\t')
+        print('GF', s, m, J['check_day'], J['r'], '没收的列', nul, 'IV', J['validate']['implied_volatility'], 'delta', J['validate']['delta'], '官方 bid=0', *nb, '买价大于0对照行', str(J.get('model'))[:10], J.get('check_month'), J.get('r_source'), sep='\t')
         nm = {}
         for y in (prv(m), m, nxt(m)):
             if (s, y) in off:
@@ -113,9 +113,15 @@ for (s, m), p in sorted(G.items()):
         print('出错', s, m, type(ex).__name__, str(ex)[:200])
         tot['出错'] += 1
 print(tot)
+x = json.load(open(C.fetch_path(['_meta/repair/phase_p_progress.json'], Path('dl'))['_meta/repair/phase_p_progress.json'][0]))
+for t in ('refix', 'refix2'):
+    for k in ('MXEA|202105', 'MXEF|202109', 'XSP|202101', 'GME|202102', 'NAV|202107', 'XND|202406'):
+        if k in x.get(t, {}):
+            print('RX', t, k, json.dumps(x[t][k], ensure_ascii=False)[:700], sep='\t')
+print('第三批', x.get('done'), {k: v for k, v in x.items() if k.startswith('redo')})
 g = C.fetch_path(['_meta/repair/greeks_rebuild_progress.json'], Path('dl'))
 st = json.load(open(next(iter(g.values()))[0]))
-print('进度', st.get('done'), st.get('model'), Counter(re.sub(r'\d+', '#', str(v.get('status')))[:40] for v in st['groups'].values()).most_common())
+print('进度', st.get('done'), st.get('model'), '出错', st.get('errs'), Counter(re.sub(r'\d+', '#', str(v.get('status')))[:40] for v in st['groups'].values()).most_common())
 for k, v in st['groups'].items():
     if not str(v.get('status')).startswith('已重算'):
         print('GX', k, v.get('targets'), v.get('status'), (v.get('validate') or {}).get('implied_volatility'), (v.get('validate') or {}).get('delta'), sep='\t')
