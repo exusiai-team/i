@@ -222,6 +222,12 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
         st.pop('done', None)
         st['fix1'] = '2026-12-27'
         E._save(api, PROG, st)
+    if st.get('fix2') != '2026-12-29':      # 对照日反推不出利率的组（OEX 2024-04、2025-12、2026-01 等）借相邻月重做
+        for k_ in [k_ for k_, v_ in st.get('groups', {}).items() if str(v_.get('status', '')).startswith('对照日没有 20 天')]:
+            st['groups'].pop(k_)
+        st.pop('done', None)
+        st['fix2'] = '2026-12-29'
+        E._save(api, PROG, st)
     if st.get('done'):
         return None
     reb = sorted(it.path for it in api.list_bucket_tree(repair.BUCKET, prefix=f'{E.PREFIX}/option_eod/', recursive=True)
@@ -295,6 +301,17 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
             r_own, tcol, cal = calibrate(crow)
             peer = next((res[f'{p_}|{ym}'] for p_ in PEERS if p_ != sym and str(res.get(f'{p_}|{ym}', {}).get('status', '')).startswith('已重算')
                          and res[f'{p_}|{ym}'].get('r') is not None and res[f'{p_}|{ym}'].get('check_month') == ym), None)
+            near = None
+            if r_own is None and peer is None:      # 12-27：同月没得借，借前后 1–3 个月本标的或指数的（利率差 0.1% 对 IV 影响很小）
+                for dm_ in (-1, 1, -2, 2, -3, 3):
+                    mm_ = (y * 12 + m - 1) + dm_
+                    ym_ = (mm_ // 12) * 100 + mm_ % 12 + 1
+                    near = next((res[f'{p_}|{ym_}'] for p_ in (sym, *PEERS) if str(res.get(f'{p_}|{ym_}', {}).get('status', '')).startswith('已重算')
+                                 and res[f'{p_}|{ym_}'].get('r') is not None), None)
+                    if near:
+                        break
+                if near:
+                    peer = near
             if r_own is None and peer is None:
                 rec['status'] = '对照日没有 20 天以上到期的合约，反推不出利率，同月指数也没有可借的，不重算'
                 res[k] = rec
@@ -305,7 +322,7 @@ def run(api, log=print, deadline_s: float = 900) -> dict | None:
             if vym == ym and r_own is not None:
                 r, r_src = r_own, f'{sym} {cd} 官方 d1 反推'
             elif peer is not None:
-                r, r_src = peer['r'], f"借同月 {peer['sym']} {peer['check_day']} 官方 d1 反推"
+                r, r_src = peer['r'], (f"借 {peer['sym']} {peer['check_day']}（相邻月）官方 d1 反推" if near else f"借同月 {peer['sym']} {peer['check_day']} 官方 d1 反推")
             else:
                 r, r_src = r_own, f'{sym} {cd} 官方 d1 反推（对照日不在本月）'
             rec.update(check_month=vym, r_source=r_src, r_check=r_chk)

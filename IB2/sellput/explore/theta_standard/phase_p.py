@@ -914,6 +914,10 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     if st.get('rereg', {}).get('id') != REREG_ID:
         st['rereg'] = reregister_remapped(api, log, st)
         E._save(api, PROG, st)
+    if st.get('redo14') != '2026-12-29g':     # Greeks 反推不出利率的 3 组借相邻月重做
+        st.pop('done', None)
+        st['redo14'] = '2026-12-29g'
+        E._save(api, PROG, st)
     if st.get('redo13') != '2026-12-27c':     # 第三批 12-26 19:52 已标做完，Greeks 出错的 3 组和收盘价的修改没跑上，重新打开
         st.pop('done', None)
         st['redo13'] = '2026-12-27c'
