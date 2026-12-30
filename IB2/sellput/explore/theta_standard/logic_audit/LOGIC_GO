@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589,51443286457],"script":"rep_df.py","note":"调整日持仓量新旧两套"}
+{"stage":"report","from":[51443286457],"script":"rep_dg.py","note":"持仓量零星漏行按月"}
