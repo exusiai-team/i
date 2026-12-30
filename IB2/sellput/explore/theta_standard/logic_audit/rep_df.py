@@ -85,14 +85,14 @@ def dec(ds):
 
 
 SEL = """select distinct regexp_extract(filename, 'underlying=([^/]+)/', 1) sym, date::int date, expiration::int exp, strike, "right" cp"""
-con.execute(f"create or replace table e as {SEL} from {dec('option_eod')}")
-con.execute(f"create or replace table o as {SEL}, max(open_interest)::bigint oi from {dec('option_oi')} group by all")
-con.execute('create or replace table x as select date, lag(date) over (order by date) p, lead(date) over (order by date) n from (select distinct date from e)')
+con.execute(f"create or replace table e9 as {SEL} from {dec('option_eod')}")
+con.execute(f"create or replace table o9 as {SEL}, max(open_interest)::bigint oi from {dec('option_oi')} group by all")
+con.execute('create or replace table x9 as select date, lag(date) over (order by date) p, lead(date) over (order by date) n from (select distinct date from e9)')
 con.execute("""insert into r select * from (select o.sym, o.date, any_value(z.k) neod, count(*) noi, count(e.date) hit, count(*) filter (e.date is null) un, count(ep.date) filter (e.date is null), count(en.date) filter (e.date is null),
     count(op.date) filter (e.date is null), count(*) filter (e.date is null and op.oi = o.oi), sum(o.oi) filter (e.date is not null), sum(o.oi) filter (e.date is null), sum(op.oi) filter (e.date is null)
-    from o join x using (date) left join (select sym, date, count(*) k from e where exp > date group by all) z on z.sym = o.sym and z.date = o.date left join e on e.sym = o.sym and e.date = o.date and e.exp = o.exp and e.strike = o.strike and e.cp = o.cp
-    left join e ep on ep.sym = o.sym and ep.date = x.p and ep.exp = o.exp and ep.strike = o.strike and ep.cp = o.cp left join e en on en.sym = o.sym and en.date = x.n and en.exp = o.exp and en.strike = o.strike and en.cp = o.cp
-    left join o op on op.sym = o.sym and op.date = x.p and op.exp = o.exp and op.strike = o.strike and op.cp = o.cp where o.exp > o.date group by o.sym, o.date) where un >= 10 and un > 0.1 * noi""")
+    from o9 o join x9 x using (date) left join (select sym, date, count(*) k from e9 where exp > date group by all) z on z.sym = o.sym and z.date = o.date left join e9 e on e.sym = o.sym and e.date = o.date and e.exp = o.exp and e.strike = o.strike and e.cp = o.cp
+    left join e9 ep on ep.sym = o.sym and ep.date = x.p and ep.exp = o.exp and ep.strike = o.strike and ep.cp = o.cp left join e9 en on en.sym = o.sym and en.date = x.n and en.exp = o.exp and en.strike = o.strike and en.cp = o.cp
+    left join o9 op on op.sym = o.sym and op.date = x.p and op.exp = o.exp and op.strike = o.strike and op.cp = o.cp where o.exp > o.date group by o.sym, o.date) where un >= 10 and un > 0.1 * noi""")
 con.execute("""create table c as select *, case when un < 10 then '到期造成' when hit < 0.2 * noi and un_prev_eod >= 0.7 * un then '1 全是旧行权价' when un_prev_eod < 0.3 * un and un_prev_oi >= 0.7 * un and un_next_eod < 0.3 * un and hit >= 0.2 * noi then '2 新旧两套'
     when un_next_eod >= 0.5 * un then '3 日线少合约' when un_prev_eod >= 0.7 * un and un_next_eod < 0.3 * un then '5 旧行权价有持仓、新行权价另有行' else '4 其它' end k from r""")
 show(con, '分类', "select k, count(*) n, count(distinct sym) syms, sum(un)::bigint un, sum(oi_un)::bigint oi_un, sum(oi_hit)::bigint oi_hit, avg(un_same * 1.0 / nullif(un, 0)) same from c group by 1 order by 1")
