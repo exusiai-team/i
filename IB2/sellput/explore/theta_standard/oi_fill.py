@@ -11,8 +11,8 @@ import repair
 import eod_quote_fill as E
 
 R, T = repair.R, repair.T
-PROBE = (('SPY', 20261222), ('MU', 20261222), ('SPXW', 20261222), ('QQQ', 20261222), ('SPXW', 20260715))
-PROBE_V = 2
+PROBE = (('SPXW', 20260715), ('QQQ', 20260715), ('SPY', 20261222), ('MU', 20261222), ('SPXW', 20261222), ('QQQ', 20261222))
+PROBE_V = 3
 DEC = 'partial/2026-12'
 
 
@@ -67,7 +67,7 @@ def probe(api, client, log=print) -> dict:
         try:
             pv, nx = _wd(d, -1), _wd(d, 1)
             st_all = _stored_all(api, sym, dec_items, rels, {pv, d, nx})
-            segs = []
+            segs = [r for r in rels if f'underlying={sym}/' in r][:6]
             s_d, s_p, s_n = (_keys(_day(st_all, x)) for x in (d, pv, nx))
             miss = (s_p & s_n) - s_d
             dd = date(d // 10000, d // 100 % 100, d % 100)
@@ -116,9 +116,7 @@ def _stored_all(api, sym, dec_items, rels, need):
     for x in rels:
         if f'underlying={sym}/' not in x:
             continue
-        nm = x.rsplit('/', 1)[1]
-        if any(f'month={m % 100:02d}/' in x or str(m) in nm for m in months) or '202601-202612' in nm:
-            cand.append(f'{R.REMOTE}/{x}')
+        cand.append(f'{R.REMOTE}/{x}')      # 2026 年这只的所有文件都读（按日期过滤），文件名的写法不一
     parts = []
     for p in cand:
         q = E._dl(api, p, repair.WORK / 'oi' / p)

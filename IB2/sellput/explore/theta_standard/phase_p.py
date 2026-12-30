@@ -1041,6 +1041,7 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
             st['oi_probe'] = {'error': f'{type(e).__name__}: {str(e)[:200]}'}
         st['oi_probe_md'] = oi_fill.probe_md(st['oi_probe'])
         st['_post'] = True
+        st.pop('done', None)
         E._save(api, PROG, st)
     if 'oi_probe' in st and 'oi_probe_md' not in st:      # 试请求在旧代码里跑过，补上摘要
         import oi_fill
