@@ -43,7 +43,6 @@ for (s, y), ds in need.items():
     jobs.append((s, y, sorted(ds), fs))
 print('标的·年', len(jobs), '文件', sum(len(j[3]) for j in jobs), sum(q['size'] for j in jobs for q in j[3]) / 1e9, 'GB')
 con.execute('create table r (sym varchar, date int, neod int, noi int, hit int, un int, un_prev_eod int, un_next_eod int, un_prev_oi int, un_same int, oi_hit bigint, oi_un bigint, oi_prev bigint)')
-one = lambda c: next(iter(c))   # noqa: E731
 i = 0
 while i < len(jobs):
     b, z = [], 0
@@ -74,13 +73,34 @@ while i < len(jobs):
     if time.time() - t0 > 50 * 60:
         print('时间用完')
         break
+# 12 月的短块
+rows = [x[0] for x in C.listing('partial/2026-12/') if '/pool2' not in x[0] and x[0].endswith('.parquet')]
+
+
+def dec(ds):
+    ps, g = [p for p in rows if f'/{ds}/' in p], {}
+    for j in range(0, len(ps), 500):
+        g.update(C.fetch(ps[j:j + 500], Path('dl')))
+    return f"read_parquet({lst([v[0] for v in g.values()])}, union_by_name = true, hive_partitioning = false, filename = true)"
+
+
+SEL = """select distinct regexp_extract(filename, 'underlying=([^/]+)/', 1) sym, date::int date, expiration::int exp, strike, "right" cp"""
+con.execute(f"create or replace table e as {SEL} from {dec('option_eod')}")
+con.execute(f"create or replace table o as {SEL}, max(open_interest)::bigint oi from {dec('option_oi')} group by all")
+con.execute('create or replace table x as select date, lag(date) over (order by date) p, lead(date) over (order by date) n from (select distinct date from e)')
+con.execute("""insert into r select * from (select o.sym, o.date, any_value(z.k) neod, count(*) noi, count(e.date) hit, count(*) filter (e.date is null) un, count(ep.date) filter (e.date is null), count(en.date) filter (e.date is null),
+    count(op.date) filter (e.date is null), count(*) filter (e.date is null and op.oi = o.oi), sum(o.oi) filter (e.date is not null), sum(o.oi) filter (e.date is null), sum(op.oi) filter (e.date is null)
+    from o join x using (date) left join (select sym, date, count(*) k from e where exp > date group by all) z on z.sym = o.sym and z.date = o.date left join e on e.sym = o.sym and e.date = o.date and e.exp = o.exp and e.strike = o.strike and e.cp = o.cp
+    left join e ep on ep.sym = o.sym and ep.date = x.p and ep.exp = o.exp and ep.strike = o.strike and ep.cp = o.cp left join e en on en.sym = o.sym and en.date = x.n and en.exp = o.exp and en.strike = o.strike and en.cp = o.cp
+    left join o op on op.sym = o.sym and op.date = x.p and op.exp = o.exp and op.strike = o.strike and op.cp = o.cp where o.exp > o.date group by o.sym, o.date) where un >= 10 and un > 0.1 * noi""")
 con.execute("""create table c as select *, case when un < 10 then '到期造成' when hit < 0.2 * noi and un_prev_eod >= 0.7 * un then '1 全是旧行权价' when un_prev_eod < 0.3 * un and un_prev_oi >= 0.7 * un and un_next_eod < 0.3 * un and hit >= 0.2 * noi then '2 新旧两套'
-    when un_next_eod >= 0.5 * un then '3 日线少合约' else '4 其它' end k from r""")
+    when un_next_eod >= 0.5 * un then '3 日线少合约' when un_prev_eod >= 0.7 * un and un_next_eod < 0.3 * un then '5 旧行权价有持仓、新行权价另有行' else '4 其它' end k from r""")
 show(con, '分类', "select k, count(*) n, count(distinct sym) syms, sum(un)::bigint un, sum(oi_un)::bigint oi_un, sum(oi_hit)::bigint oi_hit, avg(un_same * 1.0 / nullif(un, 0)) same from c group by 1 order by 1")
 show(con, '按年', "select date // 10000 y, k, count(*) n from c group by all order by 1, 2", 60)
-show(con, '其它的例子', "select * from c where k in ('4 其它', '3 日线少合约') order by k, un desc", 60)
+show(con, '其它的例子', "select * from c where k = '4 其它' order by date desc", 60)
+show(con, '2026-11-01 以后逐个', "select * from c where date >= 20261101 and un >= 10 order by date, sym", 90)
 print('\n### 清单')
-for k, s in con.execute("select k[1:1], string_agg(sym || ':' || date || ':' || un || ':' || hit || ':' || coalesce(oi_un, 0) || ':' || coalesce(oi_hit, 0) || ':' || neod, ' ' order by sym, date) from c where k[1:1] in ('1', '2', '3', '4') group by 1 order by 1").fetchall():
+for k, s in con.execute("select k[1:1], string_agg(sym || ':' || date || ':' || un || ':' || hit || ':' || coalesce(oi_un, 0) || ':' || coalesce(oi_hit, 0) || ':' || neod, ' ' order by sym, date) from c where k[1:1] in ('1', '2', '3', '4', '5') group by 1 order by 1").fetchall():
     w = s.split(' ')
     for j in range(0, len(w), 25):
         print('J', k, ' '.join(w[j:j + 25]))

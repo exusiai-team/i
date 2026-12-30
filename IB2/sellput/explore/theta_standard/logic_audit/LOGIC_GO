@@ -1,1 +1,1 @@
-{"stage":"report","from":[51442887589],"script":"rep_de.py 20260601","note":"持仓量漏行 2026-06 起"}
+{"stage":"report","from":[51442887589,51443286457],"script":"rep_df.py","note":"调整日持仓量 含12月"}
