@@ -86,6 +86,19 @@ def probe(api, client, log=print) -> dict:
     return out
 
 
+def probe_md(pr: dict) -> str:
+    L = ['- 持仓量漏行 12-22 试请求（单天 / 原来那样多天一起请求）：']
+    for k, v in (pr or {}).items():
+        if not isinstance(v, dict):
+            L.append(f'  - {k}：{v}')
+        elif v.get('error'):
+            L.append(f"  - {k.replace('|', ' ')}：出错 {v['error']}")
+        else:
+            L.append(f"  - {k.replace('|', ' ')}：存的 {v['stored_day']} 个合约，前后两天都有、这天没存 {v['missing']} 个；"
+                     f"单天请求返回 {v['fresh_single_day']} 个，要回 {v['recovered']} 个；多天请求这天返回 {v['fresh_range_day']} 个，要回 {v['range_recovered']} 个")
+    return '\n'.join(L)
+
+
 def probe_ok(pr: dict) -> bool:
     return any(isinstance(v, dict) and (v.get('recovered') or 0) > 0 for v in (pr or {}).values())
 

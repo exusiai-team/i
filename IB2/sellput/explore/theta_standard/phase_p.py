@@ -1034,7 +1034,13 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
         except Exception as e:  # noqa: BLE001
             log(f'PHASEP OI 试请求出错 {type(e).__name__}: {str(e)[:200]}')
             st['oi_probe'] = {'error': f'{type(e).__name__}: {str(e)[:200]}'}
+        st['oi_probe_md'] = oi_fill.probe_md(st['oi_probe'])
+        st['_post'] = True
         E._save(api, PROG, st)
+    if 'oi_probe' in st and 'oi_probe_md' not in st:      # 试请求在旧代码里跑过，补上摘要
+        import oi_fill
+        st['oi_probe_md'] = oi_fill.probe_md(st['oi_probe'])
+        st['_post'] = True
     if st.get('adj_rule') != ADJ_RULE:          # 规则改过：按旧规则判成不连续没存的，清掉重做
         for v in st.get('adj', {}).values():
             if any('不连续' in str(fr.get('status')) for fr in v.get('files', {}).values()):
@@ -1227,6 +1233,9 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
                                                        for s, d, r in ADJ)
     E._save(api, PROG, st)
     if not finished:
+        if st.pop('_post', False):      # 有要马上回报的（持仓量试请求），没做完也先更新摘要评论
+            E._save(api, PROG, st)
+            return dict(done=False, md=summary(st), elapsed=round(time.time() - t0))
         return dict(done=False)
     md = summary(st)
     st.update(done=E._now(), md=md)
@@ -1301,6 +1310,8 @@ def summary(st) -> str:
         L.append(st['greeks_md'])
     if st.get('unmatched_md'):
         L.append(st['unmatched_md'])
+    if st.get('oi_probe_md'):
+        L.append(st['oi_probe_md'])
     if st.get('oi_md'):
         L.append(st['oi_md'])
     L.append(f"- 调整代码盘中 {len(st.get('adj', {}))} 个（标的·日）：")

@@ -1223,7 +1223,7 @@ def repair_round(report: bool, budget_s: float) -> int:
         import phase_p
         t_p = time.time()
         pres = phase_p.run(R.api(), T.make_client('standard'), log=lambda s: print(s, flush=True), deadline_s=3600)   # 12-25 加快：每轮多做
-        if pres and pres.get('done') and report:
+        if pres and pres.get('md') and report:
             log_append(pres['md'] + f"\n\n（用时 {pres['elapsed']}s；逐条结果在 bucket {phase_p.PROG}）",
                        PHASEP_LOG_MARK, '补漏缺口 · 第三批（只另存，不改官方文件）', replace=True)
         budget_s = max(60, budget_s - (time.time() - t_p))
