@@ -1046,6 +1046,11 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
         import oi_fill
         st['oi_probe_md'] = oi_fill.probe_md(st['oi_probe'])
         st['_post'] = True
+    if st.get('oi_reopen') != _of.PROBE_V and 'oi_probe' in st:      # 第三批已标做完：重新打开，好把试请求结果写进摘要、能补就接着补
+        st.pop('done', None)
+        st['oi_reopen'] = _of.PROBE_V
+        st['_post'] = True
+        E._save(api, PROG, st)
     if st.get('adj_rule') != ADJ_RULE:          # 规则改过：按旧规则判成不连续没存的，清掉重做
         for v in st.get('adj', {}).values():
             if any('不连续' in str(fr.get('status')) for fr in v.get('files', {}).values()):
