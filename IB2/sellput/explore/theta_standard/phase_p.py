@@ -1027,6 +1027,14 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     WORK.mkdir(parents=True, exist_ok=True)
     O.WORK.mkdir(parents=True, exist_ok=True)
     st = E._load(api, PROG, {})
+    if 'oi_probe' not in st:      # 12-30 持仓量漏行：先在 12-22 四只上只读试请求（很小），看能不能要回来
+        import oi_fill
+        try:
+            st['oi_probe'] = oi_fill.probe(api, client, log)
+        except Exception as e:  # noqa: BLE001
+            log(f'PHASEP OI 试请求出错 {type(e).__name__}: {str(e)[:200]}')
+            st['oi_probe'] = {'error': f'{type(e).__name__}: {str(e)[:200]}'}
+        E._save(api, PROG, st)
     if st.get('adj_rule') != ADJ_RULE:          # 规则改过：按旧规则判成不连续没存的，清掉重做
         for v in st.get('adj', {}).values():
             if any('不连续' in str(fr.get('status')) for fr in v.get('files', {}).values()):
