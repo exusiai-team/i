@@ -1,4 +1,6 @@
 """DuckDB 里共用的宏与小工具。"""
+import os
+
 import duckdb
 
 MACROS = """
@@ -12,7 +14,7 @@ create or replace macro tail(x) as 0.3989422804014327 * exp(-least(x, 38) * leas
 """
 
 
-def connect(db=':memory:', mem='11GB', threads=4, tmp='ddtmp'):
+def connect(db=':memory:', mem=os.environ.get('SQLMEM', '11GB'), threads=4, tmp='ddtmp'):
     con = duckdb.connect(db)
     con.execute(f"set memory_limit='{mem}'; set threads={threads}; set temp_directory='{tmp}'; set preserve_insertion_order=false")
     # tail 要先于 ncdf 定义
