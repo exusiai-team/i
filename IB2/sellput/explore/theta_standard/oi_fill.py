@@ -84,3 +84,125 @@ def probe(api, client, log=print) -> dict:
         out[f'{sym}|{d}'] = rec
         log('PHASEP OI 试请求 ' + json.dumps(rec, ensure_ascii=False, default=str))
     return out
+
+
+def probe_ok(pr: dict) -> bool:
+    return any(isinstance(v, dict) and (v.get('recovered') or 0) > 0 for v in (pr or {}).values())
+
+
+def _stored_all(api, sym, dec_items, nov_rels):
+    """这只 2026-11 整月文件和 12 月各短块里的持仓量，拼起来。"""
+    import polars as pl
+    parts = []
+    for p in [x for x in dec_items if f'underlying={sym}/' in x] + [f'{R.REMOTE}/{x}' for x in nov_rels if f'underlying={sym}/' in x]:
+        q = E._dl(api, p, repair.WORK / 'oi' / p)
+        try:
+            x = pl.read_parquet(q, columns=['date', 'expiration', 'strike', 'right', 'open_interest'])
+        except Exception:  # noqa: BLE001
+            x = None
+        q.unlink(missing_ok=True)
+        if x is not None and x.height:
+            x = x.filter(pl.col('date').cast(pl.String).str.replace_all('-', '').cast(pl.Int64) >= 20261116)
+            if x.height:
+                parts.append(x)
+    return pl.concat(parts, how='vertical_relaxed') if parts else None
+
+
+def fill(api, client, log, st, deadline) -> bool:
+    """照核查清单逐个（标的, 日期）单天重新请求；只收「前一或后一交易日存过、这天没存」的合约，
+    另存 rebuilt/option_oi/underlying=S/year=2026/S_oi_refill_YYYYMM.parquet（source=single_day_request）。
+    12-28：清单里的标的也单天请求一次，收「12-24 存过、12-28 没存」的合约。官方文件不动。"""
+    import polars as pl
+    from collections import defaultdict
+    from concurrent.futures import ThreadPoolExecutor
+    import oi_missing as M
+    res = st.setdefault('oi_fill', {})
+    by_sym = defaultdict(set)
+    for sym, d, _ in M.ROWS:
+        by_sym[sym].add(d)
+    for sym in list(by_sym):
+        by_sym[sym].add(20261228)
+    dec_items = [it.path for it in api.list_bucket_tree(R.BUCKET, prefix=f'{DEC}/', recursive=True)
+                 if getattr(it, 'type', 'file') == 'file' and it.path.endswith('.parquet') and '/option_oi/' in it.path]
+    nov = [r for r in E._list(api, 'option_oi') if '/year=2026/' in r]
+    for sym in sorted(by_sym, key=lambda s: -len(by_sym[s])):
+        if sym in res:
+            continue
+        if time.time() > deadline:
+            return False
+        rec = dict(sym=sym, days=len(by_sym[sym]))
+        try:
+            sto = _stored_all(api, sym, dec_items, nov)
+            bad, got = {}, []
+
+            def one(d):
+                dd = date(d // 10000, d // 100 % 100, d % 100)
+                try:
+                    return d, T._slim_oi(T.ENDPOINTS['option-oi'](client, sym, dd, dd, {'max_dte': 3650}))
+                except Exception as e_:  # noqa: BLE001
+                    bad[d] = f'{type(e_).__name__}: {str(e_)[:100]}'
+                    return d, None
+            with ThreadPoolExecutor(4) as ex:
+                fres = list(ex.map(one, sorted(by_sym[sym])))
+            added = 0
+            for d, fr in fres:
+                if fr is None or not fr.height:
+                    continue
+                s_d = _keys(_day(sto, d))
+                pv = _keys(_day(sto, _wd(d, -1)))
+                nx = _keys(_day(sto, _wd(d, 1))) if d != 20261228 else set()
+                want = (pv | nx) - s_d
+                frd = _day(fr, d)
+                if frd is None or not frd.height or not want:
+                    continue
+                k = frd.with_columns(pl.col('expiration').cast(pl.String).str.replace_all('-', '').cast(pl.Int64).alias('_e'),
+                                     pl.col('strike').cast(pl.Float64).round(3).alias('_k'),
+                                     pl.col('right').cast(pl.String).str.slice(0, 1).alias('_r'))
+                w = pl.DataFrame(list(want), schema=['_e', '_k', '_r'], orient='row')
+                add = k.join(w, on=['_e', '_k', '_r'], how='inner').drop('_e', '_k', '_r')
+                if add.height:
+                    got.append(add)
+                    added += add.height
+            rec.update(added=added, bad_days=bad or None)
+            if not got:
+                rec['status'] = '单天重新请求也没有这些合约，源头没有' if not bad else f'没要到；{len(bad)} 天请求报错'
+            else:
+                df = pl.concat(got, how='vertical_relaxed').with_columns(pl.lit(sym).alias('symbol'),
+                                                                          pl.lit('single_day_request').alias('source'))
+                files = []
+                for ym in sorted({int(str(x).replace('-', '')[:6]) for x in df['date'].to_list()}):
+                    part = df.filter(pl.col('date').cast(pl.String).str.replace_all('-', '').str.slice(0, 6).cast(pl.Int64) == ym)
+                    rrel = f'option_oi/underlying={sym}/year={ym // 100}/{sym}_oi_refill_{ym}.parquet'
+                    p = repair.WORK / 'oi_out' / rrel
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    part.write_parquet(p, compression='zstd', compression_level=19)
+                    pj = p.parent / (p.name + '.json')
+                    pj.write_text(json.dumps(dict(
+                        note='持仓量漏行（数据逻辑核查线程 2026-12-30 查出：前后交易日都有、这天没有）。本文件是 2026-12-30 单天重新请求 ThetaData '
+                             '要回来的这些合约·日，只收前一或后一交易日存过、这天没存的合约。官方文件未改动。',
+                        rows=part.height, days=sorted({str(x) for x in part['date'].to_list()}), created=E._now()),
+                        ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+                    api.batch_bucket_files(repair.BUCKET, add=[(str(p), f'{E.PREFIX}/{rrel}'), (str(pj), f'{E.PREFIX}/{rrel}.json')])
+                    q = repair.WORK / 'oi_chk' / rrel
+                    n = pl.read_parquet(E._dl(api, f'{E.PREFIX}/{rrel}', q)).height
+                    q.unlink(missing_ok=True)
+                    p.unlink(missing_ok=True)
+                    files.append(dict(file=f'{E.PREFIX}/{rrel}', rows=part.height, readback=n))
+                rec.update(files=files, status=f'已另存 {added} 行' + (f'；{len(bad)} 天请求报错' if bad else ''))
+        except Exception as e:  # noqa: BLE001
+            rec['status'] = f'出错 {type(e).__name__}: {str(e)[:150]}'
+        if not str(rec['status']).startswith('出错'):
+            res[sym] = rec
+        log('PHASEP OI 补漏 ' + json.dumps(rec, ensure_ascii=False, default=str)[:600])
+        E._save(api, st.get('_prog_path', '_meta/repair/phase_p_progress.json'), st)
+    return True
+
+
+def md(st) -> str:
+    f = st.get('oi_fill', {})
+    if not f:
+        return ''
+    from collections import Counter
+    c = Counter('已另存' if str(v.get('status', '')).startswith('已另存') else str(v.get('status', ''))[:16] for v in f.values())
+    return (f"- 持仓量漏行（核查清单 11-23..12-24 加 12-28）单天重新请求：{len(f)} 只：" + '；'.join(f'{k} {n} 只' for k, n in c.most_common())
+            + f"；另存 {sum(v.get('added', 0) for v in f.values())} 行，文件 rebuilt/option_oi/underlying=S/year=Y/S_oi_refill_YYYYMM.parquet")

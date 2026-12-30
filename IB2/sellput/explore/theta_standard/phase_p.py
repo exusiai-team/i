@@ -1178,6 +1178,14 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     um_done = time.time() < dl and save_unmatched(api, client, log, st, dl)
     st['unmatched_md'] = unmatched_md(st)
     E._save(api, PROG, st)
+    # 12-30 持仓量漏行：试请求要得回来才照清单补
+    import oi_fill
+    oi_done = True
+    if oi_fill.probe_ok(st.get('oi_probe')) and time.time() < dl:
+        st['_prog_path'] = PROG
+        oi_done = oi_fill.fill(api, client, log, st, dl)
+        st['oi_md'] = oi_fill.md(st)
+        E._save(api, PROG, st)
     # EOD 收盘报价仍为 0 的池标的·月：试收盘前的时点
     pre_done = rf_done and time.time() < dl and preclose(api, client, log, st, dl)
     E._save(api, PROG, st)
@@ -1215,7 +1223,7 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
             log(f'PHASEP Greeks 重算出错 {type(e).__name__}: {str(e)[:200]}')
         E._save(api, PROG, st)
     # 再逐笔还原
-    finished = um_done and gr_done and unreg_done and adjl_done and trade_done and pre_done and aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
+    finished = um_done and oi_done and gr_done and unreg_done and adjl_done and trade_done and pre_done and aug_done and go(False) and time.time() < dl and all(f'{s}|{d}|{r}' in st.get('adj', {}) and st['adj'][f'{s}|{d}|{r}'].get('status')
                                                        for s, d, r in ADJ)
     E._save(api, PROG, st)
     if not finished:
@@ -1293,6 +1301,8 @@ def summary(st) -> str:
         L.append(st['greeks_md'])
     if st.get('unmatched_md'):
         L.append(st['unmatched_md'])
+    if st.get('oi_md'):
+        L.append(st['oi_md'])
     L.append(f"- 调整代码盘中 {len(st.get('adj', {}))} 个（标的·日）：")
     for k, v in st.get('adj', {}).items():
         L.append(f"  - {k.replace('|', ' ')}：{v.get('status')}")
