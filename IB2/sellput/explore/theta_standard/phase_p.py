@@ -1027,6 +1027,11 @@ def run(api, client, log=print, deadline_s: float = 1200) -> dict | None:
     WORK.mkdir(parents=True, exist_ok=True)
     O.WORK.mkdir(parents=True, exist_ok=True)
     st = E._load(api, PROG, {})
+    import oi_fill as _of
+    if st.get('oi_probe_v') != _of.PROBE_V:      # 加了 07-15 SPXW，重试一次
+        st.pop('oi_probe', None)
+        st.pop('oi_probe_md', None)
+        st['oi_probe_v'] = _of.PROBE_V
     if 'oi_probe' not in st:      # 12-30 持仓量漏行：先在 12-22 四只上只读试请求（很小），看能不能要回来
         import oi_fill
         try:

@@ -11,7 +11,8 @@ import repair
 import eod_quote_fill as E
 
 R, T = repair.R, repair.T
-PROBE = (('SPY', 20261222), ('MU', 20261222), ('SPXW', 20261222), ('QQQ', 20261222))
+PROBE = (('SPY', 20261222), ('MU', 20261222), ('SPXW', 20261222), ('QQQ', 20261222), ('SPXW', 20260715))
+PROBE_V = 2
 DEC = 'partial/2026-12'
 
 
@@ -58,11 +59,15 @@ def _wd(d: int, step: int) -> int:
 
 def probe(api, client, log=print) -> dict:
     out = {}
+    dec_items = [it.path for it in api.list_bucket_tree(R.BUCKET, prefix=f'{DEC}/', recursive=True)
+                 if getattr(it, 'type', 'file') == 'file' and it.path.endswith('.parquet') and '/option_oi/' in it.path]
+    rels = [r for r in E._list(api, 'option_oi') if '/year=2026/' in r]
     for sym, d in PROBE:
         rec = dict(sym=sym, day=d)
         try:
-            st_all, segs = _stored(api, sym)
             pv, nx = _wd(d, -1), _wd(d, 1)
+            st_all = _stored_all(api, sym, dec_items, rels, {pv, d, nx})
+            segs = []
             s_d, s_p, s_n = (_keys(_day(st_all, x)) for x in (d, pv, nx))
             miss = (s_p & s_n) - s_d
             dd = date(d // 10000, d // 100 % 100, d % 100)
@@ -73,7 +78,7 @@ def probe(api, client, log=print) -> dict:
                        fresh_single_day=len(f_d), recovered=len(miss & f_d), fresh_not_stored=len(f_d - s_d), stored_not_fresh=len(s_d - f_d),
                        single_s=round(time.time() - t0, 1))
             # 存的那段是多天一起请求的：同样的多天请求再要一次，看是不是多天请求才漏
-            a, b = date(2026, 12, 18), date(2026, 12, 23)
+            a, b = (date(2026, 12, 18), date(2026, 12, 23)) if d // 100 == 202612 else (dd - timedelta(days=3), dd + timedelta(days=2))
             rng = T._slim_oi(T.ENDPOINTS['option-oi'](client, sym, a, b, {'max_dte': 3650}))
             r_d = _keys(_day(rng, d))
             rec.update(fresh_range_day=len(r_d), range_recovered=len(miss & r_d))
@@ -87,7 +92,7 @@ def probe(api, client, log=print) -> dict:
 
 
 def probe_md(pr: dict) -> str:
-    L = ['- 持仓量漏行 12-22 试请求（单天 / 原来那样多天一起请求）：']
+    L = ['- 持仓量漏行试请求（12-22 四只、07-15 SPXW；单天 / 原来那样多天一起请求）：']
     for k, v in (pr or {}).items():
         if not isinstance(v, dict):
             L.append(f'  - {k}：{v}')
@@ -103,21 +108,28 @@ def probe_ok(pr: dict) -> bool:
     return any(isinstance(v, dict) and (v.get('recovered') or 0) > 0 for v in (pr or {}).values())
 
 
-def _stored_all(api, sym, dec_items, nov_rels):
-    """这只 2026-11 整月文件和 12 月各短块里的持仓量，拼起来。"""
+def _stored_all(api, sym, dec_items, rels, need):
+    """这只在 2026 年整月 / 整年文件和 12 月各短块里、need 这几天的持仓量，拼起来（只读这几天的行）。"""
     import polars as pl
+    months = {d // 100 for d in need}
+    cand = [x for x in dec_items if f'underlying={sym}/' in x] if 202612 in months else []
+    for x in rels:
+        if f'underlying={sym}/' not in x:
+            continue
+        nm = x.rsplit('/', 1)[1]
+        if any(f'month={m % 100:02d}/' in x or str(m) in nm for m in months) or '202601-202612' in nm:
+            cand.append(f'{R.REMOTE}/{x}')
     parts = []
-    for p in [x for x in dec_items if f'underlying={sym}/' in x] + [f'{R.REMOTE}/{x}' for x in nov_rels if f'underlying={sym}/' in x]:
+    for p in cand:
         q = E._dl(api, p, repair.WORK / 'oi' / p)
         try:
-            x = pl.read_parquet(q, columns=['date', 'expiration', 'strike', 'right', 'open_interest'])
+            x = (pl.scan_parquet(q).select('date', 'expiration', 'strike', 'right', 'open_interest')
+                 .filter(pl.col('date').cast(pl.String).str.replace_all('-', '').cast(pl.Int64).is_in(sorted(need))).collect())
         except Exception:  # noqa: BLE001
             x = None
         q.unlink(missing_ok=True)
         if x is not None and x.height:
-            x = x.filter(pl.col('date').cast(pl.String).str.replace_all('-', '').cast(pl.Int64) >= 20261116)
-            if x.height:
-                parts.append(x)
+            parts.append(x)
     return pl.concat(parts, how='vertical_relaxed') if parts else None
 
 
@@ -145,7 +157,8 @@ def fill(api, client, log, st, deadline) -> bool:
             return False
         rec = dict(sym=sym, days=len(by_sym[sym]))
         try:
-            sto = _stored_all(api, sym, dec_items, nov)
+            need = {x for d in by_sym[sym] for x in (d, _wd(d, -1), _wd(d, 1))}
+            sto = _stored_all(api, sym, dec_items, nov, need)
             bad, got = {}, []
 
             def one(d):
@@ -217,5 +230,5 @@ def md(st) -> str:
         return ''
     from collections import Counter
     c = Counter('已另存' if str(v.get('status', '')).startswith('已另存') else str(v.get('status', ''))[:16] for v in f.values())
-    return (f"- 持仓量漏行（核查清单 11-23..12-24 加 12-28）单天重新请求：{len(f)} 只：" + '；'.join(f'{k} {n} 只' for k, n in c.most_common())
+    return (f"- 持仓量漏行（核查清单 07-15、11-23..12-24，加 12-28）单天重新请求：{len(f)} 只：" + '；'.join(f'{k} {n} 只' for k, n in c.most_common())
             + f"；另存 {sum(v.get('added', 0) for v in f.values())} 行，文件 rebuilt/option_oi/underlying=S/year=Y/S_oi_refill_YYYYMM.parquet")
